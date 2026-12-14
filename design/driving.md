@@ -8,6 +8,12 @@ First person is the default from the office to the cab and back to the ground. T
 
 *Frame 4, control detail.* The player has moved the black handle into the first power notch. A short scale beside the hand shows the selected setting. The large needle shows the resulting speed. The label disappears when the player lets go.
 
+## Current controls
+
+In the [playable jobs](https://lukacslacko.github.io/industry/play/), **WASD** moves on foot, **Q** faces the next task and **E** operates equipment within reach. The yellow marker shows the walking destination. **E** at the ladder boards the diesel. **G** or **E** in the stopped, braked cab climbs down to the same ladder.
+
+In the cab, tap **A** or **D** to step sideways. Hold or tap again to lean through the window. The position persists while you look around, operate the engine and turn with **F**. **Z** returns to the desk. **Space** brakes and **X** changes direction at rest. See the [controls table](../README.md#playable-jobs) for all bindings. The storyboard below describes the wider design.
+
 ## From the path to the seat · 21–24
 
 [![Approach the steps, take the rails, enter the cab and select a direction.](../docs/images/06-boarding.webp)](../art/06-boarding.png)
@@ -23,11 +29,11 @@ These are proposed, rebindable desktop controls. The diagram and artwork describ
 
 | Intent | Proposed input | What happens |
 | --- | --- | --- |
-| Look or lean | Move the mouse. Hold Q or E to lean. | Pan from the front glass to either side or the rear. The window frame limits the lean. No lever moves. |
+| Look or lean | Drag to look. Tap A or D to step, hold or repeat to lean. | Pan from the front glass to either side or the rear. The door glass lowers as the player leans through the opening. No lever moves. |
 | Face the leading end | Tap F | Turn toward the end currently leading. At rest use the selected direction, or the last view if neutral. A manual look interrupts the turn. |
 | Reach for a control | Look at a handle, hold the primary mouse button and drag along its travel | Only the targeted handle takes mouse motion. A notch clicks and a short label shows the setting. Release to resume looking. Looking at a lever alone has no effect. |
 | Adjust power while looking away | W and S from the seat | Step the black power handle up or down. The handle stays in its last notch. Engine sound changes before speed catches up. |
-| Brake while watching the wagons | A and D to apply and release the train brake, Z and X for the locomotive brake | The red train brake and separate locomotive brake have distinct positions and pressure feedback. Show the changed setting briefly if the desk is out of view. |
+| Brake while watching the wagons | Space for the train brake. Separate locomotive brake controls are planned. | The red train brake and separate locomotive brake have distinct positions and pressure feedback. Show the changed setting briefly if the desk is out of view. |
 | Use the radio | Select the handset or hold R | Request a specific route or listen for a ground worker’s call. Subtitles repeat the wagon, distance or limit. The movement stays subject to the signal and authority. |
 | Change camera | Tap C to toggle, drag to orbit outside | The driver stays at the desk. Key controls keep working. Tap C again to restore the previous cab sightline. |
 | Work on foot | Use the interaction key at the seat, door, steps or ground equipment | Switch from cab bindings to walking only after leaving the seat. A camera change alone never lets the player operate a coupling or points. |

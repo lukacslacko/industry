@@ -1,14 +1,15 @@
 # Browser game plan
 
-The [first playable build](https://lukacslacko.github.io/industry/play/) covers B17's delivery. The [gallery](https://lukacslacko.github.io/industry/) shows the broader plan.
+The [browser game](https://lukacslacko.github.io/industry/play/) covers B17's delivery, collection and coupling to T21 on the departure track. The [gallery](https://lukacslacko.github.io/industry/) shows the broader plan.
 
 ## Implemented in the prototype
 
-- [Simulation](../src/sim.ts) advances in 1/60 s steps. The track renderer and vehicle placement use the same distance function. The two routes share a straight reversing neck. Radio permission, clearance of the cut, traffic and the wagon handbrake constrain the available moves.
-- [Player](../src/player.ts) moves between a local walking area, the ladder, cab, couplings, brake wheel and crossing. [Cab instruments](../src/desk.ts) and the on-screen controls read the same simulation state.
-- [Scene](../src/scene.ts) uses original procedural meshes, instanced geometry and canvas-drawn signs. The browser generates engine and horn sounds. No concept images are used as game backgrounds.
-- [Browser integration](../src/main.ts) stores one versioned shift in local storage, including traffic, brake state, route and whether the driver is aboard. The camera returns to a working position on reload. Completing or restarting the job clears that save.
-- [Tests](../tests/sim.test.ts) exercise the route, driving limits, a blocked crossing, snapshot continuation, missed spotting marks and handover. The interlocking, speed limits and brake response are gameplay approximations. The matching railway rules and detailed factory work remain design tasks.
+- [Simulation](../src/sim.ts) advances in 1/60 s steps. Track 2, the works lead and track 3 share a reversing neck. The track renderer and vehicle placement use the same route geometry. Clearance for the longer return move is measured past J3. Road traffic waits for the rear of the last vehicle.
+- [Turnouts](../src/points.ts) share their throw progress with the switch indicators. One tapered blade seats against its stock rail while the other opens. Both heels stay fixed. The crossing includes check rails, wing rails and a nose. Cab key **V** shows J during delivery or J3 during collection.
+- [Player](../src/player.ts) uses manual walking, reach checks and a short ladder animation. Facing a marker leaves the player's feet in place. The cab has a desk position, two side positions and two open window views. [Cab instruments](../src/desk.ts) and on-screen controls read the same simulation state.
+- [Scene](../src/scene.ts) uses original procedural meshes, instanced geometry and canvas-drawn signs. The browser generates engine and horn sounds.
+- [Browser integration](../src/main.ts) stores each active job separately, including traffic, brakes, route, coupling state and the driver's position. Older Order 07 saves without a ground position resume beside the ladder if the player was on foot. Completing or restarting clears only that job's save.
+- [Simulation tests](../tests/sim.test.ts) cover both jobs, switch alignment, clearance, traffic, missed marks and handover. [Player tests](../tests/player.test.ts) cover manual walking and cab sightlines. The interlocking, speed limits and brake response are gameplay approximations. The matching railway rules and detailed factory work remain design tasks.
 
 The following sections describe the wider plan.
 

@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { Model, PI, black, iron, steel, red, ivory, yellow, glass, green, label, child, shadow, rand } from './kit'
 import { crate } from './stock'
-import { roadZ } from './landscape'
-import { Sim, DOCK, track, clamp } from './sim'
+import { roadZ, cabinetZ, Sim, DOCK, track, clamp } from './sim'
 
 function vehicle(type: number) {
   const bus = type === 0,
@@ -130,11 +129,16 @@ export function street(scene: T.Scene) {
     g.box(0x135547, 0, 1.499, -0.097, 4.275, 0.109, 0.098, 0, 0, -a * 0.746)
     return g.finish()
   })
-  m.box(0x738782, -15.123, 0.626, roadZ - 6.211, 0.77, 1.873, 0.43)
-  m.box(0x283a3a, -15.123, 1.239, roadZ - 6.442, 0.535, 0.402, 0.044)
-  m.cyl(red, -15.261, 1.238, roadZ - 6.5, 0.075, 0.092, 'z')
-  m.cyl(0x3cb366, -14.973, 1.238, roadZ - 6.5, 0.075, 0.092, 'z')
-  label(m, 'W', -15.123, 0.773, roadZ - 6.444, 0.487, 0.338, PI)
+  for (const side of [-1, 1]) {
+    const cabinet = child(scene, -15.123, 0, cabinetZ(side === 1))
+    if (side === 1) cabinet.rotation.y = PI
+    cabinet.box(0x738782, 0, 0.626, 0, 0.77, 1.873, 0.43)
+    cabinet.box(0x283a3a, 0, 1.239, -0.231, 0.535, 0.402, 0.044)
+    cabinet.cyl(red, -0.138, 1.238, -0.289, 0.075, 0.092, 'z')
+    cabinet.cyl(0x3cb366, 0.15, 1.238, -0.289, 0.075, 0.092, 'z')
+    label(cabinet, 'W', 0, 0.773, -0.233, 0.487, 0.338, PI)
+    cabinet.finish()
+  }
   worker(m, -14.582, -0.196, roadZ - 8.354, true).rotation.y = 2.421
   worker(m, -21.452, 1.383, track(DOCK).z + 3.289, true).rotation.y = 1.951
   worker(m, 15.84, 0.362, 14.82, true).rotation.y = PI
@@ -166,7 +170,13 @@ export function street(scene: T.Scene) {
   const fork = forklift(scene)
   return (s: Sim) => {
     const open =
-      s.phase === 'protect' ? clamp(s.timer / 2.25, 0, 1) : Number(['spot', 'withdraw', 'done'].includes(s.phase))
+      s.job === 'collection'
+        ? s.phase === 'draw' && !s.heldRoad
+          ? 1 - clamp(s.timer / 2.25, 0, 1)
+          : Number(!['setting', 'assemble', 'withdraw', 'done'].includes(s.phase))
+        : s.phase === 'protect'
+          ? clamp(s.timer / 2.25, 0, 1)
+          : Number(['spot', 'withdraw', 'done'].includes(s.phase))
     gates.forEach((g, i) => g.position.set(-18 + (i ? 1 : -1) * (1.644 + open * 3.35), 0, roadZ + 11))
     cars.forEach((c, i) => {
       c.position.x = s.traffic[i]
@@ -174,7 +184,7 @@ export function street(scene: T.Scene) {
     lights.forEach((l, i) =>
       l.color.setHex(s.heldRoad && Math.floor(s.elapsed * 2.5) % 2 === i ? 0xff2013 : 0x431b1b),
     )
-    const time = s.phase === 'done' ? s.timer : 0
+    const time = s.phase === 'done' && s.job === 'delivery' ? s.timer : 0
     const f = clamp(time / 3, 0, 1),
       back = clamp((time - 3.2) / 3, 0, 1)
     const bay = s.door ? track(s.car).z : track(DOCK).z

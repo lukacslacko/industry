@@ -165,7 +165,8 @@ export function desk(engine: Model) {
   print.rotation.x = -PI / 2
   m.box(0xb2843f, 0.636, 0.067, -0.132, 0.093, 0.014, 0.028)
   const sheet = label(m, '07   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
-  sheet.rotation.x = -PI / 2
+  const pickup = label(m, '08   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
+  sheet.rotation.x = pickup.rotation.x = -PI / 2
   hit(m, 'Order', 0.635, 0.055, 0.003, 0.188, 0.042, 0.296)
   label(m, 'D 07', -0.152, -0.117, 0.279, 0.112, 0.037, 0, '#253834', '#f1e6cd')
   m.box(ink, 0, -0.425, 0.204, 0.217, 0.391, 0.093)
@@ -175,6 +176,8 @@ export function desk(engine: Model) {
     targets,
     keys,
     update(s: Sim) {
+      sheet.visible = s.job === 'delivery'
+      pickup.visible = !sheet.visible
       power.rotation.x = 0.81 - s.power * 0.28
       brake.rotation.y = (s.brake - 0.6) * 1.42
       direction.position.x = -0.032 - 0.081 * s.dir

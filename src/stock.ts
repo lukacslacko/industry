@@ -18,7 +18,7 @@ import {
   label,
   panel,
 } from './kit'
-import { ENGINE, WAGON, track } from './sim'
+import { ENGINE, WAGON, vehiclePose, Route, stepZ } from './sim'
 
 const rubber = 0x1e2127,
   frame = 0x373538
@@ -52,7 +52,6 @@ export const windowMat = new T.MeshPhongMaterial({
   opacity: 0.116,
   depthWrite: false,
 })
-export const stepZ = 3.35
 
 function chassis(m: Model, length: number, engine = false, links?: Model[]) {
   const end = length / 2 - 0.63
@@ -107,7 +106,7 @@ function chassis(m: Model, length: number, engine = false, links?: Model[]) {
     screw.torus(0x524942, 0, -0.505, 0, 0.102, 0.037)
     screw.cyl(0xe8ad3a, 0, -0.311, 0.082, 0.019, 0.252, 'z')
     screw.finish()
-    if (links && a === (engine ? 1 : -1)) links.push(screw)
+    if (!engine || a === 1) links?.push(screw)
     for (let i = 0; i < 8; i++) {
       const ang = (PI * i) / 8
       m.cyl(
@@ -217,7 +216,8 @@ export function engine() {
   m.cyl(black, -0.427, 4.063, -0.815, 0.182, 0.048)
   m.box(0x90271c, 0, 3.167, 0.776, 0.424, 0.174, 0.393)
 
-  const doors: Model[] = []
+  const doors: Model[] = [],
+    panes: T.Mesh[] = []
   // Cab shell. Real openings give the driver an unobstructed side and rear view.
   m.box(0x47413b, 0, 1.542, 2.685, 2.886, 0.1, 2.81)
   for (const a of [-1, 1]) {
@@ -253,7 +253,8 @@ export function engine() {
       const d = zc < 3 ? 1.259 : 1.013
       const frame = zc < 3 ? m : door
       for (const h of [2.62, 3.785]) frame.box(rubber, a * 1.396, h, zc, 0.122, 0.048, d)
-      panel(frame, windowMat, a * 1.395, 3.201, zc, 0.007, 1.16, d)
+      const glass = panel(frame, windowMat, a * 1.395, 3.201, zc, 0.007, 1.16, d)
+      if (zc > 3) panes.push(glass)
     }
     door.box(0x9a2019, a * 1.461, 2.064, 3.35, 0.028, 1.051, 0.94)
     door.box(scarlet, a * 1.484, 2.065, 3.35, 0.025, 1.014, 0.893)
@@ -288,7 +289,7 @@ export function engine() {
   }
   hose.cyl(0xe5a334, 0, -0.108, 0, 0.055, 0.12, 'z')
   hose.finish()
-  return { m: m.finish(), wheels, link: links[0], hose, doors }
+  return { m: m.finish(), wheels, link: links[0], hose, doors, panes }
 }
 
 const boxPaint = 0x99462a,
@@ -360,11 +361,12 @@ export function boxcar() {
   ]
   m.profile(0x999ea4, arch, 0, 3.783, 0, 11.357)
   for (let i = -5; i <= 5; i++) m.profile(0x727982, arch, 0, 3.801, i * 1.125, 0.045)
-  return { m: m.finish(), wheels, door, handwheels, link: links[0] }
+  return { m: m.finish(), wheels, door, handwheels, link: links[0], tail: links[1] }
 }
 export function tanker() {
   const m = new Model()
-  chassis(m, WAGON)
+  const links: Model[] = []
+  chassis(m, WAGON, false, links)
   m.cyl(0xffdea6, 0, 2.635, 0, 1.316, 8.562, 'z', 16)
   for (const a of [-1, 1]) {
     m.part(new T.CylinderGeometry(0.897, 1.316, 0.56, 16), 0xf4cc8e, 0, 2.635, a * 4.559, 1, 1, 1, (a * PI) / 2)
@@ -385,11 +387,10 @@ export function tanker() {
   }
   m.box(iron, 0, 3.973, 0, 1.389, 0.091, 2.049)
   m.cyl(0xa88e6c, 0, 4.088, 0, 0.392, 0.177)
-  return m.finish()
+  return { m: m.finish(), link: links[0] }
 }
-export function place(m: T.Object3D, s: number, branch: boolean, base: number) {
-  const a = track(s - base, branch),
-    b = track(s + base, branch)
-  m.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2)
-  m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z)
+export function place(m: T.Object3D, s: number, branch: Route, base: number) {
+  const pose = vehiclePose(s, branch, base)
+  m.position.set(pose.x, 0, pose.z)
+  m.rotation.y = pose.yaw
 }

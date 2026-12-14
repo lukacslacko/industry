@@ -101,3 +101,59 @@ footer button:hover {filter:brightness(.92)}
   #drive button{height:46px}
   #bottom:has(#instruments[hidden]) #action {bottom:12px}
 }
+
+nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-weight:650}
+.choice{display:grid;grid-template-columns:1fr auto;gap:3px 8px;text-align:left;white-space:normal;width:100%;border-bottom:1px solid #b6b49e;padding:16px 4px}
+.choice strong{font-size:18px}
+.choice b{font-size:13px;color:#105e4d;align-self:center}
+.choice span{grid-column:1/-1;font-size:14px}
+.choice:hover,.choice:focus-visible{background:#eee6cf}
+#walk,#windows{position:absolute;display:flex;right:var(--pad);border-radius:8px;overflow:hidden;background:var(--night);box-shadow:0 2px 8px #191d2426;border:1px solid #fff2d52b}
+#walk{bottom:calc(var(--pad) + 6px)}
+#walk button{font-size:16px;padding:13px 22px;font-weight:600;touch-action:none}
+#walk button:active,#windows button[aria-pressed=true],#points[aria-pressed=true]{color:var(--gold);background:#325053}
+#windows{top:calc(var(--pad) + 102px)}
+#windows button{font-size:13px;font-weight:600;padding:9px 14px}
+#windows button+button{border-left:1px solid #fff3}
+#windows button:hover,#walk button:hover{background:#2d4c4d;color:var(--gold)}
+#waypoint{position:absolute;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 3px #1118)}
+#waypoint svg{stroke:#12292d;stroke-width:2;fill:var(--gold)}
+#waypoint circle{fill:#12292d}
+#waypoint.edge svg{transform:rotate(var(--angle))}
+#waypoint.edge path{d:path("M29 16 4 3 10 16 4 29Z")}
+#waypoint.edge circle{display:none}
+@media(max-width:720px){
+  nav button.jobs{padding:0 7px;font-size:12px}
+  #windows{top:94px}
+  #windows button{font-size:12px;padding:7px 10px}
+  #notice{top:135px}
+  #bottom:has(#instruments[hidden]) #action{bottom:63px}
+  #walk{bottom:var(--pad)}
+}
+@media(max-width:480px){
+  #top{flex-wrap:wrap-reverse}
+  nav{margin-left:auto}
+  #job{max-width:calc(100% - 112px)}
+  #look{top:114px}
+  #windows{top:152px}
+  #notice{top:190px}
+}
+#walk button+button{border-left:1px solid #fff3}
+#walk #inspect {color:var(--gold)}
+@media(max-width:950px){ #walk button{font-size:14px;padding:12px 15px} }
+
+@media(max-height:810px) {
+  dialog{padding:17px 24px}
+  h1{font-size:23px}
+  .head{padding-bottom:8px}
+  #content p{margin:9px 0}
+  #content svg{max-height:clamp(104px,21vh,160px)}
+  .entry{padding:6px 0}
+  footer{margin-top:13px}
+}
+@media(max-height:670px) {
+  dialog{padding:12px 20px}
+  .entry{padding:4px 0}
+  #content p{font-size:14px;margin:7px 0}
+  footer{position:sticky;bottom:-12px;padding:8px 0;background:var(--paper);margin:2px 0 0}
+}

@@ -1,10 +1,11 @@
-// Distances are measured along the selected route, increasing towards the works.
-// The two routes share all track south of the turnout at zero.
+// Distance in metres along the route increases towards the works.
+// The three routes share a common reversing neck up to J3.
 export const ENGINE = 11.6,
   WAGON = 12.4,
   LINK = (ENGINE + WAGON) / 2
 export const B17 = 40,
   DOCK = 106,
+  TANKER = 50.5,
   CROSSING = 70,
   LIMIT = 15
 export const CLEAR = -25,
@@ -13,49 +14,75 @@ export const CLEAR = -25,
   TOLERANCE = 1.2
 export const STEP = 1 / 60
 export const ROAD_CLEAR = CROSSING + ENGINE / 2 + 5.5
-const theta = 2 * Math.atan(9 / 29.5)
-const radius = 9 / (1 - Math.cos(theta))
-const halfArc = theta * radius
-export const curveEnd = halfArc * 2
+export const RETURN_CLEAR = CROSSING - LINK - WAGON / 2 - 5.5
+export const ASSEMBLY = TANKER - WAGON - LINK
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
+export const radius = (29.5 ** 2 + 9 ** 2) / 18
+export const J3 = -22
+function bend(start: number, offset: number) {
+  const angle = Math.acos(1 - Math.abs(offset) / (2 * radius))
+  return { start, offset, arc: angle * radius, length: 2 * radius * Math.sin(angle) }
+}
+const works = bend(0, -18)
+const departure = bend(J3, 5.45)
+export const curveEnd = works.arc * 2
+export type Route = boolean | 'three'
 
-/** A single source of geometry for the railheads, sleepers, axles and clearances. */
-export function track(s: number, branch = true, side = 0) {
+/** One alignment for railheads, sleepers, axles and clearances. */
+export function track(s: number, branch: Route = true, side = 0) {
   let x = 0,
     z = s,
     yaw = 0
-  if (branch && s > 0) {
-    if (s >= curveEnd) {
-      x = -18
-      z = 59 + s - curveEnd
+  const { start, offset, arc, length } = branch === 'three' ? departure : works
+  const d = s - start
+  if (branch && d > 0) {
+    if (d >= 2 * arc) {
+      x = offset
+      z = start + length + d - 2 * arc
     } else {
-      const second = s > halfArc
-      const angle = (second ? curveEnd - s : s) / radius
-      const offset = radius * (1 - Math.cos(angle)),
-        along = radius * Math.sin(angle)
-      x = second ? -18 + offset : -offset
-      z = second ? 59 - along : along
-      yaw = -angle
+      const second = d > arc
+      const angle = (second ? 2 * arc - d : d) / radius
+      const lateral = Math.sign(offset) * radius * (1 - Math.cos(angle))
+      const along = radius * Math.sin(angle)
+      x = second ? offset - lateral : lateral
+      z = start + (second ? length - along : along)
+      yaw = Math.sign(offset) * angle
     }
   }
   return { x: x + side * Math.cos(yaw), z: z - side * Math.sin(yaw), yaw }
 }
 
+export function vehiclePose(s: number, branch: Route, base: number) {
+  const a = track(s - base, branch),
+    b = track(s + base, branch)
+  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z) }
+}
+
+export const stepZ = 3.35
+export const roadZ = track(CROSSING).z
+export const cabinetZ = (pickup: boolean) => roadZ + (pickup ? 13.6 : -6.211)
+
+export type Job = 'delivery' | 'collection'
 export type Phase =
   | 'request'
   | 'approach'
+  | 'returnGate'
+  | 'neck'
   | 'draw'
   | 'setting'
   | 'shove'
   | 'protect'
   | 'spot'
+  | 'assemble'
   | 'withdraw'
   | 'done'
 export type Sim = ReturnType<typeof initial>
-export function initial() {
+export function initial(job: Job = 'delivery') {
+  const pickup = job === 'collection'
   return {
-    s: 20,
-    car: B17,
+    job,
+    s: pickup ? 83 : 20,
+    car: pickup ? DOCK : B17,
     v: 0,
     dir: 1,
     power: 0,
@@ -63,6 +90,7 @@ export function initial() {
     pressure: 1,
     phase: 'request' as Phase,
     coupled: false,
+    joined: false,
     handbrake: true,
     elapsed: 0,
     timer: 0,
@@ -72,14 +100,21 @@ export function initial() {
     traffic: [-58, 28, -103],
   }
 }
-export const onBranch = (s: Sim) => ['shove', 'protect', 'spot', 'withdraw', 'done'].includes(s.phase)
+export const collecting = (s: Sim) => s.job === 'collection'
+export const onThree = (s: Sim) => collecting(s) && ['assemble', 'withdraw', 'done'].includes(s.phase)
+export const onBranch = (s: Sim) =>
+  collecting(s) ? !onThree(s) : ['shove', 'protect', 'spot', 'withdraw', 'done'].includes(s.phase)
+export const route = (s: Sim): Route => (onThree(s) ? 'three' : onBranch(s))
 export const stopped = (s: Sim) => s.v === 0 && s.brake >= 0.5 && !s.power
 export const contact = (s: Sim) => Math.abs(s.s + LINK - s.car) < 0.0001
+export const atTanker = (s: Sim) => Math.abs(s.car + WAGON - TANKER) < 0.0001
 export const aligned = (s: Sim) => Math.abs(s.car - DOCK) <= TOLERANCE
 export const canMove = (s: Sim) =>
-  !['request', 'setting', 'protect', 'done'].includes(s.phase) && !(s.coupled && s.handbrake)
-export const endClear = (s: Sim) => s.s <= CLEAR
+  !['request', 'returnGate', 'neck', 'setting', 'protect', 'done'].includes(s.phase) &&
+  !(s.coupled && (s.handbrake || s.joined))
+export const endClear = (s: Sim) => s.s <= CLEAR + (collecting(s) ? J3 : 0)
 export const atCrossing = (s: Sim) => s.s >= STOP_LINE - 10
+const withdrawn = (s: Sim) => s.s <= (collecting(s) ? J3 - 10 : 85)
 
 export function target(s: Sim) {
   switch (s.phase) {
@@ -88,32 +123,40 @@ export function target(s: Sim) {
       return s.car - LINK
     case 'draw':
     case 'setting':
-      return -31
+      return -31 + (collecting(s) ? J3 : 0)
     case 'shove':
     case 'protect':
       return 39
     case 'spot':
       return SPOT
+    case 'assemble':
+      return ASSEMBLY
     case 'withdraw':
-      return 83
+      return collecting(s) ? J3 - 13 : 83
     default:
       return s.s
   }
 }
 export function direction(s: Sim) {
-  return s.phase === 'draw' || s.phase === 'withdraw' || (s.phase === 'spot' && s.s > SPOT + TOLERANCE) ? -1 : 1
+  return ['draw', 'withdraw', 'neck', 'returnGate'].includes(s.phase) ||
+    (s.phase === 'protect' && collecting(s)) ||
+    (s.phase === 'spot' && s.s > SPOT + TOLERANCE)
+    ? -1
+    : 1
 }
 export function inZone(s: Sim) {
   return (
     (s.phase === 'draw' && endClear(s)) ||
     (s.phase === 'shove' && atCrossing(s)) ||
     (s.phase === 'spot' && aligned(s)) ||
-    (s.phase === 'withdraw' && s.s <= 85)
+    (s.phase === 'assemble' && atTanker(s)) ||
+    (s.phase === 'withdraw' && withdrawn(s))
   )
 }
 export function radio(s: Sim) {
   if (!stopped(s)) return false
   if (s.phase === 'request') s.phase = 'approach'
+  else if (s.phase === 'neck') s.phase = 'draw'
   else if (s.phase === 'draw' && endClear(s)) {
     s.phase = 'setting'
     s.timer = 0
@@ -135,20 +178,22 @@ export function setBrake(s: Sim, value = 1) {
   s.brake = clamp(value, 0, 1)
   if (s.brake) s.power = 0
 }
+
 export function groundAction(s: Sim) {
   if (!stopped(s)) return false
   if (s.phase === 'approach' && contact(s)) {
     if (!s.coupled) s.coupled = true
     else {
       s.handbrake = false
-      s.phase = 'draw'
+      s.phase = collecting(s) ? 'returnGate' : 'draw'
     }
-  } else if (s.phase === 'shove' && atCrossing(s)) {
+  } else if ((s.phase === 'shove' && atCrossing(s)) || s.phase === 'returnGate') {
     s.phase = 'protect'
     s.timer = 0
     s.heldRoad = true
-  } else if (s.phase === 'spot' && aligned(s)) {
-    if (!s.handbrake) s.handbrake = true
+  } else if ((s.phase === 'spot' && aligned(s)) || (s.phase === 'assemble' && atTanker(s))) {
+    if (s.phase === 'assemble' && !s.joined) s.joined = true
+    else if (!s.handbrake) s.handbrake = true
     else {
       s.coupled = false
       s.phase = 'withdraw'
@@ -158,9 +203,10 @@ export function groundAction(s: Sim) {
 }
 export function speedLimit(s: Sim) {
   if (s.phase === 'approach') return 3
-  if (s.phase === 'withdraw') return 6
+  if (s.phase === 'withdraw' && !collecting(s)) return 6
+  if (s.phase === 'assemble') return clamp(3 + (ASSEMBLY - s.s - 6) * 0.61, 3, LIMIT)
   if (s.phase === 'spot') return clamp(2.5 + (Math.abs(s.s - SPOT) - 4) * 0.55, 2.5, LIMIT)
-  if (s.phase === 'shove' || s.phase === 'draw') return clamp(6 + Math.abs(s.s - target(s)) * 0.5, 6, LIMIT)
+  if (['shove', 'draw', 'withdraw'].includes(s.phase)) return clamp(6 + Math.abs(s.s - target(s)) * 0.5, 6, LIMIT)
   return LIMIT
 }
 
@@ -182,12 +228,18 @@ export function tick(s: Sim) {
   }
   if (s.phase === 'done') return
   const roadClear = s.traffic.every((x, i) => Math.abs(x + 18) > 4.8 + lengths[i] / 2)
-  if (s.phase === 'setting' && s.timer >= 2.2) s.phase = 'shove'
-  if (s.phase === 'protect' && roadClear && s.timer >= 2.8) s.phase = 'spot'
-  if (s.heldRoad && s.s > ROAD_CLEAR) s.heldRoad = false
+
+  const pickup = collecting(s)
+  if (s.phase === 'setting' && s.timer >= 2.2) s.phase = pickup ? 'assemble' : 'shove'
+  if (s.phase === 'protect' && roadClear && s.timer >= 2.8) s.phase = pickup ? 'neck' : 'spot'
+  // On the return, the trailing buffers of B17 must also be clear.
+  if (s.heldRoad && (pickup ? s.s < RETURN_CLEAR : s.s > ROAD_CLEAR)) {
+    s.heldRoad = false
+    s.timer = 0
+  }
   if (s.phase === 'withdraw') {
-    s.door = Math.min(1, s.door + STEP * 0.46)
-    if (s.s <= 85 && stopped(s)) {
+    if (!pickup) s.door = Math.min(1, s.door + STEP * 0.46)
+    if (withdrawn(s) && stopped(s)) {
       s.phase = 'done'
       s.timer = 0
       return
@@ -204,24 +256,26 @@ export function tick(s: Sim) {
   s.s += s.v * STEP
 
   // Buffer contact and the physical / authority limits take priority over input.
-  let lo = -47,
-    hi = STOP_LINE
+
+  let lo = pickup ? -59 : -47,
+    hi = pickup ? SPOT : STOP_LINE
   if (s.phase === 'approach') {
-    lo = 9
+    lo = pickup ? ROAD_CLEAR : 9
     hi = s.car - LINK
   }
-  if (s.phase === 'draw') hi = B17 - LINK
+  if (s.phase === 'draw') hi = pickup ? (s.heldRoad ? SPOT : RETURN_CLEAR) : B17 - LINK
   if (s.phase === 'spot') {
     lo = s.heldRoad ? STOP_LINE - 12 : ROAD_CLEAR
     hi = SPOT + 6
   }
+  if (s.phase === 'assemble') hi = ASSEMBLY
   if (s.phase === 'withdraw') {
-    lo = ROAD_CLEAR
+    if (!pickup) lo = ROAD_CLEAR
     hi = s.car - LINK
   }
   if (s.s < lo || s.s > hi) {
     s.s = clamp(s.s, lo, hi)
-    if (!(s.phase === 'approach' && s.dir === 1)) s.holds++
+    if (!(['approach', 'assemble'].includes(s.phase) && s.dir === 1)) s.holds++
     s.v = 0
     setBrake(s)
   }

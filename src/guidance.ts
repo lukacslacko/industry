@@ -1,43 +1,73 @@
-import { Sim, target, contact, stopped, direction, inZone } from './sim'
+import {
+  Sim,
+  target,
+  contact,
+  stopped,
+  direction,
+  inZone,
+  collecting,
+  route,
+  track,
+  TANKER,
+  Phase,
+  atTanker,
+} from './sim'
 import { work, Player } from './player'
 
 export type Guide = { objective: string; key: string; hint: string; metres?: number }
 export function guide(s: Sim, p: Player): Guide {
-  const stage = s.phase
+  const stage = s.phase,
+    pickup = collecting(s)
   const objectives = {
-    request: 'Track 2 → Warehouse W',
-    approach: contact(s) ? 'Couple B17' : 'Approach B17',
-    draw: 'Pull clear of the points',
-    setting: 'Setting the warehouse route',
+    request: pickup ? 'Warehouse W → Track 3' : 'Track 2 → Warehouse W',
+    approach: contact(s) ? (s.coupled ? 'Release B17’s handbrake' : 'Couple B17') : 'Approach B17',
+    returnGate: 'Protect the crossing',
+    neck: 'Request the reversing neck',
+    draw: pickup ? 'Pull clear of J3' : 'Pull clear of the points',
+    setting: pickup ? 'Setting track 3' : 'Setting the warehouse route',
     shove: 'Stop before the crossing',
     protect: 'Securing the crossing',
     spot: 'Align B17 at warehouse W',
-    withdraw: 'Pull clear of the platform',
-    done: 'B17 delivered to warehouse W',
+    assemble: s.joined ? 'Secure B17 and detach' : atTanker(s) ? 'Couple B17 to T21' : 'Push B17 up to T21',
+    withdraw: pickup ? 'Pull the diesel clear of J3' : 'Pull clear of the platform',
+    done: pickup ? 'B17 and T21 on track 3' : 'B17 delivered to warehouse W',
   }
-  const objective = objectives[stage]
+  let objective = objectives[stage]
   const action = (key: string, hint: string, metres?: number): Guide => ({ objective, key, hint, metres })
-  if (stage === 'done') return action('KeyO', 'Delivery record')
-  if (p.busy) return action('', p.seated ? 'Boarding' : 'On foot')
+  if (stage === 'done') return action('KeyO', pickup ? 'Departure record' : 'Delivery record')
+  if (p.busy) return action('', p.seated ? 'Boarding' : 'Climbing down')
   if (stage === 'protect' || stage === 'setting')
     return action('', stage === 'protect' ? 'Wait for the road to clear' : 'Wait for the signal')
   const todo = work(s)
   if (!p.seated) {
-    if (todo) {
-      if (!p.near(todo, s)) return action('KeyE', todo === 'gate' ? 'Go to the crossing' : 'Go to B17')
-      const text = {
-        couple: 'Couple B17 and connect air',
-        release: 'Release handbrake',
-        gate: 'Stop traffic and open gate',
-        secure: 'Set handbrake',
-        split: 'Uncouple B17',
-      }
-      return action('KeyE', text[todo])
+    if (p.outside) return action('KeyC', 'Return to first person')
+    const dest = todo ?? 'ladder'
+    const names = {
+      ladder: 'cab ladder',
+      gate: 'crossing controls',
+      couple: 'coupling',
+      join: 'T21 coupling',
+      release: 'handbrake',
+      secure: 'handbrake',
+      split: 'diesel coupling',
     }
-    return action('KeyE', 'Board the shunter')
+    if (!p.near(dest, s)) {
+      objective = 'Walk to the ' + names[dest]
+      return action('KeyQ', 'Face ' + names[dest], p.distance(dest, s))
+    }
+    const text = {
+      couple: 'Couple B17 and connect air',
+      release: 'Release handbrake',
+      gate: pickup ? 'Stop road traffic' : 'Stop traffic and open gate',
+      secure: 'Set handbrake',
+      split: 'Uncouple the diesel',
+      join: 'Couple B17 and T21',
+      ladder: 'Board the shunter',
+    }
+    return action('KeyE', text[dest])
   }
-  if (stage === 'request')
-    return stopped(s) ? action('KeyR', 'Radio for track 2') : action('Space', 'Set the brake')
+  if (stage === 'neck') return action('KeyR', 'Request neck S3')
+  if (stage === 'request') return action('KeyR', pickup ? 'Request B17 release' : 'Radio for track 2')
   if (!stopped(s) && (inZone(s) || todo || (s.v === 0 && !s.power))) {
     return action(
       s.brake === 1 ? '' : 'Space',
@@ -45,8 +75,8 @@ export function guide(s: Sim, p: Player): Guide {
       Math.abs(s.s - target(s)),
     )
   }
-  if (todo) return action('KeyE', todo === 'gate' ? 'Climb down at crossing' : 'Climb down at B17')
-  if (inZone(s) && stage === 'draw') return action('KeyR', 'Request route to W')
+  if (todo) return action('KeyE', 'Climb down')
+  if (inZone(s) && stage === 'draw') return action('KeyR', pickup ? 'Request track 3' : 'Request route to W')
   const d = Math.abs(s.s - target(s))
   if (direction(s) !== s.dir) {
     if (!stopped(s)) return action('Space', 'Stop to change direction', d)
@@ -57,86 +87,127 @@ export function guide(s: Sim, p: Player): Guide {
   if (stage === 'approach' && !contact(s)) return action('', 'Close the buffer gap', d)
   if (stage === 'spot' && d < 3) return action('', 'Watch the door mark', d)
   if (s.power < 3 && d > 16) return action('KeyW', 'Increase power', d)
-  if (!p.outside && s.dir === 1 && s.coupled) return action('KeyC', 'View leading wagon', d)
-  if (!p.outside && p.rear !== (s.dir === 1)) return action('KeyF', p.rear ? 'Look ahead' : 'Look back', d)
+
+  if (stage === 'assemble' && d < 8) return action('', 'Close the buffer gap', d)
+  if (!p.external && Math.abs(p.stance) < 2 && s.dir === 1 && s.coupled)
+    return action('KeyC', 'View leading wagon', d)
+  if (!p.external && p.rear !== (s.dir === 1)) return action('KeyF', p.rear ? 'Look ahead' : 'Look back', d)
   return action(
     '',
     stage === 'spot'
       ? 'Approaching the platform'
       : stage === 'withdraw'
         ? 'Withdrawing'
-        : 'Approaching the stop mark',
+        : stage === 'assemble'
+          ? 'Approaching T21'
+          : 'Approaching the stop mark',
     d,
   )
 }
 
+// Project the same three track alignments used by the game onto the order.
+function diagram(s: Sim) {
+  const point = (at: number, branch: ReturnType<typeof route>) => {
+    const p = track(at, branch)
+    return { x: 145 + p.z * 2.12, y: 94 + p.x * (p.x > 0 ? 7.8 : 3) }
+  }
+  const line = (branch: ReturnType<typeof route>, end: number) => {
+    let path = ''
+    for (let i = -60; i <= end; i++) {
+      const { x, y } = point(i, branch)
+      path += (i === -60 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1)
+    }
+    return path
+  }
+  const rolling = (at: number, branch: ReturnType<typeof route>, color: string, length: number) => {
+    const { x, y } = point(at, branch),
+      a = point(at - 1, branch),
+      b = point(at + 1, branch)
+    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
+    return `<rect fill="${color}" transform="translate(${x} ${y}) rotate(${angle})" x="${-length / 2}" y="-6" width="${length}" height="12" rx="2"/>`
+  }
+  const current = route(s)
+  return `<svg viewBox="0 0 408 160" role="img" aria-label="Yard diagram. The current route is highlighted.">
+    <path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="12" d="M286 9V150"/>
+    <g stroke="#8d816f" stroke-width="4" fill="none">
+      <path d="${line(false, 112)}${line(true, 116)}${line('three', 112)}"/>
+      <path stroke="#116458" d="${line(current, current === true ? 116 : 112)}"/>
+    </g>
+    <path stroke="#bf8839" stroke-width="6" d="M319 29H388"/>
+    <text x="17" y="78">Neck</text><text x="85" y="76">J3</text><text x="140" y="115">J</text>
+    <text x="329" y="116">Track 2</text><text x="329" y="155">Track 3</text>
+    <text x="233" y="21">Road</text><text x="316" y="18">Warehouse</text>
+    ${rolling(s.s, current, '#bc3725', 23)}
+    ${rolling(s.car, current, '#7e3d21', 24)}
+    ${rolling(TANKER, 'three', '#c38121', 24)}
+  </svg>`
+}
 export function order(s: Sim) {
-  const stage = ['request', 'approach', 'draw', 'setting', 'shove', 'protect', 'spot', 'withdraw', 'done'].indexOf(
-    s.phase,
-  )
-  const row = (label: string, step: number) =>
-    '<div class="entry ' +
-    (stage > step ? 'done' : stage === step ? 'active' : '') +
-    '"><strong>' +
-    label +
-    '</strong><span>' +
-    (stage > step ? '✓' : step === stage ? 'Current' : '') +
-    '</span></div>'
-  const toX = (pos: number) => 73 + (pos + 31) * 2.13
-  const trackY = (pos: number) => (stage >= 4 ? Math.max(41, 100 - (Math.max(0, pos) / 61) * 59) : 100)
-  const carY = trackY(s.car),
-    locoY = trackY(s.s)
+  const pickup = collecting(s)
+  const tasks: [string, Phase[]][] = pickup
+    ? [
+        ['Request B17 and couple up', ['request', 'approach']],
+        ['Stop road traffic at the W cabinet', ['returnGate', 'protect']],
+        ['Radio for the neck and pull clear of J3', ['neck', 'draw']],
+        ['Request track 3 and push up to T21', ['setting', 'assemble']],
+        ['Join the wagons, secure B17 and split', []],
+        ['Withdraw the diesel past J3', ['withdraw']],
+      ]
+    : [
+        ['Request permission for track 2', ['request']],
+        ['Couple B17 and release its handbrake', ['approach']],
+        ['Draw into the neck and request W', ['draw', 'setting']],
+        ['Stop for the road and open the gate', ['shove', 'protect']],
+        ['Spot the side door, secure and detach', ['spot']],
+        ['Withdraw the diesel from the dock', ['withdraw']],
+      ]
+  const done = s.phase === 'done'
+  const stage = done
+    ? tasks.length
+    : s.phase === 'assemble' && atTanker(s)
+      ? 4
+      : tasks.findIndex(([, phases]) => phases.includes(s.phase))
+  const rows = tasks
+    .map(
+      ([label], i) =>
+        `<div class="entry ${stage > i ? 'done' : stage === i ? 'active' : ''}"><strong>${label}</strong><span>${stage > i ? '✓' : stage === i ? 'Current' : ''}</span></div>`,
+    )
+    .join('')
+  const manifest = pickup
+    ? '<strong>Warehouse W → Track 3</strong><br>B17 · 6 outbound pallets · T21 empty<br>The crew has removed the bridge and closed the side door.'
+    : '<strong>Gömöri · Track 2</strong><br>B17 · 8 pallets of packaging · Warehouse W'
+  const record = pickup ? 'B17 and empty T21 coupled on track 3.' : 'Warehouse crew accepted B17.'
   return (
-    '<p><strong>Gömöri · Track 2</strong><br>B17 · 8 pallets of packaging · Warehouse W</p>' +
-    '<svg viewBox="0 0 408 130" aria-label="Route from track 2 via the reversing neck to the warehouse">' +
-    '<path fill="none" stroke="#746552" stroke-width="4" d="M22 100H385M139 100C199 100 217 41 274 41H381"/>' +
-    '<path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="12" d="M288 9V84"/>' +
-    '<path stroke="#116458" stroke-width="4" fill="none" d="M22 100H139' +
-    (stage < 4 ? 'H385' : 'C199 100 217 41 274 41H381') +
-    '"/>' +
-    '<path stroke="#bf8839" stroke-width="6" d="M319 29H382"/>' +
-    '<text x="23" y="83">Neck S</text><text x="132" y="121">J</text><text x="321" y="120">Track 2</text><text x="224" y="21">Road</text><text x="314" y="18">Warehouse</text>' +
-    '<rect fill="#bc3725" x="' +
-    (toX(s.s) - 12) +
-    '" y="' +
-    (locoY - 7) +
-    '" width="24" height="14" rx="3"/>' +
-    '<rect fill="#7e3d21" x="' +
-    (toX(s.car) - 11.5) +
-    '" y="' +
-    (carY - 7) +
-    '" width="24" height="14" rx="2"/></svg>' +
-    row('Request permission for track 2', 0) +
-    row('Couple B17 and release its handbrake', 1) +
-    row('Draw into the neck and request W', 2) +
-    row('Stop for the road and open the gate', 4) +
-    row('Spot the side door, secure and detach', 6) +
-    row('Withdraw the diesel from the dock', 7) +
-    (stage === 8
-      ? '<p>Warehouse crew accepted B17. Delivery time <b>' +
-        Math.floor(s.elapsed / 60) +
-        ' min ' +
-        Math.floor(s.elapsed % 60) +
-        ' s</b>.</p>'
-      : '<p>Red marks the diesel. Brown marks B17. Stop with the entire cut clear before changing routes.</p>')
+    '<p>' +
+    manifest +
+    '</p>' +
+    diagram(s) +
+    rows +
+    (done
+      ? `<p>${record} <b>${Math.floor(s.elapsed / 60)} min ${Math.floor(s.elapsed % 60)} s</b></p>`
+      : '<p>Red marks the diesel, brown B17 and gold T21. The green line shows the current route.</p>')
   )
 }
 export const help =
   [
-    ['Next ground action or board', 'E'],
+    ['Board or work within reach', 'E'],
+    ['Face or inspect the next task', 'Q'],
     ['Radio', 'R'],
     ['Power up / down', 'W / S'],
     ['Brake to a stop', 'Space'],
     ['Change direction at rest', 'X'],
-    ['Walk on foot', 'W A S D'],
+    ['Walk / walk faster', 'W A S D / Shift'],
     ['Look around', 'Drag or arrows'],
-    ['Lean in the cab', 'A / D'],
+    ['Step to a side window', 'A / D'],
+    ['Lean out', 'Hold or tap twice'],
+    ['Return to the desk', 'Z'],
+    ['Inspect route points from cab', 'V'],
     ['Front / rear window', 'F'],
     ['Cab / outside view', 'C'],
     ['Zoom outside', 'Scroll'],
     ['Climb down', 'G'],
     ['Horn / sound', 'B / M'],
-    ['Order / pause', 'O / Esc'],
+    ['Jobs / order / pause', 'J / O / Esc'],
   ]
     .map(([a, b]) => '<div class="entry"><span>' + a + '</span><strong>' + b + '</strong></div>')
     .join('') +

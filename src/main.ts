@@ -6,12 +6,12 @@ import {
   setPower,
   setBrake,
   reverse,
-  groundAction,
   radio,
   stopped,
   clamp,
   speedLimit,
-  onBranch,
+  type Job,
+  collecting,
   STEP,
 } from './sim'
 import { Player, work } from './player'
@@ -37,7 +37,8 @@ const world = init()
 const sound = new Sound()
 const s = initial()
 world.update(s)
-let p = new Player(world.camera, world.loco, world.car)
+const driver = () => new Player(world.camera, world.loco, world.car, world.tank, s)
+let p = driver()
 const keys = new Set<string>()
 const panel = el<HTMLDialogElement>('panel'),
   action = el<HTMLButtonElement>('action')
@@ -51,54 +52,104 @@ function note(text: string, duration = 2.4) {
   fill(el('notice'), text)
   noticeTime = duration
 }
-const saveKey = 'industry/order-07/v1'
+
+const number = (job: Job) => (job === 'collection' ? '08' : '07')
+const saveKey = (job: Job) => 'industry/order-' + number(job) + '/v1'
+const activeKey = 'industry/last-order'
 function save() {
   try {
-    if (s.phase === 'request') return
-    if (s.phase === 'done') localStorage.removeItem(saveKey)
-    else localStorage.setItem(saveKey, JSON.stringify({ sim: s, seated: p.seated }))
+    localStorage.setItem(activeKey, s.job)
+    if (s.phase === 'done' || s.phase === 'request') localStorage.removeItem(saveKey(s.job))
+    else
+      localStorage.setItem(
+        saveKey(s.job),
+        JSON.stringify({
+          sim: s,
+          seated: p.seated,
+          position: p.pos.toArray(),
+          yaw: p.yaw,
+          pitch: p.pitch,
+          stance: p.stance,
+        }),
+      )
   } catch {
-    /* Storage may be blocked in private browsing. */
+    /* Private mode. */
   }
   lastSave = s.elapsed
 }
-function restore() {
+function snapshot(job: Job) {
   try {
-    const raw = localStorage.getItem(saveKey)
+    const raw = localStorage.getItem(saveKey(job))
     if (!raw) return
-    const { sim, seated } = JSON.parse(raw)
+    const data = JSON.parse(raw)
+    // Older order 07 saves predate the second job and wagon-to-wagon coupling.
+    const sim = { job: 'delivery', joined: false, ...data.sim }
     if (
-      !sim ||
+      sim.job !== job ||
       !Object.keys(initial()).every((k) => typeof sim[k] === typeof s[k as keyof typeof s]) ||
-      !['approach', 'draw', 'setting', 'shove', 'protect', 'spot', 'withdraw'].includes(sim.phase) ||
+      ![
+        'approach',
+        'draw',
+        'returnGate',
+        'neck',
+        'setting',
+        'shove',
+        'protect',
+        'spot',
+        'assemble',
+        'withdraw',
+      ].includes(sim.phase) ||
       !Array.isArray(sim.traffic) ||
       sim.traffic.length !== 3 ||
       !sim.traffic.every(Number.isFinite)
     )
       return
-    Object.assign(s, sim)
-    world.update(s)
-    p.board(s, true)
-    p.update(0, s, keys)
-    if (!seated && stopped(s)) p.leave(s, work(s))
-    openPanel('saved')
+    return { ...data, sim }
   } catch {
-    /* New shifts also work without a saved order. */
+    return
   }
 }
-function restart() {
+function startJob(job: Job, resume = true) {
   closePanel()
-  Object.assign(s, initial())
-  accumulated = 0
-  noticeTime = 0
+  const data = resume ? snapshot(job) : undefined
+  Object.assign(s, initial(job), data?.sim)
+  accumulated = noticeTime = 0
+  lastSave = s.elapsed
   world.update(s)
-  p = new Player(world.camera, world.loco, world.car)
-  lastSave = 0
-  try {
-    localStorage.removeItem(saveKey)
-  } catch {
-    /* No stored shift. */
+  p = driver()
+  document.title = 'Industry · Order ' + number(job)
+  fill(el('orderNumber'), 'Order ' + number(job))
+  if (data) {
+    if (data.seated || !stopped(s)) p.board(s, true)
+    else {
+      p.pos.copy(p.destination('ladder', s))
+      if (Array.isArray(data.position) && data.position.length === 3 && data.position.every(Number.isFinite))
+        p.pos.fromArray(data.position)
+      p.fov = 65
+    }
+    if (Number.isFinite(data.yaw) && Number.isFinite(data.pitch)) {
+      p.yaw = data.yaw
+      p.pitch = data.pitch
+      if (p.seated && [-2, -1, 0, 1, 2].includes(data.stance)) p.stance = data.stance
+    }
   }
+  p.update(0, s, keys)
+  world.cabDoor(p.side(s), p.doorOpen, p.headX)
+  save()
+  if (data) {
+    world.renderer.render(world.scene, world.camera)
+    hud()
+    openPanel('saved')
+  }
+}
+function restore() {
+  let job: Job = 'delivery'
+  try {
+    if (localStorage.getItem(activeKey) === 'collection') job = 'collection'
+  } catch {
+    /* use order 07 */
+  }
+  startJob(job)
 }
 function closePanel() {
   panel.close()
@@ -106,39 +157,70 @@ function closePanel() {
   lastTime = performance.now()
   sound.update(s, false)
 }
-type Sheet = 'order' | 'controls' | 'pause' | 'restart' | 'saved'
+
+type Sheet = 'order' | 'controls' | 'pause' | 'restart' | 'saved' | 'jobs'
 function openPanel(type: Sheet) {
-  const done = s.phase === 'done'
+  const done = s.phase === 'done',
+    pickup = collecting(s)
+  const current = 'Order ' + number(s.job)
   const titles = {
-    order: done ? 'Delivery record' : 'Shunting order 07',
+    order: done ? (pickup ? 'Departure record' : 'Delivery record') : 'Shunting order ' + number(s.job),
     controls: 'Controls',
     pause: 'Paused',
-    restart: 'Restart order 07?',
+    restart: 'Restart order ' + number(s.job) + '?',
     saved: 'Saved shift',
-  }
-  const content = {
-    order: order(s),
-    controls: help,
-    pause: '<p>' + guide(s, p).objective + '</p><p>Order 07 · B17 · Warehouse W</p>',
-    restart: '<p>Restarting clears your progress on this delivery.</p>',
-    saved: order(s),
+    jobs: 'Shunting jobs',
   }
   fill(el('heading'), titles[type])
-  el('content').innerHTML = content[type]
+  const content = el('content')
+  const list = type === 'jobs'
+  if (list) {
+    content.innerHTML = ''
+    for (const job of ['delivery', 'collection'] as const) {
+      const button = document.createElement('button')
+      button.className = 'choice'
+      const active = job === s.job
+      const status = active ? (done ? 'Complete' : 'Current') : snapshot(job) ? 'Resume' : 'Start'
+      const title = job === 'delivery' ? 'Deliver B17' : 'Collect B17'
+      const desc =
+        job === 'delivery' ? 'Track 2 → Warehouse W · 8 pallets' : 'Warehouse W → Track 3 · Couple to T21'
+      button.innerHTML = `<strong>${number(job)} · ${title}</strong><b>${status}</b><span>${desc}</span>`
+      button.onclick = () => (active ? closePanel() : startJob(job))
+      content.append(button)
+    }
+  } else
+    content.innerHTML =
+      type === 'controls'
+        ? help
+        : type === 'pause'
+          ? '<p>' + current + ' · ' + guide(s, p).objective + '</p>'
+          : type === 'restart'
+            ? '<p>This clears your progress on ' + current + '.</p>'
+            : order(s)
+  const next = done && type === 'order' && !pickup
   fill(
     primary,
-    type === 'restart' ? 'Restart' : type === 'controls' ? 'Close' : done ? 'View warehouse' : 'Resume',
+    type === 'restart'
+      ? 'Restart'
+      : type === 'controls' || list
+        ? 'Close'
+        : next
+          ? 'Collect B17'
+          : done
+            ? 'Return to yard'
+            : 'Resume',
   )
-  primary.onclick = type === 'restart' ? restart : closePanel
+  primary.onclick =
+    type === 'restart' ? () => startJob(s.job, false) : next ? () => startJob('collection') : closePanel
   secondary.hidden = false
   if (type === 'restart') {
     fill(secondary, 'Cancel')
     secondary.onclick = closePanel
-  } else if (type === 'pause' || type === 'saved' || done) {
+  } else if (type === 'pause' || type === 'saved' || list || done) {
     fill(secondary, 'Restart order')
-    secondary.onclick = done ? restart : () => openPanel('restart')
+    secondary.onclick = done ? () => startJob(s.job, false) : () => openPanel('restart')
   } else {
-    fill(secondary, type === 'order' ? 'Controls' : 'Order 07')
+    fill(secondary, type === 'order' ? 'Controls' : current)
     secondary.onclick = () => openPanel(type === 'order' ? 'controls' : 'order')
   }
   keys.clear()
@@ -161,8 +243,8 @@ function power(notch: number) {
   else
     note(
       s.phase === 'request'
-        ? 'Request track 2 by radio.'
-        : s.handbrake
+        ? 'Call by radio first.'
+        : s.handbrake && s.coupled
           ? 'Release B17’s handbrake first.'
           : 'Wait for the route.',
     )
@@ -170,7 +252,8 @@ function power(notch: number) {
 function respond(code: string) {
   sound.start()
   if (panel.open) {
-    if (['Escape', 'KeyO', 'KeyH'].includes(code)) closePanel()
+    if (code === 'KeyJ' && el('heading').textContent !== 'Shunting jobs') openPanel('jobs')
+    else if (['Escape', 'KeyO', 'KeyH', 'KeyJ'].includes(code)) closePanel()
     return
   }
   if (code === 'KeyM') {
@@ -184,29 +267,48 @@ function respond(code: string) {
   if (code === 'KeyO') return openPanel('order')
   if (p.busy) return
   if (code === 'KeyC') return p.toggle()
-  if (p.dock) return
+
+  if (code === 'KeyJ') return openPanel('jobs')
+  if (s.phase === 'done') return
   const task = work(s)
   if (!p.seated) {
+    const dest = task ?? 'ladder'
+    if (code === 'KeyQ') return p.face(dest, s)
     if (code !== 'KeyE') return
+    if (p.outside) return p.toggle()
+    if (s.phase === 'protect') return note('Wait for the road to clear.')
+    if (!p.near(dest, s)) return note('Walk closer. Q faces the marker.')
     if (!task) {
       p.board(s)
+      save()
       return
     }
-    if (!p.near(task, s)) return p.approach(task, s)
-    if (groundAction(s)) {
+    if (p.operate(s)) {
       sound.tone(184, 0.18)
       sound.tone(77, 0.32)
-      const next = work(s)
-      if (next) p.approach(next, s)
       save()
     }
     return
   }
   switch (code) {
+    case 'KeyV':
+      return p.togglePoints()
+    case 'KeyA':
+    case 'KeyD':
+      return p.shift(code === 'KeyA' ? -1 : 1, keys.has('ShiftLeft') || keys.has('ShiftRight'))
+    case 'KeyZ':
+      return p.shift(0)
+    case 'LeftWindow':
+      return p.shift(-1, true)
+    case 'RightWindow':
+      return p.shift(1, true)
     case 'KeyG':
     case 'KeyE':
       if (!stopped(s)) return note('Stop and set the brake to climb down.')
-      p.leave(s, task)
+      if (s.phase === 'setting') return note('Wait for the signal.')
+      if (!p.canLeave(s)) return note('Move the cab clear of the crossing.')
+      p.leave(s)
+      save()
       return
     case 'KeyW':
       power(s.power + 1)
@@ -231,8 +333,15 @@ function respond(code: string) {
     case 'KeyR':
       if (radio(s)) {
         sound.tone(774, 0.14)
+
         note(
-          s.phase === 'approach' ? 'Track 2 clear. Press F to look back.' : 'Points J → W. Wait for the signal.',
+          s.phase === 'approach'
+            ? collecting(s)
+              ? 'B17 released. Check the rear window.'
+              : 'Track 2 clear. Press F to look back.'
+            : s.phase === 'draw'
+              ? 'Neck S3 clear.'
+              : 'Setting points. Wait for the signal.',
         )
         save()
       } else note('Stop clear of the points before calling.')
@@ -248,10 +357,10 @@ window.addEventListener('keydown', (e) => {
     e.altKey ||
     e.ctrlKey ||
     e.metaKey ||
-    !/^(Key[WASDEGRCOHXFBM]|Arrow(Up|Down|Left|Right)|ShiftLeft|Space|Escape)$/.test(e.code)
+    !/^(Key[WASDEGRCOHXFBMJZQV]|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(e.code)
   )
     return
-  if (panel.open && !['KeyO', 'Escape', 'KeyH'].includes(e.code)) return
+  if (panel.open && !['KeyO', 'Escape', 'KeyH', 'KeyJ'].includes(e.code)) return
   e.preventDefault()
   if (e.repeat) return
   keys.add(e.code)
@@ -263,7 +372,7 @@ window.addEventListener('blur', () => {
   if (!panel.open && (s.power || s.v)) openPanel('pause')
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !panel.open && s.phase !== 'request' && !p.dock) openPanel('pause')
+  if (document.hidden && !panel.open && s.phase !== 'request' && s.phase !== 'done') openPanel('pause')
 })
 window.addEventListener('pagehide', save)
 
@@ -271,7 +380,7 @@ const ray = new Raycaster(),
   mouse = new Vector2()
 const tooltip = el('tooltip')
 function picked(e: PointerEvent) {
-  if (!p.seated || p.busy || p.outside || panel.open) return
+  if (!p.seated || p.busy || p.external || Math.abs(p.headX) > 1.29 || panel.open) return
   mouse.set((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight)
   ray.setFromCamera(mouse, world.camera)
   const first = ray.intersectObjects(world.controls.targets, false)[0]
@@ -353,24 +462,64 @@ canvas.onwheel = (e) => {
 
 const caption = action.querySelector('b')!,
   key = action.querySelector('kbd')!
-const look = el('look').querySelector('button')!
+
+const forward = el('forward')
+forward.onpointerdown = (e) => {
+  forward.setPointerCapture(e.pointerId)
+  keys.add('KeyW')
+}
+forward.onlostpointercapture = () => keys.delete('KeyW')
+const marker = el('waypoint')
+function waypoint(walking: boolean) {
+  const dest = work(s) ?? 'ladder'
+  marker.hidden = !walking || p.near(dest, s)
+  if (marker.hidden) return
+  const point = p.destination(dest, s)
+  point.y = 0.72
+  const local = world.camera.worldToLocal(point)
+  const behind = local.z > 0
+  local.z = -Math.max(0.01, Math.abs(local.z))
+  local.applyMatrix4(world.camera.projectionMatrix)
+  const x = clamp(local.x, -0.9, 0.9),
+    y = clamp(local.y, -0.6, 0.58)
+  marker.style.left = 50 + 50 * (behind ? (x > 0 ? 0.9 : -0.9) : x) + '%'
+  marker.style.top = 50 - 50 * (behind ? 0 : y) + '%'
+  marker.classList.toggle('edge', behind || x !== local.x || y !== local.y)
+  const angle = behind
+    ? x > 0
+      ? 0
+      : 180
+    : (Math.atan2(-local.y * innerHeight, local.x * innerWidth) * 180) / Math.PI
+  marker.style.setProperty('--angle', angle + 'deg')
+}
+const look = el('turn')
 function hud() {
   const { objective, key: code, hint, metres } = guide(s, p)
-  const driving = p.seated && !p.busy
+  const done = s.phase === 'done'
+  const driving = p.seated && !p.busy && !done
+  const walking = !p.seated && !p.busy && !p.outside && !done
   fill(el('objective'), objective)
   el('distance').hidden = metres === undefined
   if (metres !== undefined) fill(el('distance'), metres.toFixed(metres < 10 ? 1 : 0) + ' m')
   el('drive').hidden = el('instruments').hidden = el('look').hidden = !driving
-  el('groundhelp').hidden = p.seated || p.busy || p.dock || p.outside || !!work(s)
-  el('notice').hidden = noticeTime <= 0 || p.busy || p.dock
-  if (!driving || p.outside) tooltip.hidden = true
+  el('windows').hidden = !driving || p.external
+  el('groundhelp').hidden = el('walk').hidden = !walking
+  const task = work(s)
+  el('inspect').hidden = !walking || !task || !p.near(task, s)
+  waypoint(walking)
+  el('notice').hidden = noticeTime <= 0 || p.busy
+  if (!driving || p.external || Math.abs(p.headX) > 1.29) tooltip.hidden = true
   if (driving) {
+    el('points').setAttribute('aria-pressed', String(p.points))
+    fill(el('points'), p.points ? 'Cab' : collecting(s) ? 'Points J3' : 'Points J')
+    for (const [i, id] of ['left', 'desk', 'right'].entries())
+      el(id).setAttribute('aria-pressed', String(Math.sign(p.stance) === i - 1))
     fill(el('speed'), (Math.abs(s.v) * 3.6).toFixed(1))
     fill(el('limit'), 'Max ' + Number(speedLimit(s).toFixed(1)) + ' km/h')
     fill(el('direction'), s.dir === 1 ? 'REV' : 'FWD')
     el('power').style.width = s.power * 20 + '%'
     el('brake').style.width = Math.round(100 * s.pressure) + '%'
-    el('leave').hidden = !stopped(s)
+    el('leave').hidden = !p.canLeave(s)
     fill(look, p.rear ? 'Look ahead' : 'Look back')
   }
   action.disabled = !code
@@ -391,21 +540,25 @@ function frame(time: number) {
       accumulated -= STEP
     }
     if (phase !== s.phase) {
-      if (s.phase === 'done') p.finish(s)
-      if (s.phase === 'shove') {
-        note('Route W set. Check the signal.')
+      if (s.phase === 'done') {
+        p.points = false
+        note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
+        sound.tone(780, 0.21)
+      }
+      if (s.phase === 'shove' || s.phase === 'assemble') {
+        note((collecting(s) ? 'Track 3' : 'Route W') + ' set. Check the signal.')
         sound.tone(780, 0.18)
       }
-      if (s.phase === 'spot') note('Road clear. Gate open.')
+      if (s.phase === 'spot' || s.phase === 'neck') note('Road clear. Gate open.')
       save()
     }
     if (holds !== s.holds) note('Movement limit reached. Brake applied.')
-    if (s.phase !== 'request' && !p.dock && s.elapsed - lastSave > 1) save()
+    if (s.phase !== 'request' && s.phase !== 'done' && s.elapsed - lastSave > 1) save()
     noticeTime -= dt
     sound.update(s, false)
     world.update(s)
     p.update(dt, s, keys)
-    world.cabDoor(onBranch(s) ? 1 : -1, p.doorOpen)
+    world.cabDoor(p.side(s), p.doorOpen, p.headX)
     hud()
     world.renderer.render(world.scene, world.camera)
     loading.hidden = true
@@ -415,9 +568,7 @@ function frame(time: number) {
 }
 restore()
 if (panel.open) {
-  world.renderer.render(world.scene, world.camera)
   loading.hidden = true
   el('hud').hidden = false
-  hud()
 }
 requestAnimationFrame(frame)

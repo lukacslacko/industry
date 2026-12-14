@@ -2,7 +2,7 @@
 
 [All GitHub issues](https://github.com/lukacslacko/industry/issues) · [Milestones](https://github.com/lukacslacko/industry/milestones) · [Illustrated shift](shift.md)
 
-The [playable prototype](https://lukacslacko.github.io/industry/play/) covers one delivery from track 2 to the warehouse. [Implementation notes](web.md#implemented-in-the-prototype) describe the subset of the first milestone.
+The [playable prototype](https://lukacslacko.github.io/industry/play/) covers delivery from track 2 to the warehouse and collection for the outbound pair on track 3. [Implementation notes](web.md#implemented-in-the-prototype) describe the subset of the first milestone.
 
 The first release goal is one complete railway shift in a fixed district. Later work adds layout tools and expands what happens inside the factories. Each issue has its own acceptance criteria.
 

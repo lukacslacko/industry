@@ -215,22 +215,42 @@ export function label(
   fg = '#fff4dd',
 ) {
   const key = [text, bg, fg, w / h].join('|')
+  const width = Math.min(512, Math.round((128 * w) / h))
   if (!signs.has(key))
     signs.set(
       key,
-      surface(512, 128, (c) => {
+      surface(width, 128, (c) => {
         if (bg) {
           c.fillStyle = bg
-          c.fillRect(0, 0, 512, 128)
+          c.fillRect(0, 0, width, 128)
         }
         c.fillStyle = fg
         c.textAlign = 'center'
         c.textBaseline = 'middle'
         c.font = 'bold 88px Helvetica, Arial, sans-serif'
-        c.fillText(text, 256, 69, 468)
+        c.fillText(text, width / 2, 69, width * 0.916)
       }),
     )
   return decal(m, signs.get(key)!, x, y, z, w, h, ry, true)
+}
+// Opaque, independently oriented faces. The mounting post ends inside the board.
+export function board(
+  m: Model,
+  text: string,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  bg = '#fff6e8',
+  fg = '#241912',
+) {
+  m.box(iron, x, y, z, w + 0.037, h + 0.037, 0.19)
+  for (const side of [-1, 1]) {
+    const face = label(m, text, x, y, z + side * 0.098, w, h, side === 1 ? 0 : PI, bg, fg)
+    face.material.transparent = false
+    face.material.depthWrite = true
+  }
 }
 const shade = surface(128, 128, (c) => {
   const g = c.createRadialGradient(64, 64, 1, 64, 64, 64)

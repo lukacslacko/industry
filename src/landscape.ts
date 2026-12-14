@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Model, PI, rand, choose, child, v } from './kit'
-import { track, CROSSING } from './sim'
+import { roadZ, track, J3 } from './sim'
 
 export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
   scene.background = new T.Color(0x9fdaff)
@@ -140,7 +140,7 @@ export function shrubs(m: Model, x: number, z: number, h: number) {
     )
 }
 
-export const roadZ = track(CROSSING).z
+export { roadZ } from './sim'
 export function landscape(scene: T.Scene) {
   const hills = new Triangles()
   for (let ring = 0; ring < 2; ring++) {
@@ -211,7 +211,7 @@ export function landscape(scene: T.Scene) {
     }
     trees.finish()
   }
-  // A seeded ground cover layer follows the two routes. Leave the gauge,
+  // A seeded ground cover layer follows the routes. Leave the gauge,
   // ballast shoulders, road and working paths clear.
   for (let k = -55; k < 128; k += 18) {
     const patch = new Triangles()
@@ -222,10 +222,11 @@ export function landscape(scene: T.Scene) {
       const { x, z } = track(s, branch, dx)
       if (
         Math.abs(x) < 1.68 ||
-        Math.abs(x - 5.45) < 1.72 ||
+        (z > J3 && Math.abs(x - track(z + Math.min(0.62, (z - J3) * 0.021), 'three').x) < 1.8) ||
         Math.abs(x - 10.91) < 1.73 ||
         (x < -6.3 && Math.abs(z - roadZ) < 5.4) ||
         (x < -19.8 && z > 80) ||
+        (z > 77.95 && z < 102.14 && Math.abs(x + 15.384) < 0.91) ||
         (x < -5.8 && z > 2 && z < 24)
       )
         continue

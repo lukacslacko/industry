@@ -4,27 +4,34 @@
 
 A 3D browser game about shunting freight wagons between a railway station and nearby factories. The setting draws on the area around Miskolc–Gömöri in northeast Hungary.
 
-## Playable delivery
+## Playable jobs
 
-Take the diesel from track 2, couple B17 and bring eight pallets of packaging to warehouse W. Stop with the sliding door alongside the high platform, secure the wagon and pull clear to watch the crew start unloading.
+Use a desktop browser with WebGL 2. Press **J** to choose a job. Each has a separate save in browser storage.
 
-Use a desktop browser with WebGL 2. **E** boards the shunter, climbs down at a work site and operates the indicated ground equipment. **O** opens the order and track diagram. **H** shows all controls. Click the prompt at the bottom to perform the displayed action.
+- **07 · Deliver B17.** Couple the boxcar on track 2 and bring eight pallets of packaging to warehouse W. Stop with the sliding side door alongside the high platform, secure the wagon and pull clear. Press **C** to watch the crew unload.
+- **08 · Collect B17.** Start after the crew has loaded six outbound pallets and closed the door. Collect the wagon, protect the crossing from the works side, draw clear of J3 and push B17 onto track 3. Couple it to empty T21, secure the pair, detach the diesel and pull clear. You can start this job directly or choose **Collect B17** on the delivery record.
+
+**On foot**, press **Q** to face the yellow marker. Walk there with **WASD** or hold the **Walk** button. Press **E** within reach of the ladder or equipment. Climbing down leaves you at the foot of the ladder. Walk to the coupling, handbrake or crossing cabinet, then walk back to board.
 
 | Control | Action |
 | --- | --- |
-| Drag, arrow keys | Look around |
-| W / S | Add or reduce power by one notch in the cab |
+| Drag or arrow keys | Look around |
+| Shift while walking | Walk faster |
+| Q on foot | Face the destination or inspect nearby equipment |
+| E / G | Board or operate equipment / climb down when stopped and braked |
+| A / D in the cab | Step to the left or right window. Hold or tap again to lean out |
+| Z / F | Return to the desk / switch between forward and rear views |
+| C / V | Toggle the exterior camera / inspect the job’s turnout from the cab |
+| W / S in the cab | Add or reduce power by one notch |
 | Space / X | Brake to a stop / change direction while stopped |
-| R | Call for a station route |
-| F / C | Look ahead or back / switch between first person and exterior |
-| A / D | Lean in the cab |
-| G / WASD | Climb down while stopped / walk near the shunter |
+| R | Call for authority or a route |
 | B / M | Sound the horn / mute audio |
+| J / O / H | Choose a job / open the order and live track diagram / show controls |
 | Esc | Pause, resume or restart |
 
-The black handle sets power. Drag up to accelerate, or tap **W** to release the brake and add power. The red handle controls braking. Use **Space** when the stop prompt appears. If you pass the door mark, stop, change direction and ease back. A saved delivery can be resumed after a reload when browser storage is available.
+Drag the black handle up or tap **W** to release the brake and add power. The red handle controls braking. Use **Space** when the stop prompt appears. If you pass the door mark, stop, change direction and ease back.
 
-This prototype covers the B17 delivery from [order 07](design/shift.md). It uses a fixed layout, assisted approach speeds, guided climbs and a simplified interlocking. The tanker is parked scenery. The office, second delivery, outbound train, map editor and detailed factory processes are planned.
+The prototype uses a fixed layout, assisted approaches, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Delivering T21 to the pump, the office, the main-line departure, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
 
 [![A red shunter, tank wagon and boxcar in the station, with an industrial branch crossing the road toward a warehouse](docs/images/district.webp)](https://lukacslacko.github.io/industry/)
 
@@ -53,7 +60,7 @@ Collect a written order in the station office. Request routes by radio, drive th
 
 Use Node.js 22.12 or newer and npm. From the repository root run `npm ci`, then `npm run dev`. Open the local address shown by Vite.
 
-- `npm test` exercises the fixed-step simulation, including a complete delivery and a missed stop.
+- `npm test` checks both jobs, walking and cab movement, switch geometry, clearances, traffic, braking and missed stops.
 - `npm run build` checks TypeScript and rebuilds `docs/play/`. Commit that directory with game changes for the current Pages deployment.
 - `npm run preview` serves the production build locally.
 

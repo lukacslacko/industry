@@ -2,6 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   type Sim,
+  atTanker,
+  J3,
+  TANKER,
+  WAGON,
+  ASSEMBLY,
+  RETURN_CLEAR,
+  onThree,
+  route,
   track,
   curveEnd,
   initial,
@@ -26,6 +34,7 @@ import {
   direction,
   inZone,
 } from '../src/sim'
+import { alignment, blade, bladeLength, frog, gauge, headWidth, throwDistance, turnouts } from '../src/points'
 
 function until(s: Sim, condition: () => boolean, seconds = 75) {
   for (let n = 0; n < seconds / STEP; n++) {
@@ -175,4 +184,84 @@ test('a saved moving cut reproduces the same state at different render rates', (
     tick(copy)
   }
   assert.deepEqual(s, copy)
+})
+
+test('both switches have one closed blade, a clear opposite gap and continuous heels and crossings', () => {
+  for (const t of turnouts) {
+    for (const curved of [false, true]) {
+      const sign = curved ? -t.side : t.side
+      const branch = curved && t.route
+      for (const movement of [0, 0.5, 1]) {
+        const toe = blade(t, curved, 0, movement)
+        const gap = gauge - Math.abs(toe.x) - (headWidth + toe.width) / 2
+        assert.ok(Math.abs(gap - throwDistance * (curved ? 1 - movement : movement)) < 1e-7)
+        const heel = blade(t, curved, bladeLength, movement)
+        const closure = track(t.start + bladeLength, branch, sign * gauge)
+        assert.equal(heel.width, headWidth)
+        assert.equal(heel.x, closure.x)
+        assert.equal(heel.z, closure.z)
+      }
+      const cross = track(t.start + frog(curved), branch, sign * gauge)
+      assert.ok(Math.abs(cross.x - t.side * gauge) < 1e-6)
+      assert.ok(Math.abs(cross.z - t.start - frog(false)) < 1e-6)
+    }
+  }
+})
+
+test('collection protects the return crossing, clears both switches, joins the wagons and leaves them on 3', () => {
+  const s = initial('collection')
+  const [j, j3] = turnouts
+  assert.equal(route(s), true)
+  assert.ok(radio(s))
+  drive(s, () => contact(s))
+  assert.ok(groundAction(s))
+  assert.ok(groundAction(s))
+  assert.equal(s.phase, 'returnGate')
+  assert.equal(setPower(s, 3), false)
+  assert.equal(radio(s), false)
+  s.traffic = [-18, 0, -36]
+  assert.ok(groundAction(s))
+  assert.ok(s.heldRoad)
+  until(s, () => s.phase === 'neck', 6)
+  assert.equal(setPower(s, 1), false)
+  assert.ok(radio(s))
+  assert.ok(reverse(s))
+  setPower(s, 4)
+  until(s, () => s.s < RETURN_CLEAR + 0.3)
+  assert.ok(s.heldRoad)
+  until(s, () => !s.heldRoad)
+  assert.ok(s.car + WAGON / 2 < 70 - 5.5)
+  drive(s, () => s.s < CLEAR)
+  assert.equal(radio(s), false, 'the first clearance mark is not sufficient for J3')
+  drive(s, () => inZone(s))
+  assert.ok(s.car + WAGON / 2 < J3)
+  assert.ok(radio(s))
+  assert.equal(setPower(s, 1), false)
+  const before = track(s.car, route(s))
+  until(s, () => s.timer > 1.1)
+  assert.ok(alignment(s, j) < 1 && alignment(s, j) > 0)
+  assert.ok(alignment(s, j3) > 0 && alignment(s, j3) < 1)
+  until(s, () => onThree(s))
+  assert.deepEqual(track(s.car, route(s)), before)
+  assert.equal(alignment(s, j), 0)
+  assert.equal(alignment(s, j3), 1)
+  assert.equal(groundAction(s), false)
+  drive(s, () => atTanker(s))
+  assert.equal(s.s, ASSEMBLY)
+  assert.equal(track(s.car, route(s)).x, 5.45)
+  assert.equal(s.car + WAGON, TANKER)
+  assert.ok(groundAction(s))
+  assert.ok(s.coupled && s.joined)
+  assert.equal(setPower(s, 3), false)
+  assert.ok(groundAction(s))
+  assert.ok(s.handbrake)
+  assert.ok(groundAction(s))
+  assert.ok(!s.coupled && s.joined)
+  drive(s, () => inZone(s))
+  until(s, () => s.phase === 'done')
+  assert.equal(s.car + WAGON, TANKER)
+  assert.equal(s.holds, 0)
+  assert.equal(s.door, 0)
+  assert.equal(s.heldRoad, false)
+  assert.ok(s.s < J3 - 10)
 })

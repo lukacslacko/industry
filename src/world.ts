@@ -1,7 +1,23 @@
 import * as T from 'three'
-import { Model, PI, v, black, iron, steel, ivory, yellow, glass, green, label, child, rand, choose } from './kit'
+import {
+  Model,
+  PI,
+  v,
+  black,
+  iron,
+  steel,
+  ivory,
+  yellow,
+  glass,
+  green,
+  label,
+  board,
+  child,
+  rand,
+  choose,
+} from './kit'
 import { tree, shrubs, roadZ } from './landscape'
-import { crate, tanker } from './stock'
+import { crate } from './stock'
 import { Sim, DOCK, track } from './sim'
 
 const ochre = 0xf1b664,
@@ -270,7 +286,7 @@ function warehouse(scene: T.Scene) {
     m.box(black, 2.164, 0.659, a * 1.2, 0.149, 0.294, 0.161)
     m.box(yellow, 2.176, -0.238, a * 1.2, 1.02, 0.064, 0.16)
   }
-  label(m, 'B17', 2.165, 1.187, -1.291, 0.972, 0.473, PI, '#ffbc1c', '#2f2420')
+  board(m, 'B17', 2.165, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
   m.finish()
   const plate = child(scene, -19.73, 1.404, z)
   plate.box(steel, 0, 0, 0, 0.654, 0.039, 1.903)
@@ -289,14 +305,6 @@ export function grounds(scene: T.Scene) {
   tanks(scene, -11, 119)
   tanks(scene, -34, 6)
   const plate = warehouse(scene)
-  const parked = tanker()
-  parked.position.set(5.45, 0, 34)
-  scene.add(parked)
-  for (const dz of [46.5]) {
-    const tanks = tanker()
-    tanks.position.set(5.45, 0, dz)
-    scene.add(tanks)
-  }
   const m = child(scene)
   for (let j = 0; j < 34; j++) {
     const z = j * 2 - 5
@@ -311,6 +319,35 @@ export function grounds(scene: T.Scene) {
     const z = j * 2.92 + 27
     if (z < 39 || (z > 57 && z < 76)) continue
     if (j % 3 === 0) tree(m, z < 58 ? -25.63 : -4.304, z, 10 + rand() * 6, true)
+  }
+  // Continue the works boundary on both sides of the sliding gates.
+  // The leaves run along the road face of the panels.
+  const fenceZ = roadZ + 11.41
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < (side < 0 ? 11 : 5); i++) {
+      const x = -18 + side * (3.35 + i * 2.16)
+      m.box(0x817c70, x, 0.88, fenceZ, 0.164, 2.32, 0.215)
+      for (let k = 0; k < 5; k++)
+        m.box(k === 0 ? 0x8e857a : 0xb3ad98, x + side * 1.08, 0.008 + k * 0.439, fenceZ, 2.087, 0.428, 0.092)
+      m.box(concrete, x + side * 1.08, 2.022, fenceZ, 2.16, 0.084, 0.233)
+      if (i > 2 && i % 3 === 0) shrubs(m, x, fenceZ - 0.94, 1.26)
+    }
+  }
+  // A gravel footpath from the warehouse to the crossing cabinet.
+  m.box(0xbaaa8c, -15.384, -0.224, 90.05, 1.66, 0.137, 24.1)
+  for (let i = 0; i < 12; i++) m.box(0x99866e, -15.384, -0.15, 79.1 + 2 * i, 1.653, 0.015, 0.025)
+  // The row of poplars and wire fence continue beyond the neck.
+  for (let i = 0; i < 26; i++) {
+    const z = -12 - i * 2.75
+    m.box(concrete, -10.6, 0.752, z, 0.121, 2.06, 0.121)
+    for (let k = 0; k < 6; k++) m.box(0x50624c, -10.6, 0.028 + k * 0.326, z - 1.375, 0.023, 0.021, 2.75)
+    if (i % 3 === 1) tree(m, -13.8, z, 10 + rand() * 4, true)
+    if (i % 4 !== 0) shrubs(m, -11.33, z, 1.1 + rand() * 0.66)
+  }
+  for (let j = 0; j < 9; j++) {
+    const x = j % 2 ? 6.5 : -7.68
+    tree(m, x, -82 - j * 1.61, 8.9 + rand() * 4.2, true)
+    shrubs(m, x * 0.62, -78 - j * 1.84, 1.26)
   }
   // A narrow path on the engine's ladder side.
   m.box(0xc4b595, -3.68, -0.256, 20, 3.12, 0.137, 10)
