@@ -6,7 +6,7 @@ The first release goal is one complete railway shift in a fixed district. Later 
 
 ## [1. First shunting shift](https://github.com/lukacslacko/industry/milestone/1)
 
-Start with the rules, train geometry and the shortest possible round trip between track 2 and a single spot. Add the second siding, both crews and the departure only once reversals and route release work reliably. Use issue #1 for the end-to-end test.
+Start with the rules, train geometry and the shortest possible round trip between track 2 and a single spot. Add the second siding, both crews and the departure only once reversals and route release work reliably. Use issue #1 for the end-to-end test. [Frames 21–28](driving.md) expand the first-person interactions in that shift.
 
 - [#1 Complete a shunting shift from the station office to the outbound train](https://github.com/lukacslacko/industry/issues/1)
 - [#2 Run the 3D simulation and save a shift entirely in a browser](https://github.com/lukacslacko/industry/issues/2)
@@ -29,13 +29,17 @@ Start with the rules, train geometry and the shortest possible round trip betwee
 
 ## [2. Configurable industrial district](https://github.com/lukacslacko/industry/milestone/2)
 
-Keep the authored shift as a regression case. Validate a player-built district with the same trains, roads, clocks and customer rules.
+Keep the authored shift as a regression case. [Frames 29–40](planning.md) show how to add station tracks and new industries. Start with preset yards and automatic connections. The reusable yard designer and free-form tools are later options.
 
 - [#19 Place whole factories, storage yards and warehouses of different sizes](https://github.com/lukacslacko/industry/issues/19)
 - [#20 Connect each industrial entrance to the main road](https://github.com/lukacslacko/industry/issues/20)
 - [#21 Lay industrial sidings, run-round tracks and turnouts to each loading spot](https://github.com/lukacslacko/industry/issues/21)
 - [#22 Model each business’s inputs, products, processing method and storage](https://github.com/lukacslacko/industry/issues/22)
 - [#23 Schedule urgent, slow, timed and batch deliveries and collections](https://github.com/lukacslacko/industry/issues/23)
+- [#29 Extend the station with through, full-train receiving and wagon tracks](https://github.com/lukacslacko/industry/issues/29)
+- [#30 Automatically connect a placed yard to the road and railway](https://github.com/lukacslacko/industry/issues/30)
+- [#31 Design reusable yards separately and place them like presets](https://github.com/lukacslacko/industry/issues/31)
+- [#32 Draw free-form plots and lay roads and railways around individual buildings](https://github.com/lukacslacko/industry/issues/32)
 
 ## [3. Factory and infrastructure simulation](https://github.com/lukacslacko/industry/milestone/3)
 

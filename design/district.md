@@ -14,7 +14,11 @@ Use original models, fictional businesses and an invented track layout. The map 
 
 ## Two businesses for the first shift
 
-**Warehouse W.** The player brings a boxcar door to the platform. After securement, a dock worker opens it. A forklift takes eight pallets of packaging into storage. The crew then loads six pallets of prepared goods once the outbound batch is complete. A waiting truck can delay the last pallet. The doors close and the crew signs the car back to the railway.
+**Warehouse W.** B17 stops on a straight siding parallel to the high platform. The deck is level with the wagon floor. Centre the sliding door on the platform-facing long side opposite the warehouse bay. Both wagon ends stay closed.
+
+After securement and handover, the crew opens that side door and lays the bridge plate. A forklift crosses at right angles to the rails, taking eight pallets of packaging into storage. Six pallets of prepared goods return through the same door. A waiting truck can delay the last pallet. The crew clears the forklift, stows the plate, secures the door and releases B17. The diesel couples at the end and draws the wagon along the platform.
+
+[Spotting](../art/03-sidings.png) · [Side unloading](../art/04-crews.png) · [Collection](../art/05-departure.png)
 
 **Liquid depot L.** The local crew accepts a correctly positioned tank wagon during the booked window. A worker connects a hose to the pump, monitors transfer into a compatible tank, disconnects and stows the hose. The load decreases as the receiving inventory increases. A full tank pauses transfer. Free capacity, crew availability and physical disconnection all affect the pickup time.
 
@@ -26,7 +30,7 @@ Schedule a bus from the residential side to a works stop. Passengers walk throug
 
 ## District editor
 
-Place a complete small warehouse, medium tank depot, open storage yard or large processing works. Rotate the footprint, attach driveways to the main road, extend the station lead and lay sidings to the actual loading marks. Let the player compare a direct spur with a run-round loop or a shared yard before committing. Keep the authored district available and edit copies.
+The [map planning storyboards](planning.md) show station extensions and three ways to add industries. Start with complete yards that snap to a grid and automatically propose both external links. Later, let players author reusable yards separately or draw plots, place buildings and route both networks directly on the map. Compare a direct spur with a run-round loop or a shared yard before committing. Keep the authored district available and edit copies.
 
 Check the following conditions before issuing work.
 

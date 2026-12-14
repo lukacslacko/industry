@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f2">
   <title>Industry · Railway shunting game concept</title>
-  <meta name="description" content="Concept art, 20 storyboard frames and a track plan for a planned 3D browser game about shunting wagons near Miskolc, Hungary.">
+  <meta name="description" content="Concept art, 40 storyboard frames and a track plan for a planned 3D browser game about shunting wagons near Miskolc, Hungary.">
   <meta property="og:image" content="https://raw.githubusercontent.com/lukacslacko/industry/main/art/district.png">
   <link rel="icon" href="engine.svg" type="image/svg+xml">
   <link rel="stylesheet" href="gallery.css">
@@ -47,33 +47,40 @@
     </div>
   </section>
   <section class="wrap story" id="storyboards" aria-labelledby="s-title">
-    <div class="section-heading"><h2 id="s-title">Storyboards</h2><span class="folio">Order 07 <span>·</span> 20 frames</span></div>
-    <div class="chapters" role="group" aria-label="Select a storyboard">
+    <div class="section-heading"><h2 id="s-title">Storyboards</h2><span class="folio">10 sheets <span>·</span> 40 frames</span></div>
+    <div class="chapters" role="group" aria-label="Order 07">
       <button type="button" aria-pressed="true" aria-controls="01-orders"><span>01</span> Station orders</button>
       <button type="button" aria-pressed="false" aria-controls="02-coupling"><span>02</span> Coupling</button>
       <button type="button" aria-pressed="false" aria-controls="03-sidings"><span>03</span> Industrial sidings</button>
       <button type="button" aria-pressed="false" aria-controls="04-crews"><span>04</span> Unloading</button>
       <button type="button" aria-pressed="false" aria-controls="05-departure"><span>05</span> Departure</button>
     </div>
+    <div class="chapters" role="group" aria-label="Cab and map planning">
+      <button type="button" aria-pressed="false" aria-controls="06-boarding"><span>06</span> Boarding</button>
+      <button type="button" aria-pressed="false" aria-controls="07-driving"><span>07</span> Driving</button>
+      <button type="button" aria-pressed="false" aria-controls="08-station"><span>08</span> Station tracks</button>
+      <button type="button" aria-pressed="false" aria-controls="09-premade"><span>09</span> Preset yards</button>
+      <button type="button" aria-pressed="false" aria-controls="10-custom"><span>10</span> Custom yards</button>
+    </div>
     <article class="board" id="01-orders" aria-label="Station orders">
       <div>
         <div class="sheet">
-          <img width="1672" height="941" src="images/01-orders.webp" loading="lazy" alt="Four frames showing enter the office, check order 07, call the dispatcher, drive to the cut.">
+          <img width="1670" height="941" src="images/01-orders.webp?v=2" loading="lazy" alt="Enter the station office, read order 07, radio the dispatcher and use the power handle in the cab.">
           <div class="quadrants"><button aria-label="Enlarge frame 1, Enter the office" type="button"></button><button aria-label="Enlarge frame 2, Check order 07" type="button"></button><button aria-label="Enlarge frame 3, Call the dispatcher" type="button"></button><button aria-label="Enlarge frame 4, Drive to the cut" type="button"></button></div>
         </div>
-        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/01-orders.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
+        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="images/cab-controls.webp">Cab detail <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/01-orders.png">PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
       </div>
       <ol class="notes" start="1">
         <li><button type="button"><span class="num">01</span><span><strong>Enter the office</strong><span class="caption">Walk from the parked shunter to the station office for the morning handover.</span></span></button></li>
         <li><button type="button"><span class="num">02</span><span><strong>Check order 07</strong><span class="caption">Match T21 and B17 to the incoming list. Check the delivery window and the departure order.</span></span></button></li>
         <li><button type="button"><span class="num">03</span><span><strong>Call the dispatcher</strong><span class="caption">Request the route to track 2. Wait for the station to set the points and confirm the movement.</span></span></button></li>
-        <li><button type="button"><span class="num">04</span><span><strong>Drive to the cut</strong><span class="caption">Check the signal and the movement limit. Approach the tank wagon at low speed.</span></span></button></li>
+        <li><button type="button"><span class="num">04</span><span><strong>Drive to the cut</strong><span class="caption">Check the signal and movement limit. Ease the black power handle up one notch and watch the speedometer as you approach T21.</span></span></button></li>
       </ol>
     </article>
     <article class="board" id="02-coupling" aria-label="Coupling" hidden>
       <div>
         <div class="sheet">
-          <img width="1671" height="941" src="images/02-coupling.webp" loading="lazy" alt="Four frames showing close the gap, join the vehicles, connect the brake pipe, release the handbrake.">
+          <img width="1671" height="941" src="images/02-coupling.webp" loading="lazy" alt="Close the gap, join the vehicles, connect the brake pipe and release the handbrake.">
           <div class="quadrants"><button aria-label="Enlarge frame 5, Close the gap" type="button"></button><button aria-label="Enlarge frame 6, Join the vehicles" type="button"></button><button aria-label="Enlarge frame 7, Connect the brake pipe" type="button"></button><button aria-label="Enlarge frame 8, Release the handbrake" type="button"></button></div>
         </div>
         <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/02-coupling.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
@@ -88,7 +95,7 @@
     <article class="board" id="03-sidings" aria-label="Industrial sidings" hidden>
       <div>
         <div class="sheet">
-          <img width="1672" height="941" src="images/03-sidings.webp" loading="lazy" alt="Four frames showing cross the road, set the points, open the works gate, spot b17.">
+          <img width="1671" height="941" src="images/03-sidings.webp?v=2" loading="lazy" alt="The shunter crosses the road. The crew sets the points and opens the gate. B17 stands parallel to the high platform.">
           <div class="quadrants"><button aria-label="Enlarge frame 9, Cross the road" type="button"></button><button aria-label="Enlarge frame 10, Set the points" type="button"></button><button aria-label="Enlarge frame 11, Open the works gate" type="button"></button><button aria-label="Enlarge frame 12, Spot B17" type="button"></button></div>
         </div>
         <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/03-sidings.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
@@ -97,19 +104,19 @@
         <li><button type="button"><span class="num">09</span><span><strong>Cross the road</strong><span class="caption">Reverse toward the industrial lead with B17 leading. Protect the crossing until the rear clears.</span></span></button></li>
         <li><button type="button"><span class="num">10</span><span><strong>Set the points</strong><span class="caption">Stop clear of I1. Leave the cab and set the local switch for the warehouse.</span></span></button></li>
         <li><button type="button"><span class="num">11</span><span><strong>Open the works gate</strong><span class="caption">Slide the gate clear of the track and check the approach to the loading bay.</span></span></button></li>
-        <li><button type="button"><span class="num">12</span><span><strong>Spot B17</strong><span class="caption">Place the boxcar door beside the platform. Secure and detach B17, then draw T21 back clear of I1.</span></span></button></li>
+        <li><button type="button"><span class="num">12</span><span><strong>Spot B17</strong><span class="caption">Stop parallel to the high platform with B17’s side door at the bay. Secure and detach B17, then draw T21 clear of I1.</span></span></button></li>
       </ol>
     </article>
     <article class="board" id="04-crews" aria-label="Unloading" hidden>
       <div>
         <div class="sheet">
-          <img width="1672" height="941" src="images/04-crews.webp" loading="lazy" alt="Four frames showing unload the boxcar, spot t21, connect the hose, monitor the transfer.">
+          <img width="1671" height="941" src="images/04-crews.webp?v=2" loading="lazy" alt="A forklift unloads B17 through its long side. The shunter delivers T21 and workers connect the transfer hose and monitor the pump.">
           <div class="quadrants"><button aria-label="Enlarge frame 13, Unload the boxcar" type="button"></button><button aria-label="Enlarge frame 14, Spot T21" type="button"></button><button aria-label="Enlarge frame 15, Connect the hose" type="button"></button><button aria-label="Enlarge frame 16, Monitor the transfer" type="button"></button></div>
         </div>
         <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/04-crews.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
       </div>
       <ol class="notes" start="13">
-        <li><button type="button"><span class="num">13</span><span><strong>Unload the boxcar</strong><span class="caption">The warehouse crew takes out eight pallets of packaging and prepares six pallets for the return trip.</span></span></button></li>
+        <li><button type="button"><span class="num">13</span><span><strong>Unload the boxcar</strong><span class="caption">The forklift crosses the bridge plate through the sliding side door. The crew unloads eight pallets and loads six for the return.</span></span></button></li>
         <li><button type="button"><span class="num">14</span><span><strong>Spot T21</strong><span class="caption">Set the route to the liquid depot. Align the tank outlet with the pump and hand the wagon over.</span></span></button></li>
         <li><button type="button"><span class="num">15</span><span><strong>Connect the hose</strong><span class="caption">A depot worker brings the transfer hose to the secured wagon. T21 is unavailable for collection.</span></span></button></li>
         <li><button type="button"><span class="num">16</span><span><strong>Monitor the transfer</strong><span class="caption">The pump moves oil into storage. The crew disconnects the hose and releases T21 when the transfer is complete.</span></span></button></li>
@@ -118,16 +125,91 @@
     <article class="board" id="05-departure" aria-label="Departure" hidden>
       <div>
         <div class="sheet">
-          <img width="1672" height="941" src="images/05-departure.webp" loading="lazy" alt="Four frames showing collect b17, collect t21, hand over the train, close the order.">
+          <img width="1671" height="941" src="images/05-departure.webp?v=2" loading="lazy" alt="The shunter collects B17 alongside the platform and couples to T21. The train departs and the driver signs the order.">
           <div class="quadrants"><button aria-label="Enlarge frame 17, Collect B17" type="button"></button><button aria-label="Enlarge frame 18, Collect T21" type="button"></button><button aria-label="Enlarge frame 19, Hand over the train" type="button"></button><button aria-label="Enlarge frame 20, Close the order" type="button"></button></div>
         </div>
         <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/05-departure.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
       </div>
       <ol class="notes" start="17">
-        <li><button type="button"><span class="num">17</span><span><strong>Collect B17</strong><span class="caption">Return to the warehouse after the outbound batch is loaded and the crew has secured the doors.</span></span></button></li>
+        <li><button type="button"><span class="num">17</span><span><strong>Collect B17</strong><span class="caption">Once the crew stows the bridge plate, secures the side door and releases B17, couple to the end and draw along the platform.</span></span></button></li>
         <li><button type="button"><span class="num">18</span><span><strong>Collect T21</strong><span class="caption">Pick up the empty tanker with B17 between it and the diesel. Request a route back to track 3.</span></span></button></li>
         <li><button type="button"><span class="num">19</span><span><strong>Hand over the train</strong><span class="caption">Push the pair onto track 3. The northbound engine takes T21 first and B17 behind it.</span></span></button></li>
         <li><button type="button"><span class="num">20</span><span><strong>Close the order</strong><span class="caption">Check the departure against the wagon list, record exceptions and sign the station copy.</span></span></button></li>
+      </ol>
+    </article>
+    <article class="board" id="06-boarding" aria-label="Boarding" hidden>
+      <div>
+        <div class="sheet">
+          <img width="1672" height="941" src="images/06-boarding.webp" loading="lazy" alt="The cab steps, yellow handrails, driving seat and reverser seen in first person.">
+          <div class="quadrants"><button aria-label="Enlarge frame 21, Find the steps" type="button"></button><button aria-label="Enlarge frame 22, Climb aboard" type="button"></button><button aria-label="Enlarge frame 23, Take the seat" type="button"></button><button aria-label="Enlarge frame 24, Select direction" type="button"></button></div>
+        </div>
+        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="images/cab-controls.webp">Cab detail <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/06-boarding.png">PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
+      </div>
+      <ol class="notes" start="21">
+        <li><button type="button"><span class="num">21</span><span><strong>Find the steps</strong><span class="caption">Approach the stopped, secured diesel on foot. Look at the yellow handrail to select the cab entrance.</span></span></button></li>
+        <li><button type="button"><span class="num">22</span><span><strong>Climb aboard</strong><span class="caption">Hold the climb control. Your hands take the rails and the view rises one step at a time through the doorway.</span></span></button></li>
+        <li><button type="button"><span class="num">23</span><span><strong>Take the seat</strong><span class="caption">Turn to the driving seat and sit down. Look between the radio, the brake handle, the gauges and the wagon list.</span></span></button></li>
+        <li><button type="button"><span class="num">24</span><span><strong>Select direction</strong><span class="caption">At rest with power off, drag the short reverser from neutral into the required position. Check the indicator before moving.</span></span></button></li>
+      </ol>
+    </article>
+    <article class="board" id="07-driving" aria-label="Driving" hidden>
+      <div>
+        <div class="sheet">
+          <img width="1672" height="941" src="images/07-driving.webp" loading="lazy" alt="A rearward glance along the wagons, a hand on the brake, the outside view and the climb down.">
+          <div class="quadrants"><button aria-label="Enlarge frame 25, Look back along the cut" type="button"></button><button aria-label="Enlarge frame 26, Brake at the limit" type="button"></button><button aria-label="Enlarge frame 27, Switch to third person" type="button"></button><button aria-label="Enlarge frame 28, Climb down" type="button"></button></div>
+        </div>
+        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="images/cab-controls.webp">Cab detail <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/07-driving.png">PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
+      </div>
+      <ol class="notes" start="25">
+        <li><button type="button"><span class="num">25</span><span><strong>Look back along the cut</strong><span class="caption">Turn toward the side window. Follow the ground worker’s radio calls as B17 leads. The brake keys stay active while you look back.</span></span></button></li>
+        <li><button type="button"><span class="num">26</span><span><strong>Brake at the limit</strong><span class="caption">On a forward move, ease off power and move the red brake handle. Watch the pressure change and the speed fall to zero.</span></span></button></li>
+        <li><button type="button"><span class="num">27</span><span><strong>Switch to third person</strong><span class="caption">Orbit the moving cut from outside. Return to the same seat and sightline with the controls unchanged.</span></span></button></li>
+        <li><button type="button"><span class="num">28</span><span><strong>Climb down</strong><span class="caption">Stop and secure the diesel. Leave the seat, check the landing, then face the steps and climb down to the path.</span></span></button></li>
+      </ol>
+    </article>
+    <article class="board" id="08-station" aria-label="Station tracks" hidden>
+      <div>
+        <div class="sheet">
+          <img width="1672" height="941" src="images/08-station.webp" loading="lazy" alt="Three station expansion options show a through line, a full-length receiving track and two short wagon sidings.">
+          <div class="quadrants"><button aria-label="Enlarge frame 29, Choose the extension area" type="button"></button><button aria-label="Enlarge frame 30, Add a through track" type="button"></button><button aria-label="Enlarge frame 31, Fit a full train" type="button"></button><button aria-label="Enlarge frame 32, Separate arrivals and departures" type="button"></button></div>
+        </div>
+        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/08-station.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
+      </div>
+      <ol class="notes" start="29">
+        <li><button type="button"><span class="num">29</span><span><strong>Choose the extension area</strong><span class="caption">Select the station. The grid shows space beside tracks 1–3. Compare the jobs an extra track could take over.</span></span></button></li>
+        <li><button type="button"><span class="num">30</span><span><strong>Add a through track</strong><span class="caption">Drag the ends to both station approaches. Check whether a train can pass while a freight occupies the receiving track.</span></span></button></li>
+        <li><button type="button"><span class="num">31</span><span><strong>Fit a full train</strong><span class="caption">Preview the arriving engine and all its wagons between the clearance marks. Lengthen the receiving track if the tail fouls a switch.</span></span></button></li>
+        <li><button type="button"><span class="num">32</span><span><strong>Separate arrivals and departures</strong><span class="caption">Branch two short sidings off the lead. Put incoming wagons on one and assemble the outgoing cut on the other.</span></span></button></li>
+      </ol>
+    </article>
+    <article class="board" id="09-premade" aria-label="Preset yards" hidden>
+      <div>
+        <div class="sheet">
+          <img width="1672" height="941" src="images/09-premade.webp" loading="lazy" alt="A timber yard selected, placed on a grid, linked by road and rail and served by a truck and a shunter.">
+          <div class="quadrants"><button aria-label="Enlarge frame 33, Choose an industry" type="button"></button><button aria-label="Enlarge frame 34, Place it on the grid" type="button"></button><button aria-label="Enlarge frame 35, Preview both connections" type="button"></button><button aria-label="Enlarge frame 36, Check access" type="button"></button></div>
+        </div>
+        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/09-premade.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
+      </div>
+      <ol class="notes" start="33">
+        <li><button type="button"><span class="num">33</span><span><strong>Choose an industry</strong><span class="caption">Select a timber yard from the list. The preset includes the shed, storage area, road gate and loading siding.</span></span></button></li>
+        <li><button type="button"><span class="num">34</span><span><strong>Place it on the grid</strong><span class="caption">Snap the yard beside the warehouse. Rotate it to face the road gate toward the street and the siding toward the lead.</span></span></button></li>
+        <li><button type="button"><span class="num">35</span><span><strong>Preview both connections</strong><span class="caption">The planner proposes a road in amber and a rail link in teal. Check the truck turn and the shunter’s route before applying.</span></span></button></li>
+        <li><button type="button"><span class="num">36</span><span><strong>Check access</strong><span class="caption">A truck enters from the main road. The shunter brings a flat wagon to the timber stacks on the new siding.</span></span></button></li>
+      </ol>
+    </article>
+    <article class="board" id="10-custom" aria-label="Custom yards" hidden>
+      <div>
+        <div class="sheet">
+          <img width="1672" height="941" src="images/10-custom.webp" loading="lazy" alt="A reusable warehouse yard and its placement, then a free-form plot with separate buildings and hand-drawn road and rail links.">
+          <div class="quadrants"><button aria-label="Enlarge frame 37, Design a reusable yard" type="button"></button><button aria-label="Enlarge frame 38, Place the saved yard" type="button"></button><button aria-label="Enlarge frame 39, Draw a free-form plot" type="button"></button><button aria-label="Enlarge frame 40, Route the connections" type="button"></button></div>
+        </div>
+        <div class="under"><button type="button" class="whole"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M9 20H4v-5 M15 20h5v-5"/></svg> Enlarge sheet</button><a class="original" href="https://github.com/lukacslacko/industry/blob/main/art/10-custom.png">Full-size PNG <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a></div>
+      </div>
+      <ol class="notes" start="37">
+        <li><button type="button"><span class="num">37</span><span><strong>Design a reusable yard</strong><span class="caption">In a separate workspace, place a warehouse and a parallel siding. Mark the road gate and the rail entrance, then save the yard.</span></span></button></li>
+        <li><button type="button"><span class="num">38</span><span><strong>Place the saved yard</strong><span class="caption">Pick the saved yard from the grid palette. Its internal layout stays fixed while the planner finds new road and rail links.</span></span></button></li>
+        <li><button type="button"><span class="num">39</span><span><strong>Draw a free-form plot</strong><span class="caption">Work directly on the district map. Move the corners around the trees and choose individual buildings for the irregular site.</span></span></button></li>
+        <li><button type="button"><span class="num">40</span><span><strong>Route the connections</strong><span class="caption">Place the tanks, workshop and storage shed. Draw the driveway from the street and curve a siding from the lead to the tanks.</span></span></button></li>
       </ol>
     </article>
   </section>
@@ -149,6 +231,8 @@
 </main>
 <footer>
   <div class="wrap"><p>Industry · Planning and artwork only. No playable build yet.</p>
+    <a href="https://github.com/lukacslacko/industry/blob/main/design/driving.md">Cab controls <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a>
+    <a href="https://github.com/lukacslacko/industry/blob/main/design/planning.md">Map planning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a>
     <a href="https://github.com/lukacslacko/industry/blob/main/design/web.md">Web app plan <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a>
     <a href="https://github.com/lukacslacko/industry/issues">Issues <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a>
     <a href="https://github.com/lukacslacko/industry/blob/main/LICENSE">MIT license <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19 19 5 M6 5h13v13"/></svg></a>

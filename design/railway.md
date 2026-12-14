@@ -54,6 +54,9 @@ For every simulated rule, record the source, edition, clause, applicable movemen
 | The screw is joined with the air pipe disconnected | Traction can transmit through the mechanical link. Brake availability and any required checks still reflect the missing connection. |
 | The front clears the crossing but the rear stops on it | Road traffic stays held. Reversing keeps the crossing occupied. |
 | A requested move exceeds its authority or speed | Record location, relevant indication, current speed and cause. Provide a recovery path without granting a delivery. |
+| B17 reaches W with only its end aligned to the bay | The crew waits for the side door to align along the high platform. No pallet moves. |
+| The driver returns with the bridge plate in place | B17 remains unavailable even if all six outbound pallets are aboard. |
+| The driver looks back or switches to third person | The train keeps its actual speed, lever settings and movement limit. Camera position gives no ground access. |
 | A player reloads mid-transfer | The tanker remains attached and unavailable. Crew work resumes with the same remaining quantity. |
 
-[Order 07](shift.md) · [Railway issues](https://github.com/lukacslacko/industry/labels/railway)
+[Order 07](shift.md) · [Cab views and controls](driving.md) · [Station planning](planning.md) · [Railway issues](https://github.com/lukacslacko/industry/labels/railway)

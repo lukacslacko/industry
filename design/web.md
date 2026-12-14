@@ -27,14 +27,14 @@ The current site lives in `docs/` on `main`. For the first prototype, deploy the
 
 ## Player interaction
 
-The first-person camera follows the player between office, cab, coupler and switch stand. An exterior camera aids positioning. Turning to look back must respect the actual direction of travel. Make the leading end of a pushed cut observable through the appropriate crew guidance. Keep paper orders and radio transcripts available at readable size, with keyboard navigation. Use distinct shapes and labels alongside colour. Generate operational signs, wagon IDs and instruments from live data.
+Use [first person](driving.md) in the office, on foot, on the steps and at the desk. Head movement is independent of the direction selector. Drag a control to operate it or use the keyboard while looking back. An optional third-person camera preserves the driving position and settings. Ground crew guidance remains necessary when the leading end is hidden. Keep paper orders and radio transcripts available at readable size, with keyboard navigation. Use distinct shapes and labels alongside colour. Generate operational signs, wagon IDs and instruments from live data.
 
 ## Playable increments
 
 1. **One movement.** Load a small yard, drive a diesel into a siding, couple a boxcar, reverse and save mid-move. Replay the same command log under two render rates.
 2. **One authority boundary.** Request a station route, wait for a competing train, take local control, clear a road crossing and work a gate. Verify blocked as well as permitted actions.
 3. **One full shift.** Run [order 07](shift.md) with two simultaneous crews. Reload an active pump transfer. Reproduce a wrong collection order and recover it before departure.
-4. **Variable layouts.** Drive the same stock on the authored map and a saved custom map. Vary demand, delays and service windows without changing the railway code.
+4. **Variable layouts.** Drive the same stock on the authored map and a saved [station extension and industrial yard](planning.md). Vary demand, delays and service windows without changing the railway code.
 5. **Deeper simulation.** Exchange one site process for functional components. Verify unchanged wagon handover rules, inventory conservation and the ability to take over one worker.
 
 Before each playable release, check a cold Pages load, performance in the yard and at the crossing, an interrupted save, keyboard-only paperwork, focus loss, and a complete shift on the declared browser matrix. Keep an example save and command log for each defect found.
