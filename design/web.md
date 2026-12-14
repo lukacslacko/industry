@@ -1,12 +1,22 @@
 # Browser game plan
 
-The only published software in this concept release is a static gallery. The following choices are proposals for the game. Start with a single-player desktop browser, keyboard and mouse. Keep the gallery available when the playable app arrives.
+The [first playable build](https://lukacslacko.github.io/industry/play/) covers B17's delivery. The [gallery](https://lukacslacko.github.io/industry/) shows the broader plan.
+
+## Implemented in the prototype
+
+- [Simulation](../src/sim.ts) advances in 1/60 s steps. The track renderer and vehicle placement use the same distance function. The two routes share a straight reversing neck. Radio permission, clearance of the cut, traffic and the wagon handbrake constrain the available moves.
+- [Player](../src/player.ts) moves between a local walking area, the ladder, cab, couplings, brake wheel and crossing. [Cab instruments](../src/desk.ts) and the on-screen controls read the same simulation state.
+- [Scene](../src/scene.ts) uses original procedural meshes, instanced geometry and canvas-drawn signs. The browser generates engine and horn sounds. No concept images are used as game backgrounds.
+- [Browser integration](../src/main.ts) stores one versioned shift in local storage, including traffic, brake state, route and whether the driver is aboard. The camera returns to a working position on reload. Completing or restarting the job clears that save.
+- [Tests](../tests/sim.test.ts) exercise the route, driving limits, a blocked crossing, snapshot continuation, missed spotting marks and handover. The interlocking, speed limits and brake response are gameplay approximations. The matching railway rules and detailed factory work remain design tasks.
+
+The following sections describe the wider plan.
 
 ## Delivery
 
 Use TypeScript, Three.js, WebGL 2 and Vite, following the [Garden Racer toolchain](https://github.com/lukacslacko/gardenracer/blob/main/package.json). Serve static assets from the GitHub Pages project path. A game should need no installed client, local simulation daemon or account.
 
-The current site lives in `docs/` on `main`. For the first prototype, deploy the game under `/industry/play/` alongside this gallery. Use a relative build base and test a clean load from that subpath. When a build pipeline is warranted, publish the combined static output as one Pages artifact. Keep browser saves independent of the deployment path and version their schema.
+The current site lives in `docs/` on `main`. The game is deployed under `/industry/play/` beside the gallery. Use a relative build base and test a clean load from that subpath. When a build pipeline is warranted, publish the combined static output as one Pages artifact. Keep browser saves independent of the deployment path and version their schema.
 
 ## Simulation boundaries
 

@@ -1,0 +1,2 @@
+# Sources live in src/. GitHub Pages serves the bundled output, including shader strings.
+docs/play/assets/* linguist-generated=true -diff

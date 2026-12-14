@@ -30,7 +30,8 @@ header { position: sticky; top: 0; z-index: 2; background: var(--paper); border-
 .home { gap: 12px }
 .home img { width: 57px }
 h1 { font-size: 34px; font-weight: 730 }
-.sub { font-size: 14px; color: var(--muted); padding-left: 22px; border-left: 1px solid var(--line) }
+.play { background: var(--red); color: white; border-radius: 6px; font-size: 15px; font-weight: 600; padding: 8px 19px }
+.play:hover { background: #872917; color: white }
 nav { align-self: stretch; margin-left: auto; display: flex; gap: clamp(20px, 2.4vw, 42px) }
 nav, .remote, .section-heading a, .original, footer a, .whole { font-size: 15px; font-weight: 550; white-space: nowrap }
 nav a { border-bottom: 3px solid transparent; margin: 0 0 -1px; padding-top: 3px }
@@ -117,7 +118,6 @@ dialog::backdrop { background: #122023 }
 @media (max-width: 1100px) {
   :root { --rail: 245px; --gap: 24px }
   .wrap { width: 94% }
-  .sub { display: none }
   .choices { margin-top: 15px; padding-top: 16px }
   .choices button { gap: 12px; font-size: 15px }
   .catalog p { font-size: 15px }
@@ -148,9 +148,10 @@ dialog::backdrop { background: #122023 }
 @media (max-width: 680px) {
   :root { scroll-padding-top: 106px }
   .wrap { width: 92% }
-  .mast { display: grid; grid-template-columns: 1fr auto; gap: 0; padding-top: 12px }
+  .mast { display: grid; grid-template-columns: 1fr auto auto; gap: 0; padding-top: 12px }
   .home img { width: 46px }
-  .remote { grid-column: 2; grid-row: 1; border: 0 }
+  .play { padding: 6px 14px; grid-column: 2; grid-row: 1 }
+  .remote { grid-column: 3; grid-row: 1; border: 0 }
   nav { grid-column: 1/-1; margin: 0; justify-content: space-between }
   nav a { padding-block: 13px 10px }
   h2 { font-size: 28px }
@@ -191,7 +192,7 @@ dialog::backdrop { background: #122023 }
 }
 @media print {
   header { position: static }
-  nav, button.whole, .choices, .chapters, .quadrants, .visual span, .remote, .original { display: none }
+  nav, .play, button.whole, .choices, .chapters, .quadrants, .visual span, .remote, .original { display: none }
   .board[hidden], .board, .art-area, .plan-grid { display: block !important; break-inside: avoid }
   .notes { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px }
   .board, .plan { break-before: page }

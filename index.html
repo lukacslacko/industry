@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12292d">
+<title>Industry · Order 07</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 32'%3E%3Cpath fill='%23d43522' d='M2 12h19V5h12v19H2z'/%3E%3Cpath stroke='%23fff3c5' stroke-width='3' d='M2 17h19'/%3E%3Cpath stroke='%23243339' stroke-width='6' stroke-dasharray='7 4' d='M4 27h28'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Shunting yard. Drag to look around. Press H for controls."></canvas>
+<div id="loading">Loading the shunting yard…</div>
+<main id="hud" hidden>
+  <div id="top">
+    <button id="job" data-key="KeyO" title="Shunting order (O)" aria-label="Shunting order">
+      <svg width="26" height="29" viewBox="0 0 26 29"><rect x="4" y="4" width="18" height="22" rx="2"/><path d="M9 4V2h8v4H9zM9 12h8M9 16h8M9 20h5"/></svg>
+      <span><small>Order 07<span class="sep">/</span>B17</small><b id="objective">Track 2 → Warehouse W</b></span>
+      <span id="distance" hidden></span>
+    </button>
+    <nav>
+      <button data-key="KeyC" title="Change view (C)" aria-label="Change view"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button id="sound" data-key="KeyM" aria-label="Toggle sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
+      <button data-key="KeyH" title="Controls (H)" aria-label="Controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9 9a3.02 3.02 0 1 1 5.04 2.25c-1 .81-2.04 1.25-2.04 2.25m0 3.3v.1"/></svg></button>
+      <button data-key="Escape" aria-label="Pause" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path stroke-width="3.8" d="M8 5.5v13m8-13v13"/></svg></button>
+    </nav>
+  </div>
+  <div id="notice" role="status" hidden></div>
+  <div id="tooltip" hidden></div>
+  <div id="bottom">
+    <div id="instruments" hidden>
+      <div id="meter"><b id="speed">0.0</b><small>km/h</small><span id="limit"></span></div>
+      <button id="direction" data-key="KeyX" title="Change direction (X)">REV</button>
+      <div id="bars"><div><small>Power</small><i><em id="power"></em></i></div><div><small>Brake</small><i><em id="brake"></em></i></div></div>
+    </div>
+    <button id="action"><kbd>E</kbd><b>Board the shunter</b></button>
+    <div id="drive" hidden>
+      <button data-key="KeyS" title="Reduce power (S)" aria-label="Reduce power">−</button>
+      <button data-key="KeyW" title="Increase power (W)" aria-label="Increase power">+</button>
+      <button class="stop" data-key="Space" title="Brake (Space)">Brake</button>
+    </div>
+  </div>
+  <div id="groundhelp"><span>W A S D</span> Walk <span>Drag</span> Look</div>
+  <div id="look" hidden><button data-key="KeyF">Look back</button><button id="leave" data-key="KeyG">Climb down</button></div>
+</main>
+<dialog id="panel" aria-labelledby="heading">
+  <div class="head"><h1 id="heading"></h1><button data-key="Escape" aria-label="Close">×</button></div>
+  <div id="content"></div>
+  <footer><button id="secondary"></button><button id="primary"></button></footer>
+</dialog>
+<script type="module" src="./src/main.ts"></script>
+</body></html>
