@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 650" role="img" aria-labelledby="title desc">
+  <title id="title">Order 07 · Station and factory tracks</title>
+  <desc id="desc">South is left, north is right. The main line connects to reception track 2 at both ends. Departure track 3 branches from track 2 and rejoins it. The south neck at left allows a reversal onto the industrial lead. Past the control boundary the lead crosses the main road, then reaches a holding section and local switch I1 for warehouse W and liquid depot L.</desc>
+  <style>
+    text{font:500 20px system-ui,sans-serif;fill:#172f36} .code{font:bold 20px ui-monospace,monospace;letter-spacing:1px} .note{font:500 17px system-ui,sans-serif;fill:#456065} .small{font:bold 15px ui-monospace,monospace;letter-spacing:1.5px}
+    .track{fill:none;stroke:#193941;stroke-width:8;stroke-linecap:round;stroke-linejoin:round} .local{stroke:#ac402b} .tie{fill:white;stroke:#193941;stroke-width:4} .gate{stroke:#ac402b;stroke-width:5;fill:none}
+  </style>
+  <rect width="1340" height="650" fill="#f5f4ed"/>
+  <path d="M422 363H1340V650H422Z" fill="#f2e7d9"/>
+  <path d="M422 363V650" stroke="#7b6b57" stroke-width="2.5" stroke-dasharray="8 6"/>
+  <path d="M554 363V650" stroke="#cecac0" stroke-width="62"/>
+  <path d="M554 363V650" stroke="white" stroke-width="3" stroke-dasharray="17 10"/>
+  <g fill="#e1e6de">
+   <rect x="581" y="20" width="179" height="43" rx="3"/>
+   <rect x="1097" y="377" width="208" height="92" fill="#d5e1eb"/>
+   <rect x="1097" y="491" width="208" height="94" fill="#d1e3d7"/>
+  </g>
+  <text x="670" y="48" text-anchor="middle" class="note">Station office</text>
+  <text x="40" y="47" class="small">← SOUTH</text>
+  <text x="1300" y="47" text-anchor="end" class="small">NORTH →</text>
+  <g class="track">
+    <path d="M40 86H1300M242 86L354 198H1032L1144 86M354 198H40M40 184V212"/>
+    <path d="M433 198L512 277H874L953 198"/>
+    <path d="M171 198L411 438H422"/>
+    <path class="local" d="M422 438H1281M838 438L953 553H1281M1281 424V452M1281 539V567"/>
+  </g>
+  <g class="tie">
+   <circle cx="242" cy="86" r="7"/><circle cx="1144" cy="86" r="7"/>
+   <circle cx="354" cy="198" r="7"/><circle cx="433" cy="198" r="7"/>
+   <circle cx="953" cy="198" r="7"/><circle cx="1032" cy="198" r="7"/>
+   <circle cx="171" cy="198" r="7"/><circle cx="838" cy="438" r="8" stroke="#ac402b"/>
+  </g>
+  <text x="670" y="121" text-anchor="middle">1 · Main line</text>
+  <text x="670" y="179" text-anchor="middle">2 · Reception</text>
+  <text x="670" y="258" text-anchor="middle">3 · Departure</text>
+  <text x="40" y="170" class="code">S</text><text x="72" y="170">Neck</text>
+  <text x="171" y="237" class="code" text-anchor="middle">J</text>
+  <text x="40" y="274" class="note">Reverse here</text>
+  <text x="40" y="298" class="note">with both wagons</text>
+  <path d="M257 350H291L307 334" stroke="#788987" stroke-width="2" fill="none"/>
+  <text x="40" y="357">Industrial lead</text>
+  <text x="38" y="524" class="small">STATION CONTROL</text>
+  <text x="38" y="554" class="note">Request routes by radio</text>
+  <text x="38" y="610" class="note">Control boundary</text>
+  <path d="M201 604H406" stroke="#837a67" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="444" y="412" class="code">H</text>
+  <text x="444" y="477" class="note">Limit</text>
+  <text transform="translate(560 614) rotate(-90)" text-anchor="start" class="small">MAIN ROAD</text>
+  <path d="M511 406l15 15m0-15-15 15m70 34 15 15m0-15-15 15" stroke="#ac402b" stroke-width="4"/>
+  <text x="554" y="351" class="note" text-anchor="middle">Crossing</text>
+  <text x="707" y="413" text-anchor="middle">Holding track</text>
+  <text x="840" y="412" class="code" text-anchor="middle">I1</text>
+  <path class="gate" d="M1039 409V428M1039 448V467M1039 524V543M1039 563V582"/>
+  <path d="M1039 428V448M1039 543V563" stroke="#ac402b" stroke-width="2" stroke-dasharray="4 4"/>
+  <text x="1039" y="502" class="note" text-anchor="middle">Gates</text>
+  <text x="1115" y="414" class="code">W</text><text x="1146" y="414">Warehouse</text>
+  <text x="1115" y="530" class="code">L</text><text x="1146" y="530">Liquid depot</text>
+  <text x="630" y="553" class="small">LOCAL CONTROL</text>
+  <text x="630" y="583" class="note">Work the switch and gates on foot</text>
+  <text x="1300" y="625" class="note" text-anchor="end">Fictional layout · Not to scale</text>
+</svg>

@@ -1,0 +1,42 @@
+# Browser game plan
+
+The only published software in this concept release is a static gallery. The following choices are proposals for the game. Start with a single-player desktop browser, keyboard and mouse. Keep the gallery available when the playable app arrives.
+
+## Delivery
+
+Use TypeScript, Three.js, WebGL 2 and Vite, following the [Garden Racer toolchain](https://github.com/lukacslacko/gardenracer/blob/main/package.json). Serve static assets from the GitHub Pages project path. A game should need no installed client, local simulation daemon or account.
+
+The current site lives in `docs/` on `main`. For the first prototype, deploy the game under `/industry/play/` alongside this gallery. Use a relative build base and test a clean load from that subpath. When a build pipeline is warranted, publish the combined static output as one Pages artifact. Keep browser saves independent of the deployment path and version their schema.
+
+## Simulation boundaries
+
+| Part | Owns | Test without graphics |
+| --- | --- | --- |
+| Track and rolling stock | Track geometry, path history, wheels, couplers, brake pipe and motion | Push and pull a loaded cut over a turnout, split it and reverse |
+| Railway control | Occupancy, route locking, authority, signals, crossing state and radio messages | Refuse conflicting requests and hold a route under a trailing wagon |
+| Work orders | Wagon identities, assignments, revisions, time windows and handover events | Reject a plausible but reversed departure |
+| Business and street activity | Staff, jobs, operating calendars, vehicles, queues and inventory | Delay a bus, fill a tank, complete a partial load and reconcile quantities |
+| Player | Current worker, location, cab controls and reachable equipment | Reject simultaneous driving and coupling |
+| Presentation | 3D views, audio, controls, readable sheets, subtitles and accessibility settings | Compare the visible signal, gauges and paper record with simulation state |
+
+**Clock.** Queue inputs as timestamped commands. Run the railway at fixed intervals and interpolate only its display. Resolve shared resources in a stable order. Progress slower customer work through scheduled events. Pause on tab loss and clear held controls. Any time advance while parked must stop for a call, conflict or release. Profile before deciding whether a Web Worker helps.
+
+**State.** Store a versioned district plus a shift snapshot in IndexedDB. Include vehicle positions and orientations, routes, locks, controls, crew assignments, equipment connections, stock reservations, order revisions, pending events and random seed. Use stable IDs across saves. Allow local export and validated import. Keep the previous good save if a migration fails.
+
+**Scale.** Batch repeated sleepers, fences, lamps and vegetation. Stream scenery by district and reduce distant mesh detail. Keep off-camera train occupancy, transfers and traffic conflicts active. Budget shadow range and grass density independently of physics. Profile a proposed 60 fps desktop target and a 30 fps reduced-detail preset on stated hardware. These targets remain unmeasured.
+
+## Player interaction
+
+The first-person camera follows the player between office, cab, coupler and switch stand. An exterior camera aids positioning. Turning to look back must respect the actual direction of travel. Make the leading end of a pushed cut observable through the appropriate crew guidance. Keep paper orders and radio transcripts available at readable size, with keyboard navigation. Use distinct shapes and labels alongside colour. Generate operational signs, wagon IDs and instruments from live data.
+
+## Playable increments
+
+1. **One movement.** Load a small yard, drive a diesel into a siding, couple a boxcar, reverse and save mid-move. Replay the same command log under two render rates.
+2. **One authority boundary.** Request a station route, wait for a competing train, take local control, clear a road crossing and work a gate. Verify blocked as well as permitted actions.
+3. **One full shift.** Run [order 07](shift.md) with two simultaneous crews. Reload an active pump transfer. Reproduce a wrong collection order and recover it before departure.
+4. **Variable layouts.** Drive the same stock on the authored map and a saved custom map. Vary demand, delays and service windows without changing the railway code.
+5. **Deeper simulation.** Exchange one site process for functional components. Verify unchanged wagon handover rules, inventory conservation and the ability to take over one worker.
+
+Before each playable release, check a cold Pages load, performance in the yard and at the crossing, an interrupted save, keyboard-only paperwork, focus loss, and a complete shift on the declared browser matrix. Keep an example save and command log for each defect found.
+
+[Web issue](https://github.com/lukacslacko/industry/issues/2) · [Development plan](roadmap.md)
