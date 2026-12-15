@@ -1,12 +1,16 @@
 import * as T from 'three'
 import { child, black, ivory, yellow, iron, v, PI } from './kit'
 import { Sim, indication } from './sim'
+import { worker } from './street'
+import { Player } from './player'
 import { Crew, riding, flagPose } from './crew'
 
 // The boxcar's outer running board is on the +X side. The flag extends
 // past the wagon and moves in the plane seen from the cab.
-export function flagman(scene: T.Scene, wagon: T.Group) {
+export function flagman(scene: T.Scene) {
   const m = child(scene)
+  const driver = child(scene)
+  const figure = worker(driver, 0, -0.84, 0, false)
   const navy = 0x243954
   const legs = [-1, 1].map((a) => {
     const leg = child(m, a * 0.102, 0.819, 0)
@@ -50,15 +54,38 @@ export function flagman(scene: T.Scene, wagon: T.Group) {
   flag.finish()
   coat.finish()
   m.finish()
-  return (s: Sim, crew: Crew, external: boolean) => {
-    const onStep = riding(s) && !crew.deployed
-    m.visible = (onStep || crew.deployed) && (external || !(s.signalling || crew.manual))
+  return (s: Sim, crew: Crew, external: boolean, p?: Player) => {
+    const wagon = crew.person.wagon,
+      fromWorker = s.signalling || crew.manual
+    driver.visible = !!p && (external || fromWorker)
+    if (p && driver.visible) {
+      if (p.seated) {
+        // Pivot at the hips. The engineer looks down the same side as
+        // the leading step, so the boxcar doesn't hide the cab occupant.
+        const lean =
+          s.signalling || (crew.manual && riding(s)) ? 1 : T.MathUtils.smoothstep(Math.abs(p.headX), 1.12, 2)
+        const side = s.signalling || crew.manual ? 1 : Math.sign(p.headX)
+        driver.position
+          .set(side * (0.664 + 0.51 * lean), 2.481 + 0.136 * lean, 3.255 + 0.115 * lean)
+          .applyQuaternion(p.engine.quaternion)
+          .add(p.engine.position)
+        driver.rotation.set(0, p.engine.rotation.y, -side * 0.884 * lean, 'YXZ')
+        figure.rotation.y = s.dir > 0 || s.signalling ? -PI / 2 : PI / 2
+      } else {
+        driver.position.copy(p.pos)
+        driver.position.y = 0.712
+        driver.rotation.set(0, p.yaw, 0)
+        figure.rotation.y = PI / 2
+      }
+    }
+    const onStep = !crew.deployed
+    m.visible = external || !fromWorker
     if (!m.visible) return
-    flag.visible = onStep
+    flag.visible = onStep && riding(s)
     if (onStep) {
       m.position.set(1.835, 0.573, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
       m.rotation.y = wagon.rotation.y
-      const { x, y, tilt } = flagPose(indication(s), s.elapsed)
+      const { x, y, tilt } = flag.visible ? flagPose(indication(s), s.elapsed) : { x: 0.13, y: -0.581, tilt: 0 }
       const bend = Math.acos(Math.hypot(x, y) / (2 * reach))
       arm.rotation.set(0, 0, Math.atan2(y, x) - bend)
       forearm.rotation.z = 2 * bend
@@ -66,7 +93,11 @@ export function flagman(scene: T.Scene, wagon: T.Group) {
     } else {
       forearm.rotation.z = 0
       m.position.copy(crew.person.pos)
-      m.position.y = -0.128
+      if (crew.climb > 0) {
+        const foot = new T.Vector3(1.835, 0, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
+        m.position.lerp(foot, crew.climb)
+      }
+      m.position.y = -0.128 + crew.climb * 0.701
       m.rotation.y = crew.person.yaw
       arm.rotation.set(
         0,

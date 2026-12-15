@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Model, PI, black, iron, steel, red, ivory, yellow, glass, green, label, child, shadow, rand } from './kit'
 import { crate } from './stock'
-import { roadZ, cabinetZ, Sim, DOCK, track, clamp } from './sim'
+import { collecting, mainHeld, roadZ, cabinetZ, Sim, DOCK, track, clamp } from './sim'
 
 function vehicle(type: number) {
   const bus = type === 0,
@@ -115,14 +115,16 @@ export function street(scene: T.Scene) {
       m.box(0xb6ab91, x, -0.118, roadZ + a * 4.96, 77, 0.39, 1.45)
       m.box(ivory, x, -0.011, roadZ + a * 3.93, 77, 0.018, 0.11)
     }
-    const x = -18 + a * 4.244,
-      z = roadZ - a * 4.78
-    m.cyl(iron, x, 1.646, z, 0.047, 3.39)
-    for (const sign of [-1, 1]) {
-      m.box(red, x, 2.68, z, 0.086, 1.845, 0.247, sign * 0.59)
-      m.box(ivory, x, 2.68, z, 0.094, 1.721, 0.158, sign * 0.59)
+    for (const centre of [-18, 5.45]) {
+      const x = centre + a * (centre < 0 ? 4.244 : 2.72),
+        z = roadZ - a * 4.78
+      m.cyl(iron, x, 1.646, z, 0.047, 3.39)
+      for (const sign of [-1, 1]) {
+        m.box(red, x, 2.68, z, 0.086, 1.845, 0.247, sign * 0.59)
+        m.box(ivory, x, 2.68, z, 0.094, 1.721, 0.158, sign * 0.59)
+      }
+      m.box(iron, x, 1.537, z, 0.296, 0.506, 0.667)
     }
-    m.box(iron, x, 1.537, z, 0.296, 0.506, 0.667)
     m.box(steel, -18 + 3.347 * a, 1.44, roadZ + 11, 0.31, 3.46, 0.312)
     for (let i = 0; i < 6; i++)
       m.box(i % 2 ? yellow : black, -18 + 3.347 * a, 0.071 + i * 0.244, roadZ + 11, 0.334, 0.236, 0.345)
@@ -163,35 +165,43 @@ export function street(scene: T.Scene) {
     if (i === 1) p.rotation.y = PI
     return p
   })
-  const lights = [-1, 1].map((a) => {
-    const mat = new T.MeshBasicMaterial({ color: 0xaa1811 })
-    for (const dir of [-1, 1]) {
-      const p = new T.Mesh(new T.SphereGeometry(0.113, 8, 6), mat)
-      p.position.set(-18 + a * 4.407, 1.555, roadZ - a * 4.78 + dir * 0.166)
-      scene.add(p)
-    }
-    return mat
-  })
+  const lights = [-18, 5.45].map((centre) =>
+    [-1, 1].map((a) => {
+      const mat = new T.MeshBasicMaterial({ color: 0xaa1811 })
+      for (const dir of [-1, 1]) {
+        const p = new T.Mesh(new T.SphereGeometry(0.113, 8, 6), mat)
+        p.position.set(centre + a * (centre < 0 ? 4.244 : 2.72), 1.555, roadZ - a * 4.78 + dir * 0.166)
+        scene.add(p)
+      }
+      return mat
+    }),
+  )
   const fork = forklift(scene)
   return (s: Sim) => {
     const open =
       s.job === 'shed'
         ? 0
-        : s.job === 'collection'
+        : collecting(s)
           ? s.phase === 'draw' && !s.heldRoad
             ? 1 - clamp(s.timer / 2.25, 0, 1)
-            : Number(!['setting', 'assemble', 'withdraw', 'done'].includes(s.phase))
+            : Number(
+                !['setting', 'assemble', 'stow', 'dispatch', 'departure', 'withdraw', 'done'].includes(s.phase),
+              )
           : s.phase === 'protect'
             ? clamp(s.timer / 2.25, 0, 1)
-            : Number(['spot', 'line', 'throw', 'pump', 'transfer', 'withdraw', 'done'].includes(s.phase))
+            : Number(['spot', 'mill', 'line', 'throw', 'pump', 'transfer', 'withdraw', 'done'].includes(s.phase))
     gates.forEach((g, i) => g.position.set(-18 + (i ? 1 : -1) * (1.644 + open * 3.35), 0, roadZ + 11))
     cars.forEach((c, i) => {
       c.position.x = s.traffic[i]
     })
-    lights.forEach((l, i) =>
-      l.color.setHex(s.heldRoad && Math.floor(s.elapsed * 2.5) % 2 === i ? 0xff2013 : 0x431b1b),
+    lights.forEach((pair, k) =>
+      pair.forEach((l, i) =>
+        l.color.setHex(
+          (k ? mainHeld(s) : s.heldRoad) && Math.floor(s.elapsed * 2.5) % 2 === i ? 0xff2013 : 0x431b1b,
+        ),
+      ),
     )
-    const time = s.phase === 'done' && s.job === 'delivery' ? s.timer : 0
+    const time = s.phase === 'done' && (s.job === 'delivery' || s.job === 'inbound') ? s.timer : 0
     const f = clamp(time / 3, 0, 1),
       back = clamp((time - 3.2) / 3, 0, 1)
     const bay = s.door ? track(s.car).z : track(DOCK).z

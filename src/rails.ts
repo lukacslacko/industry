@@ -17,7 +17,7 @@ import {
   Model,
 } from './kit'
 import { heads, placement } from './signals'
-import { track, Sim, CROSSING, J3, I1, PUMP } from './sim'
+import { track, Sim, CROSSING, J3, I1, PUMP, farToe, junctionMid } from './sim'
 import {
   gauge,
   turnouts,
@@ -60,10 +60,11 @@ function lineOfWay(
   fork?: Turnout,
   main = false,
   local = false,
+  mirrored = false,
 ) {
   const branch = fork?.route ?? false
-  const junctions: readonly Turnout[] = local ? [localPoint] : turnouts
-  const road = local ? -Infinity : roadZ
+  const junctions: readonly Turnout[] = local ? [localPoint] : mirrored ? [turnouts[1]] : turnouts
+  const road = local ? -Infinity : mirrored ? farToe + J3 - roadZ : roadZ
   for (let k = start; k < end; k += 28) {
     const m = child(parent)
     const stop = Math.min(end, k + 28)
@@ -136,7 +137,7 @@ function lineOfWay(
             continue
           }
         }
-        railSegment(m, railPoint(s), railPoint(s + 0.5))
+        railSegment(m, railPoint(s), railPoint(Math.min(stop, s + 0.5)))
       }
     }
     m.finish(false)
@@ -277,8 +278,17 @@ export function railways(scene: T.Scene) {
   lineOfWay(scene, 0, -115, 191)
   lineOfWay(scene, 10.91, -146, 193, undefined, true)
   lineOfWay(scene, 0, 0, I1, turnouts[0])
-  lineOfWay(scene, 0, J3, 193, turnouts[1])
+  // An S crossover consists of the same half turnout twice. The
+  // rotated half also owns the straight wire road, including its frog.
+  lineOfWay(scene, 0, J3, junctionMid, turnouts[1])
+  const far = new T.Group()
+  far.position.set(5.45, 0, farToe + J3)
+  far.rotation.y = PI
+  scene.add(far)
+  lineOfWay(far, 0, J3, junctionMid, turnouts[1], false, false, true)
+  lineOfWay(far, 0, -244, 218, undefined, false, false, true)
   const points = turnouts.map((t) => switchGear(scene, t))
+  points.push(switchGear(far, turnouts[1]))
   const origin = track(I1)
   const industry = new T.Group()
   industry.position.set(origin.x, 0, origin.z)
@@ -294,9 +304,9 @@ export function railways(scene: T.Scene) {
       m.box(0xc3c6c0, x, 0.002, roadZ, 0.075, 0.011, 8.6)
       m.box(black, x - sign * 0.082, 0.001, roadZ, 0.064, 0.006, 8.62)
     }
-  for (let z = -82; z < 165; z += 26) {
+  for (let z = -212; z < 230; z += 26) {
     for (const x of [3.057, 13.624]) {
-      if (x < 5 && z < 20) continue
+      if (x < 5 && ((z > -28 && z < 20) || (z < -67 && z > -100))) continue
       const sign = x < 5 ? 1 : -1,
         c = 0x3d674b
       m.box(0x918f81, x, 0.148, z, 0.492, 0.772, 0.558)
@@ -308,7 +318,6 @@ export function railways(scene: T.Scene) {
       m.cyl(c, x + sign * 2.388, 6.664, z, 0.041, 1.79)
     }
     for (const x of [5.45, 10.91]) {
-      if (x < 6 && z < 20) continue
       m.box(0x524637, x, 5.78, z + 13, 0.021, 0.019, 26)
       for (let i = 0; i < 4; i++) {
         const height = (t: number) => 6.63 + 0.79 * ((t - 2) / 2) ** 2
@@ -329,16 +338,10 @@ export function railways(scene: T.Scene) {
   }
   m.finish()
 
-  for (const [z, text] of [
-    [-29, 'S'],
-    [-43, '15'],
-    [-52, 'S3'],
-  ] as const) {
-    const box = child(scene, -2.66, 0, z)
-    box.box(0x8b8073, 0, 0.497, 0, 0.11, 1.573, 0.11)
-    board(box, text, 0, 1.24, 0, 0.67, 0.44)
-    box.finish()
-  }
+  const box = child(scene, -2.66, 0, -43)
+  box.box(0x8b8073, 0, 0.497, 0, 0.11, 1.573, 0.11)
+  board(box, '15', 0, 1.24, 0, 0.67, 0.44)
+  box.finish()
   const signals = heads.map((head) => {
     const p = placement(head)
     const set = signal(scene, p.x, p.z, p.yaw, head.code)

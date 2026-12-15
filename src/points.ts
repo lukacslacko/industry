@@ -20,7 +20,10 @@ export function alignment(s: Sim, t: Turnout) {
   if (t.name === 'I1') return s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(toPump(s))
   const setting = s.phase === 'setting'
   const progress = clamp((s.timer - 0.38) / 1.42, 0, 1)
-  if (t.route === 'three') return setting && collecting(s) ? progress : Number(onThree(s))
+  if (t.route === 'three') {
+    if (s.phase === 'dispatch' || s.phase === 'departure' || (s.job === 'outbound' && s.phase === 'done')) return 0
+    return setting ? (collecting(s) ? progress : s.job === 'inbound' ? 1 - progress : 0) : Number(onThree(s))
+  }
   return setting ? (collecting(s) ? 1 - progress : progress) : Number(onBranch(s))
 }
 

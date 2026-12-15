@@ -8,7 +8,19 @@ import { railways } from './rails'
 import { street } from './street'
 import { grounds } from './world'
 import { engine, boxcar, tanker, place, roll } from './stock'
-import { Sim, oilJob, route, TANKER, WAGON } from './sim'
+import { timberYard, timberWagon, electricLoco } from './freight'
+import {
+  Sim,
+  oilJob,
+  route,
+  TANKER,
+  WAGON,
+  carRoute,
+  tailRoute,
+  freight,
+  freightLinked,
+  electricMove,
+} from './sim'
 
 export function build(canvas: HTMLCanvasElement) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -58,7 +70,11 @@ export function build(canvas: HTMLCanvasElement) {
     controls = desk(loco.m),
     car = boxcar()
   const tank = tanker()
-  const worker = flagman(scene, car.m)
+  const flat = timberWagon(),
+    electric = electricLoco()
+  const timber = timberYard(scene, flat)
+  scene.add(flat.m, electric.m)
+  const worker = flagman(scene)
   place(tank.m, TANKER, 'three', 3.75)
   const tailHose = loco.hose.clone()
   tailHose.position.z = WAGON / 2
@@ -87,10 +103,25 @@ export function build(canvas: HTMLCanvasElement) {
     place(loco.m, s.s, branch, 2.93)
     const active = oilJob(s) ? tank : car
     const parked = oilJob(s) ? car : tank
-    place(active.m, s.car, branch, 3.75)
+    const path = carRoute(s)
+    place(active.m, s.car, path, 3.75)
+    parked.m.visible = !freight(s)
+    flat.m.visible = freight(s)
+    electric.m.visible = freight(s)
+    if (freight(s)) {
+      place(flat.m, s.tail, tailRoute(s), 3.75)
+      roll(flat, s.tail, tailRoute(s))
+      place(electric.m, s.electric, 'main', 4.04)
+      roll(electric, s.electric, 'main')
+      electric.lights(s.phase === 'departure' && s.timer < 21)
+      electric.link.rotation.x = freightLinked(s) ? -Math.PI / 2 : 0
+      flat.handwheels.forEach((w) => (w.rotation.x = s.tailBrake ? 0 : 7.78))
+      flat.link.position.x = s.paired ? 0.14 : 0
+    }
+    timber(s)
     place(parked.m, TANKER, 'three', 3.75)
     roll(loco, s.s, branch)
-    roll(active, s.car, branch)
+    roll(active, s.car, path)
     roll(parked, TANKER, 'three')
     const dt = lastJob !== s.job || s.elapsed <= 0 || s.elapsed < last ? 1 : s.elapsed - last
     lastJob = s.job
@@ -99,10 +130,10 @@ export function build(canvas: HTMLCanvasElement) {
       value + T.MathUtils.clamp(goal - value, -dt * rate, dt * rate)
     loco.link.rotation.x = step(loco.link.rotation.x, s.coupled ? -Math.PI / 2 : 0, 5)
     loco.hose.visible = s.coupled
-    car.tail.rotation.x = step(car.tail.rotation.x, s.joined ? -Math.PI / 2 : 0, 5)
+    car.tail.rotation.x = step(car.tail.rotation.x, s.joined || s.paired ? -Math.PI / 2 : 0, 5)
     parked.link.position.x = s.joined ? 0.14 : 0
-    tailHose.visible = s.joined
-    active.link.position.x = s.coupled ? 0.14 : 0
+    tailHose.visible = s.joined || s.paired
+    active.link.position.x = s.coupled || freightLinked(s) ? 0.14 : 0
     parked.handwheels.forEach((w) => (w.rotation.x = 0))
     active.handwheels.forEach((w) => (w.rotation.x = step(w.rotation.x, s.handbrake ? 0 : 7.78, 14)))
     car.door.position.z = -3.13 * s.door
@@ -113,7 +144,13 @@ export function build(canvas: HTMLCanvasElement) {
     oil(s)
     dock(s)
     traffic(s)
-    const focus = (s.phase === 'done' || s.phase === 'transfer') && s.job !== 'shed' ? active.m : loco.m
+    const focus = electricMove(s)
+      ? electric.m
+      : s.job === 'outbound' && s.phase === 'done'
+        ? loco.m
+        : (s.phase === 'done' || s.phase === 'transfer') && s.job !== 'shed'
+          ? active.m
+          : loco.m
     light(focus.position.x, focus.position.z)
   }
   function cabDoor(side: number, amount: number, head: number) {
@@ -132,6 +169,7 @@ export function build(canvas: HTMLCanvasElement) {
     loco: loco.m,
     car: car.m,
     tank: tank.m,
+    flat: flat.m,
     worker,
     waypoint,
     controls,

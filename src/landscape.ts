@@ -232,6 +232,7 @@ export function landscape(scene: T.Scene) {
       if (
         Math.abs(x) < 1.68 ||
         (z > J3 && Math.abs(x - track(z + Math.min(0.62, (z - J3) * 0.021), 'three').x) < 1.8) ||
+        Math.abs(x - 5.45) < 1.78 ||
         Math.abs(x - 10.91) < 1.73 ||
         (x < -6.3 && Math.abs(z - roadZ) < 5.4) ||
         (x < -19.8 && z > 80) ||

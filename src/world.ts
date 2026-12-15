@@ -267,10 +267,12 @@ function warehouse(scene: T.Scene) {
   m.box(blue, -1.31, 5.931, 0, 0.205, 0.486, 33)
   for (let j = -3; j <= 3; j++) {
     const dz = j * 4.981 + 2.137 + (j === -1 ? -2.4 : j === 0 ? 1.68 : 0)
-    m.box(0x15477d, -2.716, 3.649, dz, 0.147, 4.645, 0.163)
+    // Solid bands occupy separate height intervals, with no paint layer
+    // competing with the post or the neighbouring stripe.
+    m.box(0x15477d, -2.718, 4.27275, dz, 0.157, 3.3985, 0.17)
     m.box(0x1c578a, -4.663, 5.849, dz, 6.303, 0.222, 0.161, 0, 0, -0.065)
     m.line(0x1c5380, v(-2.741, 4.296, dz), v(-4.506, 5.83, dz), 0.082)
-    for (let t = 0; t < 6; t++) m.box(t % 2 ? yellow : black, -2.718, 1.554 + t * 0.195, dz, 0.157, 0.207, 0.17)
+    for (let t = 0; t < 6; t++) m.box(t % 2 ? yellow : black, -2.718, 1.4735 + t * 0.2, dz, 0.157, 0.2, 0.17)
   }
   for (const dz of [-12, -6, 0, 6, 12]) {
     m.box(iron, -4.165, 5.981, dz, 0.5, 0.09, 1.76)
@@ -280,13 +282,13 @@ function warehouse(scene: T.Scene) {
   dockLight.position.set(-4.165, 5.704, 0)
   m.add(dockLight)
   label(m, 'W   •   RAKTÁR', -4.46, 5.385, -16.51, 5.08, 0.863, PI, '#11518b')
-  label(m, 'W     B17', -1.196, 5.98, 0, 4.678, 0.79, PI / 2, '#144889')
+  label(m, 'W   •   RAKTÁR', -1.196, 5.98, 0, 4.678, 0.79, PI / 2, '#144889')
   for (const a of [-1, 1]) {
     m.box(yellow, 2.161, 0.533, a * 1.2, 0.137, 1.63, 0.159)
     m.box(black, 2.164, 0.659, a * 1.2, 0.173, 0.294, 0.191)
     m.box(yellow, 2.176, -0.238, a * 1.2, 1.02, 0.064, 0.16)
   }
-  board(m, 'B17', 2.165, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
+  board(m, 'W', 2.165, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
   m.finish()
   const plate = child(scene, -19.73, 1.404, z)
   plate.box(steel, 0, 0, 0, 0.654, 0.039, 1.903)
@@ -299,7 +301,7 @@ export function grounds(scene: T.Scene) {
   sawmill(scene, -38, 41, 4)
   sawmill(scene, -10.51, 89, 1)
   sawmill(scene, -36, -18, 5)
-  sawmill(scene, -9, 147, 2)
+  sawmill(scene, -7.5, 147, 1)
   chimney(scene, -11, 104, 30)
   chimney(scene, -39, 51, 38)
   tanks(scene, -11, 119)
@@ -346,7 +348,7 @@ export function grounds(scene: T.Scene) {
     if (i % 4 !== 0) shrubs(m, -11.33, z, 1.1 + rand() * 0.66)
   }
   for (let j = 0; j < 9; j++) {
-    const x = j % 2 ? 7.74 : -8.63
+    const x = j % 2 ? -16.5 : -8.63
     tree(m, x, -82 - j * 1.61, 8.9 + rand() * 4.2, true)
     shrubs(m, x * 0.87, -78 - j * 1.84, 1.26)
   }

@@ -53,12 +53,16 @@ export const windowMat = new T.MeshPhongMaterial({
   depthWrite: false,
 })
 
-function chassis(m: Model, length: number, engine = false, links?: Model[]) {
+export function chassis(m: Model, length: number, engine = false, links?: Model[]) {
   const end = length / 2 - 0.63
   m.box(iron, 0, 1.14, 0, 2.64, 0.34, end * 2)
   m.box(black, 0, 0.86, 0, 1.16, 0.5, end * 1.9)
   const wheels: { axle: Model; offset: number }[] = []
-  const centers = engine ? [-3.8, -2.05, 2.05, 3.8] : [-3.75, 3.75]
+  const centers = engine
+    ? length > ENGINE
+      ? [-5.18, -2.97, 2.97, 5.18]
+      : [-3.8, -2.05, 2.05, 3.8]
+    : [-3.75, 3.75]
   for (const z of centers) {
     const axle = child(m, 0, 0.46, z)
     axle.cyl(iron, 0, 0, 0, 0.098, 2.2, 'x')
@@ -335,7 +339,7 @@ export function crate(m: Model, x: number, y: number, z: number) {
   }
   for (const side of [-1, 0, 1]) m.box(0x91512d, x + side * 0.429, y + 0.048, z, 0.112, 0.096, 1)
 }
-function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
+export function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
   const handwheel = child(m, a * 1.55, 1.043, -4.69)
   handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
   for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
@@ -344,12 +348,7 @@ function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
   m.cyl(iron, a * 1.433, 1.043, -4.69, 0.061, 0.202, 'x')
   handwheels.push(handwheel.finish())
 }
-export function boxcar() {
-  const links: Model[] = [],
-    handwheels: Model[] = []
-  const m = new Model(),
-    wheels = chassis(m, WAGON, false, links)
-  m.box(0x865238, 0, 1.334, 0, 2.933, 0.109, 11.17)
+function runningStep(m: Model) {
   // Single riding step and vertical grab iron at the T21 end.
   m.box(iron, 1.68, 0.51, 5.205, 0.554, 0.089, 0.687)
   m.box(yellow, 1.959, 0.51, 5.205, 0.029, 0.081, 0.685)
@@ -357,6 +356,14 @@ export function boxcar() {
   for (let i = 0; i < 8; i++) m.box(steel, 1.716, 0.565, 4.946 + i * 0.073, 0.421, 0.016, 0.024)
   m.cyl(yellow, 1.609, 1.949, 4.903, 0.029, 1.278)
   for (const y of [1.33, 2.561]) m.cyl(yellow, 1.543, y, 4.903, 0.028, 0.163, 'x')
+}
+export function boxcar() {
+  const links: Model[] = [],
+    handwheels: Model[] = []
+  const m = new Model(),
+    wheels = chassis(m, WAGON, false, links)
+  m.box(0x865238, 0, 1.334, 0, 2.933, 0.109, 11.17)
+  runningStep(m)
   const door = slider(m, -1)
   slider(m, 1)
   for (const a of [-1, 1]) {
@@ -394,6 +401,7 @@ export function tanker() {
   const links: Model[] = []
   const wheels = chassis(m, WAGON, false, links),
     handwheels: Model[] = []
+  runningStep(m)
   m.cyl(0xffdea6, 0, 2.635, 0, 1.316, 8.562, 'z', 16)
   for (const a of [-1, 1]) {
     m.part(new T.CylinderGeometry(0.897, 1.316, 0.56, 16), 0xf4cc8e, 0, 2.635, a * 4.559, 1, 1, 1, (a * PI) / 2)

@@ -6,12 +6,15 @@ import {
   oilJob,
   wagonCode,
   atLocalPoints,
+  inspectJ3,
   park,
   ignition,
   indication,
   giveFlag,
   servicing,
-  atTanker,
+  atMate,
+  freight,
+  electricMove,
   initial,
   tick,
   setPower,
@@ -49,9 +52,15 @@ const sound = new Sound()
 const s = initial()
 world.update(s)
 const driver = () =>
-  new Player(world.camera, world.loco, oilJob(s) ? world.tank : world.car, oilJob(s) ? world.car : world.tank, s)
+  new Player(
+    world.camera,
+    world.loco,
+    oilJob(s) ? world.tank : world.car,
+    freight(s) ? world.flat : oilJob(s) ? world.car : world.tank,
+    s,
+  )
 let p = driver()
-let crew = new Crew(driver())
+let crew = new Crew(driver(), s)
 const view = () => crew.view(p, s)
 const guidance = () => guide(s, view(), crew)
 const keys = new Set<string>()
@@ -77,7 +86,14 @@ const jobs: Record<Job, { num: string; name: string; desc: string; next?: Job }>
     desc: 'Cold start · Stage B17 on track 2 · Shut down',
     next: 'oil',
   },
-  oil: { num: '10', name: 'Deliver T21', desc: 'Track 2 → Oil depot L · 24 t of vegetable oil' },
+  oil: { num: '10', name: 'Deliver T21', desc: 'Track 2 → Oil depot L · 24 t of vegetable oil', next: 'inbound' },
+  inbound: {
+    num: '11',
+    name: 'Receive a freight',
+    desc: 'Track 3 → Timber yard F and warehouse W · G32 and B17',
+    next: 'outbound',
+  },
+  outbound: { num: '12', name: 'Make up the return freight', desc: 'W and F → Track 3 · Electric pickup' },
 }
 const number = (job: Job) => jobs[job].num
 const saveKey = (job: Job) => 'industry/order-' + number(job) + '/v1'
@@ -120,6 +136,12 @@ function snapshot(job: Job) {
       sim.job !== job ||
       !Object.keys(initial()).every((k) => typeof sim[k] === typeof s[k as keyof typeof s]) ||
       ![
+        'arrival',
+        'mill',
+        'fetch',
+        'stow',
+        'dispatch',
+        'departure',
         'line',
         'throw',
         'pump',
@@ -157,10 +179,10 @@ function startJob(job: Job, resume = true) {
   lastSave = s.elapsed
   world.update(s)
   p = driver()
-  crew = new Crew(driver())
+  crew = new Crew(driver(), s)
   crew.restore(data?.crew)
   document.title = 'Industry · Order ' + number(job)
-  fill(el('wagonCode'), wagonCode(s))
+  fill(el('wagonCode'), freight(s) ? 'B17 + G32' : wagonCode(s))
   fill(el('orderNumber'), 'Order ' + number(job))
   if (data) {
     if (data.seated || !stopped(s)) p.board(s, true)
@@ -177,8 +199,8 @@ function startJob(job: Job, resume = true) {
     }
   }
   view().update(0, s, keys)
-  world.worker(s, crew, view().external)
-  world.cabDoor(p.side(s), p.doorOpen, p.headX)
+  world.worker(s, crew, view().external, p)
+  world.cabDoor(p.side(s), p.doorOpen, s.signalling || (crew.manual && riding(s)) ? 2 : p.headX)
   save()
   if (data) {
     world.renderer.render(world.scene, world.camera)
@@ -190,7 +212,8 @@ function restore() {
   let job: Job = 'delivery'
   try {
     const last = localStorage.getItem(activeKey)
-    if (last === 'collection' || last === 'shed' || last === 'oil') job = last
+    if (last === 'collection' || last === 'shed' || last === 'oil' || last === 'inbound' || last === 'outbound')
+      job = last
   } catch {
     /* use order 07 */
   }
@@ -324,6 +347,7 @@ panel.onclick = (e) => {
   if (e.target === panel && !panel.matches(':hover')) closePanel()
 }
 function power(notch: number) {
+  if (crew.returning && notch) return note('Wait for the flagman to board.')
   if (setPower(s, notch)) sound.tone(122, 0.053, 0.09)
   else
     note(
@@ -358,7 +382,7 @@ function respond(code: string) {
   if (code === 'KeyC') return view().toggle()
 
   if (code === 'KeyJ') return openPanel('jobs')
-  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'throw') return
+  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'throw' || electricMove(s)) return
   const task = work(s)
   if (crew.available(s, p.seated) && (code === 'KeyT' || code === 'KeyK')) {
     if (code === 'KeyT' ? crew.swap(s) : crew.assign(s)) {
@@ -368,6 +392,7 @@ function respond(code: string) {
     return
   }
   if (s.signalling) {
+    if (code === 'KeyF') return crew.person.watchDriver()
     if (code === 'KeyE' && crew.stepDown(s)) {
       save()
       return
@@ -481,15 +506,17 @@ function respond(code: string) {
         sound.tone(774, 0.14)
 
         note(
-          s.phase === 'approach'
-            ? collecting(s)
-              ? 'B17 released. Check the rear window.'
-              : p.rear
-                ? 'Track 2 clear.'
-                : 'Track 2 clear. Press F to look back.'
-            : s.phase === 'draw'
-              ? 'Neck S3 clear.'
-              : 'Setting points. Wait for the signal.',
+          electricMove(s)
+            ? 'Track 3 reserved for the electric. C for a lineside view.'
+            : s.phase === 'approach'
+              ? collecting(s)
+                ? 'B17 released. Check the rear window.'
+                : p.rear
+                  ? 'Track 2 clear.'
+                  : 'Track 2 clear. Press F to look back.'
+              : s.phase === 'draw'
+                ? 'Reversing neck clear.'
+                : 'Setting points. Wait for the signal.',
         )
         save()
       } else note('Stop clear of the points before calling.')
@@ -635,7 +662,7 @@ function hud() {
   const { objective, key: code, hint, metres } = guidance()
   const done = s.phase === 'done'
   const person = view()
-  const inCab = p.seated && !p.busy && !done && !crew.manual && s.phase !== 'transfer'
+  const inCab = p.seated && !p.busy && !done && !crew.manual && s.phase !== 'transfer' && !electricMove(s)
   const driving = inCab && !s.signalling
   const walking = (!p.seated || crew.manual) && !person.busy && !person.outside && !done
   el('crew').hidden = !(!person.busy && !done && crew.available(s, p.seated) && !crew.auto)
@@ -648,7 +675,7 @@ function hud() {
     if (aspect.dataset.flag !== flag) aspect.dataset.flag = flag
     fill(aspect.querySelector('span')!, flagName[flag])
   }
-  el('flags').hidden = !s.signalling || atTanker(s)
+  el('flags').hidden = !s.signalling || atMate(s)
   el('park').setAttribute('aria-pressed', String(s.parked))
   el('buffers').setAttribute('aria-pressed', String(p.buffers))
   fill(el('buffers'), p.buffers ? 'Cab' : 'Buffers')
@@ -657,7 +684,7 @@ function hud() {
   if (metres !== undefined) fill(el('distance'), metres.toFixed(metres < 10 ? 1 : 0) + ' m')
   el('drive').hidden = !driving || crew.auto || ['cold', 'shutdown'].includes(s.phase)
   el('instruments').hidden = !inCab
-  el('look').hidden = !driving
+  el('look').hidden = !driving && !s.signalling
   el('windows').hidden = !driving || p.external
   el('groundhelp').hidden = el('walk').hidden = !walking
   const task = work(s)
@@ -681,24 +708,28 @@ function hud() {
           ? 'Frog'
           : atLocalPoints(s)
             ? 'Points I1'
-            : collecting(s)
+            : inspectJ3(s)
               ? 'Points J3'
               : 'Points J',
     )
     for (const [i, id] of ['left', 'desk', 'right'].entries())
       el(id).setAttribute('aria-pressed', String(Math.sign(p.stance) === p.viewSide(i - 1)))
     fill(el('speed'), (Math.abs(s.v) * 3.6).toFixed(1))
-    fill(el('limit'), 'Max ' + Number(speedLimit(s).toFixed(1)) + ' km/h')
+    fill(el('limit'), 'Guide ' + Number(speedLimit(s).toFixed(1)) + ' km/h')
+    el('speed').classList.toggle('above', Math.abs(s.v) * 3.6 > speedLimit(s) + 0.05)
     fill(el('direction'), s.parked ? 'PARK' : s.dir === 1 ? 'REV' : 'FWD')
     el('power').style.width = s.power * 20 + '%'
     el('brake').style.width = Math.round(100 * s.pressure) + '%'
     el('leave').hidden = !p.canLeave(s) || crew.auto
-    fill(look, p.rear ? 'Look ahead' : 'Look back')
+    fill(
+      look,
+      s.signalling ? (person.rear ? 'Look at driver' : 'Look at buffers') : p.rear ? 'Look ahead' : 'Look back',
+    )
   }
   action.disabled = !code
   key.hidden = !code
   fill(caption, hint)
-  fill(key, code === 'LeftWindow' ? 'A ×2' : code.replace('Key', ''))
+  fill(key, code === 'BracketRight' ? ']' : code === 'LeftWindow' ? 'A ×2' : code.replace('Key', ''))
 }
 
 function frame(time: number) {
@@ -707,7 +738,8 @@ function frame(time: number) {
   if (!panel.open) {
     accumulated += dt
     const phase = s.phase,
-      holds = s.holds
+      holds = s.holds,
+      penalty = s.penalty
     while (accumulated >= STEP) {
       tick(s)
       if (crew.update(s, STEP)) {
@@ -719,26 +751,39 @@ function frame(time: number) {
     if (phase !== s.phase) {
       if (s.phase === 'transfer' || s.phase === 'done') p.points = p.crossing = p.buffers = false
       if (s.phase === 'done') {
-        if (!servicing(s) && !oilJob(s))
+        if (!servicing(s) && !oilJob(s) && s.job !== 'outbound')
           note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
         sound.tone(780, 0.21)
       }
-      if (s.phase === 'shove' || s.phase === 'assemble') {
-        note((collecting(s) ? 'Track 3' : oilJob(s) ? 'Works lead' : 'Route W') + ' set. Check the signal.')
+      if (s.phase === 'approach' && s.job === 'inbound') note('Electric clear. Collect both wagons on track 3.')
+      if (s.phase === 'shove' || s.phase === 'assemble' || s.phase === 'stow') {
+        note(
+          (collecting(s) ? 'Track 3' : oilJob(s) || s.job === 'inbound' ? 'Works lead' : 'Route W') +
+            ' set. Check the signal.',
+        )
         sound.tone(780, 0.18)
       }
       if (s.phase === 'pump') note('I1 set for L. Horizontal bar.')
       if (s.phase === 'spot' || s.phase === 'neck') note('Road clear. Gate open.')
       save()
     }
-    if (holds !== s.holds) note('Movement limit reached. Brake applied.')
+    if (penalty !== s.penalty) {
+      sound.tone(54, 0.35, 0.58)
+      note(
+        (holds === s.holds ? 'Hard buffer contact' : 'Movement limit exceeded') +
+          ' · −' +
+          (s.penalty - penalty) +
+          ' points',
+        4,
+      )
+    } else if (holds !== s.holds) note('Movement limit reached. Brake applied.')
     if (s.phase !== 'request' && s.phase !== 'done' && s.elapsed - lastSave > 1) save()
     noticeTime -= dt
     sound.update(s, false)
     world.update(s)
     view().update(dt, s, keys)
-    world.worker(s, crew, view().external)
-    world.cabDoor(p.side(s), p.doorOpen, p.headX)
+    world.worker(s, crew, view().external, p)
+    world.cabDoor(p.side(s), p.doorOpen, s.signalling || (crew.manual && riding(s)) ? 2 : p.headX)
     hud()
     world.renderer.render(world.scene, world.camera)
     loading.hidden = true

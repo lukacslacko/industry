@@ -5,6 +5,10 @@ import { guide } from '../src/guidance'
 import { Crew, flagPose } from '../src/crew'
 import {
   RETURN_CLEAR,
+  MILL,
+  tailRoute,
+  freight,
+  WAGON,
   PUMP,
   DOCK,
   initial,
@@ -30,7 +34,13 @@ function crew(s: Sim) {
   }
   const camera = new PerspectiveCamera(55, 16 / 9)
   const engine = model(s.s, route(s), 2.93)
-  const p = new Player(camera, engine, model(s.car, route(s), 3.75), model(TANKER, 'three', 3.75), s)
+  const p = new Player(
+    camera,
+    engine,
+    model(s.car, route(s), 3.75),
+    freight(s) ? model(s.tail, tailRoute(s), 3.75) : model(TANKER, 'three', 3.75),
+    s,
+  )
   function advance(frames: number, ...keys: string[]) {
     const held = new Set(keys)
     for (let i = 0; i < frames; i++) p.update(STEP, s, held)
@@ -40,7 +50,7 @@ function crew(s: Sim) {
     p.face(to, s)
     advance(10)
     assert.deepEqual(start, p.pos, 'looking alone cannot move the driver')
-    for (let i = 0; i < 720 && p.distance(to, s) > 0.1; i++) advance(1, 'KeyW')
+    for (let i = 0; i < 2400 && p.distance(to, s) > 0.1; i++) advance(1, 'KeyW')
     assert.ok(p.near(to, s), `Cannot walk to ${to} at ${s.s}, still ${p.distance(to, s).toFixed(2)} m away`)
   }
   function climbDown() {
@@ -292,7 +302,7 @@ test('after releasing the road the driver can assign dock work without leaving t
   assert.ok(p.operate(s))
   const cabinet = p.pos.clone()
   assert.ok(team.available(s, p.seated) && team.assign(s))
-  for (let i = 0; i < 360; i++) team.update(s, STEP)
+  for (let i = 0; i < 720; i++) team.update(s, STEP)
   assert.equal(s.phase, 'withdraw')
   assert.ok(s.handbrake && !s.coupled && !s.heldRoad && !team.auto)
   assert.deepEqual(team.view(p, s).pos, cabinet)
@@ -374,4 +384,82 @@ test('flag prompts match the remaining gap from both the step and the cab', () =
   assert.equal(guide(s, p).hint, 'Signal stop')
   s.signalling = false
   assert.equal(guide(s, p).hint, 'Brake to a stop')
+})
+test('starting to walk does not change the lens or reset the eye height in any job', () => {
+  for (const job of ['delivery', 'collection', 'shed', 'oil', 'inbound', 'outbound'] as const) {
+    const s = initial(job),
+      { camera, advance } = crew(s)
+    advance(1)
+    const fov = camera.fov,
+      y = camera.position.y
+    for (let i = 0; i < 50; i++) {
+      advance(1, 'KeyW')
+      assert.equal(camera.fov, fov)
+      assert.ok(Math.abs(camera.position.y - y) < 0.04)
+    }
+  }
+})
+test('crew walks from the coupling to the riding step, then stays with the detached wagon', () => {
+  const s: Sim = { ...initial('outbound'), phase: 'approach', s: SPOT }
+  const f = crew(s).p,
+    team = new Crew(f, s)
+  assert.ok(team.assign(s))
+  let walking = false
+  for (let i = 0; i < 900; i++) {
+    const before = f.pos.clone()
+    team.update(s, STEP)
+    assert.ok(f.pos.distanceTo(before) < 0.09)
+    if (team.returning && team.walking) walking = true
+  }
+  assert.ok(walking && !team.deployed && !team.returning && s.phase === 'fetch')
+  f.wagon.position.z += 3
+  team.update(s, STEP)
+  assert.ok(Math.abs(f.pos.z - f.wagon.position.z - 5.205) < 0.001)
+  s.phase = 'withdraw'
+  s.coupled = false
+  for (let i = 0; i < 90; i++) team.update(s, STEP)
+  const pos = f.pos.clone()
+  f.engine.position.z -= 10
+  team.update(s, STEP)
+  assert.ok(team.deployed && f.pos.distanceTo(pos) < 0.04)
+})
+test('both new jobs are reachable on foot, including early road stops and the far-end brake', () => {
+  for (const at of [14, 24, 30, 33]) {
+    const s: Sim = {
+      ...initial('inbound'),
+      s: at,
+      car: at + LINK,
+      tail: at + LINK + WAGON,
+      phase: 'shove',
+      coupled: true,
+      handbrake: false,
+    }
+    const { p, climbDown, walk } = crew(s)
+    climbDown()
+    walk('gate')
+    assert.ok(p.operate(s))
+    walk('ladder')
+  }
+  for (const job of ['outbound', 'inbound'] as const) {
+    const s: Sim = {
+      ...initial(job),
+      s: MILL - LINK - WAGON,
+      car: MILL - WAGON,
+      tail: MILL,
+      phase: job === 'inbound' ? 'mill' : 'fetch',
+      coupled: true,
+      handbrake: false,
+    }
+    const { p, climbDown, walk } = crew(s)
+    climbDown()
+    walk(job === 'inbound' ? 'secureTail' : 'join')
+    assert.ok(p.operate(s))
+    walk(job === 'inbound' ? 'splitTail' : 'releaseTail')
+    assert.ok(p.operate(s))
+    if (job === 'outbound') {
+      walk('gate')
+      assert.ok(p.operate(s))
+    }
+    walk('ladder')
+  }
 })

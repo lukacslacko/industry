@@ -93,7 +93,7 @@ export function liquidDepot(scene: T.Scene) {
   m.box(green, 4.77, 5.078, -4.858, 5.918, 0.963, 0.13)
   label(m, 'L   •   ÉTOLAJ', 4.77, 5.09, -4.958, 5.463, 0.784, PI, '#125549')
   m.box(green, 1.85, 5.04, 0, 0.146, 0.833, 9.873)
-  label(m, 'L     T21', 1.746, 5.04, 0, 3.589, 0.674, -PI / 2, '#125549')
+  label(m, 'L   •   OLAJ', 1.746, 5.04, 0, 3.589, 0.674, -PI / 2, '#125549')
   m.box(0x8c8882, 5.49, 0.198, 1, 3.15, 0.534, 1.695)
   m.cyl(0x236394, 5.521, 0.934, 1, 0.437, 1.511, 'x', 12)
   for (let j = 0; j < 8; j++) m.cyl(0x315680, 5.27 + 0.126 * j, 0.934, 1, 0.468, 0.048, 'x', 12)
@@ -110,7 +110,7 @@ export function liquidDepot(scene: T.Scene) {
   meter.box(0x94ea73, 0.23, 0, 0, 0.46, 0.121, 0.032)
   meter.finish()
   m.box(iron, -2.3, 0.682, 0, 0.099, 1.84, 0.105)
-  board(m, 'T21', -2.3, 1.67, 0, 1.027, 0.511, '#ffbc1c', '#2f2420')
+  board(m, 'L', -2.3, 1.67, 0, 1.027, 0.511, '#ffbc1c', '#2f2420')
   for (const dz of [-1.2, 1.2]) m.box(yellow, 2.567, -0.09, dz, 1.611, 0.036, 0.144)
   // Low brick annex, poplars and service yard beyond the buffer stop.
   m.box(0xab532f, 0, 3.65, 29, 37, 7.83, 12)

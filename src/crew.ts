@@ -1,22 +1,60 @@
 import { Player, work, eye } from './player'
-import { stopped, Sim, Flag, giveFlag, indication } from './sim'
+import { stopped, Sim, Flag, giveFlag, indication, assembling, track, RECEIVING } from './sim'
 
 export function wagonWork(s: Sim) {
   const task = work(s)
   return task && task !== 'gate' && task !== 'reopen' && task !== 'points' && stopped(s) ? task : null
 }
-export const riding = (s: Sim) => s.phase === 'assemble' && !s.joined
+export const riding = (s: Sim) => assembling(s) && !s.joined
 export const flagName: Record<Flag, string> = { approach: 'Approach', slow: 'Slow', stop: 'Stop' }
 
 // Each crew member keeps their own position when switching roles.
 export class Crew {
   manual = false
   auto = false
-  deployed = false
+  deployed = true
   working = 0
   walking = false
-  constructor(readonly person: Player) {
+  private initialized = false
+  returning = false
+  climb = 0
+  constructor(
+    readonly person: Player,
+    s?: Sim,
+  ) {
     person.fov = 67
+    person.isFlagman = true
+    if (s) this.init(s)
+  }
+  // The flagman waits beside the arriving wagon. While travelling he
+  // rides its step, then stays with the delivery when the diesel leaves.
+  private init(s: Sim) {
+    if (this.initialized) return
+    const f = this.person
+    this.initialized = true
+    if (s.job === 'inbound' && ['request', 'arrival'].includes(s.phase)) {
+      f.pos.set(7.93, eye, track(RECEIVING, 'main').z - 5)
+    } else if (s.coupled && !s.joined && s.phase !== 'approach') {
+      this.deployed = false
+      this.climb = 1
+      f.pos.copy(this.step())
+    } else f.pos.copy(f.destination('couple', s))
+    f.yaw = Math.PI / 2
+  }
+  private step() {
+    const f = this.person
+    return f.pos.clone().set(1.835, eye, 5.205).applyQuaternion(f.wagon.quaternion).add(f.wagon.position)
+  }
+  private walkTo(target: Player['pos'], dt: number) {
+    const f = this.person,
+      delta = target.sub(f.pos)
+    delta.y = 0
+    const distance = delta.length()
+    if (distance < 0.04) return true
+    this.walking = true
+    f.yaw = Math.atan2(-delta.x, -delta.z)
+    f.pos.addScaledVector(delta.normalize(), Math.min(dt * 2.35, distance))
+    return false
   }
   get occupied() {
     return this.manual || this.auto
@@ -25,28 +63,27 @@ export class Crew {
     return s.signalling || this.manual ? this.person : driver
   }
   available(s: Sim, seated = true) {
-    return this.occupied || !!wagonWork(s) || (seated && riding(s) && !s.parked)
+    return this.occupied || !!wagonWork(s) || (seated && riding(s) && !s.parked && !this.deployed)
   }
   private deploy(s: Sim) {
     const task = wagonWork(s)
     if (!task) return
     const f = this.person
+    this.init(s)
     if (!this.deployed) {
       this.deployed = true
-      if (riding(s)) {
-        f.pos.set(2.391, eye, 5.86).applyQuaternion(f.wagon.quaternion).add(f.wagon.position)
-      } else {
-        f.pos.copy(f.destination(task === 'secure' ? 'split' : 'ladder', s))
-      }
+      f.pos.set(2.391, eye, 5.86).applyQuaternion(f.wagon.quaternion).add(f.wagon.position)
     }
     f.face(task, s)
     this.working = 0
     this.walking = false
   }
   swap(s: Sim) {
+    this.init(s)
     if (this.auto || !this.available(s)) return false
     if (this.manual) {
       this.manual = false
+      this.returning = this.needsStep(s)
       return true
     }
     if (s.signalling) {
@@ -82,32 +119,66 @@ export class Crew {
     this.deploy(s)
     return true
   }
+  private needsStep(s: Sim) {
+    return (
+      this.deployed &&
+      !this.occupied &&
+      s.coupled &&
+      !wagonWork(s) &&
+      !s.joined &&
+      s.phase !== 'approach' &&
+      stopped(s)
+    )
+  }
   // Use the same reach checks and the same mechanical actions as E.
   update(s: Sim, dt: number) {
     this.walking = false
-    if (!this.occupied && !wagonWork(s)) this.deployed = false
+    this.init(s)
+    const task = wagonWork(s),
+      f = this.person
+    this.returning = false
+    if (!this.deployed) {
+      f.pos.copy(this.step())
+      if (!s.coupled && s.phase === 'withdraw') {
+        this.deployed = true
+        f.yaw = Math.PI / 2
+      } else return false
+    }
+    const boarding = this.needsStep(s)
+    if (this.climb > 0 && !boarding) {
+      this.climb = Math.max(0, this.climb - dt * 2)
+      if (this.auto) return false
+    }
+    if (!this.occupied) {
+      if (!s.coupled && s.phase === 'withdraw' && !s.joined && f.distance('join', s) < 1.9)
+        this.walkTo(f.destination('join', s), dt)
+      if (boarding) {
+        this.returning = true
+        const step = this.step()
+        if (this.walkTo(step.clone(), dt)) {
+          this.climb = Math.min(1, this.climb + dt * 2)
+          if (this.climb >= 1) {
+            this.returning = false
+            this.deployed = false
+            f.pos.copy(step)
+          }
+        }
+      }
+      return false
+    }
     if (!this.auto) return false
-    const task = wagonWork(s)
     if (!task) {
       this.auto = false
       return false
     }
-    const f = this.person
-    const target = f.destination(task, s)
-    const delta = target.sub(f.pos)
-    const distance = delta.length()
-    if (distance > 0.09) {
-      this.walking = true
-      f.yaw = Math.atan2(-delta.x, -delta.z)
-      f.pos.addScaledVector(delta.normalize(), Math.min(dt * 2.1, distance))
-      return false
-    }
+    if (!this.walkTo(f.destination(task, s), dt)) return false
     f.yaw = (f.side(s) * Math.PI) / 2
     this.working += dt
     if (this.working < 1.32) return false
     this.working = 0
     const success = f.operate(s)
     this.auto = success && !!wagonWork(s)
+    this.returning = success && this.needsStep(s)
     return success
   }
   save() {
@@ -116,6 +187,8 @@ export class Crew {
       manual: this.manual,
       auto: this.auto,
       deployed: this.deployed,
+      climb: this.climb,
+      returning: this.returning,
       pos: f.pos.toArray(),
       yaw: f.yaw,
       pitch: f.pitch,
@@ -123,6 +196,11 @@ export class Crew {
   }
   restore(data: ReturnType<Crew['save']> | undefined) {
     if (!data || data.pos?.length !== 3 || ![...data.pos, data.yaw, data.pitch].every(Number.isFinite)) return
+    // Old idle saves had no persistent worker position.
+    if (data.climb === undefined && !data.manual && !data.auto) return
+    this.initialized = true
+    this.climb = data.climb ?? 0
+    this.returning = !!data.returning
     this.person.pos.fromArray(data.pos)
     this.person.yaw = data.yaw
     this.person.pitch = data.pitch

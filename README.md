@@ -10,14 +10,16 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 
 - **07 · Deliver B17.** Couple the boxcar on track 2 and bring eight pallets of packaging to warehouse W. Stop with the sliding side door alongside the high platform, secure the wagon and pull clear. Press **C** to watch the crew unload.
 - **08 · Collect B17.** Start after the crew has loaded six outbound pallets and closed the door. Collect the wagon, protect the crossing from the works side, draw clear of J3 and push B17 onto track 3. Couple it to empty T21, secure the pair, detach the diesel and pull clear. You can start this job directly or choose **Collect B17** on the delivery record.
-- **09 · Shunt from the shed.** Connect the battery, start the diesel and wait for air. Take the engine to track 2, couple B17 and move it to the yellow board. Secure it, detach, return to the shed and shut down at D 07.
-- **10 · Deliver T21.** Take 24 t of vegetable oil from track 2 to depot L. Stop at W to release the road. Leave T21 coupled, walk to I1 and set the points by hand. Spot the tanker at the pump, secure it and pull clear. Press **C** to watch the crew connect the hose, transfer the oil and stow the hose.
+- **09 · Shunt from the shed.** Connect the battery, start the diesel and wait for air. Take the engine to track 2, couple B17 and stage it clear of the road. Secure it, detach and shut down the diesel inside the shed.
+- **10 · Deliver T21.** Take 24 t of vegetable oil from track 2 to depot L. Release road traffic once the train clears the crossing. Leave T21 coupled, walk to I1 and set the points by hand. Spot the tanker at the pump, secure it and pull clear. Press **C** to watch the crew connect the hose, transfer the oil and stow the hose.
+- **11 · Receive a freight.** Radio for the electric on through track 3. Take both wagons to the works. Leave G32 under the timber crane at F, then draw B17 back to warehouse W.
+- **12 · Make up the return freight.** Collect B17 and the sawn boards on G32. Place the whole cut on track 3, withdraw clear of J3 and call the electric for pickup.
 
 **On foot**, press **Q** to face the gold arrow. Walk there with **WASD** or hold the **Walk** button. Press **E** within reach of the ladder or equipment. Climbing down leaves you at the foot of the ladder. Walk to the coupling, handbrake or crossing cabinet, then walk back to board.
 
-**At the road**, stop traffic on the approach side. Once the last vehicle has cleared and the order calls for release, walk to the far cabinet and press **E**. In 07 and 10 this happens at the dock. In 08 there is a separate stop before the neck.
+**At the road**, stop traffic on the approach side. Once the last vehicle has cleared and the order calls for release, walk to the far cabinet and press **E**. You can release traffic before reaching W. The station controls the separate crossing on the electric line.
 
-**With the crew**, press **T** on the push to T21 to ride B17’s leading step and signal the driver. To watch the flagman from the cab, look back with **F** and hold **A**. One yellow flag gives all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For couplings and wagon brakes, do the work yourself, take the flagman’s role with **T**, or send him with **K**.
+**With the crew**, press **T** on the push to T21 or G32 to ride B17’s leading step and signal the driver. Press **F** on the step to look between him and the buffers. To watch the flagman from the cab, look back with **F** and hold **A**. One yellow flag gives all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For couplings and wagon brakes, do the work yourself, take the flagman’s role with **T**, or send him with **K**.
 
 | Control | Action |
 | --- | --- |
@@ -43,7 +45,9 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 
 Drag the black handle up or tap **W** to release the brake and add power. Drag the red handle for variable braking. The percentage shows the command and the red bar shows the brake response. Use **Space** when the stop prompt appears. If you pass the door mark, stop, change direction and ease back.
 
-The prototype uses a fixed layout, assisted approaches, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 2 and uses a timed transfer. The office, main-line departure, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
+**Speed and score.** The speed guide is advisory. Brake early and use notch 1 for the final approach. Buffer contact or an enforced stop at a movement boundary above 3 km/h deducts two points per excess km/h, rounded up. Open **O** after completion for the score.
+
+The prototype uses a fixed layout, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 2 and uses a timed transfer. Orders 11 and 12 are independent shifts either side of the timber processing and warehouse turnaround. The office, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
 
 [![A red shunter, tank wagon and boxcar in the station, with an industrial branch crossing the road toward a warehouse](docs/images/district.webp)](https://lukacslacko.github.io/industry/)
 
@@ -72,7 +76,7 @@ Collect a written order in the station office. Request routes by radio, drive th
 
 Use Node.js 22.12 or newer and npm. From the repository root run `npm ci`, then `npm run dev`. Open the local address shown by Vite.
 
-- `npm test` checks all four jobs, oil transfer and resumption, crew changes, walking and cab movement, switch geometry, signal positions, traffic and braking.
+- `npm test` checks all six jobs, oil transfer and resumption, crew changes, walking and cab movement, switch geometry, signal positions, traffic and braking.
 - `npm run build` checks TypeScript and rebuilds `docs/play/`. Commit that directory with game changes for the current Pages deployment.
 - `npm run preview` serves the production build locally.
 
