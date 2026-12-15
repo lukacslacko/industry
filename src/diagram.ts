@@ -1,3 +1,4 @@
+import { mainX } from './gauge'
 import {
   Sim,
   Route,
@@ -32,7 +33,7 @@ import {
 // station roads for legibility. All symbols share this same projection.
 export function planPoint(at: number, branch: Route) {
   const p = track(at, branch)
-  return { x: 141 + p.z * 1.39, y: 74 - p.x * (p.x > 0 ? 6 : 2.85) }
+  return { x: 141 + p.z * 1.39, y: 74 - p.x * (p.x > 0 ? 33 / mainX : 2.85) }
 }
 function line(branch: Route, start: number, end: number) {
   let path = ''

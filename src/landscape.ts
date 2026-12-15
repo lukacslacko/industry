@@ -1,3 +1,4 @@
+import { mainX, outerX } from './gauge'
 import * as T from 'three'
 import { Model, PI, rand, choose, child, v } from './kit'
 import { roadZ, track, J3, I2 } from './sim'
@@ -189,7 +190,14 @@ export function landscape(scene: T.Scene) {
     const x = r * Math.sin(angle)
     ground.stone(
       choose(leaves),
-      Math.cos(angle) < 0 && x > -10 && x < 24 ? (x < 5 ? -11 : 24) : x,
+      Math.cos(angle) < 0 && x > -10 && x < 24
+        ? x < 5
+          ? -11
+          : 25
+        : // The oil spur reaches the far boundary on the west side.
+          Math.cos(angle) > 0 && x < -24
+          ? Math.min(-48, x)
+          : x,
       3,
       r * Math.cos(angle) * 1.72 + 33 + Math.max(0, Math.cos(angle)) ** 4 * 98,
       3 + rand() * 3,
@@ -217,7 +225,7 @@ export function landscape(scene: T.Scene) {
     }
     for (let i = 0; i < 13; i++) {
       const z = k + rand() * 25
-      if (z > 38 || z < 0) shrubs(trees, 17, z, 0.83 + rand())
+      if (z > 38 || z < 0) shrubs(trees, 18.2, z, 0.83 + rand())
       if (z < 4 || (z > 37 && z < 58)) shrubs(trees, -25, z, 1.05 + rand())
       if (z > 36 && Math.abs(z - roadZ) > 6) shrubs(trees, -4.35, z, 0.65 + rand() * 0.68)
     }
@@ -227,7 +235,7 @@ export function landscape(scene: T.Scene) {
   for (let i = 0; i < 15; i++) {
     const z = 181 + i * 5.2
     tree(boundary, 22 + rand() * 6, z, 9 + rand() * 8, i % 2 === 0)
-    shrubs(boundary, 17, z, 1.2 + rand())
+    shrubs(boundary, 18.2, z, 1.2 + rand())
   }
   for (let i = 0; i < 6; i++) shrubs(boundary, -8.7, 172 + i * 2.1, 1.26)
   for (let i = 0; i < 4; i++) tree(boundary, -25, 161 + 4.68 * i, 9 + i * 1.81, true)
@@ -254,8 +262,8 @@ export function landscape(scene: T.Scene) {
       if (
         Math.abs(x) < 1.68 ||
         (z > J3 && Math.abs(x - track(z + Math.min(0.62, (z - J3) * 0.021), 'three').x) < 1.8) ||
-        Math.abs(x - 5.45) < 1.78 ||
-        Math.abs(x - 10.91) < 1.73 ||
+        Math.abs(x - mainX) < 1.78 ||
+        Math.abs(x - outerX) < 1.73 ||
         (x < -6.3 && Math.abs(z - roadZ) < 5.4) ||
         (x < -19.8 && z > 80) ||
         (z > 77.95 && z < 102.14 && Math.abs(x + 15.384) < 0.91) ||

@@ -22,7 +22,9 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 
 **After crossing**, stop clear of the road. On the way in, release traffic at the far cabinet, then shut the gate at its wheel once the train is clear. On the way out, look for **Stop · Road** from the last wagon. Press **T** to switch to the signaller, **E** to step down, then walk back and shut the gate. Release traffic at the station-side cabinet. Press **T** to return to the driver, or assign both tasks from the cab with **K**. Watch for **Stop · J3** when the last buffers clear the points. The station controls the separate crossing on the electric line.
 
-**With the crew**, press **T** on the push to T21 or G32 to ride B17’s leading step and signal the driver. Press **F** on the step to look between him and the buffers. To watch the flagman from the cab, look back with **F** and hold **A**. The flagman looks in the direction of travel and uses one yellow flag for all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For wagon work, climb down yourself, take the signaller’s role with **T**, or send him with **K**. All electric handovers require the signaller. Use **T** and operate each fitting with **E**, or assign the work with **K**.
+**Work as a pair.** Press **T** at any time to switch between the driver and the flagman. Both stay where you left them until they move or start an assignment. Either can work the ground equipment. In 13, once the whole hopper is clear of I2, stop and set the brake. Use **T** and **E** to step off H43, **Q** to face the lever, then walk up and press **E**. Switch back with **T**, or send the flagman directly with **K**.
+
+On the step, press **F** to look between the driver and the track. The flagman normally rides the far wagon and faces the direction of travel. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. After leaving the last wagon for unloading the flagman can guide the light diesel from the long hood.
 
 | Control | Action |
 | --- | --- |
@@ -30,7 +32,7 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 | Shift while walking | Walk faster |
 | Q on foot | Face the destination or inspect nearby equipment |
 | E / G | Board or operate equipment / climb down when stopped and braked |
-| A / D in the cab | Step left or right relative to the view. Hold or tap again to lean out |
+| A / D in the cab | Step sideways relative to the view. Hold to lean out. Opposite key returns to the desk |
 | Z / F | Return to the desk / switch between forward and rear views |
 | C / V | Toggle the exterior camera / cycle through switch blades, crossing nose and cab |
 | I then F | Toggle buffer view, then change ends |
@@ -38,7 +40,9 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 | [ / ] | Reduce / increase the service brake by 20 percentage points |
 | Space / X | Apply full brake / change direction while stopped |
 | P / Y | Set or release the engine handbrake / operate battery and diesel in 09 |
-| T / K | Switch roles / assign wagon work, the return crossing or electric handover |
+| T / K | Switch crew members at any time / assign wagon work, points, return crossing or electric handover |
+| G as flagman | Board the nearest corner step or climb down at a stop |
+| U | Walk around the stopped train to the same end on the opposite side |
 | W / S / Space on the step | Signal approach / slow / stop |
 | R | Call for authority, a route or the next hopper fill |
 | B / M | Sound the horn / mute audio |

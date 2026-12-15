@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 6 · Orders 07–13. These rules apply only to this fictional game yard.
+Edition 7 · Orders 07–13. These rules apply only to this fictional game yard.
 
 The plan looks down on the yard. With the shed on the left, through track 3 runs above track 2. The works lead curves down past the road. Green traces the current route. Press O for your order and the position of each vehicle.
 
@@ -16,7 +16,7 @@ Place each signal on its own approach, clear of the switch and visible before th
 
 ## Points and stopping
 
-Vertical white bar means straight. Horizontal means diverging. A turning bar means wait. V cycles through the blades, crossing nose and cab. The station sets both ends of the crossover to track 3.
+Vertical white bar means straight. Horizontal means diverging. A turning bar means wait. V cycles through the blades, crossing nose and cab. The station sets both ends of the crossover to track 3. Local levers I1 and I2 swing across the track as the blades move.
 
 Keep the leading buffers short of a closed route. To reverse, draw the last wagon clear of the points and stop before S. Call with R. Clear J in 07 and 10, or J3 in 08, 11, 12 and 13. A longer train needs more room. The distance prompt suggests a stopping place.
 
@@ -48,11 +48,17 @@ Leaving in 08, 12 and 13, stop with the last wagon clear of the road. Keep traff
 
 One yellow flag carries all three commands. Circle it to approach. Sweep it sideways below shoulder height to slow. Hold it still above your head to stop.
 
-On the first approach, watch for the flag beside the standing wagon. Once coupled, the signaller rides the wagon farthest from the diesel and faces the direction of travel. From the cab press F and hold A to look back. Read the destination beside the flag. Stop at F, W or L means the load is in position. At M the number identifies the hatch under the spout. On a pull out, Stop at Road means the last buffers are clear. After reopening the road watch for Stop at J3. A flag grants no route authority.
+Watch for the first flag beside the standing wagon. After coupling, the signaller normally rides the far wagon, facing the direction of travel. Press F in the cab and hold A or D to lean out on that side. At F, W and L a raised flag means the load is in position. At M check the hatch number. On the return, Stop at Road means the last buffers are clear. Watch again for Stop at J3. A flag grants no route authority.
 
-On the push to T21 in 08 or G32 in 12 press T to signal from B17. Send W for approach, S for slow or Space for stop. F looks between driver and buffers. Use E to step down at contact.
+## Working as a pair
 
-Stop with at least 50% brake for ground work. For wagon work, press E to leave the cab yourself, T to work as the flagman or K to send him. Work within reach. Couple before releasing a brake. Secure before detaching. T returns control to the driver. Give the flagman time to walk back to the step.
+T switches between the driver and flagman at any time, including in motion or during a walk. Both keep their positions. The train keeps its power and brake settings until the next command. A and D follow the cab view. Press the opposite key to come back to the desk. Release and press again to cross the cab.
+
+For ground work, stop with power off and at least 50% brake. Press E to climb down. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
+
+Every wagon and locomotive has four corner steps. As flagman, walk beside a step and press G to board. At rest use G or E to step down. Press U to walk around the stopped train to the matching step on the other side. Leave room beyond the buffers. Wait for the flagman to board before applying power.
+
+On the step, F looks between the driver and the track. With the driver in the cab, use W for approach, S for slow and Space for stop. X changes direction at rest. After a final delivery the flagman can ride the long hood of the light diesel. During an electric pickup the flagman stays by the wagons for the handover.
 
 ## Warehouse and shed
 
@@ -62,13 +68,13 @@ P toggles the diesel handbrake when stopped. In 09 walk to the yellow chain besi
 
 ## Oil depot L
 
-In 10 take T21 from track 2 via the neck. Open the works gate and cross. Stop clear of the gate and short of I1. Release traffic, close the gate, then walk to the I1 lever and press E. Wait for the horizontal bar before pushing onto the branch.
+In 10 take T21 from track 2 via the neck. Open the works gate and cross. Stop clear of the gate and short of I1. Release traffic, close the gate, then set I1 with E at the lever or send the flagman with K. Wait for the horizontal bar before pushing onto the branch.
 
 Centre T21 between the yellow marks at L. If you pass them, stop and ease back. Secure T21, detach, pull clear and stop. Use C to watch the crew transfer 24 t of vegetable oil and stow the hose.
 
 ## Through freight and timber yard F
 
-At each electric handover, the electric waits for the signaller. Press K to assign the work or T to take over. Walk to each fitting and press E. T returns you to the cab.
+The electric waits for the crew. Either member can walk to the fittings and press E. Clear the departing stock before the last action. K delegates both actions.
 
 In 11 board the diesel and call with R. Use C to watch track 3. Set B17’s brake and detach the electric. Once it leaves, couple the diesel to B17 and draw both wagons clear of J3. Call for the works lead. Protect the crossing and open the gate. Push through, release the road and close the gate.
 
@@ -80,16 +86,16 @@ Fit the entire train between T3 and the road with room for the electric. Secure 
 
 ## Grain elevator M
 
-In 13 start under the timber crane. Board the diesel, press R and push straight through I2 to the empty hopper H43. Couple and release its handbrake. Pull back until the flagman gives Stop at I2. Brake, climb down and walk to the I2 lever. Press E and wait for the horizontal bar.
+In 13 start under the timber crane. Board the diesel, press R and push straight through I2 to the empty hopper H43. Couple and release its handbrake. Pull back until the flagman gives Stop at I2. With the whole wagon clear of I2, stop and set the brake. Press T, then E to step down. Face the lever with Q, walk to it and press E. Return to the driver with T. Alternatively, press K from the cab. Wait for the horizontal bar.
 
 Push up the branch to M. Use C to see the two orange hatch covers. Creep in notch 1. At Stop · M · 1, stop with at least 50% brake and press R to load 16 t of wheat. The spout moves only vertically. Once it lifts and the lid closes, advance about 5.5 m. Stop at M · 2 and press R again. If you miss a hatch, stop and use X to ease back.
 
 After the second fill, pull the 32 t load back through I2 and I1. Stop short of the gate. Hold traffic, open the gate and request the neck. Once the hopper clears the road, shut the gate and release traffic. Clear J3, request track 3 and leave H43 between T3 and the road with room for the electric.
 
-Secure H43, detach and withdraw the diesel clear of J3. Call for pickup with R. Use T or K for the signaller to couple the electric and release H43’s handbrake. The job ends when the train leaves.
+Secure H43, detach and withdraw the diesel clear of J3. Call for pickup with R. Couple the electric and release H43’s handbrake, or assign both actions with K. The job ends when the train leaves.
 
 ## Loading gauge
 
-Use the same clearance for every vehicle and the signaller’s full flag sweep. Measure from the vehicle centreline above rail level. Allow 2.80 m on the riding-step side. On the other side allow 1.75 m up to platform height (1.42 m) and 2.04 m above it. Keep 4.85 m clear overhead. On wired tracks reserve another passage up to 5.78 m for the collector, 1.30 m either side of centre.
+Use the same clearance for every vehicle and the signaller’s full flag sweep. Measure from the vehicle centreline above rail level. Allow 2.80 m on each side for the step, handrail, rider and flag. Keep 4.85 m clear overhead. On wired tracks reserve another passage up to 5.78 m for the collector, 1.30 m either side of centre.
 
-The riding side stays fixed when reversing. Sweep this outline along the line between the bogies, including both overhanging ends, on every route through curves and points. Keep signs, levers, posts, structures and open gates outside the full sweep.
+Reversing leaves the rider on the same side. Sweep this outline along the line between the bogies, including both overhanging ends, on every route through curves and points. Keep signs, levers, posts, structures and open gates outside the full sweep.

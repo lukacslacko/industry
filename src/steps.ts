@@ -1,0 +1,17 @@
+// Local coordinates shared by the footboards, the rider and the camera.
+// Positive Z is the cab end of the diesel, positive X the I2 lever side.
+import { ENGINE, ELECTRIC, WAGON } from './track'
+
+export type Vehicle = 'engine' | 'wagon' | 'tank' | 'electric'
+export type Sign = -1 | 1
+export type Corner = { vehicle: Vehicle; side: Sign; end: Sign }
+export const signs = [-1, 1] as const
+export const lengthOf = (vehicle: Vehicle) =>
+  vehicle === 'engine' ? ENGINE : vehicle === 'electric' ? ELECTRIC : WAGON
+export const stepAlong = (length: number) => length / 2 - 0.995
+export const stepX = 1.862,
+  stepY = 0.573,
+  footX = 2.39,
+  grabX = 1.609,
+  grabZ = 0.302
+export const sameCorner = (a: Corner, b: Corner) => a.vehicle === b.vehicle && a.side === b.side && a.end === b.end

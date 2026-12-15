@@ -1,3 +1,5 @@
+import { signs, stepAlong, lengthOf, type Corner } from '../src/steps'
+import { mainX } from '../src/gauge'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3, Scene, Quaternion } from 'three'
@@ -7,6 +9,7 @@ import { guide, order } from '../src/guidance'
 import { Crew, flagPose } from '../src/crew'
 import {
   railGreen,
+  giveFlag,
   indication,
   sighting,
   J3,
@@ -21,7 +24,6 @@ import {
   carRoute,
   radio,
   handover,
-  SHED,
   tick,
   RETURN_CLEAR,
   MILL,
@@ -123,6 +125,11 @@ test('boarding requires walking, and both cab windows retain a clear view alongs
     advance(145)
     assert.ok(p.seated && !p.busy)
     for (const side of [-1, 1]) {
+      if (p.stance) {
+        p.shift(side)
+        advance(60)
+        assert.equal(p.stance, 0)
+      }
       p.shift(side)
       advance(60)
       assert.ok(p.headX * side > 1 && p.headX * side < 1.32)
@@ -239,6 +246,10 @@ test('A and D follow the view including sustained backward leans, buffer camera 
   assert.ok(p.headX > 1.95)
   p.shift(p.viewSide(1))
   advance(90, 'KeyD')
+  assert.ok(Math.abs(p.headX - 0.738) < 0.01)
+  advance(1)
+  p.shift(p.viewSide(1))
+  advance(90, 'KeyD')
   assert.ok(p.headX < -1.95)
   p.toggleBuffers()
   advance(1)
@@ -284,11 +295,13 @@ test('crew change preserves the driver, accepts manual joint and delegates secur
   }
   const { p } = crew(s)
   p.board(s, true)
-  const { p: worker } = crew(s)
+  const { p: worker, advance } = crew(s)
   const team = new Crew(worker)
   const pos = p.pos.clone()
   assert.ok(team.swap(s))
   assert.equal(team.view(p, s), worker)
+  assert.ok(s.signalling && team.stepDown(s))
+  advance(56)
   assert.ok(worker.near('join', s))
   assert.ok(worker.operate(s) && s.joined)
   assert.ok(team.assign(s))
@@ -354,12 +367,12 @@ test('dock work can be assigned after the driver has released the road and close
   const team = new Crew(crew(s).p)
   climbDown()
   walk('reopen')
-  assert.ok(!team.available(s, p.seated))
+  assert.ok(team.swap(s) && team.swap(s))
   assert.ok(p.operate(s))
   assert.ok(!team.assign(s))
   closeGate(s, p, walk)
   const cabinet = p.pos.clone()
-  assert.ok(team.available(s, p.seated) && team.assign(s))
+  assert.ok(team.assign(s))
   for (let i = 0; i < 720; i++) team.update(s, STEP)
   assert.equal(s.phase, 'withdraw')
   assert.ok(s.handbrake && !s.coupled && !s.heldRoad && !team.auto)
@@ -728,7 +741,7 @@ test('stand on the last wagon, step down after the road, work both controls and 
     assert.equal(indication({ ...s, s: clear }), 'stop')
   }
 })
-test('ground work for the electric requires the signaller at B17, manually or by assignment', () => {
+test('either crew member can work the electric by hand, or send the signaller', () => {
   for (const job of ['inbound', 'outbound'] as const) {
     const s = initial(job)
     if (job === 'outbound')
@@ -740,7 +753,7 @@ test('ground work for the electric requires the signaller at B17, manually or by
       team = new Crew(f.p, s)
     const task = handover(s)!
     driver.p.pos.copy(driver.p.destination(task, s))
-    assert.ok(!driver.p.operate(s))
+    assert.ok(driver.p.operate({ ...s }))
     if (job === 'inbound') {
       assert.ok(team.swap(s))
       assert.ok(f.p.near('secure', s))
@@ -927,4 +940,279 @@ test('13 allows the driver to walk to H43, throw I2 and use the radio at each ha
     assert.equal(guide(loading, driver.p).hint, 'Watch the spout')
     assert.equal((order(loading).match(/>Current</g) || []).length, 1)
   }
+})
+
+test('order 13 can be handed over at speed, at I2, on the ground and during the throw', () => {
+  for (const mode of ['manual', 'delegate', 'interrupt']) {
+    const at = I2 - 26
+    const s: Sim = {
+      ...initial('grain'),
+      phase: 'clearI2',
+      coupled: true,
+      handbrake: false,
+      s: at,
+      car: at + LINK,
+      dir: -1,
+      v: -1.2,
+      brake: 0,
+      power: 2,
+    }
+    const driver = crew(s),
+      f = crew(s)
+    driver.p.board(s, true)
+    const team = new Crew(f.p, s)
+    const before = { ...s }
+    team.swap(s)
+    assert.ok(s.signalling && !team.stepDown(s) && !team.changeSide(s))
+    assert.equal(team.view(driver.p, s), f.p)
+    team.swap(s)
+    assert.deepEqual({ ...s, flag: before.flag }, before)
+    Object.assign(s, { v: 0, power: 0, brake: 1 })
+    assert.equal(guide(s, driver.p, team).key, 'KeyT')
+    if (mode !== 'manual') {
+      assert.ok(team.assign(s))
+      for (let i = 0; i < 62; i++) team.update(s, STEP)
+      assert.ok(team.walking)
+    }
+    if (mode !== 'delegate') {
+      const here = f.p.pos.clone()
+      team.swap(s)
+      assert.deepEqual(f.p.pos, here)
+      if (mode === 'manual') {
+        assert.equal(guide(s, f.p, team).key, 'KeyE')
+        assert.ok(team.stepDown(s))
+        f.advance(55)
+      }
+      assert.ok(team.manual && !team.auto)
+      assert.equal(f.p.workHere(s), 'points')
+      assert.ok(!f.p.operate(s))
+      f.walk('points')
+      assert.ok(f.p.operate(s))
+      assert.equal(s.phase, 'throw')
+      team.swap(s)
+    }
+    for (let i = 0; i < 900; i++) {
+      tick(s)
+      team.update(s, STEP)
+    }
+    assert.equal(s.phase, 'hatch')
+    assert.ok(!team.deployed && !team.auto && !team.manual)
+    assert.equal(f.p.stepCar, f.p.wagon)
+    assert.deepEqual(driver.p.engine.position, f.p.engine.position)
+  }
+})
+test('role changes keep positions on foot and during loading and do not require a cab seat', () => {
+  for (const job of ['delivery', 'collection', 'shed', 'oil', 'inbound', 'outbound', 'grain'] as const) {
+    const s = initial(job)
+    const d = crew(s),
+      f = crew(s),
+      team = new Crew(f.p, s)
+    const from = d.p.pos.clone(),
+      to = f.p.pos.clone()
+    team.swap(s)
+    assert.equal(team.view(d.p, s), f.p)
+    team.swap(s)
+    assert.equal(team.view(d.p, s), d.p)
+    assert.deepEqual(d.p.pos, from)
+    assert.deepEqual(f.p.pos, to)
+  }
+  const s: Sim = { ...initial('grain'), phase: 'filling', coupled: true, handbrake: false, timer: 2.9 }
+  const f = crew(s),
+    team = new Crew(f.p, s)
+  team.swap(s)
+  assert.ok(s.signalling)
+  tick(s)
+  team.swap(s)
+  assert.equal(s.timer, 2.9 + STEP)
+  assert.equal(s.phase, 'filling')
+})
+test('every corner is boardable and remains selected across role and save changes', () => {
+  const s: Sim = {
+    ...initial('outbound'),
+    phase: 'draw',
+    s: -46,
+    car: -34,
+    tail: -21.6,
+    coupled: true,
+    paired: true,
+    handbrake: false,
+    tailBrake: false,
+  }
+  const f = crew(s),
+    team = new Crew(f.p, s)
+  const electric = new Group()
+  electric.position.set(mainX, 0, -38)
+  Object.assign(f.p, { electric })
+  team.swap(s)
+  for (const vehicle of ['engine', 'wagon', 'tank', 'electric'] as const)
+    for (const side of signs)
+      for (const end of signs) {
+        const corner: Corner = { vehicle, side, end }
+        assert.ok(team.stepDown(s))
+        f.advance(50)
+        f.p.pos.copy(f.p.stepPoint(corner, true))
+        assert.deepEqual(f.p.nearestStep(s), corner)
+        assert.ok(team.board(s))
+        f.advance(46)
+        assert.deepEqual(f.p.corner, corner)
+        assert.ok(
+          Math.abs(
+            f.p[vehicle]!.worldToLocal(f.camera.position.clone()).z - end * (stepAlong(lengthOf(vehicle)) + 0.192),
+          ) < 0.001,
+        )
+        team.swap(s)
+        team.update(s, STEP)
+        team.restore(JSON.parse(JSON.stringify(team.save())))
+        team.swap(s)
+        assert.deepEqual(f.p.corner, corner)
+        assert.ok(s.signalling)
+      }
+})
+test('changing sides takes the flagman around buffers, on both straight and curved track', () => {
+  for (const [job, at] of [
+    ['grain', 141],
+    ['delivery', 24],
+    ['delivery', 94],
+    ['outbound', -50],
+  ] as const) {
+    const s: Sim = {
+      ...initial(job),
+      phase: job === 'grain' ? 'clearI2' : job === 'outbound' ? 'draw' : 'spot',
+      s: at,
+      car: at + LINK,
+      tail: at + LINK + WAGON,
+      coupled: true,
+      paired: job === 'outbound',
+      handbrake: false,
+    }
+    const f = crew(s),
+      team = new Crew(f.p, s)
+    const first = f.p.corner
+    for (const side of signs) {
+      if (side === 1) team.swap(s)
+      assert.ok(team.changeSide(s), job + ' ' + at)
+      for (let i = 0; team.changingSide && i < 2400; i++) {
+        const old = f.p.pos.clone()
+        team.update(s, STEP)
+        assert.ok(old.distanceTo(f.p.pos) < 0.052)
+        if (team.walking) assert.ok(f.p.walkable(f.p.pos, s))
+      }
+      assert.deepEqual(f.p.corner, { ...first, side })
+      assert.ok(!team.deployed)
+      assert.equal(s.signalling, side === 1)
+    }
+  }
+})
+test('after the last delivery the signaller boards the long hood and guides the light diesel', () => {
+  const s: Sim = { ...initial('delivery'), s: SPOT, car: DOCK, phase: 'spot', coupled: true, handbrake: false }
+  const f = crew(s),
+    team = new Crew(f.p, s)
+  assert.ok(team.assign(s))
+  for (let i = 0; i < 1350; i++) {
+    team.update(s, STEP)
+    tick(s)
+  }
+  assert.equal(s.phase, 'withdraw')
+  assert.ok(!team.deployed)
+  assert.deepEqual(f.p.corner, { vehicle: 'engine', side: 1, end: -1 })
+  assert.ok(team.showingFlag(s))
+  const pos = f.p.pos.clone()
+  f.p.engine.position.z -= 3
+  team.update(s, STEP)
+  assert.equal(f.p.pos.z, pos.z - 3)
+})
+
+test('both crew can work I1, but neither can throw I2 under H43 or with too little brake', () => {
+  const s: Sim = { ...initial('oil'), phase: 'line', s: 94, car: 106, coupled: true, handbrake: false }
+  const f = crew(s),
+    team = new Crew(f.p, s)
+  assert.ok(team.assign(s))
+  for (let i = 0; i < 1500; i++) {
+    team.update(s, STEP)
+    tick(s)
+  }
+  assert.equal(s.phase, 'pump')
+  assert.ok(!team.deployed && f.p.stepCar === f.p.wagon)
+  for (const role of [true, false]) {
+    const q: Sim = {
+      ...initial('grain'),
+      phase: 'clearI2',
+      dir: -1,
+      s: I2 - 18,
+      car: I2 - 18 + LINK,
+      coupled: true,
+      handbrake: false,
+    }
+    const person = crew(q).p
+    person.isFlagman = role
+    person.pos.copy(person.destination('points', q))
+    assert.ok(!person.operate(q))
+    q.s -= 10
+    q.car -= 10
+    q.brake = 0.25
+    assert.ok(!person.operate(q))
+    q.brake = 0.8
+    assert.ok(person.operate(q))
+  }
+})
+test('sending a flag works on a pull and T keeps the driver’s last power and brake settings', () => {
+  const s: Sim = {
+    ...initial('grain'),
+    phase: 'clearI2',
+    s: 176,
+    car: 188,
+    dir: -1,
+    coupled: true,
+    handbrake: false,
+  }
+  const team = new Crew(crew(s).p, s)
+  team.swap(s)
+  assert.ok(giveFlag(s, 'approach'))
+  for (let i = 0; i < 140; i++) tick(s)
+  assert.ok(s.v < -0.4)
+  const { power, brake, v } = s
+  team.swap(s)
+  assert.ok(!s.flagControl && !s.signalling)
+  assert.deepEqual([s.power, s.brake, s.v], [power, brake, v])
+  team.swap(s)
+  assert.ok(giveFlag(s, 'stop'))
+  for (let i = 0; i < 250; i++) tick(s)
+  assert.ok(s.v === 0 && s.brake === 1)
+})
+test('the electric waits for a rider to get off before the release', () => {
+  const s: Sim = {
+    ...initial('grain'),
+    phase: 'departure',
+    s: -43,
+    car: 39,
+    electric: 25.5,
+    timer: 19,
+    electricCoupled: true,
+    handbrake: true,
+  }
+  const f = crew(s)
+  const electric = new Group()
+  electric.position.set(mainX, 0, track(25.5, 'main').z)
+  Object.assign(f.p, { electric })
+  const team = new Crew(f.p, s)
+  team.swap(s)
+  f.p.pos.copy(f.p.stepPoint({ vehicle: 'electric', side: -1, end: -1 }, true))
+  assert.ok(team.board(s))
+  f.advance(45)
+  team.swap(s)
+  assert.ok(!team.clearsDeparture(s))
+  assert.equal(guide(s, crew(s).p, team).key, 'KeyT')
+  team.swap(s)
+  assert.ok(team.stepDown(s))
+  f.advance(45)
+  assert.ok(team.clearsDeparture(s))
+})
+test('an older save on track 3 still has room to walk to the coupling', () => {
+  const s: Sim = { ...initial('inbound'), phase: 'arrival', s: -43, car: 39, tail: 39 + WAGON, timer: 19 }
+  const f = crew(s)
+  const team = new Crew(f.p, s)
+  const { corner, ...old } = team.save()
+  team.restore({ ...old, pos: [5.45 + 2.48, 1.84, 34], manual: true, tailStep: false })
+  assert.ok(f.p.walkable(f.p.pos, s))
+  assert.ok(f.p.near('secure', s))
 })

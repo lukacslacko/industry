@@ -5,8 +5,44 @@ import { worker } from './worker'
 import { Player } from './player'
 import { Crew, riding, flagPose } from './crew'
 
-// The last wagon’s outer running board is on the +X side. The flag extends
-// past the wagon and moves in the plane seen from the cab.
+import { grabX, grabZ, stepX, stepY } from './steps'
+
+// Solve two rigid sleeves from the shoulder to the glove. The pole
+// specifies which side to bend toward, away from the jacket.
+const up = v(0, 1, 0)
+const reach = 0.34
+function sleeve(parent: T.Group, name: string) {
+  const upper = child(parent),
+    lower = child(parent),
+    hand = child(parent)
+  upper.name = name + ' shoulder'
+  lower.name = name + ' elbow'
+  hand.name = name + ' glove'
+  upper.box(0x243954, 0, reach / 2, 0, 0.165, reach + 0.057, 0.162)
+  upper.box(ivory, 0, 0.215, 0, 0.171, 0.054, 0.168)
+  lower.box(0x243954, 0, reach / 2, 0, 0.149, reach + 0.064, 0.153)
+  hand.box(yellow, 0, 0, 0, 0.154, 0.145, 0.148)
+  upper.finish()
+  lower.finish()
+  hand.finish()
+  const axis = v(0, 0, 0)
+  return (shoulder: T.Vector3, wrist: T.Vector3, pole: T.Vector3) => {
+    axis.subVectors(wrist, shoulder)
+    const d = Math.min(axis.length(), 2 * reach)
+    axis.normalize()
+    hand.position.copy(shoulder).addScaledVector(axis, d)
+    pole.addScaledVector(axis, -axis.dot(pole)).normalize()
+    lower.position
+      .copy(shoulder)
+      .addScaledVector(axis, d / 2)
+      .addScaledVector(pole, Math.sqrt(Math.max(0, reach * reach - (d * d) / 4)))
+    upper.position.copy(shoulder)
+    upper.quaternion.setFromUnitVectors(up, axis.subVectors(lower.position, shoulder).normalize())
+    lower.quaternion.setFromUnitVectors(up, axis.subVectors(hand.position, lower.position).normalize())
+    return hand.position
+  }
+}
+
 export function flagman(scene: T.Scene) {
   const m = child(scene)
   const driver = child(scene)
@@ -34,29 +70,17 @@ export function flagman(scene: T.Scene) {
   head.name = 'Flagman head'
   head.rotation.order = 'YXZ'
   head.finish()
-  const grip = child(coat, -0.245, 0.476, 0)
-  grip.line(navy, v(0, 0, 0), v(-0.056, -0.315, -0.076), 0.087)
-  grip.line(navy, v(-0.056, -0.315, -0.076), v(-0.018, -0.214, -0.309), 0.074)
-  grip.box(yellow, -0.019, -0.209, -0.307, 0.131, 0.142, 0.136)
-  grip.finish()
-  const arm = child(coat, 0.244, 0.492, 0)
-  // Two equal segments let the wrist travel in a circle without stretching the sleeve.
-  const reach = 0.32
-  arm.box(navy, 0.16, 0, 0, 0.366, 0.165, 0.157)
-  arm.box(ivory, 0.203, 0, 0, 0.053, 0.173, 0.163)
-  arm.finish()
-  const forearm = child(arm, reach, 0, 0)
-  forearm.box(navy, 0.149, 0, 0, 0.376, 0.149, 0.152)
-  forearm.box(yellow, reach, 0, 0, 0.157, 0.14, 0.138)
-  forearm.finish()
-  const flag = child(forearm, reach, 0, 0)
+  const grip = sleeve(m, 'Grip'),
+    signal = sleeve(m, 'Flag')
+  const flag = child(m)
   flag.cyl(iron, 0, 0.273, 0, 0.02, 0.865)
   const cloth = new T.Mesh(new T.BoxGeometry(0.475, 0.461, 0.03), new T.MeshBasicMaterial({ color: 0xffcd19 }))
   cloth.position.set(0.238, 0.464, 0)
   flag.add(cloth)
   for (const y of [0.66, 0.268]) flag.box(0x202532, 0.238, y, 0, 0.478, 0.038, 0.041)
   flag.finish()
-  flag.scale.setScalar(0.87)
+  flag.scale.setScalar(0.78)
+  coat.rotation.order = 'YXZ'
   coat.finish()
   m.finish()
   return (s: Sim, crew: Crew, external: boolean, p?: Player) => {
@@ -69,7 +93,7 @@ export function flagman(scene: T.Scene) {
         // the leading step, so the boxcar doesn't hide the cab occupant.
         const lean =
           s.signalling || (crew.manual && riding(s)) ? 1 : T.MathUtils.smoothstep(Math.abs(p.headX), 1.12, 2)
-        const side = s.signalling || crew.manual ? 1 : Math.sign(p.headX)
+        const side = fromWorker ? crew.person.corner.side : Math.sign(p.headX)
         driver.position
           .set(side * (0.664 + 0.44 * lean), 2.481 + 0.136 * lean, 3.255 + 0.115 * lean)
           .applyQuaternion(p.engine.quaternion)
@@ -87,38 +111,53 @@ export function flagman(scene: T.Scene) {
     m.visible = external || !fromWorker
     if (!m.visible) return
     flag.visible = crew.showingFlag(s)
-    // The jacket is symmetrical. Pivot the boots and head while keeping
-    // the inboard hand on the grab iron and the flag clear of the wagon.
-    head.rotation.y = onStep ? crew.facing : 0
-    head.rotation.x = onStep && riding(s) ? -0.24 : crew.working ? -0.42 : 0
-    for (const leg of legs) leg.rotation.y = onStep ? crew.facing : 0
-    if (onStep || flag.visible) {
-      if (onStep) m.position.set(1.835, 0.573, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
-      else m.position.copy(crew.person.pos).setY(-0.128)
-      m.rotation.y = onStep ? wagon.rotation.y : crew.person.wagon.rotation.y
-      const { x, y, tilt } = flag.visible ? flagPose(indication(s), s.elapsed) : { x: 0.13, y: -0.581, tilt: 0 }
-      const bend = Math.acos(Math.hypot(x, y) / (2 * reach))
-      // Angle the sweep along the wagon. The whole flag stays within
-      // the riding-side gauge, including the tip of the low sweep.
-      arm.rotation.set(0, flag.visible ? -0.935 : 0, Math.atan2(y, x) - bend, 'YXZ')
-      forearm.rotation.z = 2 * bend
-      flag.rotation.z = tilt - arm.rotation.z - forearm.rotation.z
+    const f = crew.person
+    const { side, end } = f.corner
+    const climb = onStep ? 1 : crew.climb
+    const stride = crew.walking ? Math.sin(s.elapsed * 9) : 0
+    m.position.copy(onStep ? f.stepPoint() : f.pos).setY(-0.128 + (stepY + 0.128) * climb)
+    const shoulder = (x: number) => v(x, 0.49, 0).applyQuaternion(coat.quaternion).add(coat.position)
+    head.rotation.x = onStep && riding(s) ? -0.2 : crew.working ? -0.42 : 0
+    if (climb || flag.visible) {
+      // In the step frame, +X is outboard and +Z is toward the nearest
+      // buffer. The boots stay planted. The hips and neck share the turn.
+      m.scale.set(side, 1, end)
+      m.rotation.y = climb ? wagon.rotation.y : f.wagon.rotation.y
+      const turn = -Math.cos(crew.facing) * end
+      const twist = 0.51 * turn
+      coat.rotation.set(0, PI / 2 + twist, 0)
+      head.rotation.y = 0.94 * turn
+      legs.forEach((leg, i) => {
+        leg.position.set(0, 0.819, i ? 0.111 : -0.111)
+        leg.rotation.set(climb < 1 && i === 1 ? -0.45 * Math.sin(climb * PI) : 0, PI / 2 + twist * 0.47, 0, 'YXZ')
+      })
+      const hold = climb
+        ? v(grabX - stepX - (1 - climb) * 0.42, 1.14 + (1 - climb) * 0.41, -grabZ)
+        : v(-0.1, 0.67, -0.28)
+      grip(shoulder(0.246), hold, v(0.34, -1, -0.88))
+      const pose = flag.visible ? flagPose(indication(s), s.elapsed) : { x: 0.12, y: -0.624, tilt: 0 }
+      const wrist = v(0.69 * pose.x, 1.316 + pose.y, 0.28 + 0.49 * pose.x)
+      flag.position.copy(signal(shoulder(-0.246), wrist, v(0.82, -0.44, 1)))
+      flag.rotation.set(0, -0.54, pose.tilt * 0.6, 'YXZ')
     } else {
-      forearm.rotation.z = 0
-      m.position.copy(crew.person.pos)
-      if (crew.climb > 0) {
-        const foot = new T.Vector3(1.835, 0, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
-        m.position.lerp(foot, crew.climb)
+      m.scale.set(1, 1, 1)
+      m.rotation.y = f.yaw
+      head.rotation.y = 0
+      coat.rotation.set(crew.working ? -0.41 : 0, 0, 0)
+      legs.forEach((leg, i) => {
+        leg.position.set(i ? 0.102 : -0.102, 0.819, 0)
+        leg.rotation.set((i ? -1 : 1) * stride * 0.49, 0, 0)
+      })
+      const reachDown = crew.working ? 0.57 + Math.sin(crew.working * 11) * 0.043 : 0
+      for (const sign of [-1, 1]) {
+        const joint = shoulder(sign * 0.248)
+        const wrist = v(
+          sign * 0.306,
+          0.692 + 0.05 * stride ** 2 + reachDown * 0.53,
+          -0.06 - sign * stride * 0.235 - reachDown,
+        )
+        ;(sign > 0 ? grip : signal)(joint, wrist, v(sign * 0.43, -0.5, 1))
       }
-      m.position.y = -0.128 + crew.climb * 0.701
-      m.rotation.y = crew.person.yaw
-      arm.rotation.set(
-        0,
-        crew.working ? 1.29 : 0.15,
-        crew.working ? -0.44 + 0.17 * Math.sin(crew.working * 11) : -PI * 0.475,
-      )
     }
-    coat.rotation.x = crew.working ? -0.41 : 0
-    legs.forEach((leg, i) => (leg.rotation.x = crew.walking ? Math.sin(s.elapsed * 9 + i * PI) * 0.49 : 0))
   }
 }

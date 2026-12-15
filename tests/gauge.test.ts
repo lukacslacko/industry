@@ -1,7 +1,8 @@
+import { signs, lengthOf, stepAlong, grabX, grabZ, stepY } from '../src/steps'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, InstancedMesh, Matrix4, Mesh, Object3D, Scene, PerspectiveCamera, Group } from 'three'
-import { gauge } from '../src/gauge'
+import { gauge, mainX } from '../src/gauge'
 import {
   initial,
   Route,
@@ -70,7 +71,7 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
     solids(model.m, (b) => {
       // A two-dimensional contact shadow is painted on the ballast.
       if (b.max.y < 0.025) return
-      const left = b.max.y <= gauge.platformHeight ? gauge.low : gauge.body
+      const left = gauge.step
       const collector = i === 4 && b.max.y > gauge.roof
       assert.ok(
         b.min.x >= -left &&
@@ -92,19 +93,62 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
     driver.headX = side * 2.02
     draw({ ...s, signalling: false }, crew, true, driver)
     solids(scene, (b) =>
-      assert.ok(b.min.x >= -gauge.body && b.max.x <= gauge.step && b.max.y < gauge.roof, 'crew ' + describe(b)),
+      assert.ok(b.min.x >= -gauge.step && b.max.x <= gauge.step && b.max.y < gauge.roof, 'crew ' + describe(b)),
     )
   }
-  for (const flag of ['stop', 'slow', 'approach'] as Flag[])
-    for (let i = 0; i < 120; i++) {
-      s.elapsed = i / 60
-      s.flag = flag
-      crew.facing = (i * Math.PI) / 60
-      draw(s, crew, true)
-      solids(scene, (b) =>
-        assert.ok(b.max.x <= gauge.step && b.max.y < gauge.roof && b.max.z < WAGON / 2, flag + ' ' + describe(b)),
-      )
+  const rail = scene.getObjectByName('Grip glove')!
+  const shoulder = scene.getObjectByName('Grip shoulder')!
+  const elbow = scene.getObjectByName('Grip elbow')!
+  for (const vehicle of ['engine', 'wagon', 'tank', 'electric'] as const)
+    for (const end of signs)
+      for (const side of signs) {
+        f.corner = { vehicle, side, end }
+        const length = lengthOf(vehicle)
+        for (const flag of ['stop', 'slow', 'approach'] as Flag[])
+          for (let i = 0; i < 65; i++) {
+            s.elapsed = i / 30
+            s.flag = flag
+            crew.facing = (i * Math.PI) / 32
+            draw(s, crew, true)
+            solids(scene, (b) =>
+              assert.ok(
+                Math.max(b.max.x, -b.min.x) <= gauge.step &&
+                  b.max.y < gauge.roof &&
+                  Math.max(b.max.z, -b.min.z) < length / 2,
+                flag + ' ' + describe(b),
+              ),
+            )
+            const glove = rail.getWorldPosition(rail.position.clone())
+            assert.ok(
+              Math.abs(glove.x - side * grabX) < 0.0001 &&
+                Math.abs(glove.z - end * (stepAlong(length) - grabZ)) < 0.0001,
+            )
+            assert.ok(Math.abs(glove.y - stepY - 1.14) < 0.0001)
+            assert.ok(Math.abs(shoulder.position.distanceTo(elbow.position) - 0.34) < 1e-5)
+            assert.ok(Math.abs(elbow.position.distanceTo(rail.position) - 0.34) < 1e-5)
+            assert.ok(elbow.position.z < -0.24 && scene.getObjectByName('Flag elbow')!.position.z > 0.24)
+          }
+      }
+})
+
+test('I1 and I2 handles move transversely with no fore-and-aft travel', () => {
+  const scene = new Scene(),
+    update = railways(scene)
+  for (const [job, id] of [
+    ['oil', 'I1'],
+    ['grain', 'I2'],
+  ] as const) {
+    const arm = scene.getObjectByName(id + ' lever')!
+    const tip = (timer: number) => {
+      update({ ...initial(job), phase: 'throw', timer })
+      return arm.localToWorld(arm.position.clone().set(0, 1.1, 0))
     }
+    const from = tip(0),
+      top = tip(0.8),
+      to = tip(1.6)
+    assert.ok(Math.abs(from.x - to.x) > 1.5 && top.y > from.y && top.y > to.y)
+    assert.ok(Math.abs(from.z - to.z) < 0.001 && Math.abs(from.z - top.z) < 0.001)
+  }
 })
 
 // Sweep a whole gauge on the bogie chord. Test both world axes and the
@@ -139,7 +183,7 @@ function sweep() {
   road(false, SHED - 9.05, 189.5)
   road('three', -67, 150)
   road('main', -215, 249)
-  road('main', -140, 249, 5.46)
+  road('main', -140, 249, mainX)
   road(true, -67, STORAGE_END - 0.5)
   road('grain', I2 - 12, GRAIN_END - 0.5)
   road('oil', I1 - 12, PUMP + 14.5)
@@ -150,7 +194,7 @@ function sweep() {
     const w = b.max.x - cx,
       d = b.max.z - cz
     const overhead = b.min.y >= gauge.roof
-    const left = overhead ? gauge.collectorWidth : b.max.y <= gauge.platformHeight ? gauge.low : gauge.body
+    const left = overhead ? gauge.collectorWidth : gauge.step
     const right = overhead ? gauge.collectorWidth : gauge.step
     const off = (right - left) / 2,
       half = (right + left) / 2

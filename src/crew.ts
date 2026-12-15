@@ -1,34 +1,37 @@
+import { Vector3 } from 'three'
+import { mainX } from './gauge'
+import { footpath } from './footpath'
 import { Player, work, eye } from './player'
+import { type Corner, sameCorner } from './steps'
 import {
   stopped,
   electricPickup,
   Sim,
   Flag,
-  giveFlag,
   indication,
-  assembling,
   track,
   RECEIVING,
   gateTask,
   sighting,
   returningRoad,
   releaseRoad,
-  roadZ,
+  electricMove,
+  handover,
 } from './sim'
 
+// K delegates a specific job. T always changes who's looking, including
+// while the other crew member is walking or a load is being transferred.
 export function wagonWork(s: Sim) {
-  if (s.overrun) return null
+  if (!stopped(s) || s.overrun) return null
   const task = work(s)
-  if (returningRoad(s) && releaseRoad(s) && stopped(s)) return task
-  return task && !gateTask(s) && task !== 'holdRoad' && task !== 'reopen' && task !== 'points' && stopped(s)
-    ? task
-    : null
+  if (returningRoad(s) && releaseRoad(s)) return task
+  return task && !gateTask(s) && task !== 'holdRoad' && task !== 'reopen' ? task : null
 }
-export const riding = (s: Sim) => s.coupled && !!sighting(s)
+export const riding = (s: Sim) => !!sighting(s)
 export const flagName: Record<Flag, string> = { approach: 'Approach', slow: 'Slow', stop: 'Stop' }
 
-// Each crew member keeps their own position when switching roles.
 export class Crew {
+  moved = false
   manual = false
   auto = false
   deployed = true
@@ -37,11 +40,19 @@ export class Crew {
   private initialized = false
   returning = false
   climb = 0
-  // Around the vertical axis of the wagon. The handrail and flag stay
-  // on their respective sides of the worker when he changes his stance.
   facing = 0
+  private chosen = false
+  private crossing?: Corner
+  private path: Vector3[] = []
+  private walkingTo?: Vector3
+  private retry = 0
+  blocked = false
+  get changingSide() {
+    return !!this.crossing
+  }
   private watch(s: Sim, dt: number) {
-    const goal = s.signalling ? this.person.yaw : (s.v || s.dir) > 0 ? Math.PI - 0.14 : -0.07
+    const side = this.person.corner.side
+    const goal = s.signalling ? this.person.yaw : side * ((s.v || s.dir) > 0 ? Math.PI - 0.14 : 0.07)
     const delta = Math.atan2(Math.sin(goal - this.facing), Math.cos(goal - this.facing))
     this.facing += Math.sign(delta) * Math.min(Math.abs(delta), dt * 6.5)
   }
@@ -53,50 +64,63 @@ export class Crew {
     person.isFlagman = true
     if (s) this.init(s)
   }
-  // The flagman waits beside the arriving wagon. While travelling he
-  // rides its step, then stays with the delivery when the diesel leaves.
   private init(s: Sim) {
     if (this.initialized) return
     const f = this.person
     this.initialized = true
     this.watch(s, 1)
     if (s.job === 'inbound' && ['request', 'arrival'].includes(s.phase)) {
-      f.pos.set(7.93, eye, track(RECEIVING, 'main').z - 5)
+      f.pos.set(mainX + 2.48, eye, track(RECEIVING, 'main').z - 5)
     } else if (s.coupled && !s.joined && s.phase !== 'approach') {
       this.deployed = false
-      f.tailStep = s.paired
+      f.corner = f.defaultStep(s)
       this.climb = 1
-      f.pos.copy(this.step())
+      f.pos.copy(f.stepPoint())
     } else f.pos.copy(f.destination('couple', s))
     f.yaw = Math.PI / 2
   }
   showingFlag(s: Sim) {
-    if (!this.deployed) return riding(s)
+    if (!this.deployed) return riding(s) || (s.signalling && s.flagControl)
     return (
       s.phase === 'approach' && !!sighting(s) && !this.occupied && !this.walking && this.person.near('couple', s)
     )
   }
-  private step() {
+  private forgetPath() {
+    this.walkingTo = undefined
+    this.path = []
+    this.retry = 0
+  }
+  private walkTo(s: Sim, target: Vector3, dt: number) {
     const f = this.person
-    return f.pos.clone().set(1.835, eye, 5.205).applyQuaternion(f.stepCar.quaternion).add(f.stepCar.position)
-  }
-  // Stay on the outside of the S bend on a long walk back from the
-  // road. A direct chord to the wagon would cut through the train.
-  private pathTo(target: Player['pos']) {
-    const p = this.person.pos
-    if (p.z > roadZ - 7.9 && target.z < roadZ - 9.2) return p.clone().set(-15.66, eye, roadZ - 8)
-    if (p.z > 20.1 && target.z < 18.8 && p.x < 2.4) return p.clone().set(2.56, eye, 20)
-    return target
-  }
-  private walkTo(target: Player['pos'], dt: number) {
-    const f = this.person,
-      delta = target.sub(f.pos)
-    delta.y = 0
+    if (f.pos.distanceTo(target) < 0.04) return true
+    if (!this.walkingTo || target.distanceTo(this.walkingTo) > 0.04) {
+      this.walkingTo = target
+      this.path = footpath(f, s, f.pos, target) ?? []
+      this.retry = 1
+    }
+    const next = this.path[0]
+    if (!next) {
+      this.retry -= dt
+      if (this.retry <= 0) this.forgetPath()
+      if (this.auto || this.crossing) {
+        this.blocked = true
+        this.auto = false
+        this.crossing = undefined
+      }
+      this.returning = false
+      return false
+    }
+    const delta = next.clone().sub(f.pos)
     const distance = delta.length()
-    if (distance < 0.04) return true
-    this.walking = true
     f.yaw = Math.atan2(-delta.x, -delta.z)
-    f.pos.addScaledVector(delta.normalize(), Math.min(dt * 2.35, distance))
+    const at = f.pos.clone().addScaledVector(delta.normalize(), Math.min(dt * 2.35, distance))
+    if (!f.walkable(at, s)) {
+      this.forgetPath()
+      return false
+    }
+    f.pos.copy(at)
+    this.walking = true
+    if (distance <= dt * 2.35 + 0.0001) this.path.shift()
     return false
   }
   get occupied() {
@@ -105,166 +129,216 @@ export class Crew {
   view(driver: Player, s: Sim) {
     return s.signalling || this.manual ? this.person : driver
   }
-  available(s: Sim, seated = true) {
-    return (
-      this.occupied ||
-      s.signalling ||
-      !!wagonWork(s) ||
-      (seated && assembling(s) && !s.joined && !s.parked && !this.deployed)
-    )
-  }
-  private deploy(s: Sim) {
-    const task = wagonWork(s)
-    if (!task) return
-    const f = this.person
+  swap(s: Sim) {
     this.init(s)
-    if (!this.deployed) {
-      this.deployed = true
-      f.pos.set(2.391, eye, 5.86).applyQuaternion(f.stepCar.quaternion).add(f.stepCar.position)
-    }
-    f.outside = false
-    f.face(f.nextStop(task, s), s)
+    const f = this.person
+    this.moved = true
+    const takingOver = !(this.manual || s.signalling)
+    this.auto = false
     this.working = 0
     this.walking = false
-  }
-  swap(s: Sim, onGround = false) {
-    this.init(s)
-    if (this.auto || !this.available(s)) return false
-    if (this.manual) {
-      this.manual = false
-      this.returning = this.needsStep(s)
-      return true
+    this.forgetPath()
+    if (takingOver) this.crossing = undefined
+    s.flagControl = false
+    if (takingOver && !this.deployed) {
+      f.yaw = this.facing
+      f.pitch = -0.25
+      f.outside = false
+      s.flag = s.brake || (!s.v && !s.power) ? 'stop' : indication(s)
     }
-    if (s.signalling) {
-      s.signalling = false
-      return true
-    }
-    if (!onGround && !this.deployed && returningRoad(s) && wagonWork(s)) {
-      s.signalling = true
-      this.person.yaw = Math.PI - 0.2
-      this.person.pitch = -0.27
-      this.person.outside = false
-      return true
-    }
-    if (wagonWork(s)) {
-      this.deploy(s)
-      this.manual = true
-    } else if (assembling(s) && !this.deployed) {
-      // Hand over at the current speed, or hold if the driver was braking.
-      s.signalling = true
-      this.person.pitch = -0.289
-      this.person.yaw = (s.v || s.dir) < 0 ? -0.156 : Math.PI - 0.156
-      this.person.outside = false
-      const flag = s.brake || s.dir < 0 || !s.power ? 'stop' : indication({ ...s, signalling: false })
-      giveFlag(s, flag)
-    } else return false
+    this.manual = takingOver && this.deployed
+    s.signalling = takingOver && !this.deployed
+    this.returning = !!this.crossing || (!takingOver && this.needsStep(s))
     return true
   }
+  // The pickup can leave as soon as its second fitting is worked.
+  // Keep it waiting if a rider is still on the departing stock.
+  clearsDeparture(s: Sim) {
+    const task = handover(s)
+    if (task !== 'split' && task !== 'release') return true
+    if (this.deployed && !this.climb && !this.changingSide) return true
+    const vehicle = this.crossing?.vehicle ?? this.person.corner.vehicle
+    return vehicle === 'engine' || (task === 'split' && vehicle !== 'electric')
+  }
+  private canLand(s: Sim) {
+    const f = this.person
+    return (
+      stopped(s) &&
+      !f.busy &&
+      (!electricMove(s) || !!handover(s) || f.stepCar === f.engine) &&
+      f.walkable(f.stepPoint(f.corner, true), s)
+    )
+  }
   stepDown(s: Sim) {
-    if (!s.signalling || !wagonWork(s)) return false
-    s.signalling = false
-    const wasExternal = this.person.outside
-    if (!this.swap(s, true)) return false
-    if (!wasExternal) this.person.descendStep()
+    this.init(s)
+    if (!s.signalling || this.deployed || !this.canLand(s)) return false
+    const f = this.person
+    s.signalling = s.flagControl = false
+    this.deployed = this.manual = true
+    this.chosen = false
+    this.climb = 0
+    f.pos.copy(f.stepPoint(f.corner, true))
+    f.outside = false
+    f.descendStep()
+    return true
+  }
+  board(s: Sim) {
+    const f = this.person,
+      corner = f.nearestStep(s)
+    if (!this.manual || !corner || this.changingSide || this.climb > 0 || f.outside) return false
+    f.corner = corner
+    this.chosen = true
+    this.deployed = this.manual = false
+    this.climb = 1
+    this.watch(s, 1)
+    f.ascendStep(this.facing)
+    s.signalling = true
+    s.flagControl = false
+    s.flag = 'stop'
+    return true
+  }
+  changeSide(s: Sim) {
+    this.init(s)
+    const f = this.person
+    if (
+      !stopped(s) ||
+      this.auto ||
+      this.changingSide ||
+      f.busy ||
+      s.gateMotion ||
+      (electricMove(s) && !handover(s))
+    )
+      return false
+    const current = this.deployed ? (f.nearestStep(s) ?? f.defaultStep(s)) : f.corner
+    const to: Corner = { ...current, side: current.side === 1 ? -1 : 1 }
+    const start = this.deployed ? f.pos : f.stepPoint(current, true)
+    const goal = f.stepPoint(to, true)
+    if (!this.deployed && !this.canLand(s)) return false
+    const path = footpath(f, s, start, goal)
+    if (!path) return false
+    this.walkingTo = goal
+    this.path = path
+    this.crossing = to
+    this.chosen ||= this.deployed
+    this.moved = true
+    this.manual ||= s.signalling
+    s.signalling = s.flagControl = false
+    this.deployed = this.returning = true
+    f.outside = false
     return true
   }
   assign(s: Sim) {
-    if (!wagonWork(s) || this.auto) return false
-    this.manual = s.signalling = false
-    this.auto = true
-    this.deploy(s)
+    this.init(s)
+    if (
+      !wagonWork(s) ||
+      this.auto ||
+      this.changingSide ||
+      this.person.busy ||
+      (!this.deployed && !this.canLand(s))
+    )
+      return false
+    this.manual = s.signalling = s.flagControl = false
+    this.moved = true
+    this.deployed = this.auto = true
+    this.working = 0
+    this.chosen = false
+    this.forgetPath()
     return true
   }
   private needsStep(s: Sim) {
-    return (
-      this.deployed &&
-      !this.occupied &&
-      s.coupled &&
-      !wagonWork(s) &&
-      !s.gateMotion &&
-      !s.joined &&
-      s.phase !== 'approach' &&
-      stopped(s)
-    )
+    if (!this.deployed || this.occupied || this.person.busy || s.gateMotion || !stopped(s)) return false
+    if (s.phase === 'withdraw') return !electricPickup(s)
+    if (s.phase === 'returnGate') return true
+    return s.coupled && !work(s) && !s.joined && s.phase !== 'approach'
   }
-  // Use the same reach checks and the same mechanical actions as E.
+  // K and U share the same walk and climb, so an interrupted walk can be
+  // resumed from the actual position. No move changes the engineer's seat.
   update(s: Sim, dt: number) {
     this.walking = false
     this.init(s)
-    const task = wagonWork(s),
-      f = this.person
+    const f = this.person
     this.returning = false
+    if (f.busy) return false
     if (!this.deployed) {
+      f.pos.copy(f.stepPoint())
       this.watch(s, dt)
-      f.pos.copy(this.step())
-      if ((!s.coupled && s.phase === 'withdraw') || (s.coupled && s.paired !== f.tailStep)) {
-        this.deployed = true
-        f.yaw = Math.PI / 2
-      } else return false
+      const mustLeave =
+        (s.phase === 'withdraw' && f.corner.vehicle !== 'engine') ||
+        (s.job === 'inbound' && s.phase === 'spot' && !s.paired && f.corner.vehicle === 'tank')
+      if (
+        s.signalling ||
+        !stopped(s) ||
+        (!mustLeave && (this.chosen || !s.coupled || sameCorner(f.corner, f.defaultStep(s))))
+      )
+        return false
+      this.deployed = true
+      this.chosen = false
+      this.forgetPath()
     }
-    if (!this.occupied && s.phase === 'approach' && !s.coupled) {
-      if (this.walkTo(f.destination('couple', s), dt)) f.yaw = f.wagon.rotation.y
-      return false
-    }
-    const boarding = this.needsStep(s)
-    if (!this.auto && !this.manual && !boarding && this.climb === 0 && !s.coupled && s.phase === 'withdraw') {
-      if (electricPickup(s)) this.walkTo(f.destination('couple', s), dt)
-      return false
-    }
-    if (this.climb > 0 && (!boarding || f.tailStep !== s.paired)) {
+    const boarding = !!this.crossing || this.needsStep(s)
+    const to = this.crossing ?? f.defaultStep(s)
+    const climbing = boarding && sameCorner(to, f.corner) && !this.walkingTo
+    if (this.climb > 0 && (!climbing || this.climb === 1)) {
       this.climb = Math.max(0, this.climb - dt * 2)
-      if (this.auto || boarding) {
-        this.returning = boarding
+      f.pos.lerpVectors(f.stepPoint(f.corner, true), f.stepPoint(), this.climb)
+      f.yaw = f.stepCar.rotation.y + (f.corner.side * Math.PI) / 2
+      this.returning = boarding
+      return false
+    }
+    if (this.auto) {
+      if (s.gateMotion) return false
+      const task = wagonWork(s)
+      if (!task) {
+        this.auto = false
         return false
       }
+      const next = f.nextStop(task, s)
+      if (!this.walkTo(s, f.destination(next, s), dt) || task !== next) return false
+      f.face(task, s)
+      this.working += dt
+      if (this.working < 1.32) return false
+      this.working = 0
+      const success = f.operate(s)
+      this.auto = success && (!!wagonWork(s) || !!s.gateMotion)
+      this.returning = success && this.needsStep(s)
+      return success
     }
-    if (!this.occupied) {
-      if (!s.coupled && s.phase === 'withdraw' && !s.joined && f.distance('join', s) < 1.9)
-        this.walkTo(f.destination('join', s), dt)
-      if (boarding) {
-        this.returning = true
-        f.tailStep = s.paired
-        const step = this.step()
-        // Walk beside the car first. The final half metre is the climb,
-        // keeping the signaller out of grab rails and handbrakes.
-        const foot = step.clone()
-        foot.x += 0.61 * Math.cos(f.stepCar.rotation.y)
-        foot.z -= 0.61 * Math.sin(f.stepCar.rotation.y)
-        const next = returningRoad(s) || (s.phase === 'draw' && s.job !== 'inbound') ? this.pathTo(foot) : foot
-        if (this.climb > 0 || (this.walkTo(next.clone(), dt) && next === foot)) {
-          this.climb = Math.min(1, this.climb + dt * 2)
-          f.pos.lerpVectors(foot, step, this.climb)
-          if (this.climb >= 1) {
-            this.watch(s, 1)
-            this.returning = false
-            this.deployed = false
-            f.pos.copy(step)
+    if (boarding) {
+      this.returning = true
+      const foot = f.stepPoint(to, true)
+      if (this.climb > 0 || this.walkTo(s, foot, dt)) {
+        f.corner = to
+        this.forgetPath()
+        this.climb = Math.min(1, this.climb + dt * 2)
+        f.pos.lerpVectors(foot, f.stepPoint(), this.climb)
+        if (this.climb === 1) {
+          this.watch(s, 1)
+          this.returning = this.deployed = false
+          this.crossing = undefined
+          if (this.manual) {
+            this.manual = false
+            s.signalling = true
+            s.flag = 'stop'
+            f.yaw = this.facing
+            f.pitch = -0.25
           }
         }
       }
-      return false
+    } else if (
+      !this.manual &&
+      ((s.phase === 'approach' && !s.coupled) || (s.phase === 'withdraw' && electricPickup(s)))
+    ) {
+      if (this.walkTo(s, f.destination('couple', s), dt)) f.yaw = f.wagon.rotation.y
     }
-    if (!this.auto) return false
-    if (s.gateMotion) return false
-    if (!task) {
-      this.auto = false
-      return false
-    }
-    const next = f.nextStop(task, s)
-    if (!this.walkTo(f.destination(next, s), dt) || task !== next) return false
-    f.face(task, s)
-    this.working += dt
-    if (this.working < 1.32) return false
-    this.working = 0
-    const success = f.operate(s)
-    this.auto = success && (!!wagonWork(s) || !!s.gateMotion)
-    this.returning = success && this.needsStep(s)
-    return success
+    return false
   }
   save() {
     const f = this.person
     return {
-      tailStep: f.tailStep,
+      corner: f.corner,
+      chosen: this.chosen,
+      crossing: this.crossing,
+      working: this.working,
       manual: this.manual,
       auto: this.auto,
       deployed: this.deployed,
@@ -276,16 +350,19 @@ export class Crew {
       pitch: f.pitch,
     }
   }
-  restore(data: ReturnType<Crew['save']> | undefined) {
+  restore(data: (ReturnType<Crew['save']> & { tailStep?: boolean }) | undefined) {
     if (!data || data.pos?.length !== 3 || ![...data.pos, data.yaw, data.pitch].every(Number.isFinite)) return
-    // Old idle saves had no persistent worker position.
     if (data.climb === undefined && !data.manual && !data.auto) return
     this.initialized = true
     if (Number.isFinite(data.facing)) this.facing = data.facing
-    this.person.tailStep = data.tailStep ?? this.person.tailStep
+    this.moved = true
+    this.person.corner = data.corner ?? { vehicle: data.tailStep ? 'tank' : 'wagon', side: 1, end: 1 }
+    this.chosen = !!data.chosen
+    this.crossing = data.crossing
+    this.working = data.working ?? 0
     this.climb = data.climb ?? 0
     this.returning = !!data.returning
-    this.person.pos.fromArray(data.pos)
+    this.person.restorePosition(data.pos, !data.corner)
     this.person.yaw = data.yaw
     this.person.pitch = data.pitch
     this.manual = !!data.manual

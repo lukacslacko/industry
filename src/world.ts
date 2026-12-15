@@ -36,7 +36,7 @@ function windowAt(m: Model, x: number, y: number, z: number, w: number, h: numbe
 }
 function station(scene: T.Scene) {
   // Local X follows the platform, local Z faces the rails.
-  const m = child(scene, 22.24, 0, 21)
+  const m = child(scene, 24.16, 0, 21)
   m.rotation.y = -PI / 2
   m.box(0xb1a69a, 0, 0.05, 4, 70, 0.59, 8)
   m.box(ivory, 0, 0.24, 8, 70, 0.27, 0.451)
@@ -247,9 +247,9 @@ function tanks(scene: T.Scene, x: number, z: number) {
 function warehouse(scene: T.Scene) {
   const z = track(DOCK).z
   const m = child(scene, -18, 0, z)
-  m.box(0xb8afa2, -4.809, 0.541, 0, 6.002, 1.442, 32)
-  m.box(0xd3c4a9, -4.835, 1.307, 0, 6.08, 0.133, 32)
-  for (let j = -32; j < 32; j++) m.box(j % 2 ? yellow : black, -1.792, 1.238, 0.245 + j * 0.5, 0.044, 0.224, 0.49)
+  m.box(0xb8afa2, -5.409, 0.541, 0, 4.802, 1.442, 32)
+  m.box(0xd3c4a9, -5.435, 1.307, 0, 4.88, 0.133, 32)
+  for (let j = -32; j < 32; j++) m.box(j % 2 ? yellow : black, -2.992, 1.238, 0.245 + j * 0.5, 0.044, 0.224, 0.49)
   m.box(brick, -14.648, 4.59, 0, 14.02, 9.612, 34)
   for (const s of [-1, 1]) {
     m.box(blue, -14.668 + s * 3.6, 10.139, 0, 7.424, 0.211, 34.613, 0, 0, -s * 0.205)
@@ -262,7 +262,7 @@ function warehouse(scene: T.Scene) {
     const dz = i * 6.669
     m.box(i === 0 ? 0x251f20 : 0x265578, -7.534, 3.434, dz, 0.228, 4.144, 4.394)
     m.box(blue, -7.248, 5.5, dz, 0.466, 0.309, 4.829)
-    if (i !== -1 && i !== 0) for (let k = 0; k < 3; k++) crate(m, -5.8 + k * 1.223, 1.39, dz + 2.122)
+    if (i !== -1 && i !== 0) for (let k = 0; k < 3; k++) crate(m, -6.26 + k * 1.223, 1.39, dz + 2.122)
   }
   m.box(0x1c5995, -4.559, 6.231, 0, 6.503, 0.179, 33, 0, 0, -0.065)
   m.box(blue, -1.31, 5.931, 0, 0.205, 0.486, 33)
@@ -270,10 +270,10 @@ function warehouse(scene: T.Scene) {
     const dz = j * 4.981 + 2.137 + (j === -1 ? -2.4 : j === 0 ? 1.68 : 0)
     // Solid bands occupy separate height intervals, with no paint layer
     // competing with the post or the neighbouring stripe.
-    m.box(0x15477d, -2.718, 4.27275, dz, 0.157, 3.3985, 0.17)
+    m.box(0x15477d, -3.328, 4.27275, dz, 0.157, 3.3985, 0.17)
     m.box(0x1c578a, -4.663, 5.849, dz, 6.303, 0.222, 0.161, 0, 0, -0.065)
-    m.line(0x1c5380, v(-2.741, 4.296, dz), v(-4.506, 5.83, dz), 0.082)
-    for (let t = 0; t < 6; t++) m.box(t % 2 ? yellow : black, -2.718, 1.4735 + t * 0.2, dz, 0.157, 0.2, 0.17)
+    m.line(0x1c5380, v(-3.328, 4.296, dz), v(-4.506, 5.83, dz), 0.082)
+    for (let t = 0; t < 6; t++) m.box(t % 2 ? yellow : black, -3.328, 1.4735 + t * 0.2, dz, 0.157, 0.2, 0.17)
   }
   for (const dz of [-12, -6, 0, 6, 12]) {
     m.box(iron, -4.165, 5.981, dz, 0.5, 0.09, 1.76)
@@ -292,8 +292,8 @@ function warehouse(scene: T.Scene) {
   }
   board(m, 'W', markerX, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
   m.finish()
-  const plate = child(scene, -19.73, 1.404, z)
-  plate.box(steel, 0, 0, 0, 0.654, 0.039, 1.903)
+  const plate = child(scene, -20.24, 1.404, z)
+  plate.box(steel, 0, 0, 0, 1.723, 0.039, 1.903)
   plate.finish(false)
   return plate
 }
@@ -322,7 +322,7 @@ export function grounds(scene: T.Scene) {
   for (let j = 0; j < 23; j++) {
     const z = j * 2.92 + 27
     if (z < 39 || (z > 57 && z < 76)) continue
-    if (j % 3 === 0) tree(m, z < 58 ? -25.63 : -4.304, z, 10 + rand() * 6, true)
+    if (j % 3 === 0) tree(m, z < 58 ? -25.63 : -4.94, z, 10 + rand() * 6, true)
   }
   // Continue the works boundary on both sides of the sliding gates.
   // The leaves run along the road face of the panels.

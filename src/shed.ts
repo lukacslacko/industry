@@ -72,12 +72,12 @@ export function shed(scene: T.Scene) {
     }
   }
   // Hand chain on the right when looking out of the shed. A cross shaft moves both leaves.
-  m.cyl(iron, 0, 5.196, 9.895, 0.065, 5.29, 'x')
-  m.cyl(yellow, -2.5, 5.196, 9.895, 0.245, 0.136, 'x')
-  m.box(iron, -2.52, 3.1, 10.116, 0.272, 4.26, 0.09)
-  for (const side of [-1, 1]) m.cyl(steel, -2.51 + 0.085 * side, 3.118, 9.87, 0.018, 4.1)
-  m.torus(yellow, -2.51, 1.04, 9.87, 0.085, 0.023)
-  const pull = child(m, -2.436, 1.54, 9.87)
+  m.cyl(iron, 0, 5.196, 9.895, 0.065, 5.94, 'x')
+  m.cyl(yellow, -2.92, 5.196, 9.895, 0.245, 0.136, 'x')
+  m.box(iron, -2.942, 3.1, 10.116, 0.272, 4.26, 0.09)
+  for (const side of [-1, 1]) m.cyl(steel, -2.925 + 0.085 * side, 3.118, 9.87, 0.018, 4.1)
+  m.torus(yellow, -2.925, 1.04, 9.87, 0.085, 0.023)
+  const pull = child(m, -2.876, 1.54, 9.87)
   pull.cyl(yellow, 0, 0, 0, 0.056, 0.424)
   for (const sign of [-1, 1]) pull.cyl(black, 0, sign * 0.19, 0, 0.065, 0.042)
   pull.finish()

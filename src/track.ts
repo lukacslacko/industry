@@ -1,3 +1,4 @@
+import { mainX } from './gauge'
 import type { Sim } from './sim'
 // Distance in metres along the route increases towards the works.
 // The station routes share a common reversing neck up to J3.
@@ -23,7 +24,7 @@ function bend(start: number, offset: number) {
   return { start, offset, arc: angle * radius, length: 2 * radius * Math.sin(angle) }
 }
 const works = bend(0, -18)
-const departure = bend(J3, 5.45)
+const departure = bend(J3, mainX)
 export const curveEnd = works.arc * 2
 // I1 lies beyond the warehouse. Its diverging road repeats the geometry
 // of J in a local frame so the two sets of blades and crossings match.
@@ -39,7 +40,7 @@ const grainCurve = bend(0, 10.4)
 export const MILL = 151,
   ELECTRIC = 14.6,
   RECEIVING = 39,
-  T2 = 20,
+  T2 = 22,
   T3 = 18,
   WORKS_HEAD = 26
 export const junctionMid = J3 + departure.arc

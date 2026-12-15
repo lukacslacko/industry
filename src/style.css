@@ -194,3 +194,7 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 @media(max-height:810px){#panel.rules .head{top:-17px}#panel.rules footer{bottom:-17px}}
 @media(max-width:530px){#top{flex-wrap:wrap-reverse}nav{margin-left:auto}#look{top:114px}#windows{top:152px}#crew{top:201px}#flags button{padding:12px 9px;font-size:13px}#notice{top:53%}#drive button{width:27px}#drive button.level{width:21px}#drive button.stop{min-width:74px;font-size:12px;padding:0 4px}#instruments{gap:4px;padding:5px}#direction{font-size:11px;padding:9px 5px}#meter b{font-size:19px}#meter small,#limit{font-size:9px}}
 #speed.above {color:#ff956e}
+#crew button+button{border-left:1px solid #fff3}
+#crew{flex-wrap:wrap;max-width:calc(100vw - 2 * var(--pad) - 410px)}
+#crew:has(#aspect[hidden]) #swap{border-left:0}
+@media(max-width:940px){#crew{max-width:46vw}#crew button+button{border-left:0;border-top:1px solid #fff3}}

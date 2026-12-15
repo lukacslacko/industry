@@ -1,3 +1,4 @@
+import { mainX, outerX } from './gauge'
 import * as T from 'three'
 import {
   PI,
@@ -16,7 +17,7 @@ import {
   board,
   Model,
 } from './kit'
-import { betweenTracks, leverOffset, plainSide } from './gauge'
+import { betweenTracks, leverOffset, stepSide } from './gauge'
 import { heads, placement } from './signals'
 import { track, Sim, CROSSING, J3, I1, I2, STORAGE_END, GRAIN_END, PUMP, farToe, junctionMid } from './sim'
 import {
@@ -173,7 +174,7 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false) {
   crossing(base, t)
   // Put both crossover boxes on the outside of the two roads. The
   // second half is a rotated instance, so its outside is on the right.
-  const x = far ? -3.16 : t.name === 'J3' ? -betweenTracks : -plainSide(0.35, 0.65),
+  const x = far ? -3.16 : t.name === 'J3' ? -3.76 : -stepSide(0.35, 0.65),
     rodZ = t.start + 1.04,
     z = far ? t.start - 4.6 : rodZ
   if (far) {
@@ -213,16 +214,17 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false) {
   const stand = t.name === 'I1' || t.name === 'I2' ? child(scene, leverOffset, 0.45, 1.05) : null
   if (stand) {
     const mount = child(scene, leverOffset, 0, 1.05)
-    mount.box(iron, 0, 0.118, 0, 0.5, 0.57, 1.04)
-    mount.cyl(black, 0, 0.45, 0, 0.172, 0.37, 'x')
-    for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 0.527, 0.074, 1.052)
+    mount.box(iron, 0, 0.118, 0, 1.04, 0.57, 0.5)
+    mount.cyl(black, 0, 0.45, 0, 0.172, 0.37, 'z')
+    for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 1.052, 0.074, 0.527)
     mount.box(iron, 0.52, 0.55, 1.48, 0.071, 1.49, 0.071)
     board(mount, t.name, 0.52, 1.384, 1.48, 0.657, 0.423)
     mount.box(black, -leverOffset / 2, -0.068, 0, leverOffset, 0.05, 0.094)
     mount.finish()
     stand.cyl(yellow, 0, 0.507, 0, 0.042, 1.081)
     stand.cyl(black, 0, 1.06, 0, 0.059, 0.293)
-    stand.cyl(red, 0, 0.311, 0, 0.162, 0.16, 'x')
+    stand.cyl(red, 0, 0.311, 0, 0.162, 0.16, 'z')
+    stand.name = t.name + ' lever'
     stand.finish()
   }
   // Tapered steel blades. Only rebuild the instance transforms when the
@@ -237,7 +239,7 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false) {
     const progress = alignment(s, t)
     if (progress === previous) return
     previous = progress
-    if (stand) stand.rotation.x = (progress - 0.5) * 1.74
+    if (stand) stand.rotation.z = t.side * (progress - 0.5) * 1.74
     endBars.rotation.z = sideBars.rotation.x = (t.side * PI * progress) / 2
     rods.position.x = t.side * throwDistance * (0.5 - progress)
     let index = 0
@@ -295,13 +297,13 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
 }
 export function railways(scene: T.Scene) {
   lineOfWay(scene, 0, -115, 191)
-  lineOfWay(scene, 10.91, -146, 261, undefined, true)
+  lineOfWay(scene, outerX, -146, 261, undefined, true)
   lineOfWay(scene, 0, 0, I1, turnouts[0])
   // An S crossover consists of the same half turnout twice. The
   // rotated half also owns the straight wire road, including its frog.
   lineOfWay(scene, 0, J3, junctionMid, turnouts[1])
   const far = new T.Group()
-  far.position.set(5.45, 0, farToe + J3)
+  far.position.set(mainX, 0, farToe + J3)
   far.rotation.y = PI
   scene.add(far)
   lineOfWay(far, 0, J3, junctionMid, turnouts[1], false, false, true)
@@ -323,7 +325,7 @@ export function railways(scene: T.Scene) {
   lineOfWay(storage, 0, 0, GRAIN_END + 1 - I2, grainPoint, false, grainPoint)
   points.push(switchGear(storage, grainPoint))
   const m = child(scene)
-  for (const lane of [-18, 0, 5.45, 10.91])
+  for (const lane of [-18, 0, mainX, outerX])
     for (const sign of [-1, 1]) {
       const x = lane + sign * 0.754
       m.box(iron, x, -0.061, roadZ, 0.182, 0.09, 8.6)
@@ -331,7 +333,7 @@ export function railways(scene: T.Scene) {
       m.box(black, x - sign * 0.082, 0.001, roadZ, 0.064, 0.006, 8.62)
     }
   for (let z = -212; z < 254; z += 26) {
-    for (const x of [betweenTracks, 10.91 + betweenTracks]) {
+    for (const x of [betweenTracks, outerX + betweenTracks]) {
       if (x < 5 && ((z > -28 && z < 23) || (z < -67 && z > -100))) continue
       const sign = x < 5 ? 1 : -1,
         c = 0x3d674b
@@ -339,11 +341,11 @@ export function railways(scene: T.Scene) {
       for (const f of [-1, 1]) m.box(c, x + f * 0.136, 4, z, 0.062, 7.5, 0.146)
       for (let j = 1; j < 14; j++) m.box(c, x, 0.29 + j * 0.52, z, 0.039, 0.608, 0.047, 0, 0, j % 2 ? 0.51 : -0.51)
       m.box(c, x + sign * 1.34, 6.59, z, 3.116, 0.08, 0.077)
-      m.line(c, v(x, 5.927, z), v(x + (x < 5 ? 5.45 - x : 10.91 - x), 6.59, z), 0.046)
-      m.cyl(black, x < 5 ? 5.45 : 10.91, 6.138, z, 0.071, 0.348)
-      m.cyl(c, x < 5 ? 5.45 : 10.91, 6.664, z, 0.041, 1.79)
+      m.line(c, v(x, 5.927, z), v(x + (x < 5 ? mainX - x : outerX - x), 6.59, z), 0.046)
+      m.cyl(black, x < 5 ? mainX : outerX, 6.138, z, 0.071, 0.348)
+      m.cyl(c, x < 5 ? mainX : outerX, 6.664, z, 0.041, 1.79)
     }
-    for (const x of [5.45, 10.91]) {
+    for (const x of [mainX, outerX]) {
       m.box(0x524637, x, 5.78, z + 13, 0.021, 0.019, 26)
       for (let i = 0; i < 4; i++) {
         const height = (t: number) => 6.63 + 0.79 * ((t - 2) / 2) ** 2
@@ -364,7 +366,7 @@ export function railways(scene: T.Scene) {
   }
   m.finish()
 
-  const box = child(scene, -2.66, 0, -43)
+  const box = child(scene, -stepSide(0.36), 0, -43)
   box.box(0x8b8073, 0, 0.497, 0, 0.11, 1.573, 0.11)
   board(box, '15', 0, 1.24, 0, 0.67, 0.44)
   box.finish()

@@ -1,3 +1,4 @@
+import { mainX } from './gauge'
 import { heads } from './signals'
 import {
   collecting,
@@ -82,7 +83,7 @@ export function initial(job: Job = 'delivery') {
   return {
     job,
     bays: 0,
-    s: job === 'grain' ? 140 : incoming ? -49 : cold ? SHED : pickup ? 86.5 : 26,
+    s: job === 'grain' ? 140 : incoming ? -49 : cold ? SHED : pickup ? 86.5 : 28,
     car: job === 'grain' ? HOPPER : incoming ? 204 : cold ? STANDING : pickup ? DOCK : B17,
     tail: incoming ? 204 + WAGON : MILL,
     paired: incoming,
@@ -108,6 +109,7 @@ export function initial(job: Job = 'delivery') {
     air: cold ? 0 : 1,
     parked: cold,
     signalling: false,
+    flagControl: false,
     flag: 'stop' as Flag,
     phase: (cold ? 'cold' : 'request') as Phase,
     coupled: false,
@@ -499,8 +501,7 @@ export function park(s: Sim) {
     s.gateMotion ||
     (servicing(s) && !s.shedDoors) ||
     !stopped(s) ||
-    (s.parked && (!s.running || s.air < 1 || s.phase === 'shutdown')) ||
-    s.signalling
+    (s.parked && (!s.running || s.air < 1 || s.phase === 'shutdown'))
   )
     return false
   setBrake(s)
@@ -527,8 +528,13 @@ export function ignition(s: Sim) {
 // The far step is the reference for clearance. At a loading point the
 // signaller watches the working part of that particular wagon instead.
 export function sighting(s: Sim) {
-  if (s.overrun || s.joined) return null
+  if (s.overrun || (s.joined && s.coupled)) return null
   if (s.phase === 'approach' && !s.coupled) return { name: wagonCode(s), gap: target(s) - s.s }
+  if (s.phase === 'withdraw' && !s.coupled)
+    return {
+      name: servicing(s) ? 'Shed' : collecting(s) ? 'J3' : oilJob(s) ? 'L' : 'W',
+      gap: withdrawn(s) ? 0 : Math.abs(target(s) - s.s),
+    }
   if (!s.coupled) return null
   const rear = ends(s).high
   if (assembling(s)) return { name: s.phase === 'fetch' ? 'G32' : 'T21', gap: target(s) - s.s }
@@ -562,12 +568,18 @@ export function indication(s: Sim): Flag {
   return s.signalling ? s.flag : requestedFlag(s)
 }
 export function giveFlag(s: Sim, flag: Flag) {
-  if (!s.signalling || !assembling(s) || (flag !== 'stop' && (atMate(s) || !canMove(s)))) return false
+  if (
+    !s.signalling ||
+    (flag !== 'stop' &&
+      (!canMove(s) || (assembling(s) && atMate(s)) || (s.phase === 'approach' && contact(s)) || !!s.overrun))
+  )
+    return false
   if (flag === 'stop') setBrake(s)
   else {
-    if (s.dir < 0 && !reverse(s)) return false
+    if (assembling(s) && s.dir < 0 && !reverse(s)) return false
     if (!setPower(s, flag === 'slow' ? 1 : 4)) return false
   }
+  s.flagControl = true
   s.flag = flag
   return true
 }
@@ -580,7 +592,7 @@ const vehicleLength = [10, 6, 5]
 // interval and until even the rear of the last vehicle is off the rails.
 export function railGreen(s: Sim, main = false) {
   if (!(main ? mainHeld(s) : s.heldRoad) || s.timer < 2.8) return false
-  return s.traffic.every((x, i) => Math.abs(x - (main ? 5.45 : -18)) > 4.8 + vehicleLength[i] / 2)
+  return s.traffic.every((x, i) => Math.abs(x - (main ? mainX : -18)) > 4.8 + vehicleLength[i] / 2)
 }
 const freightGap = (WAGON + ELECTRIC) / 2
 export const freightLinked = (s: Sim) => s.electricCoupled
@@ -705,7 +717,7 @@ export function tick(s: Sim) {
   for (let i = 0; i < 3; i++) {
     const speed = speeds[i],
       x = s.traffic[i]
-    const front = (x - (mainHeld(s) ? 5.45 : -18)) * Math.sign(speed) + vehicleLength[i] / 2
+    const front = (x - (mainHeld(s) ? mainX : -18)) * Math.sign(speed) + vehicleLength[i] / 2
     const queued = i !== 1 && s.traffic[i === 0 ? 2 : 0] - x > 0 && s.traffic[i === 0 ? 2 : 0] - x < 10
     if (queued || ((s.heldRoad || mainHeld(s)) && front < -5.8 && front > -7)) continue
     const next = x + STEP * speed
@@ -753,10 +765,10 @@ export function tick(s: Sim) {
     }
   }
   // In flagman mode only, the other driver works the throttle and brake.
-  if (s.signalling && s.flag !== 'stop' && assembling(s)) {
+  if (s.signalling && s.flagControl && s.flag !== 'stop' && canMove(s) && !s.overrun) {
     const want = s.flag === 'slow' ? 2.35 : 12
-    if (s.v * 3.6 > want + 0.13) setBrake(s, s.flag === 'slow' ? 0.78 : 0.25)
-    else if (s.v * 3.6 < want - 0.09) setPower(s, s.flag === 'slow' ? 1 : 4)
+    if (Math.abs(s.v) * 3.6 > want + 0.13) setBrake(s, s.flag === 'slow' ? 0.78 : 0.25)
+    else if (Math.abs(s.v) * 3.6 < want - 0.09) setPower(s, s.flag === 'slow' ? 1 : 4)
     else {
       s.power = 0
       setBrake(s, 0)
@@ -805,5 +817,5 @@ export function tick(s: Sim) {
   if (s.overrun && (s.s - s.overrun.limit) * s.overrun.direction < -1e-7) s.overrun = null
   if (s.coupled) s.car = s.s + LINK
   if (s.paired) s.tail = s.car + WAGON
-  if (s.signalling && atMate(s)) s.flag = 'stop'
+  if (s.signalling && (s.overrun || (s.v === 0 && s.brake === 1) || (assembling(s) && atMate(s)))) s.flag = 'stop'
 }

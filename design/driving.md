@@ -12,11 +12,11 @@ First person is the default from the office to the cab and back to the ground. T
 
 In the [playable jobs](https://lukacslacko.github.io/industry/play/), **WASD** moves on foot, **Q** faces the next task and **E** operates equipment within reach. The bobbing arrow marks the task in the yard. It gets larger as you approach. **E** at the ladder boards the diesel. **G** or **E** in the stopped, braked cab climbs down to the same ladder.
 
-In the cab, tap **A** or **D** to step sideways relative to the view. Hold or tap again to lean through the window. The position persists while you look around, operate the engine and turn with **F**. **Z** returns to the desk. **I** looks down at the buffers. **F** changes ends in this view, including the far end of B17 when coupled. **V** cycles through the blades, crossing nose and cab.
+In the cab, tap **A** or **D** to step sideways relative to the view. Hold or tap again to lean through the window. The position persists while you look around, operate the engine and turn with **F**. The opposite key brings you back to the desk, even if held. Release and press again to cross the cab. **Z** recentres the view. **I** looks down at the buffers. **F** changes ends in this view, including the far end of B17 when coupled. **V** cycles through the blades, crossing nose and cab.
 
 Drag the red handle or use **[** and **]** for graduated braking. **Space** applies full braking and **X** changes direction at rest. Use **P** for the engine handbrake. In 09, **Y** operates the battery and starter in the shed, then the diesel stop and battery isolator on return.
 
-In 08, face the rear and lean to the left to see the flagman on B17. **T** changes roles and **K** delegates a wagon task. Read the [yard rulebook](rules.md) with **L** for signals and handovers. See the [controls table](../README.md#playable-jobs) for all bindings. The storyboard below describes the wider design.
+**T** switches between driver and flagman anywhere in an order. **K** delegates the current wagon task, hand points, return crossing or electric handover. As flagman, use **G** beside any corner step to ride or dismount. **U** sends the flagman around the stopped train to the opposite step. In 08, face the rear and lean toward the rider to see the flag on B17. Read the [yard rulebook](rules.md) with **L** for signals and handovers. See the [controls table](../README.md#playable-jobs) for all bindings. The storyboard below describes the wider design.
 
 ## From the path to the seat · 21–24
 

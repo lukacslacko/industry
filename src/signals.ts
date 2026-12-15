@@ -1,4 +1,4 @@
-import { betweenTracks, stepSide, plainSide } from './gauge'
+import { betweenTracks, stepSide } from './gauge'
 import { collecting, ends, ELECTRIC, T2, T3, WORKS_HEAD, J3, track, Route } from './track'
 import type { Sim } from './sim'
 
@@ -25,7 +25,7 @@ export const heads: Head[] = [
     at: -67,
     route: false,
     direction: 1,
-    offset: 2.42,
+    offset: stepSide(0.32),
     clear: (s) => fromShed(s) && ends(s).high <= -67,
   },
   {
@@ -33,7 +33,7 @@ export const heads: Head[] = [
     at: J3 - 4,
     route: false,
     direction: 1,
-    offset: plainSide(0.3, 0.36),
+    offset: stepSide(0.3, 0.36),
     clear: (s) => (fromShed(s) || toWorks(s) || toThree(s)) && ends(s).high <= J3 - 4,
   },
   {
@@ -41,7 +41,7 @@ export const heads: Head[] = [
     at: -3.9,
     route: false,
     direction: 1,
-    offset: plainSide(0.3, 0.36),
+    offset: stepSide(0.3, 0.36),
     clear: (s) => (fromShed(s) || toWorks(s)) && ends(s).high <= -3.9,
   },
   {

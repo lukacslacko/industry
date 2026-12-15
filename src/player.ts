@@ -1,8 +1,9 @@
+import { type Vehicle, type Corner, signs, footX, stepAlong, stepX, lengthOf, stepY } from './steps'
+import { mainX, leverOffset } from './gauge'
 import * as T from 'three'
 import {
   stepZ,
   handover,
-  returningRoad,
   route,
   farToe,
   throughOffset,
@@ -48,7 +49,6 @@ import {
   J3,
 } from './sim'
 
-import { leverOffset } from './gauge'
 import { frog } from './points'
 const PI = Math.PI
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
@@ -65,7 +65,7 @@ export type Work =
   | 'secureTail'
   | 'splitTail'
   | 'releaseTail'
-export type Destination = Work | 'ladder' | 'path' | 'bend'
+export type Destination = Work | 'ladder' | 'path' | 'bend' | 'step'
 export function work(s: Sim): Work | null {
   if (s.gateMotion || s.overrun) return null
   if (electricMove(s)) return handover(s)
@@ -126,9 +126,61 @@ export class Player {
   pitch = 0
   fov = 65
   isFlagman = false
-  tailStep = false
+  corner: Corner = { vehicle: 'wagon', side: 1, end: 1 }
   get stepCar() {
-    return this.tailStep ? this.tank : this.wagon
+    return this[this.corner.vehicle] ?? this.wagon
+  }
+  stepPoint(corner = this.corner, foot = false) {
+    const body = this[corner.vehicle] ?? this.wagon
+    return point(body, corner.side * (foot ? footX : stepX), eye, corner.end * stepAlong(lengthOf(corner.vehicle)))
+  }
+  defaultStep(s: Sim): Corner {
+    const engine =
+      !s.coupled &&
+      (s.phase === 'withdraw' ||
+        s.phase === 'shutdown' ||
+        s.phase === 'cold' ||
+        s.phase === 'done' ||
+        s.phase === 'transfer')
+    return {
+      vehicle: engine ? 'engine' : s.paired ? 'tank' : 'wagon',
+      end: engine ? -1 : 1,
+      side: this.corner.side,
+    }
+  }
+  ascendStep(yaw: number) {
+    const spot = this.stepEye()
+    this.inspect = false
+    this.lift = 0
+    this.enqueue(spot, spot.clone().add(v(-Math.sin(yaw), -0.24, -Math.cos(yaw))), 73, 0.49)
+    this.pos.copy(this.stepPoint())
+    this.fov = 67
+  }
+  nearestStep(s: Sim, radius = 1.06) {
+    if (!stopped(s) || this.busy || !this.isFlagman) return
+    let nearest: Corner | undefined
+    for (const vehicle of ['engine', 'wagon', 'tank', 'electric'] as Vehicle[]) {
+      if (!this[vehicle]?.visible) continue
+      if (
+        vehicle !== 'engine' &&
+        ((electricMove(s) && !handover(s)) || (s.job === 'inbound' && s.phase === 'request'))
+      )
+        continue
+      for (const side of signs)
+        for (const end of signs) {
+          const corner = { vehicle, side, end }
+          const d = this.pos.distanceTo(this.stepPoint(corner, true))
+          if (d < radius && this.walkable(this.stepPoint(corner, true), s)) {
+            nearest = corner
+            radius = d
+          }
+        }
+    }
+    return nearest
+  }
+  private stepEye() {
+    const { vehicle, side, end } = this.corner
+    return point(this.stepCar, side * 1.99, stepY + 1.621, end * (stepAlong(lengthOf(vehicle)) + 0.192))
   }
   orbit = 0
   elevation = 0
@@ -137,6 +189,7 @@ export class Player {
   headX = deskX
   stance = 0
   private hold = 0
+  private centering = false
   private inspect = false
   private lift = 0
   points = false
@@ -182,6 +235,12 @@ export class Player {
       this.fov = 63
     } else this.look(start, point(this.engine, 0.25, 1.948, 1.9))
   }
+  restorePosition(pos: number[], legacy: boolean) {
+    this.pos.fromArray(pos)
+    // The old track 3 walkway now intersects the wider step envelope.
+    const oldMain = 5.45
+    if (legacy && this.pos.z >= farToe && this.pos.x > oldMain) this.pos.x += mainX - oldMain
+  }
   get busy() {
     return this.path.length > 0
   }
@@ -210,7 +269,7 @@ export class Player {
   }
 
   side(s: Sim) {
-    return this.isFlagman || s.job === 'inbound' || onBranch(s) || onThree(s) ? 1 : -1
+    return this.isFlagman ? this.corner.side : s.job === 'inbound' || onBranch(s) || onThree(s) ? 1 : -1
   }
   // Positions on the ground are only guidance and reach checks. Only the
   // ladder animation can move the driver without a walking input.
@@ -219,7 +278,7 @@ export class Player {
   // A ground task doesn't reserve the crew. In particular the driver
   // may board at the mill and draw up, or walk straight to the cabinet.
   workHere(s: Sim) {
-    if (!this.isFlagman && s.phase === 'returnGate' && !s.overrun && this.near('openWorks', s)) {
+    if (s.phase === 'returnGate' && !s.overrun && this.near('openWorks', s)) {
       const wheel = gateTask(s, true)
       if (wheel) return wheel
     }
@@ -234,7 +293,7 @@ export class Player {
       this.pos.z >= this.destination('ladder', s).z - 1.4
     )
       return 'ladder'
-    return this.nextStop(task ?? 'ladder', s)
+    return this.nextStop(task ?? (this.isFlagman ? 'step' : 'ladder'), s)
   }
   nextStop(action: Destination, s: Sim): Destination {
     const z = this.pos.z
@@ -257,6 +316,7 @@ export class Player {
     return action
   }
   destination(action: Destination, s: Sim) {
+    if (action === 'step') return this.stepPoint(this.nearestStep(s) ?? this.defaultStep(s), true)
     if (action === 'bend') return v(2.56, eye, 20)
     if (action === 'path') return v(-15.66, eye, roadZ - 8)
     const side = this.side(s)
@@ -272,10 +332,14 @@ export class Player {
       const pickup = collecting(s) !== (action === 'reopen')
       return v(-15.54, eye, cabinetZ(pickup) + (pickup ? 1 : -1) * 1.72)
     }
-    if (action === 'secureTail' || action === 'releaseTail') return point(this.tank, side * 2.48, eye, -4.69)
+    const tail = action === 'secureTail' || action === 'releaseTail'
+    const body = tail ? this.tank : this.wagon
+    const flank = this.pos.clone().sub(body.position).applyAxisAngle(worldUp, -body.rotation.y).x
+    const reachable = Math.abs(flank) < 3.25 && Math.abs(flank) > 1.7 ? Math.sign(flank) : side
+    if (tail) return point(this.tank, reachable * 2.48, eye, -4.69)
     const z =
       action === 'join' || action === 'splitTail' ? 6.2 : action === 'couple' || action === 'split' ? -6.2 : -4.69
-    return point(this.wagon, side * 2.48, eye, z)
+    return point(this.wagon, reachable * 2.48, eye, z)
   }
   distance(action: Destination, s: Sim) {
     const a = this.destination(action, s)
@@ -295,6 +359,8 @@ export class Player {
       else if (action === 'holdRoad' || action === 'reopen')
         target.set(cabinetX, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
       else if (action === 'points') target.set(-18 + leverOffset, 0.85, track(grainJob(s) ? I2 : I1).z + 1.05)
+      else if (action === 'step')
+        target.copy(this.stepPoint(this.nearestStep(s) ?? this.defaultStep(s))).setY(1.15)
       else if (action === 'ladder') target.copy(point(this.engine, this.side(s) * 1.44, 1.63, stepZ))
       else {
         this.inspect = action === 'splitTail' || action === 'join' || action === 'split' || action === 'couple'
@@ -318,12 +384,7 @@ export class Player {
     const action = this.workHere(s)
     return (
       !!action &&
-      (!electricMove(s) || this.isFlagman) &&
-      !(
-        this.isFlagman &&
-        !returningRoad(s) &&
-        (gateTask(s) || action === 'holdRoad' || action === 'reopen' || action === 'points')
-      ) &&
+      !(this.isFlagman && s.signalling) &&
       !this.external &&
       this.near(action, s) &&
       groundAction(s, action === 'openWorks')
@@ -375,7 +436,6 @@ export class Player {
       stopped(s) &&
       s.phase !== 'transfer' &&
       s.phase !== 'filling' &&
-      !electricMove(s) &&
       s.phase !== 'setting' &&
       Math.abs(foot.z - roadZ) > 5.66 &&
       (Math.abs(foot.x - cabinetX) > 0.58 ||
@@ -405,14 +465,17 @@ export class Player {
     // The flagman starts on the end step. Set one foot down beside the
     // buffer beam before looking into the joint, without moving the driver.
     const landing = this.pos.clone()
-    const target = point(this.stepCar, 0, 1.04, 6.2)
+    const target = point(this.stepCar, 0, 1.04, (this.corner.end * lengthOf(this.corner.vehicle)) / 2)
     this.enqueue(landing, target, 67, 0.52)
     this.look(landing.clone().addScaledVector(worldUp, 0.32), target)
   }
   shift(side: number, full = false) {
     this.outside = this.points = this.buffers = this.crossing = false
     this.hold = 0
-    this.stance = side === 0 ? 0 : side * (full || this.stance * side > 0 ? 2 : 1)
+    // One opposite press retracts the lean. Holding that same key
+    // must never carry the driver across the cab.
+    this.centering = side * this.stance < 0
+    this.stance = side === 0 || this.centering ? 0 : side * (full || this.stance * side > 0 ? 2 : 1)
     if (side === 0) {
       this.yaw = 0
       this.pitch = -0.243
@@ -442,12 +505,14 @@ export class Player {
   }
   watchDriver() {
     this.outside = false
-    if (!this.rear) {
-      this.yaw = PI - 0.156
+    const { side, end, vehicle } = this.corner
+    const driverBehind = vehicle === 'engine' && end < 0
+    if (this.rear === driverBehind) {
+      this.yaw = driverBehind ? side * 0.156 : side * (PI - 0.156)
       this.pitch = -0.289
       return
     }
-    this.look(point(this.stepCar, 1.99, 2.194, 5.397), point(this.engine, 1.86, 3.17, 3.37))
+    this.look(this.stepEye(), point(this.engine, side * 1.86, 3.17, 3.37))
     this.yaw -= this.stepCar.rotation.y
   }
   turn() {
@@ -487,8 +552,8 @@ export class Player {
         this.rot.copy(b.rotation)
         this.previousFov = b.fov
       }
-    } else if (s.signalling && !this.outside) {
-      c.position.copy(point(this.stepCar, 1.99, 2.194, 5.397))
+    } else if (this.isFlagman && s.signalling && !this.outside) {
+      c.position.copy(this.stepEye())
       c.rotation.set(this.pitch, this.stepCar.rotation.y + this.yaw, 0, 'YXZ')
       fov = 73
     } else if (this.buffers) {
@@ -528,8 +593,8 @@ export class Player {
       // then descend to window height for the handover at the station.
       const high = ease(clamp(Math.max((center - 51) / 31, (-center - 22) / 26), 0, 1))
       const a = this.orbit + (s.phase === 'departure' ? -0.56 + 0.26 * high : -2.586 - 0.26 * high)
-      c.position.set(5.45 + Math.sin(a) * d, 5.34 + high * 8 + this.elevation * 5, center + Math.cos(a) * d)
-      c.lookAt(5.45, 2.5, center)
+      c.position.set(mainX + Math.sin(a) * d, 5.34 + high * 8 + this.elevation * 5, center + Math.cos(a) * d)
+      c.lookAt(mainX, 2.5, center)
       fov = 37 + 5 * high
     } else if (
       this.outside &&
@@ -623,7 +688,7 @@ export class Player {
       fov = 51
     } else if (this.seated) {
       const move = this.viewSide(pressed('KeyD') - pressed('KeyA'))
-      this.hold = move ? this.hold + dt : 0
+      this.hold = move && !this.centering ? this.hold + dt : 0
       if (this.hold > 0.42) this.stance = move * 2
       const goal = this.stance === 0 ? deskX : Math.sign(this.stance) * (Math.abs(this.stance) === 1 ? sill : lean)
       this.headX += clamp((goal - this.headX) * (1 - Math.exp(-12 * dt)), -dt * 5.4, dt * 5.4)
@@ -667,25 +732,32 @@ export class Player {
     }
   }
 
-  private walkable(p: T.Vector3, s: Sim) {
+  walkable(p: T.Vector3, s: Sim, margin = 0) {
     // The path beside the siding is usable only while road traffic is held.
     if (Math.abs(p.z - roadZ) < 4.74 && (!railGreen(s) || Math.abs(p.x + 18) > 3.64)) return false
-    if (p.x > 9.1 || p.x < (p.z > 122 ? -39.5 : -22.42) || p.distanceTo(this.engine.position) > 138) return false
+    if (p.x > mainX + 3.65 || p.x < (p.z > 122 ? -39.5 : -22.42) || p.z > 253) return false
     if (Math.abs(p.z - gateZ - 0.06) < 0.6 && p.x < -3.7 && (Math.abs(p.x + 18) > 3.05 || s.worksGate < 1))
       return false
-    if (Math.abs(p.z - SHED - 10.63) < 0.36 && Math.abs(p.x) < 5 && (Math.abs(p.x) > 2.15 || s.shedDoors < 1))
+    if (Math.abs(p.z - SHED - 10.63) < 0.36 && Math.abs(p.x) < 5 && (Math.abs(p.x) > 2.74 || s.shedDoors < 1))
       return false
     if (p.z < -95.4 || (p.z < -73.5 && Math.abs(p.x) > 3.02 && Math.abs(p.x) < 3.91)) return false
     if (p.z < -11.8 && p.x < -10.25) return false
-    if ((p.z > 82 && p.z < 122 && p.x < -19.71) || (p.z > 80 && p.x > -14.36 && p.x < -6.67)) return false
-    if (p.z > 180 && (p.x < -38.3 || (p.x > -32.67 && p.x < -20.15))) return false
-    if (p.z > 209 && p.z < 245 && p.x < -10.3 && p.x > -24) return false
+    if ((p.z > 82 && p.z < 122 && p.x < -20.64) || (p.z > 80 && p.x > -14.36 && p.x < -6.67 && p.z < 162))
+      return false
+    if (p.z > 180 && (p.x < -38.7 || (p.x > -33.29 && p.x < -20.72))) return false
+    if (p.z > 209 && p.z < 245 && p.x < -10.19 && p.x > -24) return false
     for (const pickup of [false, true])
       if (Math.abs(p.x - cabinetX) < 0.57 && Math.abs(p.z - cabinetZ(pickup)) < 0.47) return false
     return ![this.engine, this.wagon, this.tank, this.electric].some((m) => {
       if (!m || !m.visible) return false
-      const q = p.clone().sub(m.position).applyAxisAngle(worldUp, -m.rotation.y)
-      return Math.abs(q.x) < 1.82 && Math.abs(q.z) < (m === this.electric ? 7.56 : m === this.engine ? 6 : 6.46)
+      const x = p.x - m.position.x,
+        z = p.z - m.position.z
+      const cos = Math.cos(m.rotation.y),
+        sin = Math.sin(m.rotation.y)
+      return (
+        Math.abs(x * cos - z * sin) < 2.04 + margin &&
+        Math.abs(z * cos + x * sin) < margin + (m === this.electric ? 7.56 : m === this.engine ? 6.08 : 6.46)
+      )
     })
   }
 }

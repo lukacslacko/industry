@@ -1,3 +1,4 @@
+import { mainX } from '../src/gauge'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -358,7 +359,7 @@ test('collection protects the return crossing, clears both switches, joins the w
   assert.equal(groundAction(s), false)
   drive(s, () => atTanker(s))
   assert.equal(s.s, ASSEMBLY)
-  assert.equal(track(s.car, route(s)).x, 5.45)
+  assert.equal(track(s.car, route(s)).x, mainX)
   assert.equal(s.car + WAGON, TANKER)
   assert.ok(groundAction(s))
   assert.ok(s.coupled && s.joined)

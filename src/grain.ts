@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { child, Model, v, label, board, steel, steelLight, yellow, iron, ivory, black, glass, PI } from './kit'
-import { chassis, fitHandbrake, runningStep } from './stock'
+import { chassis, fitHandbrake } from './stock'
 import { Sim, WAGON, grainState, hatchOffset, SILO, track } from './sim'
 import { tree, shrubs } from './landscape'
 import { worker } from './worker'
@@ -15,7 +15,6 @@ export function grainHopper() {
     links: Model[] = [],
     handwheels: Model[] = []
   const wheels = chassis(m, WAGON, false, links)
-  runningStep(m, true)
   m.box(blue, 0, 2.86, 0, 2.77, 1.67, 9.83)
   m.box(navy, 0, 2.074, 0, 2.9, 0.14, 9.94)
   m.box(ivory, 0, 3.34, 0, 2.8, 0.21, 9.86)
@@ -147,15 +146,15 @@ export function grainElevator(scene: T.Scene, hopper: ReturnType<typeof grainHop
       0.054,
     )
   wheat.finish()
-  m.box(ochre, -4.432, 1.452, -5.584, 3.285, 3.046, 4.746)
-  m.box(glass, -2.762, 1.87, -5.584, 0.125, 1.352, 4.37)
-  for (let j = -2; j <= 2; j++) m.box(ivory, -2.67, 1.872, -5.584 + j * 0.898, 0.086, 1.428, 0.059)
-  m.box(navy, -4.399, 3.042, -5.584, 3.817, 0.235, 5.214)
+  m.box(ochre, -4.99, 1.452, -5.584, 3.285, 3.046, 4.746)
+  m.box(glass, -3.32, 1.87, -5.584, 0.125, 1.352, 4.37)
+  for (let j = -2; j <= 2; j++) m.box(ivory, -3.23, 1.872, -5.584 + j * 0.898, 0.086, 1.428, 0.059)
+  m.box(navy, -4.957, 3.042, -5.584, 3.817, 0.235, 5.214)
   m.box(navy, -3.182, 0.532, -1.132, 0.424, 1.179, 0.71)
   m.box(steel, -3.182, 1.171, -1.132, 0.53, 0.149, 0.847)
   worker(m, -3.872, -0.047, -1.18, true).rotation.y = PI / 2
-  m.box(iron, -2.946, 1.344, -10.3, 0.107, 3.104, 0.11)
-  board(m, 'M', -2.946, 2.698, -10.3, 0.91, 0.91)
+  m.box(iron, -3.46, 1.344, -10.3, 0.107, 3.104, 0.11)
+  board(m, 'M', -3.46, 2.698, -10.3, 0.91, 0.91)
   // A service lane, a fenced boundary and the siding's buffer stop.
   m.box(0xa8a295, -9, -0.237, 17.997, 29, 0.205, 5.16)
   for (let i = 0; i < 15; i++) {
@@ -167,8 +166,8 @@ export function grainElevator(scene: T.Scene, hopper: ReturnType<typeof grainHop
   }
   for (let i = 0; i < 12; i++) {
     const z = -46 + 2.35 * i
-    shrubs(m, i < 5 ? 3.36 : 4.64, z, 0.91 + 0.265 * (i % 3))
-    if (i < 6 && i % 2 === 1) tree(m, 3.52, z, 10.3 + i * 0.72, true)
+    shrubs(m, i < 5 ? 2.91 : 4.64, z, 0.91 + 0.265 * (i % 3))
+    if (i < 6 && i % 2 === 1) tree(m, 2.92, z, 10.3 + i * 0.72, true)
   }
   for (let i = 0; i < 7; i++) shrubs(m, -7.3, -19.4 - i * 1.65, 1.12)
   for (const z of [-14, 14]) {

@@ -1,3 +1,4 @@
+import { mainX } from './gauge'
 import { betweenTracks } from './gauge'
 import * as T from 'three'
 import { Model, PI, black, iron, steel, red, ivory, yellow, glass, green, label, child, shadow, rand } from './kit'
@@ -86,7 +87,7 @@ function crossingHead(scene: T.Scene, main: boolean, direction: number) {
   // A low head behind the closed gate would be invisible from the works.
   // Mount this one on the inside of the gatepost above its handwheel.
   const gatePost = !main && direction < 0
-  const x = main ? (direction > 0 ? 0 : 5.45) + betweenTracks : -18 - direction * 3.39
+  const x = main ? (direction > 0 ? 0 : mainX) + betweenTracks : -18 - direction * 3.39
   const m = gatePost ? child(scene, shaftX, 0.54, gateZ + 0.71) : child(scene, x, 0, roadZ - direction * 5.78)
   m.rotation.y = direction > 0 ? PI : 0
   if (gatePost) {
@@ -130,8 +131,8 @@ export function street(scene: T.Scene) {
       m.box(0xb6ab91, x, -0.118, roadZ + a * 4.96, 77, 0.39, 1.45)
       m.box(ivory, x, -0.011, roadZ + a * 3.93, 77, 0.018, 0.11)
     }
-    for (const centre of [-18, 5.45]) {
-      const x = centre < 0 ? centre + a * 4.244 : (a > 0 ? 5.45 : 0) + betweenTracks,
+    for (const centre of [-18, mainX]) {
+      const x = centre < 0 ? centre + a * 4.244 : (a > 0 ? mainX : 0) + betweenTracks,
         z = roadZ - a * 4.78
       m.cyl(iron, x, 1.646, z, 0.047, 3.39)
       for (const sign of [-1, 1]) {
@@ -176,7 +177,7 @@ export function street(scene: T.Scene) {
   }
   worker(m, -14.582, -0.196, roadZ - 8.354, true).rotation.y = 2.421
   worker(m, -21.452, 1.383, track(DOCK).z + 3.289, true).rotation.y = 1.951
-  worker(m, 15.84, 0.362, 14.82, true).rotation.y = PI
+  worker(m, 17.76, 0.362, 14.82, true).rotation.y = PI
   for (let j = 0; j < 3; j++) {
     const x = -26.3 - j * 0.89,
       z = roadZ + 5.51 + rand() * 0.31
@@ -193,13 +194,13 @@ export function street(scene: T.Scene) {
     if (i === 1) p.rotation.y = PI
     return p
   })
-  const lights = [-18, 5.45].map((centre) =>
+  const lights = [-18, mainX].map((centre) =>
     [-1, 1].map((a) => {
       const mat = new T.MeshBasicMaterial({ color: 0xaa1811 })
       for (const dir of [-1, 1]) {
         const p = new T.Mesh(new T.SphereGeometry(0.113, 8, 6), mat)
         p.position.set(
-          (centre < 0 ? centre + a * 4.244 : (a > 0 ? 5.45 : 0) + betweenTracks) + a * 0.16,
+          (centre < 0 ? centre + a * 4.244 : (a > 0 ? mainX : 0) + betweenTracks) + a * 0.16,
           1.555,
           roadZ - a * 4.78 + dir * 0.166,
         )

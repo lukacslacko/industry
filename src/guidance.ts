@@ -24,6 +24,7 @@ import {
   GATE_CLEAR,
   speedLimit,
   requestedFlag,
+  sighting,
   target,
   contact,
   stopped,
@@ -33,11 +34,11 @@ import {
   Phase,
 } from './sim'
 import { diagram } from './diagram'
-import { Crew, wagonWork } from './crew'
-import { work, Player } from './player'
+import { Crew } from './crew'
+import { Player } from './player'
 
 export type Guide = { objective: string; key: string; hint: string; metres?: number }
-export function guide(s: Sim, p: Player, crew?: Crew): Guide {
+export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide {
   const stage = s.phase,
     pickup = collecting(s)
   const shed = servicing(s)
@@ -129,6 +130,12 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       closeShed: 'Close the shed doors',
     }[gate]
   const action = (key: string, hint: string, metres?: number): Guide => ({ objective, key, hint, metres })
+  if (p.busy)
+    return action(
+      '',
+      p.isFlagman ? (s.signalling ? 'Boarding step' : 'Stepping down') : p.seated ? 'Boarding' : 'Climbing down',
+    )
+  if (crew?.changingSide) return action('', 'Walking around the train')
   if (s.gateMotion) {
     const opening = s.gateMotion > 0
     objective = (opening ? 'Opening ' : 'Closing ') + (shed ? 'shed doors' : 'works gate')
@@ -152,7 +159,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       couple: 'Couple the electric to ' + car,
       release: 'Release ' + car + '’s handbrake',
     }[task]
-    if (!crew?.manual)
+    if (crew && !crew.clearsDeparture(s) && !s.signalling) return action('KeyT', 'Step off the departing train')
+    if (p.seated)
       return crew?.auto ? action('', 'Flagman at work') : action('KeyK', 'Send flagman · T to take over')
   }
   if (stage === 'throw') return action('', 'Wait for the horizontal bar')
@@ -173,16 +181,40 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   if (stage === 'done')
     return action('KeyO', shed ? 'Shed record' : pickup ? 'Departure record' : 'Delivery record')
-  if (p.busy) return action('', p.seated ? 'Boarding' : 'Climbing down')
   if ((stage === 'protect' && !railGreen(s)) || stage === 'setting')
     return action('', stage === 'protect' ? 'Wait for crossing green' : 'Wait for the signal')
-  const todo = early ? null : work(s)
+  const todo = early ? null : p.workHere(s)
   if (crew?.returning && p.seated)
-    return action('', crew.walking ? 'Flagman walking to the last wagon' : 'Flagman boarding')
+    return action('', crew.walking ? 'Flagman walking to the step' : 'Flagman boarding')
   if (crew?.auto) return action('', 'Flagman at work')
-  if (crew?.manual && !wagonWork(s)) return action('KeyT', 'Return to driver')
   if (s.signalling) {
-    if (returningRoad(s)) return action('KeyE', 'Step down at the crossing')
+    if (stopped(s) && todo)
+      return action(
+        'KeyE',
+        todo === 'points'
+          ? 'Step down at ' + (grain ? 'I2' : 'I1')
+          : returningRoad(s)
+            ? 'Step down at the crossing'
+            : 'Step down to work',
+      )
+    if (!driverReady) return action('KeyT', 'Return to driver')
+    if (!assembling(s)) {
+      if (stage === 'cold' || stage === 'shutdown' || s.parked) return action('KeyT', 'Return to driver')
+      if (stage === 'hatch' && atHatch(s) && stopped(s)) return action('KeyR', 'Load hatch ' + (s.bays + 1))
+      if (
+        stopped(s) &&
+        (stage === 'request' || stage === 'dispatch' || stage === 'neck' || (stage === 'draw' && inZone(s)))
+      )
+        return action('KeyR', 'Call station')
+      if (stopped(s) && direction(s) !== s.dir) return action('KeyX', 'Change direction')
+      const gap = sighting(s)?.gap
+      if (s.v && (inZone(s) || todo || (gap !== undefined && gap <= brakingDistance(s))))
+        return action('Space', 'Signal stop', gap)
+      if (gap !== undefined && requestedFlag(s) === 'slow' && s.flag !== 'slow')
+        return action('KeyS', 'Signal slow', gap)
+      if (!s.power && !s.v) return action('KeyW', 'Signal approach', gap)
+      return action('KeyT', 'Return to driver', gap)
+    }
     const d = Math.max(0, target(s) - s.s)
     objective = stage === 'fetch' ? 'Flagman · G32' : 'Flagman · T21'
     if (atMate(s) && stopped(s)) return action('KeyE', 'Step down to couple', 0)
@@ -199,6 +231,10 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   if (!p.seated) {
     if (p.outside) return action('KeyC', 'Return to first person')
+    if (p.isFlagman && !todo) {
+      if (p.nearestStep(s)) return action('KeyG', 'Board corner step')
+      if (!stopped(s) || stage === 'request' || stage === 'dispatch') return action('KeyT', 'Return to driver')
+    }
     const dest = p.destinationNow(s)
     if (dest === 'path' || dest === 'bend') {
       objective =
@@ -206,6 +242,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       return action('KeyQ', 'Face the path', p.distance(dest, s))
     }
     const names = {
+      step: 'corner step',
       points: grain ? 'I2 lever' : 'I1 lever',
       ladder: 'cab ladder',
       holdRoad: 'crossing cabinet',
@@ -228,6 +265,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       return action('KeyQ', 'Face ' + names[dest], p.distance(dest, s))
     }
     const text = {
+      step: 'Board corner step',
       points: grain ? 'Set I2 for M' : 'Set I1 for L',
       couple: 'Couple ' + car + ' and connect air',
       release: 'Release handbrake',
@@ -290,6 +328,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       Math.abs(s.s - target(s)),
     )
   }
+  if (todo === 'points' && crew && stopped(s))
+    return action('KeyT', 'Work ' + (grain ? 'I2' : 'I1') + ' as flagman')
   if (todo) return action('KeyE', 'Climb down')
   if (inZone(s) && stage === 'draw')
     return action(
@@ -315,7 +355,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
 
   if (assembling(s) && d > 11 && !p.external) {
     if (!p.rear) return action('KeyF', 'Look back for flags', d)
-    if (p.stance !== 2) return action('LeftWindow', 'Lean out for flags', d)
+    const side = crew?.person.corner.side ?? 1
+    if (p.stance !== side * 2) return action(side > 0 ? 'LeftWindow' : 'RightWindow', 'Lean out for flags', d)
   }
   if (assembling(s) && d <= 11) return action('', 'Watch the buffer gap', d)
   if (!p.external && Math.abs(p.stance) < 2 && s.dir === 1 && s.coupled)
@@ -345,7 +386,7 @@ export function order(s: Sim) {
   const tasks: [string, Phase[]][] = grainJob(s)
     ? [
         ['Couple H43 on the storage track and release its handbrake', ['request', 'approach']],
-        ['Pull clear of I2. Walk to the lever and set it for M', ['clearI2', 'throw']],
+        ['Pull clear of I2 and set the lever for M', ['clearI2', 'throw']],
         ['Stop under the spout. Radio to fill hatch 1', s.bays === 0 ? ['hatch', 'filling'] : []],
         ['Advance 5.5 m. Stop and radio to fill hatch 2', s.bays === 1 ? ['hatch', 'filling'] : []],
         [
@@ -356,12 +397,12 @@ export function order(s: Sim) {
         ['Pull clear of J3 and request track 3', s.heldRoad ? [] : ['draw', 'setting']],
         ['Secure H43 between T3 and the road, then detach', ['stow']],
         ['Withdraw clear of J3 and call for pickup', ['withdraw', 'dispatch']],
-        ['Flagman · Couple the electric and release H43', ['departure']],
+        ['Couple the electric and release H43', ['departure']],
       ]
     : s.job === 'inbound'
       ? [
           ['Radio for the electric freight on track 3', ['request']],
-          ['Flagman · Secure B17 and detach the electric', ['arrival']],
+          ['Secure B17 and detach the electric', ['arrival']],
           ['Couple to the pair and release B17', ['approach']],
           ['Pull both wagons clear of J3 and call for the works', ['draw', 'setting']],
           ['Stop traffic, wait for green and open the gate', ['shove', 'protect']],
@@ -373,7 +414,7 @@ export function order(s: Sim) {
       : s.job === 'outbound'
         ? [
             ['Collect B17 from warehouse W', ['request', 'approach']],
-            ['Push to F. Have the flagman couple and release G32', ['fetch']],
+            ['Push to F, couple and release G32', ['fetch']],
             [
               'Draw up or walk to the cabinet. Stop traffic, open the gate and call for the neck',
               ['returnGate', 'protect', 'neck'],
@@ -383,7 +424,7 @@ export function order(s: Sim) {
             ['Place both wagons between T3 and the road. Secure and detach', ['stow']],
             ['Withdraw the diesel clear of J3', ['withdraw']],
             ['Call for electric pickup', ['dispatch']],
-            ['Flagman · Couple the electric and release B17', ['departure']],
+            ['Couple the electric and release B17', ['departure']],
           ]
         : oilJob(s)
           ? [
@@ -492,7 +533,10 @@ export const help =
     ['Full brake', 'Space'],
     ['Engine handbrake', 'P'],
     ['Battery / diesel in shed', 'Y'],
-    ['Crew role / send flagman', 'T / K'],
+    ['Switch driver and flagman at any time', 'T'],
+    ['Send flagman to the current task', 'K'],
+    ['Change riding side at rest', 'U'],
+    ['Board nearest corner step / step down', 'G'],
     ['Flag approach / slow / stop', 'W / S / Space'],
     ['Look at driver / buffers on the step', 'F'],
     ['Yard rulebook', 'L'],
@@ -513,4 +557,4 @@ export const help =
   ]
     .map(([a, b]) => '<div class="entry"><span>' + a + '</span><strong>' + b + '</strong></div>')
     .join('') +
-  '<p>A and D follow the view. In buffer view, F changes ends. With a wagon coupled, the rear view follows its far end.</p><p>Tap W to release the brake and add power. Speeds are advisory. Use notch 1 to creep. Brake early and touch buffers at 3 km/h or less.</p><p>Drag the black power handle or the red brake, click the silver reverser, or use the on-screen buttons.</p>'
+  '<p>A and D follow the view. Press the opposite key to return to the desk. In buffer view, F changes ends. With a wagon coupled, the rear view follows its far end.</p><p>Tap W to release the brake and add power. Speeds are advisory. Use notch 1 to creep. Brake early and touch buffers at 3 km/h or less.</p><p>Drag the black power handle or the red brake, click the silver reverser, or use the on-screen buttons.</p>'

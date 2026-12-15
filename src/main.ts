@@ -1,5 +1,5 @@
 import { Raycaster, Vector2 } from 'three'
-import { Crew, riding, wagonWork, flagName } from './crew'
+import { Crew, wagonWork, flagName } from './crew'
 import rules from '../design/rules.md?raw'
 import { build } from './scene'
 import {
@@ -18,9 +18,9 @@ import {
   sighting,
   giveFlag,
   servicing,
-  atMate,
   freight,
   electricMove,
+  handover,
   initial,
   tick,
   setPower,
@@ -70,7 +70,7 @@ const driver = () =>
 let p = driver()
 let crew = new Crew(driver(), s)
 const view = () => crew.view(p, s)
-const guidance = () => guide(s, view(), crew)
+const guidance = () => guide(s, view(), crew, p.seated && !p.busy)
 const keys = new Set<string>()
 const panel = el<HTMLDialogElement>('panel'),
   action = el<HTMLButtonElement>('action')
@@ -121,8 +121,14 @@ function save() {
     localStorage.setItem(activeKey, s.job)
     if (
       s.phase === 'done' ||
-      (s.phase === 'request' && !servicing(s)) ||
-      (s.phase === 'cold' && !p.seated && !s.battery && s.elapsed === 0)
+      (s.phase === 'request' &&
+        !servicing(s) &&
+        !crew.manual &&
+        !s.signalling &&
+        !p.seated &&
+        !crew.changingSide &&
+        !crew.moved) ||
+      (s.phase === 'cold' && !p.seated && !s.battery && !crew.moved && s.elapsed === 0)
     )
       localStorage.removeItem(saveKey(s.job))
     else
@@ -210,7 +216,7 @@ function startJob(job: Job, resume = true) {
     else {
       p.pos.copy(p.destination('ladder', s))
       if (Array.isArray(data.position) && data.position.length === 3 && data.position.every(Number.isFinite))
-        p.pos.fromArray(data.position)
+        p.restorePosition(data.position, !data.crew?.corner)
       p.fov = 65
     }
     if (Number.isFinite(data.yaw) && Number.isFinite(data.pitch)) {
@@ -221,7 +227,7 @@ function startJob(job: Job, resume = true) {
   }
   view().update(0, s, keys)
   world.worker(s, crew, view().external, p)
-  world.cabDoor(p.side(s), p.doorOpen, s.signalling || (crew.manual && riding(s)) ? 2 : p.headX)
+  world.cabDoor(p.side(s), p.doorOpen, view() === crew.person && p.seated ? crew.person.corner.side * 2 : p.headX)
   save()
   if (data) {
     world.renderer.render(world.scene, world.camera)
@@ -369,7 +375,8 @@ panel.onclick = (e) => {
 }
 function power(notch: number) {
   if (s.overrun?.direction === s.dir && notch) return note('Reverse and move back clear first.')
-  if (crew.returning && notch) return note('Wait for the flagman to board.')
+  if ((crew.returning || crew.changingSide || crew.person.busy) && notch)
+    return note('Wait for the flagman to board.')
   if (setPower(s, notch)) sound.tone(122, 0.053, 0.09)
   else
     note(
@@ -400,43 +407,81 @@ function respond(code: string) {
   if (code === 'KeyL') return openPanel('rules')
   if (code === 'KeyH') return openPanel('controls')
   if (code === 'KeyO') return openPanel('order')
+  // Changing the active camera is independent of authorisation to move
+  // rolling stock. Finish an interrupted climb on the inactive character.
+  if (code === 'KeyT') {
+    crew.swap(s)
+    keys.clear()
+    grab = undefined
+    noticeTime = 0
+    save()
+    return
+  }
   if (view().busy) return
   if (code === 'KeyC') return view().toggle()
-
   if (code === 'KeyJ') return openPanel('jobs')
-  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'filling' || s.phase === 'throw') return
-  const task = view().workHere(s)
-  if (crew.available(s, p.seated) && (code === 'KeyT' || code === 'KeyK')) {
-    if (code === 'KeyT' ? crew.swap(s) : crew.assign(s)) {
+  if (s.phase === 'done') return
+  if (code === 'KeyU') {
+    if (crew.changeSide(s)) {
       keys.clear()
       save()
-    } else note('Crew change unavailable.')
+    } else note(stopped(s) ? 'No clear path around the train.' : 'Stop and set the brake first.')
     return
   }
-  if (electricMove(s) && !crew.manual) return
+  if (code === 'KeyK') {
+    if (crew.assign(s)) {
+      keys.clear()
+      save()
+    } else note('No work to assign here.')
+    return
+  }
+  if (crew.changingSide && code !== 'Space') return
+  const task = view().workHere(s)
   if (s.signalling) {
     if (code === 'KeyF') return crew.person.watchDriver()
-    if (code === 'KeyE' && crew.stepDown(s)) {
-      save()
+    if (code === 'KeyE' || code === 'KeyG') {
+      if (crew.stepDown(s)) {
+        keys.clear()
+        save()
+      } else note(!stopped(s) ? 'Stop and set the brake first.' : 'Move the step clear of the obstruction.')
       return
     }
-    if (['Space', 'KeyW', 'KeyS'].includes(code)) {
+    if (code === 'Space' || code === 'KeyW' || code === 'KeyS') {
+      if (!p.seated || p.busy) return note('The driver must be in the cab.')
       if (giveFlag(s, code === 'Space' ? 'stop' : code === 'KeyS' ? 'slow' : 'approach')) sound.tone(488, 0.13)
-      else note('Wait for the driver to stop.')
+      else note('Check the route and brakes.')
+      return
     }
+    if (!p.seated || p.busy || (code !== 'KeyX' && code !== 'KeyR')) return
+  }
+  if (crew.manual && code === 'Space' && p.seated) {
+    setBrake(s)
     return
   }
-  if (crew.auto && !['KeyV', 'KeyI', 'KeyF', 'KeyA', 'KeyD', 'KeyZ', 'LeftWindow', 'RightWindow'].includes(code))
+  if (crew.manual && code === 'KeyR' && p.seated && !p.busy && radio(s)) {
+    sound.tone(774, 0.14)
+    save()
+    return
+  }
+  if (
+    crew.auto &&
+    !['KeyV', 'KeyI', 'KeyF', 'KeyA', 'KeyD', 'KeyZ', 'LeftWindow', 'RightWindow', 'Space'].includes(code)
+  )
     return
   if (!p.seated || crew.manual) {
     const person = view()
-    if (crew.manual && !wagonWork(s)) return
     const dest = person.destinationNow(s)
     if (code === 'KeyQ') return person.face(dest, s)
-    if (code !== 'KeyE') return
+    if (code !== 'KeyE' && code !== 'KeyG') return
     if (person.outside) return person.toggle()
-    // The marker suggests the next task. A driver who walked back to
-    // the ladder may board first, even with work pending elsewhere.
+    if (crew.manual && (code === 'KeyG' || (!task && person.nearestStep(s)))) {
+      if (crew.board(s)) {
+        keys.clear()
+        save()
+      } else note('Stand beside a step on a stopped vehicle.')
+      return
+    }
+    if (code !== 'KeyE') return
     if (!crew.manual && task && !servicing(s) && person.near('ladder', s) && !person.near(task, s)) {
       person.board(s)
       save()
@@ -445,11 +490,13 @@ function respond(code: string) {
     if (s.gateMotion || dest === 'path' || dest === 'bend') return
     if (s.phase === 'protect' && !railGreen(s)) return note('Wait for crossing green.')
     if (!person.near(dest, s)) return note('Walk closer. Q faces the marker.')
+    if (dest === 'step') return note('Stand closer to a corner step.')
     if (dest === 'ladder') {
       person.board(s)
       save()
       return
     }
+    if (task && !crew.clearsDeparture(s)) return note('Step down from the departing train first.')
     if (task && person.operate(s)) {
       if (task === 'reopen') note('Road traffic released.')
       if (s.gateMotion) person.face(task, s)
@@ -459,6 +506,12 @@ function respond(code: string) {
     }
     return
   }
+  if (
+    electricMove(s) &&
+    !['KeyE', 'KeyG', 'KeyF', 'KeyA', 'KeyD', 'KeyZ', 'LeftWindow', 'RightWindow'].includes(code)
+  )
+    return
+  if (s.phase === 'transfer' || s.phase === 'filling' || s.phase === 'throw') return
   switch (code) {
     case 'KeyP':
       if (!park(s)) note(stopped(s) ? 'Check diesel and air pressure.' : 'Brake to a stop first.')
@@ -573,7 +626,7 @@ window.addEventListener('keydown', (e) => {
     e.altKey ||
     e.ctrlKey ||
     e.metaKey ||
-    !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLK]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
+    !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
       e.code,
     )
   )
@@ -713,6 +766,7 @@ function hud() {
     !electricMove(s)
   const driving = inCab && !s.signalling
   const walking =
+    !crew.changingSide &&
     (!p.seated || crew.manual) &&
     !person.busy &&
     !person.outside &&
@@ -720,19 +774,42 @@ function hud() {
     !s.gateMotion &&
     !(s.phase === 'protect' && !railGreen(s))
   const showFlag = crew.showingFlag(s)
-  const swapAvailable = crew.available(s, p.seated)
-  el('crew').hidden = person.busy || done || crew.auto || (!swapAvailable && !showFlag)
-  el('swap').hidden = !swapAvailable
-  el('assign').hidden = !wagonWork(s)
-  fill(el('swap'), crew.manual || s.signalling ? 'T · Driver' : 'T · Flagman')
+  el('crew').hidden = false
+  const operator = crew.manual || s.signalling
+  const nearStep = crew.manual && person.nearestStep(s)
+  el('assign').hidden = !wagonWork(s) || crew.auto || crew.changingSide || crew.person.busy
+  el('flank').hidden =
+    done ||
+    !stopped(s) ||
+    crew.changingSide ||
+    crew.auto ||
+    crew.person.busy ||
+    s.gateMotion !== 0 ||
+    (electricMove(s) && !handover(s)) ||
+    (crew.deployed && !nearStep)
+  el('step').hidden =
+    done || !operator || person.busy || crew.changingSide || !stopped(s) || (!nearStep && !s.signalling)
+  fill(el('step'), s.signalling ? 'G · Step down' : 'G · Board step')
+  fill(el('swap'), operator ? 'T · Driver' : 'T · Flagman')
   const aspect = el('aspect')
   aspect.hidden = !showFlag
   if (!aspect.hidden) {
     const flag = indication(s)
     if (aspect.dataset.flag !== flag) aspect.dataset.flag = flag
-    fill(aspect.querySelector('span')!, flagName[flag] + (s.signalling ? '' : ' · ' + sighting(s)!.name))
+    fill(
+      aspect.querySelector('span')!,
+      flagName[flag] + (s.signalling || !sighting(s) ? '' : ' · ' + sighting(s)!.name),
+    )
   }
-  el('flags').hidden = !s.signalling || !!wagonWork(s) || atMate(s)
+  el('flags').hidden =
+    !s.signalling ||
+    !p.seated ||
+    p.busy ||
+    done ||
+    electricMove(s) ||
+    !!wagonWork(s) ||
+    s.phase === 'filling' ||
+    s.phase === 'throw'
   el('park').setAttribute('aria-pressed', String(s.parked))
   el('buffers').setAttribute('aria-pressed', String(p.buffers))
   fill(el('buffers'), p.buffers ? 'Cab' : 'Buffers')
@@ -753,13 +830,20 @@ function hud() {
   el('drive').hidden = !driving || crew.auto || ['cold', 'shutdown'].includes(s.phase)
   el('instruments').hidden = !inCab
   el('look').hidden = !driving && !s.signalling
+  el('points').hidden = el('buffers').hidden = !driving
+  el('leave').hidden = !driving || !p.canLeave(s) || crew.auto
+  if (s.signalling && !inCab) fill(look, 'Change view')
   el('windows').hidden = !driving || p.external
   el('groundhelp').hidden = el('walk').hidden = !walking
   const task = view().workHere(s)
   el('inspect').hidden = crew.auto || !walking || !task || !person.near(task, s)
   const dest = person.destinationNow(s)
   world.waypoint(
-    walking && s.phase !== 'throw' && !crew.auto && (!crew.manual || !!wagonWork(s)) && !person.near(dest, s)
+    walking &&
+      s.phase !== 'throw' &&
+      !crew.auto &&
+      !person.near(dest, s) &&
+      (dest !== 'step' || (stopped(s) && s.phase !== 'request' && s.phase !== 'dispatch'))
       ? person.destination(dest, s)
       : undefined,
   )
@@ -790,16 +874,32 @@ function hud() {
     fill(el('direction'), s.parked ? 'PARK' : s.dir === 1 ? 'REV' : 'FWD')
     el('power').style.width = s.power * 20 + '%'
     el('brake').style.width = Math.round(100 * s.pressure) + '%'
-    el('leave').hidden = !p.canLeave(s) || crew.auto
+    const lookingAtDriver =
+      person.corner.vehicle === 'engine' && person.corner.end < 0 ? person.rear : !person.rear
     fill(
       look,
-      s.signalling ? (person.rear ? 'Look at driver' : 'Look at buffers') : p.rear ? 'Look ahead' : 'Look back',
+      s.signalling
+        ? lookingAtDriver
+          ? 'Look along track'
+          : 'Look at driver'
+        : p.rear
+          ? 'Look ahead'
+          : 'Look back',
     )
   }
   action.disabled = !code
   key.hidden = !code
   fill(caption, hint)
-  fill(key, code === 'BracketRight' ? ']' : code === 'LeftWindow' ? 'A ×2' : code.replace('Key', ''))
+  fill(
+    key,
+    code === 'BracketRight'
+      ? ']'
+      : code === 'LeftWindow'
+        ? 'A ×2'
+        : code === 'RightWindow'
+          ? 'D ×2'
+          : code.replace('Key', ''),
+  )
 }
 
 function frame(time: number) {
@@ -819,10 +919,13 @@ function frame(time: number) {
       }
       accumulated -= STEP
     }
+    if (crew.blocked) {
+      note('Flagman blocked. Press T to take over.')
+      crew.blocked = false
+    }
     if (phase !== s.phase) {
       if (s.phase === 'transfer' || s.phase === 'done') p.points = p.crossing = p.buffers = false
       if (s.phase === 'done') {
-        if (crew.manual) crew.swap(s)
         if (!servicing(s) && !oilJob(s) && !electricPickup(s))
           note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
         sound.tone(780, 0.21)
@@ -859,9 +962,15 @@ function frame(time: number) {
     noticeTime -= dt
     sound.update(s, false)
     world.update(s)
-    view().update(dt, s, keys)
+    const inactive = view() === p ? crew.person : p
+    if (inactive.busy) inactive.update(dt, s, new Set())
+    view().update(dt, s, crew.changingSide && crew.manual ? new Set() : keys)
     world.worker(s, crew, view().external, p)
-    world.cabDoor(p.side(s), p.doorOpen, s.signalling || (crew.manual && riding(s)) ? 2 : p.headX)
+    world.cabDoor(
+      p.side(s),
+      p.doorOpen,
+      view() === crew.person && p.seated ? crew.person.corner.side * 2 : p.headX,
+    )
     hud()
     world.renderer.render(world.scene, world.camera)
     loading.hidden = true

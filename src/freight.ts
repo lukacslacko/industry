@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, label, PI } from './kit'
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
-import { chassis, fitHandbrake, runningStep } from './stock'
+import { chassis, fitHandbrake } from './stock'
 import { worker } from './worker'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
@@ -121,7 +121,6 @@ export function timberWagon() {
     links: Model[] = [],
     handwheels: Model[] = []
   const wheels = chassis(m, WAGON, false, links)
-  runningStep(m, true)
   m.box(0x98562a, 0, 1.338, 0, 2.744, 0.114, 11.22)
   for (const a of [-1, 1]) {
     m.box(green, 0, 2.139, a * 5.521, 2.756, 1.621, 0.171)
@@ -155,16 +154,16 @@ export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>
   for (const z of [-9, 9]) {
     // The near portal spans both the oil curve and the timber road.
     if (z < 0) m.box(teal, -4.84, 6.62, z, 4.305, 0.374, 0.488)
-    for (const x of [z < 0 ? -6.75 : -2.81, 6.51]) {
+    for (const x of [z < 0 ? -6.75 : -3.32, 6.51]) {
       m.box(0x9d9889, x, 0.189, z, 0.79, 0.712, 0.849)
       m.box(teal, x, 3.447, z, 0.403, 5.815, 0.458)
       for (const d of [-1, 1]) m.line(teal, v(x, 5.103, z), v(x, 6.44, z + d * 1.74), 0.114)
     }
-    m.box(teal, 1.853, 6.62, z, 9.8, 0.374, 0.488)
+    m.box(teal, 1.56, 6.62, z, 10.42, 0.374, 0.488)
     for (let i = 0; i < 4; i++) m.box(i % 2 ? black : yellow, 6.51, 0.66 + i * 0.241, z, 0.431, 0.241, 0.502)
     label(m, 'F   •   FATELEP', 1.86, 6.585, z + Math.sign(z) * 0.26, 4.86, 0.764, z < 0 ? PI : 0, '#13554c')
   }
-  for (const x of [-2.81, 6.51]) {
+  for (const x of [-3.32, 6.51]) {
     m.box(teal, x, 6.407, 0, 0.509, 0.359, 22.72)
     m.box(steel, x, 6.636, 0, 0.177, 0.101, 22.65)
   }
@@ -172,8 +171,8 @@ export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>
   for (const dz of [-11.88, 10.21]) timber(m, 4.402, -0.069, dz, false)
   worker(m, 5.94, -0.09, 6.23, true).rotation.y = PI
   const bridge = child(m)
-  for (const z of [-0.624, 0.624]) bridge.box(orange, 1.84, 7.084, z, 9.868, 0.71, 0.339)
-  for (const x of [-2.81, 6.51]) {
+  for (const z of [-0.624, 0.624]) bridge.box(orange, 1.58, 7.084, z, 10.45, 0.71, 0.339)
+  for (const x of [-3.32, 6.51]) {
     bridge.box(iron, x, 6.88, 0, 0.54, 0.36, 2.33)
     for (const z of [-0.87, 0.87]) bridge.cyl(steel, x, 6.865, z, 0.183, 0.694, 'x')
   }

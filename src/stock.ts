@@ -1,3 +1,4 @@
+import { stepAlong, signs, grabX, grabZ } from './steps'
 import * as T from 'three'
 import {
   Model,
@@ -54,6 +55,7 @@ export const windowMat = new T.MeshPhongMaterial({
 })
 
 export function chassis(m: Model, length: number, engine = false, links?: Model[]) {
+  runningSteps(m, length)
   const end = length / 2 - 0.63
   m.box(iron, 0, 1.14, 0, 2.64, 0.34, end * 2)
   m.box(black, 0, 0.86, 0, 1.16, 0.5, end * 1.9)
@@ -348,15 +350,22 @@ export function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
   m.cyl(iron, a * 1.433, 1.043, -4.69, 0.061, 0.202, 'x')
   handwheels.push(handwheel.finish())
 }
-export function runningStep(m: Model, flat = false) {
-  // The timber wagon has no wall to carry the upper grab bracket.
-  if (flat) m.box(iron, 1.434, 1.932, 4.903, 0.09, 1.355, 0.096)
-  m.box(iron, 1.68, 0.51, 5.205, 0.554, 0.089, 0.687)
-  m.box(yellow, 1.959, 0.51, 5.205, 0.029, 0.081, 0.685)
-  for (const z of [4.93, 5.48]) m.line(iron, v(1.33, 1.144, z), v(1.79, 0.502, z), 0.047)
-  for (let i = 0; i < 8; i++) m.box(steel, 1.716, 0.565, 4.946 + i * 0.073, 0.421, 0.016, 0.024)
-  m.cyl(yellow, 1.609, 1.949, 4.903, 0.029, 1.278)
-  for (const y of [1.33, 2.561]) m.cyl(yellow, 1.543, y, 4.903, 0.028, 0.163, 'x')
+function runningSteps(m: Model, length: number) {
+  for (const side of signs)
+    for (const end of signs) {
+      const z = stepAlong(length) * end
+      m.box(iron, side * 1.68, 0.51, z, 0.554, 0.089, 0.687)
+      m.box(yellow, side * 1.959, 0.51, z, 0.029, 0.081, 0.685)
+      for (const dz of signs) {
+        const foot = z + dz * 0.275
+        m.line(iron, v(side * 1.33, 1.144, foot), v(side * 1.79, 0.502, foot), 0.047)
+      }
+      for (let i = 0; i < 8; i++) m.box(steel, side * 1.716, 0.565, z - 0.259 + i * 0.073, 0.421, 0.016, 0.024)
+      const rail = z - end * grabZ
+      m.box(iron, side * 1.434, 1.932, rail, 0.09, 1.355, 0.096)
+      m.cyl(yellow, side * grabX, 1.949, rail, 0.029, 1.278)
+      for (const y of [1.33, 2.561]) m.cyl(yellow, side * 1.543, y, rail, 0.028, 0.17, 'x')
+    }
 }
 export function boxcar() {
   const links: Model[] = [],
@@ -364,7 +373,6 @@ export function boxcar() {
   const m = new Model(),
     wheels = chassis(m, WAGON, false, links)
   m.box(0x865238, 0, 1.334, 0, 2.933, 0.109, 11.17)
-  runningStep(m)
   const door = slider(m, -1)
   slider(m, 1)
   for (const a of [-1, 1]) {
@@ -402,7 +410,6 @@ export function tanker() {
   const links: Model[] = []
   const wheels = chassis(m, WAGON, false, links),
     handwheels: Model[] = []
-  runningStep(m)
   m.cyl(0xffdea6, 0, 2.635, 0, 1.316, 8.562, 'z', 16)
   for (const a of [-1, 1]) {
     m.part(new T.CylinderGeometry(0.897, 1.316, 0.56, 16), 0xf4cc8e, 0, 2.635, a * 4.559, 1, 1, 1, (a * PI) / 2)
