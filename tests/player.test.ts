@@ -2,13 +2,20 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3, Scene, Quaternion } from 'three'
 import { flagman } from '../src/flagman'
-import { guide } from '../src/guidance'
+import { planPoint, diagram } from '../src/diagram'
+import { guide, order } from '../src/guidance'
 import { Crew, flagPose } from '../src/crew'
 import {
   railGreen,
   indication,
   sighting,
   J3,
+  SHED,
+  I2,
+  SILO,
+  HOPPER,
+  track,
+  hatchOffset,
   reach,
   GATE_CLEAR,
   carRoute,
@@ -440,7 +447,7 @@ test('flag prompts match the remaining gap from both the step and the cab', () =
   assert.equal(guide(s, p).hint, 'Brake to a stop')
 })
 test('starting to walk does not change the lens or reset the eye height in any job', () => {
-  for (const job of ['delivery', 'collection', 'shed', 'oil', 'inbound', 'outbound'] as const) {
+  for (const job of ['delivery', 'collection', 'shed', 'oil', 'inbound', 'outbound', 'grain'] as const) {
     const s = initial(job),
       { camera, advance } = crew(s)
     advance(1)
@@ -846,5 +853,78 @@ test('the works-side handwheel can be worked before the cabinet without clearing
     assert.ok(p.operate(s) && s.heldRoad && !railGreen(s))
     for (let i = 0; i < 320; i++) tick(s)
     assert.ok(railGreen(s) && radio(s))
+  }
+})
+
+test('overhead plans share the camera handedness, including the completed departure record', () => {
+  const camera = new PerspectiveCamera(60, 2)
+  camera.position.set(0, 200, 0)
+  camera.up.set(1, 0, 0)
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  const landmarks: [number, Route][] = [
+    [SHED, false],
+    [J3, false],
+    [48, 'three'],
+    [48, false],
+    [DOCK, true],
+    [MILL, true],
+    [PUMP, 'oil'],
+    [HOPPER, true],
+    [SILO, 'grain'],
+  ]
+  const points = landmarks.map(([s, r]) => {
+    const p = track(s, r)
+    return { map: planPoint(s, r), view: new Vector3(p.x, 0, p.z).project(camera) }
+  })
+  for (const a of points)
+    for (const b of points) {
+      if (Math.abs(a.view.x - b.view.x) > 1e-6)
+        assert.equal(Math.sign(a.map.x - b.map.x), Math.sign(a.view.x - b.view.x))
+      if (Math.abs(a.view.y - b.view.y) > 1e-6)
+        assert.equal(Math.sign(b.map.y - a.map.y), Math.sign(a.view.y - b.view.y))
+    }
+  for (const job of ['delivery', 'collection', 'shed', 'oil', 'inbound', 'outbound', 'grain'] as const) {
+    const s = initial(job)
+    const plan = diagram(s)
+    assert.ok(order(s).includes(plan))
+    s.phase = 'done'
+    const record = order(s)
+    assert.ok(record.includes(diagram(s)))
+    assert.ok(!record.includes('NaN'))
+    assert.match(record, /Storage/)
+  }
+})
+
+test('13 allows the driver to walk to H43, throw I2 and use the radio at each hatch', () => {
+  const atHopper: Sim = { ...initial('grain'), phase: 'approach', s: HOPPER - LINK }
+  const a = crew(atHopper)
+  a.climbDown()
+  a.walk('couple')
+  assert.ok(a.p.operate(atHopper))
+  a.walk('release')
+  assert.ok(a.p.operate(atHopper))
+  a.walk('ladder')
+  assert.ok(!work(atHopper))
+  const s: Sim = { ...atHopper, dir: -1, s: I2 - 26, car: I2 - 26 + LINK }
+  const { p, climbDown, walk } = crew(s)
+  climbDown()
+  assert.equal(work(s), 'points')
+  assert.ok(!p.operate(s))
+  assert.ok(p.destination('points', s).z > track(I2).z - 1)
+  walk('points')
+  assert.ok(p.operate(s))
+  for (let i = 0; i < 101; i++) tick(s)
+  walk('ladder')
+  assert.equal(s.phase, 'hatch')
+  for (const bays of [0, 1]) {
+    const car = SILO - hatchOffset(bays)
+    const loading = { ...s, car, s: car - LINK, bays, dir: 1 }
+    const driver = crew(loading)
+    driver.p.board(loading, true)
+    assert.equal(guide(loading, driver.p).key, 'KeyR')
+    assert.ok(radio(loading) && !driver.p.canLeave(loading))
+    assert.equal(guide(loading, driver.p).hint, 'Watch the spout')
+    assert.equal((order(loading).match(/>Current</g) || []).length, 1)
   }
 })

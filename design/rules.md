@@ -1,6 +1,8 @@
 # Yard rulebook
 
-Edition 5 · Orders 07–12. These rules apply only to this fictional game yard.
+Edition 6 · Orders 07–13. These rules apply only to this fictional game yard.
+
+The plan looks down on the yard. With the shed on the left, through track 3 runs above track 2. The works lead curves down past the road. Green traces the current route. Press O for your order and the position of each vehicle.
 
 ## Movement signals
 
@@ -16,9 +18,9 @@ Place each signal on its own approach, clear of the switch and visible before th
 
 Vertical white bar means straight. Horizontal means diverging. A turning bar means wait. V cycles through the blades, crossing nose and cab. The station sets both ends of the crossover to track 3.
 
-Keep the leading buffers short of a closed route. To reverse, draw the last wagon clear of the points and stop before S. Call with R. Clear J in 07 and 10, or J3 in 08, 11 and 12. A longer train needs more room. The distance prompt suggests a stopping place.
+Keep the leading buffers short of a closed route. To reverse, draw the last wagon clear of the points and stop before S. Call with R. Clear J in 07 and 10, or J3 in 08, 11, 12 and 13. A longer train needs more room. The distance prompt suggests a stopping place.
 
-W marks the warehouse door, L the oil pump and F the timber crane. B17, T21 and G32 identify wagons. A floating gold arrow marks a walking destination. Q faces it.
+W marks the warehouse door, L the oil pump, F the timber crane and M the grain spout. B17, T21, G32 and H43 identify wagons. A floating gold arrow marks a walking destination. Q faces it.
 
 ## Speed and scoring
 
@@ -36,17 +38,17 @@ The red-edged cross marks the road. Flashing red lamps stop road traffic. Dark l
 
 Look for the white X below the rail lights. Upper red means stop while the road is open or clearing. Lower green means traffic is held and the crossing is clear. Check the gate and your route separately.
 
-Stop short and climb down. On the way out you can walk to the cabinet straight away or board and draw up short of the gate first. Press E at the approach cabinet marked W. Wait for green, then walk to the yellow handwheel on the gatepost. Press E once to open both leaves. From the works side you can also open the gate first. The road stays open until you use the cabinet. Check for green before crossing. In 08 and 12 call for the neck with R before passing signal W.
+Stop short and climb down. On the way out you can walk to the cabinet straight away or board and draw up short of the gate first. Press E at the approach cabinet marked W. Wait for green, then walk to the yellow handwheel on the gatepost. Press E once to open both leaves. From the works side you can also open the gate first. The road stays open until you use the cabinet. Check for green before crossing. In 08, 12 and 13 call for the neck with R before passing signal W.
 
 Entering the works in 07, 10 and 11, stop once the last buffer clears the road. Press E at the far cabinet to release traffic. If the diesel still straddles the gate, move it clear. Press E at the wheel to shut the gate.
 
-Leaving in 08 and 12, stop with the last wagon clear of the road. Keep traffic stopped. Press T to switch to the signaller on the last wagon and E to climb down. Walk back across the road and press E at the wheel to shut the gate. Return to the station-side cabinet and press E to release traffic. T returns to the driver. You can also press K from the cab to assign both tasks, or do them as driver.
+Leaving in 08, 12 and 13, stop with the last wagon clear of the road. Keep traffic stopped. Press T to switch to the signaller on the last wagon and E to climb down. Walk back across the road and press E at the wheel to shut the gate. Return to the station-side cabinet and press E to release traffic. T returns to the driver. You can also press K from the cab to assign both tasks, or do them as driver.
 
 ## One flag, three signals
 
 One yellow flag carries all three commands. Circle it to approach. Sweep it sideways below shoulder height to slow. Hold it still above your head to stop.
 
-On the first approach, watch for the flag beside the standing wagon. Once coupled, the signaller rides the wagon farthest from the diesel and faces the direction of travel. From the cab press F and hold A to look back. Read the destination beside the flag. Stop at F, W or L means the load is in position. On a pull out, Stop at Road means the last buffers are clear. After reopening the road watch for Stop at J3. A flag grants no route authority.
+On the first approach, watch for the flag beside the standing wagon. Once coupled, the signaller rides the wagon farthest from the diesel and faces the direction of travel. From the cab press F and hold A to look back. Read the destination beside the flag. Stop at F, W or L means the load is in position. At M the number identifies the hatch under the spout. On a pull out, Stop at Road means the last buffers are clear. After reopening the road watch for Stop at J3. A flag grants no route authority.
 
 On the push to T21 in 08 or G32 in 12 press T to signal from B17. Send W for approach, S for slow or Space for stop. F looks between driver and buffers. Use E to step down at contact.
 
@@ -66,7 +68,7 @@ Centre T21 between the yellow marks at L. If you pass them, stop and ease back. 
 
 ## Through freight and timber yard F
 
-At either electric handover, the electric waits for the signaller. Press K to assign the work or T to take over. Walk to each fitting and press E. T returns you to the cab.
+At each electric handover, the electric waits for the signaller. Press K to assign the work or T to take over. Walk to each fitting and press E. T returns you to the cab.
 
 In 11 board the diesel and call with R. Use C to watch track 3. Set B17’s brake and detach the electric. Once it leaves, couple the diesel to B17 and draw both wagons clear of J3. Call for the works lead. Protect the crossing and open the gate. Push through, release the road and close the gate.
 
@@ -75,6 +77,16 @@ Leave I1 straight. Follow the flag on G32 to the crane at F. Secure G32 and spli
 In 12 collect B17 at W and push up to G32 at F. K sends the signaller to couple and release G32’s brake. Walk to the cabinet or board and draw up. Hold the road, open the gate and call for the neck. Draw both wagons out. Close the gate, reopen the road, clear J3 and request track 3.
 
 Fit the entire train between T3 and the road with room for the electric. Secure the pair and detach. Pull the diesel clear of J3. Stop and call with R. Couple the electric to B17, then release B17’s brake. Each order has its own save.
+
+## Grain elevator M
+
+In 13 start under the timber crane. Board the diesel, press R and push straight through I2 to the empty hopper H43. Couple and release its handbrake. Pull back until the flagman gives Stop at I2. Brake, climb down and walk to the I2 lever. Press E and wait for the horizontal bar.
+
+Push up the branch to M. Use C to see the two orange hatch covers. Creep in notch 1. At Stop · M · 1, stop with at least 50% brake and press R to load 16 t of wheat. The spout moves only vertically. Once it lifts and the lid closes, advance about 5.5 m. Stop at M · 2 and press R again. If you miss a hatch, stop and use X to ease back.
+
+After the second fill, pull the 32 t load back through I2 and I1. Stop short of the gate. Hold traffic, open the gate and request the neck. Once the hopper clears the road, shut the gate and release traffic. Clear J3, request track 3 and leave H43 between T3 and the road with room for the electric.
+
+Secure H43, detach and withdraw the diesel clear of J3. Call for pickup with R. Use T or K for the signaller to couple the electric and release H43’s handbrake. The job ends when the train leaves.
 
 ## Loading gauge
 

@@ -8,16 +8,16 @@ import {
   wagonCode,
   transferState,
   OIL_LOAD,
-  I1,
-  PUMP,
+  grainJob,
+  atHatch,
+  grainState,
+  BAY_LOAD,
   servicing,
   returningRoad,
   releaseRoad,
   assembling,
   atMate,
   freight,
-  carRoute,
-  tailRoute,
   brakingDistance,
   electricMove,
   handover,
@@ -30,11 +30,9 @@ import {
   direction,
   inZone,
   collecting,
-  route,
-  track,
-  TANKER,
   Phase,
 } from './sim'
+import { diagram } from './diagram'
 import { Crew, wagonWork } from './crew'
 import { work, Player } from './player'
 
@@ -44,23 +42,28 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     pickup = collecting(s)
   const shed = servicing(s)
   const oil = oilJob(s),
+    grain = grainJob(s),
     car = wagonCode(s)
   const objectives = {
     arrival: s.exchangeDone ? 'Wait for the electric to clear' : 'Electric freight arriving on 3',
     departure: s.exchangeDone ? 'Freight departing on 3' : 'Electric approaching on 3',
     fetch: atMate(s) ? (s.paired ? 'Release G32’s handbrake' : 'Couple B17 to G32') : 'Push B17 up to G32',
-    stow: 'Leave both wagons on track 3',
+    clearI2: inZone(s) ? 'Set I2 for the elevator' : 'Pull H43 clear of I2',
+    hatch: 'Align hatch ' + (s.bays + 1) + ' at elevator M',
+    filling: 'Loading hatch ' + (s.bays + 1),
+    stow: grain ? 'Leave H43 on track 3' : 'Leave both wagons on track 3',
     dispatch: 'Call for electric pickup',
     mill: 'Spot G32 under the timber crane',
     line: 'Set I1 for the oil depot',
-    throw: 'Setting I1 for L',
+    throw: grain ? 'Setting I2 for M' : 'Setting I1 for L',
     pump: 'Align T21 at pump L',
     transfer: 'Unload T21',
     cold: 'Start the diesel',
     shutdown: 'Shut down the diesel',
     stage: 'Move B17 into track 2',
-    request:
-      s.job === 'inbound'
+    request: grain
+      ? 'Collect H43 beyond I2'
+      : s.job === 'inbound'
         ? 'Receive B17 and G32 on 3'
         : s.job === 'outbound'
           ? 'Collect B17 and G32'
@@ -96,8 +99,9 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
         : pickup
           ? 'Pull the diesel clear of J3'
           : 'Pull clear of the platform',
-    done:
-      s.job === 'inbound'
+    done: grain
+      ? 'H43 departed · 32 t of wheat'
+      : s.job === 'inbound'
         ? 'G32 at F · B17 at W'
         : s.job === 'outbound'
           ? 'Electric freight departed'
@@ -145,13 +149,18 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     objective = {
       secure: 'Set B17’s handbrake',
       split: 'Detach the electric',
-      couple: 'Couple the electric to B17',
-      release: 'Release B17’s handbrake',
+      couple: 'Couple the electric to ' + car,
+      release: 'Release ' + car + '’s handbrake',
     }[task]
     if (!crew?.manual)
       return crew?.auto ? action('', 'Flagman at work') : action('KeyK', 'Send flagman · T to take over')
   }
   if (stage === 'throw') return action('', 'Wait for the horizontal bar')
+  if (stage === 'filling') {
+    const load = grainState(s)
+    objective = 'Hatch ' + (s.bays + 1) + ' · ' + load.tonnes.toFixed(1) + ' / ' + 2 * BAY_LOAD + ' t'
+    return action('KeyC', p.outside ? 'Cab view' : 'Watch the spout')
+  }
   if (stage === 'transfer') {
     const { time, tonnes } = transferState(s)
     objective =
@@ -197,7 +206,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       return action('KeyQ', 'Face the path', p.distance(dest, s))
     }
     const names = {
-      points: 'I1 lever',
+      points: grain ? 'I2 lever' : 'I1 lever',
       ladder: 'cab ladder',
       holdRoad: 'crossing cabinet',
       openWorks: 'gate handwheel',
@@ -219,7 +228,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       return action('KeyQ', 'Face ' + names[dest], p.distance(dest, s))
     }
     const text = {
-      points: 'Set I1 for L',
+      points: grain ? 'Set I2 for M' : 'Set I1 for L',
       couple: 'Couple ' + car + ' and connect air',
       release: 'Release handbrake',
       reopen: 'Reopen road traffic',
@@ -253,12 +262,13 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   if (s.parked) return action('KeyP', 'Release engine handbrake')
   if (s.v === 0 && !s.power && !stopped(s)) return action('Space', 'Set at least 50% brake')
+  if (stage === 'hatch' && atHatch(s) && stopped(s)) return action('KeyR', 'Load hatch ' + (s.bays + 1))
   if (stage === 'neck' && stopped(s)) return action('KeyR', 'Request the neck')
   if (stage === 'dispatch') return action('KeyR', 'Call electric locomotive')
   if (stage === 'request')
     return action(
       'KeyR',
-      s.job === 'inbound' ? 'Admit inbound freight' : pickup ? 'Request B17 release' : 'Radio for track 2',
+      s.job === 'inbound' ? 'Admit inbound freight' : pickup ? 'Request ' + car + ' release' : 'Radio for track 2',
     )
   const stopFlag = assembling(s) && requestedFlag(s) === 'stop'
   const gap = Math.abs(s.s - target(s))
@@ -297,6 +307,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   if (stage === 'withdraw' && !pickup && !shed && d > 16 && s.power === 1) return action('', 'Pull clear', d)
   if (stage === 'approach' && !contact(s) && d < 16) return action('', 'Close the buffer gap', d)
   if ((stage === 'stage' || (stage === 'withdraw' && shed)) && d < 4) return action('', 'Watch the buffers', d)
+  if (stage === 'hatch' && d < 10) return action('', 'Creep to the spout', d)
   if (oil && stage === 'pump' && d < 4) return action('', 'Watch the pump', d)
   if ((oil || s.paired) && stage === 'spot' && d < 3) return action('', 'Stop clear of the road', d)
   if (stage === 'spot' && d < 3) return action('', 'Watch the door mark', d)
@@ -329,88 +340,25 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   )
 }
 
-// Project the same track alignments used by the game onto the order.
-function diagram(s: Sim) {
-  const shed = servicing(s)
-  const start = shed ? -100 : -60
-  const point = (at: number, branch: ReturnType<typeof route>) => {
-    const p = track(at, branch)
-    if (freight(s)) return { x: 114 + p.z * 1.685, y: 99 + p.x * (p.x > 0 ? 6.35 : 3.14) }
-    if (oilJob(s)) return { x: 95 + p.z * 1.371, y: 105 + p.x * (p.x > 0 ? 6 : 2.17) }
-    return { x: shed ? 184 + p.z * 1.69 : 145 + p.z * 2.12, y: 94 + p.x * (p.x > 0 ? 7.8 : 3) }
-  }
-  const line = (branch: ReturnType<typeof route>, end: number) => {
-    let path = ''
-    for (let i = start; i <= end; i++) {
-      const { x, y } = point(i, branch)
-      path += (i === start ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1)
-    }
-    return path
-  }
-  const rolling = (at: number, branch: ReturnType<typeof route>, color: string, length: number) => {
-    const { x, y } = point(at, branch),
-      a = point(at - 1, branch),
-      b = point(at + 1, branch)
-    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
-    return `<rect fill="${color}" transform="translate(${x} ${y}) rotate(${angle})" x="${-length / 2}" y="-6" width="${length}" height="12" rx="2"/>`
-  }
-  const current = route(s)
-  if (freight(s)) {
-    const path =
-      electricMove(s) || s.phase === 'dispatch' || (s.job === 'outbound' && s.phase === 'done') ? 'main' : current
-    return `<svg viewBox="0 0 408 165" role="img" aria-label="Through track 3, crossover to the neck and works lead to W and F">
-    <path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="10" d="M227 16V150"/>
-    <g stroke="#8d816f" stroke-width="4" fill="none">
-      <path d="${line(false, 120)}${line(true, 167)}${line('oil', 155)}${line('three', 120)}${line('main', 163)}"/>
-      <path stroke="#116458" d="${line(path, path === true || path === 'main' ? 163 : 120)}"/>
-    </g>
-    <path stroke="#bf8839" stroke-width="5" d="M265 30H303 M347 30H377"/>
-    <text x="13" y="83">Neck</text><text x="78" y="82">J3</text><text x="118" y="120">J</text>
-    <text x="287" y="86">Track 2</text><text x="316" y="155">Track 3</text>
-    <text x="199" y="13">Road</text><text x="277" y="21">W</text><text x="311" y="63">I1</text><text x="356" y="21">F</text>
-    ${rolling(s.s, current, '#bc3725', 19)}
-    ${rolling(s.car, carRoute(s), '#7e3d21', 20)}
-    ${rolling(s.tail, tailRoute(s), '#c38121', 20)}
-    ${rolling(s.electric, 'main', '#175b9c', 24)}
-    </svg>`
-  }
-  if (oilJob(s)) {
-    const end = current === 'oil' ? PUMP + 15 : current ? I1 : 96
-    return `<svg viewBox="0 0 408 162" role="img" aria-label="Track 2 to the works lead via J. Stop at W, then set I1 for oil depot L.">
-      <path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="10" d="M188 15V156"/>
-      <g stroke="#8d816f" stroke-width="4" fill="none">
-        <path d="${line(false, 96)}${line(true, I1 + 42)}${line('three', 96)}${line('main', 96)}${line('oil', PUMP + 15)}"/>
-        <path stroke="#116458" d="${line(current, end)}"/>
-      </g>
-      <path stroke="#bf8839" stroke-width="5" d="M220 55H253 M358 15H382"/>
-      <text x="19" y="88">Neck</text><text x="58" y="124">J3</text><text x="92" y="124">J</text>
-      <text x="239" y="109">Track 2</text><text x="239" y="142">Track 3</text>
-      <text x="146" y="34">Road</text><text x="228" y="45">W</text><text x="258" y="84">I1</text><text x="333" y="52">L · Oil depot</text>
-      ${rolling(s.s, current, '#bc3725', 15)}
-      ${rolling(s.car, current, '#c38121', 16)}
-      ${rolling(TANKER, 'three', '#7e3d21', 16)}
-      </svg>`
-  }
-  return `<svg viewBox="0 0 408 160" role="img" aria-label="Yard diagram. The current route is highlighted.">
-    <g transform="translate(${shed ? 12 : 0},0)"><path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="12" d="M286 9V150"/></g>
-    <g stroke="#8d816f" stroke-width="4" fill="none">
-      <path d="${line(false, 112)}${line(true, 116)}${line('three', 112)}${line('main', 112)}"/>
-      <path stroke="#116458" d="${line(current, current === true ? 116 : 112)}"/>
-    </g>
-    <path stroke="#bf8839" stroke-width="6" d="${shed ? 'M322 29H381' : 'M319 29H388'}"/>
-    ${shed ? '<rect x="21" y="81" width="42" height="26" stroke="#315454" fill="none" stroke-width="2"/><text x="26" y="72">Shed</text><text x="249" y="78">B17</text>' : ''}
-    <g transform="translate(${shed ? 52 : 0},0)"><text x="17" y="78">Neck</text><text x="85" y="76">J3</text><text x="140" y="115">J</text></g>
-    <text x="329" y="116">Track 2</text><text x="329" y="155">Track 3</text>
-    <text x="233" y="21">Road</text><text x="316" y="18">Warehouse</text>
-    ${rolling(s.s, current, '#bc3725', 23)}
-    ${rolling(s.car, current, '#7e3d21', 24)}
-    ${rolling(TANKER, 'three', '#c38121', 24)}
-  </svg>`
-}
 export function order(s: Sim) {
   const pickup = collecting(s)
-  const tasks: [string, Phase[]][] =
-    s.job === 'inbound'
+  const tasks: [string, Phase[]][] = grainJob(s)
+    ? [
+        ['Couple H43 on the storage track and release its handbrake', ['request', 'approach']],
+        ['Pull clear of I2. Walk to the lever and set it for M', ['clearI2', 'throw']],
+        ['Stop under the spout. Radio to fill hatch 1', s.bays === 0 ? ['hatch', 'filling'] : []],
+        ['Advance 5.5 m. Stop and radio to fill hatch 2', s.bays === 1 ? ['hatch', 'filling'] : []],
+        [
+          'Draw up to the gate. Stop traffic, open the gate and call for the neck',
+          ['returnGate', 'protect', 'neck'],
+        ],
+        ['Cross, close the gate and release traffic', s.heldRoad ? ['draw'] : []],
+        ['Pull clear of J3 and request track 3', s.heldRoad ? [] : ['draw', 'setting']],
+        ['Secure H43 between T3 and the road, then detach', ['stow']],
+        ['Withdraw clear of J3 and call for pickup', ['withdraw', 'dispatch']],
+        ['Flagman · Couple the electric and release H43', ['departure']],
+      ]
+    : s.job === 'inbound'
       ? [
           ['Radio for the electric freight on track 3', ['request']],
           ['Flagman · Secure B17 and detach the electric', ['arrival']],
@@ -481,7 +429,7 @@ export function order(s: Sim) {
   const done = s.phase === 'done'
   const stage = done
     ? tasks.length
-    : freight(s)
+    : freight(s) || grainJob(s)
       ? tasks.findIndex(([, phases]) => phases.includes(s.phase))
       : s.phase === 'assemble' && atMate(s)
         ? 5
@@ -496,8 +444,9 @@ export function order(s: Sim) {
         `<div class="entry ${stage > i ? 'done' : stage === i ? 'active' : ''}"><strong>${label}</strong><span>${stage > i ? '✓' : stage === i ? 'Current' : ''}</span></div>`,
     )
     .join('')
-  const manifest =
-    s.job === 'inbound'
+  const manifest = grainJob(s)
+    ? '<strong>Storage → Grain elevator M → Track 3</strong><br>H43 · Wheat · Two hatches, 16 t each. Electric pickup.'
+    : s.job === 'inbound'
       ? '<strong>Track 3 → F → W</strong><br>G32 · Logs for the timber yard. B17 · Packaging for W.'
       : s.job === 'outbound'
         ? '<strong>W → F → Track 3</strong><br>B17 · Six pallets. G32 · Sawn boards. The electric takes both wagons.'
@@ -508,8 +457,9 @@ export function order(s: Sim) {
             : pickup
               ? '<strong>Warehouse W → Track 3</strong><br>B17 · 6 outbound pallets · T21 empty<br>The crew has removed the bridge and closed the side door.'
               : '<strong>Gömöri · Track 2</strong><br>B17 · 8 pallets of packaging · Warehouse W'
-  const record =
-    s.job === 'inbound'
+  const record = grainJob(s)
+    ? 'Electric departed with H43 carrying 32 t of wheat.'
+    : s.job === 'inbound'
       ? 'G32 delivered to F and B17 to W.'
       : s.job === 'outbound'
         ? 'Electric departed with B17 and G32.'
@@ -520,25 +470,23 @@ export function order(s: Sim) {
             : pickup
               ? 'B17 and empty T21 coupled on track 3.'
               : 'Warehouse crew accepted B17.'
-  return (
-    '<p>' +
-    manifest +
-    '</p>' +
-    diagram(s) +
-    rows +
-    (done
-      ? `<p>${record} <b>${Math.floor(s.elapsed / 60)} min ${Math.floor(s.elapsed % 60)} s</b></p><p>Violations · ${s.violations}${s.incident ? ' · ' + s.incident : ''}<br>Hard contacts or overruns · ${s.impacts}${s.impacts ? ` · Highest speed ${s.worst.toFixed(1)} km/h` : ''}<br>Penalty · ${s.penalty} points &nbsp; <b>Score ${Math.max(0, 100 - s.penalty)}/100</b></p>`
-      : freight(s)
-        ? '<p>Red diesel · Blue electric · Brown B17 · Gold G32</p>'
-        : '<p>Red marks the diesel, brown B17 and gold T21. The green line shows the current route.</p>')
-  )
+
+  const summary = done
+    ? `<p>${record} <b>${Math.floor(s.elapsed / 60)} min ${Math.floor(s.elapsed % 60)} s</b></p><p>Violations · ${s.violations}${s.incident ? ' · ' + s.incident : ''}<br>Hard contacts or overruns · ${s.impacts}${s.impacts ? ` · Highest speed ${s.worst.toFixed(1)} km/h` : ''}<br>Penalty · ${s.penalty} points &nbsp; <b>Score ${Math.max(0, 100 - s.penalty)}/100</b></p>`
+    : '<p>' + manifest + '</p>'
+  const legend = grainJob(s)
+    ? 'Red diesel · Turquoise H43 · Blue electric · Green route'
+    : freight(s)
+      ? 'Red diesel · Blue electric · Brown B17 · Gold G32'
+      : 'Red diesel · Brown B17 · Gold T21 · Green route'
+  return summary + diagram(s) + rows + (done ? '' : '<p>' + legend + '</p>')
 }
 export const help =
   [
     ['Board or work within reach', 'E'],
     ['Cabinet, gate wheel or shed chain on foot', 'E'],
     ['Face or inspect the next task', 'Q'],
-    ['Radio', 'R'],
+    ['Radio for a route or a hopper fill', 'R'],
     ['Power up / down', 'W / S'],
     ['Brake ±20%', '[ less / ] more'],
     ['Full brake', 'Space'],

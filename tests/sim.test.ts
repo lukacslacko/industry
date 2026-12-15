@@ -2,6 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   B17,
+  I2,
+  clearI2,
+  atHatch,
+  grainState,
+  BAY_LOAD,
+  SILO,
+  hatchOffset,
+  HATCH_TOLERANCE,
+  sighting,
   handover,
   T2,
   T3,
@@ -89,6 +98,7 @@ import {
   headWidth,
   throwDistance,
   localPoint,
+  grainPoint,
   turnouts,
 } from '../src/points'
 
@@ -278,8 +288,8 @@ test('a saved moving cut reproduces the same state at different render rates', (
   assert.deepEqual(s, copy)
 })
 
-test('both switches have one closed blade, a clear opposite gap and continuous heels and crossings', () => {
-  for (const t of turnouts) {
+test('all switches have one closed blade, a clear opposite gap and continuous heels and crossings', () => {
+  for (const t of [...turnouts, localPoint, grainPoint]) {
     for (const curved of [false, true]) {
       const sign = curved ? -t.side : t.side
       const branch = curved && t.route
@@ -366,8 +376,8 @@ test('collection protects the return crossing, clears both switches, joins the w
   assert.ok(ends(s).high <= J3 - 4)
 })
 
-test('both flange envelopes pass through every slice of both crossing assemblies', () => {
-  for (const t of turnouts)
+test('both flange envelopes pass through every slice of each crossing assembly', () => {
+  for (const t of [...turnouts, localPoint, grainPoint])
     for (const curved of [false, true]) {
       const side = curved ? -t.side : t.side
       const outlines = crossingPlan()
@@ -981,4 +991,95 @@ test('a fast red overrun takes braking distance, survives a reload and is scored
     assert.equal(t.holds, 1)
   }
   assert.deepEqual(copy, s)
+})
+
+test('13 can reverse back to either missed hatch without loading the wrong bay', () => {
+  for (const bays of [0, 1]) {
+    const car = SILO - hatchOffset(bays) + 1.8
+    const s: Sim = {
+      ...initial('grain'),
+      phase: 'hatch',
+      coupled: true,
+      handbrake: false,
+      bays,
+      car,
+      s: car - LINK,
+    }
+    assert.ok(!radio(s))
+    assert.equal(direction(s), -1)
+    drive(s, () => atHatch(s), 1)
+    assert.equal(indication(s), 'stop')
+    assert.ok(radio(s))
+    until(s, () => s.phase !== 'filling')
+    assert.equal(grainState(s).tonnes, (bays + 1) * BAY_LOAD)
+    assert.ok(!radio(s))
+  }
+})
+
+test('13 collects a single hopper, loads two hatches at M and hands off to the electric', () => {
+  let s = initial('grain')
+  assert.equal(route(s), true)
+  assert.equal(s.paired, false)
+  assert.ok(radio(s))
+  drive(s, () => contact(s))
+  assert.ok(groundAction(s) && groundAction(s))
+  assert.equal(s.phase, 'clearI2')
+  assert.equal(sighting(s)?.name, 'I2')
+  assert.ok(!groundAction(s))
+  drive(s, () => clearI2(s))
+  assert.ok(ends(s).high <= I2 - 4 && groundAction(s))
+  const before = track(s.car, carRoute(s))
+  until(s, () => s.phase === 'hatch')
+  assert.deepEqual(track(s.car, carRoute(s)), before)
+  assert.equal(alignment(s, grainPoint), 1)
+  assert.equal(alignment(s, localPoint), 0)
+  assert.equal(route(s), 'grain')
+  for (const i of [0, 1]) {
+    assert.equal(s.bays, i)
+    assert.ok(!radio(s))
+    assert.equal(sighting(s)?.name, 'M · ' + (i + 1))
+    drive(s, () => atHatch(s))
+    assert.ok(Math.abs(s.car + hatchOffset(i) - SILO) <= HATCH_TOLERANCE)
+    assert.ok(inZone(s) && indication(s) === 'stop')
+    setBrake(s, 0.4)
+    assert.ok(!radio(s))
+    setBrake(s, 0.6)
+    assert.ok(radio(s))
+    assert.equal(s.phase, 'filling')
+    const start = s.s
+    assert.ok(!setPower(s, 1) && !reverse(s) && !radio(s) && !groundAction(s))
+    until(s, () => s.timer >= 5)
+    const load = grainState(s)
+    assert.ok(load.flow && load.spout === 1 && load.lid === 1)
+    assert.ok(load.tonnes > i * BAY_LOAD && load.tonnes < (i + 1) * BAY_LOAD)
+    s = restoreSim('grain', JSON.parse(JSON.stringify(s)))
+    assert.deepEqual(grainState(s), load)
+    until(s, () => s.phase !== 'filling')
+    assert.equal(s.s, start)
+    assert.deepEqual(grainState(s), { flow: false, spout: 0, lid: 0, tonnes: (i + 1) * BAY_LOAD })
+  }
+  assert.equal(s.phase, 'returnGate')
+  drive(s, () => s.s < GATE_CLEAR + 4)
+  assert.ok(groundAction(s) && s.heldRoad)
+  gate(s, 'openWorks')
+  assert.ok(radio(s))
+  drive(s, () => releaseRoad(s))
+  gate(s, 'closeWorks')
+  assert.ok(groundAction(s) && !s.heldRoad)
+  drive(s, () => endClear(s))
+  assert.ok(radio(s))
+  until(s, () => s.phase === 'stow')
+  assert.equal(carRoute(s), 'three')
+  drive(s, () => atStow(s))
+  assert.ok(groundAction(s) && s.handbrake && groundAction(s) && !s.coupled)
+  drive(s, () => endClear(s))
+  until(s, () => s.phase === 'dispatch')
+  assert.ok(radio(s) && electricMove(s))
+  until(s, () => handover(s) === 'couple')
+  assert.ok(groundAction(s) && handover(s) === 'release' && groundAction(s))
+  until(s, () => s.phase === 'done')
+  assert.ok(!s.paired && s.car < -130 && freightLinked(s))
+  assert.equal(s.holds, 0)
+  assert.equal(s.penalty, 0)
+  assert.equal(grainState(s).tonnes, 32)
 })

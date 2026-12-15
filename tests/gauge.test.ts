@@ -2,7 +2,22 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, InstancedMesh, Matrix4, Mesh, Object3D, Scene, PerspectiveCamera, Group } from 'three'
 import { gauge } from '../src/gauge'
-import { initial, Route, vehiclePose, SHED, PUMP, I1, WAGON, ENGINE, ELECTRIC, Flag, Sim } from '../src/sim'
+import {
+  initial,
+  Route,
+  vehiclePose,
+  SHED,
+  PUMP,
+  I1,
+  I2,
+  STORAGE_END,
+  GRAIN_END,
+  WAGON,
+  ENGINE,
+  ELECTRIC,
+  Flag,
+  Sim,
+} from '../src/sim'
 import { Crew } from '../src/crew'
 import { flagman } from '../src/flagman'
 import { Player } from '../src/player'
@@ -22,6 +37,7 @@ const ctx = {
 Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => ctx }) } })
 const { engine, boxcar, tanker } = await import('../src/stock')
 const { electricLoco, timberWagon, timberYard } = await import('../src/freight')
+const { grainElevator, grainHopper } = await import('../src/grain')
 const { railways } = await import('../src/rails')
 const { street } = await import('../src/street')
 const { landscape } = await import('../src/landscape')
@@ -49,7 +65,7 @@ function describe(b: Box3) {
   return [...b.min.toArray(), ...b.max.toArray()].map((x) => x.toFixed(2)).join(' ')
 }
 test('diesel, electric, loaded wagons and the entire moving flag fit the gauge', () => {
-  const stock = [engine(), boxcar(), tanker(), timberWagon(), electricLoco()]
+  const stock = [engine(), boxcar(), tanker(), timberWagon(), electricLoco(), grainHopper()]
   for (const [i, model] of stock.entries()) {
     solids(model.m, (b) => {
       // A two-dimensional contact shadow is painted on the ballast.
@@ -120,11 +136,12 @@ function sweep() {
       }
     }
   }
-  road(false, SHED - 9.05, 180)
+  road(false, SHED - 9.05, 189.5)
   road('three', -67, 150)
-  road('main', -215, 220)
-  road('main', -140, 180, 5.46)
-  road(true, -67, I1 + 41.5)
+  road('main', -215, 249)
+  road('main', -140, 249, 5.46)
+  road(true, -67, STORAGE_END - 0.5)
+  road('grain', I2 - 12, GRAIN_END - 0.5)
   road('oil', I1 - 12, PUMP + 14.5)
   return (b: Box3) => {
     if (b.max.y < 0.025 || b.min.y >= gauge.wire - 0.011) return
@@ -170,6 +187,7 @@ test('trackside solids clear both turnouts, crossover, curves, sidings, shed and
     street,
     grounds,
     liquidDepot,
+    elevator: (scene: Scene) => grainElevator(scene, grainHopper()),
     shed,
     timber: (scene: Scene) => timberYard(scene, timberWagon()),
   })) {

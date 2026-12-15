@@ -14,14 +14,15 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 - **10 · Deliver T21.** Take 24 t of vegetable oil from track 2 to depot L. Release road traffic once the train clears the crossing. Close the works gate. Leave T21 coupled, walk to I1 and set the points by hand. Spot the tanker at the pump, secure it and pull clear. Press **C** to watch the crew connect the hose, transfer the oil and stow the hose.
 - **11 · Receive a freight.** Radio for the electric on through track 3. Set B17’s brake and uncouple the electric. Take both wagons to the works. Follow the signaller on G32 to crane F. After the split, wait for him to walk back to B17 and guide you to warehouse W.
 - **12 · Make up the return freight.** Push B17 up to G32 and press **K** to send the signaller to the coupling. Draw up to the works gate or walk to the cabinet. Place both loads on track 3, withdraw clear of J3 and call the electric. Couple it to B17 and release B17’s brake.
+- **13 · Load the grain hopper.** Collect empty H43 beyond the timber crane. Pull clear of I2 and set the hand points for grain elevator M. Stop twice under the same spout and press **R** for each 16 t load. Return the wheat to track 3 for electric pickup.
 
 **On foot**, press **Q** to face the gold arrow. Walk there with **WASD** or hold the **Walk** button. Press **E** within reach of the ladder or equipment. Climbing down leaves you at the foot of the ladder. Walk to the coupling, handbrake or crossing cabinet, then walk back to board.
 
-**At the road**, press **E** on foot at the W cabinet. A red lamp above the white X means stop. Green means road traffic is held and the crossing is clear. Walk to the yellow handwheel and press **E** to open the works gate. In 08 and 12, you can also open the gate first from inside the works. Hold traffic separately and check for green. Radio for the neck before passing signal W on the works lead. Ignore T2 there. Its arrow points to track 2.
+**At the road**, press **E** on foot at the W cabinet. A red lamp above the white X means stop. Green means road traffic is held and the crossing is clear. Walk to the yellow handwheel and press **E** to open the works gate. In 08, 12 and 13, you can also open the gate first from inside the works. Hold traffic separately and check for green. Radio for the neck before passing signal W on the works lead. Ignore T2 there. Its arrow points to track 2.
 
 **After crossing**, stop clear of the road. On the way in, release traffic at the far cabinet, then shut the gate at its wheel once the train is clear. On the way out, look for **Stop · Road** from the last wagon. Press **T** to switch to the signaller, **E** to step down, then walk back and shut the gate. Release traffic at the station-side cabinet. Press **T** to return to the driver, or assign both tasks from the cab with **K**. Watch for **Stop · J3** when the last buffers clear the points. The station controls the separate crossing on the electric line.
 
-**With the crew**, press **T** on the push to T21 or G32 to ride B17’s leading step and signal the driver. Press **F** on the step to look between him and the buffers. To watch the flagman from the cab, look back with **F** and hold **A**. The flagman looks in the direction of travel and uses one yellow flag for all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For wagon work, climb down yourself, take the signaller’s role with **T**, or send him with **K**. Both electric handovers require the signaller. Use **T** and operate each fitting with **E**, or assign the work with **K**.
+**With the crew**, press **T** on the push to T21 or G32 to ride B17’s leading step and signal the driver. Press **F** on the step to look between him and the buffers. To watch the flagman from the cab, look back with **F** and hold **A**. The flagman looks in the direction of travel and uses one yellow flag for all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For wagon work, climb down yourself, take the signaller’s role with **T**, or send him with **K**. All electric handovers require the signaller. Use **T** and operate each fitting with **E**, or assign the work with **K**.
 
 | Control | Action |
 | --- | --- |
@@ -39,7 +40,7 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 | P / Y | Set or release the engine handbrake / operate battery and diesel in 09 |
 | T / K | Switch roles / assign wagon work, the return crossing or electric handover |
 | W / S / Space on the step | Signal approach / slow / stop |
-| R | Call for authority or a route |
+| R | Call for authority, a route or the next hopper fill |
 | B / M | Sound the horn / mute audio |
 | J / O | Choose a job / open the order and live track diagram |
 | H / L | Show controls / read the yard rulebook |
@@ -49,7 +50,7 @@ Drag the black handle up or tap **W** to release the brake and add power. Drag t
 
 **Speed and score.** The speed guide is advisory. Brake early and use notch 1 for the final approach. Buffer contact or an enforced stop at a movement boundary above 3 km/h deducts two points per excess km/h, rounded up. Passing a red signal costs 30 points, entering an unprotected crossing costs 40 and hitting the shut works gate costs 50. After a violation press **X**, ease back clear and brake. Open **O** after completion for the score.
 
-The prototype uses a fixed layout, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 2 and uses a timed transfer. Orders 11 and 12 are independent shifts either side of the timber processing and warehouse turnaround. The office, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
+The prototype uses a fixed layout, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 2 and uses a timed transfer. Orders 11 and 12 are independent shifts either side of the timber processing and warehouse turnaround. Order 13 starts with an empty hopper on the storage track and uses two timed fills. The office, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
 
 [![A red shunter, tank wagon and boxcar in the station, with an industrial branch crossing the road toward a warehouse](docs/images/district.webp)](https://lukacslacko.github.io/industry/)
 
@@ -78,7 +79,7 @@ Collect a written order in the station office. Request routes by radio, drive th
 
 Use Node.js 22.12 or newer and npm. From the repository root run `npm ci`, then `npm run dev`. Open the local address shown by Vite.
 
-- `npm test` checks all six jobs, oil transfer and resumption, crew changes, walking and cab movement, switch geometry, signal positions, traffic and braking. The clearance test sweeps the [yard loading gauge](design/rules.md#loading-gauge) along each route and checks the vehicle models and moving flag.
+- `npm test` checks all seven jobs, overhead map orientation, oil and grain transfers and resumption, crew changes, walking and cab movement, switch geometry, signal positions, traffic and braking. The clearance test sweeps the [yard loading gauge](design/rules.md#loading-gauge) along each route and checks the vehicle models and moving flag.
 - `npm run build` checks TypeScript and rebuilds `docs/play/`. Commit that directory with game changes for the current Pages deployment.
 - `npm run preview` serves the production build locally.
 

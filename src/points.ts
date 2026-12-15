@@ -1,4 +1,17 @@
-import { clamp, collecting, J3, onBranch, onThree, toPump, radius, Sim, track } from './sim'
+import {
+  clamp,
+  collecting,
+  grainJob,
+  grainLined,
+  electricPickup,
+  J3,
+  onBranch,
+  onThree,
+  toPump,
+  radius,
+  Sim,
+  track,
+} from './sim'
 
 export const gauge = 0.752 // Half the distance between railhead centres
 export const bladeLength = 6
@@ -10,18 +23,22 @@ export const turnouts = [
 ] as const
 // I1 is drawn in its own local coordinates at the end of the common lead.
 export const localPoint = { ...turnouts[0], name: 'I1' } as const
-export type Turnout = (typeof turnouts)[number] | typeof localPoint
+export const grainPoint = { start: 0, side: 1, route: 'grainCurve', name: 'I2' } as const
+export type Turnout = typeof grainPoint | (typeof turnouts)[number] | typeof localPoint
 
 // At the crossing, the inside rail of the diverging route (R + gauge)
 // cuts the straight rail at a common point measured in two arc lengths.
 const frogZ = Math.sqrt(4 * radius * gauge)
 export const frog = (curved: boolean) => (curved ? radius * Math.asin(frogZ / (radius + gauge)) : frogZ)
 export function alignment(s: Sim, t: Turnout) {
-  if (t.name === 'I1') return s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(toPump(s))
+  if (t.name === 'I2')
+    return grainJob(s) && s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(grainLined(s))
+  if (t.name === 'I1')
+    return s.job === 'oil' && s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(toPump(s))
   const setting = s.phase === 'setting'
   const progress = clamp((s.timer - 0.38) / 1.42, 0, 1)
   if (t.route === 'three') {
-    if (s.phase === 'dispatch' || s.phase === 'departure' || (s.job === 'outbound' && s.phase === 'done')) return 0
+    if (s.phase === 'dispatch' || s.phase === 'departure' || (electricPickup(s) && s.phase === 'done')) return 0
     return setting ? (collecting(s) ? progress : s.job === 'inbound' ? 1 - progress : 0) : Number(onThree(s))
   }
   return setting ? (collecting(s) ? 1 - progress : progress) : Number(onBranch(s))

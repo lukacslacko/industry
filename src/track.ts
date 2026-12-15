@@ -30,6 +30,12 @@ export const curveEnd = works.arc * 2
 export const I1 = 125,
   PUMP = 208,
   OIL_LOAD = 24
+export const I2 = 167,
+  HOPPER = 188,
+  STORAGE_END = 198,
+  SILO = 232,
+  GRAIN_END = SILO + 15
+const grainCurve = bend(0, 10.4)
 export const MILL = 151,
   ELECTRIC = 14.6,
   RECEIVING = 39,
@@ -39,20 +45,22 @@ export const MILL = 151,
 export const junctionMid = J3 + departure.arc
 export const farToe = J3 + departure.length
 export const throughOffset = departure.length - 2 * departure.arc
-export type Route = boolean | 'three' | 'oil' | 'main'
+export type Route = boolean | 'three' | 'oil' | 'main' | 'grain' | 'grainCurve'
 
 /** One alignment for railheads, sleepers, axles and clearances. */
 export function track(s: number, branch: Route = true, side = 0): { x: number; z: number; yaw: number } {
   if (branch === 'main') return { x: departure.offset + side, z: s + throughOffset, yaw: 0 }
-  if (branch === 'oil' && s > I1) {
-    const origin = track(I1)
-    const p = track(s - I1, true, side)
+  if ((branch === 'oil' && s > I1) || (branch === 'grain' && s > I2)) {
+    const start = branch === 'grain' ? I2 : I1
+    const origin = track(start)
+    const p = track(s - start, branch === 'grain' ? 'grainCurve' : true, side)
     return { x: origin.x + p.x, z: origin.z + p.z, yaw: p.yaw }
   }
   let x = 0,
     z = s,
     yaw = 0
-  const { start, offset, arc, length } = branch === 'three' ? departure : works
+  const { start, offset, arc, length } =
+    branch === 'three' ? departure : branch === 'grainCurve' ? grainCurve : works
   const d = s - start
   if (branch && d > 0) {
     if (d >= 2 * arc) {
@@ -91,6 +99,6 @@ export const SHED = -84,
   STAGE = 36,
   STANDING = 34
 
-export const collecting = (s: Sim) => s.job === 'collection' || s.job === 'outbound'
+export const collecting = (s: Sim) => s.job === 'collection' || s.job === 'outbound' || s.job === 'grain'
 export const reach = (s: Sim) => (s.coupled ? LINK + WAGON / 2 + (s.paired ? WAGON : 0) : ENGINE / 2)
 export const ends = (s: Sim) => ({ low: s.s - ENGINE / 2, high: s.s + reach(s) })

@@ -18,11 +18,12 @@ import {
 } from './kit'
 import { betweenTracks, leverOffset, plainSide } from './gauge'
 import { heads, placement } from './signals'
-import { track, Sim, CROSSING, J3, I1, PUMP, farToe, junctionMid } from './sim'
+import { track, Sim, CROSSING, J3, I1, I2, STORAGE_END, GRAIN_END, PUMP, farToe, junctionMid } from './sim'
 import {
   gauge,
   turnouts,
   localPoint,
+  grainPoint,
   Turnout,
   bladeLength,
   headWidth,
@@ -60,11 +61,11 @@ function lineOfWay(
   end: number,
   fork?: Turnout,
   main = false,
-  local = false,
+  local?: Turnout | false,
   mirrored = false,
 ) {
   const branch = fork?.route ?? false
-  const junctions: readonly Turnout[] = local ? [localPoint] : mirrored ? [turnouts[1]] : turnouts
+  const junctions: readonly Turnout[] = local ? [local] : mirrored ? [turnouts[1]] : turnouts
   const road = local ? -Infinity : mirrored ? farToe + J3 - roadZ : roadZ
   for (let k = start; k < end; k += 28) {
     const m = child(parent)
@@ -209,14 +210,14 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false) {
   endBars.finish()
   sideBars.finish()
   indicator.finish()
-  const stand = t.name === 'I1' ? child(scene, leverOffset, 0.45, 1.05) : null
+  const stand = t.name === 'I1' || t.name === 'I2' ? child(scene, leverOffset, 0.45, 1.05) : null
   if (stand) {
     const mount = child(scene, leverOffset, 0, 1.05)
     mount.box(iron, 0, 0.118, 0, 0.5, 0.57, 1.04)
     mount.cyl(black, 0, 0.45, 0, 0.172, 0.37, 'x')
     for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 0.527, 0.074, 1.052)
     mount.box(iron, 0.52, 0.55, 1.48, 0.071, 1.49, 0.071)
-    board(mount, 'I1', 0.52, 1.384, 1.48, 0.657, 0.423)
+    board(mount, t.name, 0.52, 1.384, 1.48, 0.657, 0.423)
     mount.box(black, -leverOffset / 2, -0.068, 0, leverOffset, 0.05, 0.094)
     mount.finish()
     stand.cyl(yellow, 0, 0.507, 0, 0.042, 1.081)
@@ -294,7 +295,7 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
 }
 export function railways(scene: T.Scene) {
   lineOfWay(scene, 0, -115, 191)
-  lineOfWay(scene, 10.91, -146, 193, undefined, true)
+  lineOfWay(scene, 10.91, -146, 261, undefined, true)
   lineOfWay(scene, 0, 0, I1, turnouts[0])
   // An S crossover consists of the same half turnout twice. The
   // rotated half also owns the straight wire road, including its frog.
@@ -304,16 +305,23 @@ export function railways(scene: T.Scene) {
   far.rotation.y = PI
   scene.add(far)
   lineOfWay(far, 0, J3, junctionMid, turnouts[1], false, false, true)
-  lineOfWay(far, 0, -244, 218, undefined, false, false, true)
+  lineOfWay(far, 0, -272, 218, undefined, false, false, true)
   const points = turnouts.map((t) => switchGear(scene, t))
   points.push(switchGear(far, turnouts[1], true))
   const origin = track(I1)
   const industry = new T.Group()
   industry.position.set(origin.x, 0, origin.z)
   scene.add(industry)
-  lineOfWay(industry, 0, 0, 43, undefined, false, true)
-  lineOfWay(industry, 0, 0, PUMP - I1 + 16, localPoint, false, true)
+  lineOfWay(industry, 0, 0, I2 - I1, undefined, false, localPoint)
+  lineOfWay(industry, 0, 0, PUMP - I1 + 16, localPoint, false, localPoint)
   points.push(switchGear(industry, localPoint))
+  const second = track(I2)
+  const storage = new T.Group()
+  storage.position.set(second.x, 0, second.z)
+  scene.add(storage)
+  lineOfWay(storage, 0, 0, STORAGE_END + 1 - I2, undefined, false, grainPoint)
+  lineOfWay(storage, 0, 0, GRAIN_END + 1 - I2, grainPoint, false, grainPoint)
+  points.push(switchGear(storage, grainPoint))
   const m = child(scene)
   for (const lane of [-18, 0, 5.45, 10.91])
     for (const sign of [-1, 1]) {
@@ -322,7 +330,7 @@ export function railways(scene: T.Scene) {
       m.box(0xc3c6c0, x, 0.002, roadZ, 0.075, 0.011, 8.6)
       m.box(black, x - sign * 0.082, 0.001, roadZ, 0.064, 0.006, 8.62)
     }
-  for (let z = -212; z < 230; z += 26) {
+  for (let z = -212; z < 254; z += 26) {
     for (const x of [betweenTracks, 10.91 + betweenTracks]) {
       if (x < 5 && ((z > -28 && z < 23) || (z < -67 && z > -100))) continue
       const sign = x < 5 ? 1 : -1,
@@ -344,7 +352,7 @@ export function railways(scene: T.Scene) {
       }
     }
   }
-  for (const end of [track(I1 + 42), track(PUMP + 15, 'oil')]) {
+  for (const end of [track(190, false), track(STORAGE_END), track(PUMP + 15, 'oil'), track(GRAIN_END, 'grain')]) {
     const { x, z } = end
     for (const sign of [-1, 1]) {
       m.box(black, x + sign * 0.73, 0.301, z, 0.151, 1.33, 0.15)

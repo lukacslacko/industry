@@ -169,7 +169,7 @@ export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>
     m.box(steel, x, 6.636, 0, 0.177, 0.101, 22.65)
   }
   for (const z of [-3.24, 3.24]) m.box(iron, 4.31, 0.04, z, 2.41, 0.308, 0.357)
-  for (const dz of [-11.88, 11.88]) timber(m, 4.402, -0.069, dz, false)
+  for (const dz of [-11.88, 10.21]) timber(m, 4.402, -0.069, dz, false)
   worker(m, 5.94, -0.09, 6.23, true).rotation.y = PI
   const bridge = child(m)
   for (const z of [-0.624, 0.624]) bridge.box(orange, 1.84, 7.084, z, 9.868, 0.71, 0.339)

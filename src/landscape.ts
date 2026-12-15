@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Model, PI, rand, choose, child, v } from './kit'
-import { roadZ, track, J3 } from './sim'
+import { roadZ, track, J3, I2 } from './sim'
 
 export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
   scene.background = new T.Color(0x9fdaff)
@@ -160,7 +160,7 @@ export function landscape(scene: T.Scene) {
             h,
             Math.sin(angle) * dist +
               38 +
-              Math.max(0, Math.sin(angle)) ** 4 * 97 -
+              Math.max(0, Math.sin(angle)) ** 4 * 145 -
               Math.max(0, -Math.sin(angle)) ** 6 * 163,
           ),
         )
@@ -191,7 +191,7 @@ export function landscape(scene: T.Scene) {
       choose(leaves),
       Math.cos(angle) < 0 && x > -10 && x < 24 ? (x < 5 ? -11 : 24) : x,
       3,
-      r * Math.cos(angle) * 1.72 + 33 + Math.max(0, Math.cos(angle)) ** 4 * 63,
+      r * Math.cos(angle) * 1.72 + 33 + Math.max(0, Math.cos(angle)) ** 4 * 98,
       3 + rand() * 3,
       4 + rand() * 8,
       6,
@@ -223,15 +223,34 @@ export function landscape(scene: T.Scene) {
     }
     trees.finish()
   }
+  const boundary = child(scene)
+  for (let i = 0; i < 15; i++) {
+    const z = 181 + i * 5.2
+    tree(boundary, 22 + rand() * 6, z, 9 + rand() * 8, i % 2 === 0)
+    shrubs(boundary, 17, z, 1.2 + rand())
+  }
+  for (let i = 0; i < 6; i++) shrubs(boundary, -8.7, 172 + i * 2.1, 1.26)
+  for (let i = 0; i < 4; i++) tree(boundary, -25, 161 + 4.68 * i, 9 + i * 1.81, true)
+  boundary.finish()
   // A seeded ground cover layer follows the routes. Leave the gauge,
   // ballast shoulders, road and working paths clear.
-  for (let k = -55; k < 128; k += 18) {
+  for (let k = -55; k < 248; k += 18) {
     const patch = new Triangles()
     for (let i = 0; i < 2900; i++) {
       const s = k + rand() * 18
       const branch = s > 0 && i % 2 === 0
       const dx = (rand() > 0.5 ? 1 : -1) * (1.63 + rand() ** 1.65 * 5.76)
-      const { x, z } = track(s, branch, dx)
+      const { x, z } = track(s, branch && s > I2 ? 'grain' : branch, dx)
+      if (
+        s > 149 &&
+        ((x < -15 && z < 197) ||
+          (x < -9.24 && z > 203) ||
+          (x < -6 && z < 167) ||
+          (x < -1.7 && z > 241) ||
+          (x < -4 && Math.abs(x - track(z + 5.1, 'grain').x) < 2.2) ||
+          (s > 191 && x > -1.8))
+      )
+        continue
       if (
         Math.abs(x) < 1.68 ||
         (z > J3 && Math.abs(x - track(z + Math.min(0.62, (z - J3) * 0.021), 'three').x) < 1.8) ||

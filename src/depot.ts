@@ -54,13 +54,12 @@ export function liquidDepot(scene: T.Scene) {
   const origin = track(PUMP, 'oil')
   const m = child(scene, origin.x, 0, origin.z)
   const teal = 0x167e71
-  m.box(0xb6ada0, 11, -0.224, 0, 18.4, 0.332, 33)
+  m.box(0xb6ada0, 8.6, -0.224, 0, 13.6, 0.332, 33)
   m.box(0xd9c8aa, 2.56, -0.216, -5, 1.71, 0.228, 27)
-  for (let i = -8; i <= 8; i++) m.box(0x958774, 11, -0.057, i * 2, 18.4, 0.01, 0.022)
+  for (let i = -8; i <= 8; i++) m.box(0x958774, 8.6, -0.057, i * 2, 13.6, 0.01, 0.022)
   for (let i = 0; i < 19; i++) {
-    m.box(0x9a9588, 20, 0.74, i * 2 - 19, 0.23, 2.09, 1.959)
-    m.box(0xaea497, 20, 1.723, i * 2 - 19, 0.332, 0.15, 2)
-    if (i % 4 === 0) tree(m, 22.6, i * 2 - 20, 11 + (i % 5), true)
+    m.box(0x9a9588, 15.66, 0.74, i * 2 - 19, 0.23, 2.09, 1.959)
+    m.box(0xaea497, 15.66, 1.723, i * 2 - 19, 0.332, 0.15, 2)
   }
   // A row of enamelled vessels with individual feed pipes and a common header.
   m.cyl(green, 7.62, 1.017, 0, 0.16, 18.6, 'z')
@@ -114,18 +113,17 @@ export function liquidDepot(scene: T.Scene) {
   board(m, 'L', -plainSide(0.52), 1.67, 0, 1.027, 0.511, '#ffbc1c', '#2f2420')
   for (const dz of [-1.2, 1.2]) m.box(yellow, 2.567, -0.09, dz, 1.611, 0.036, 0.144)
   // Low brick annex, poplars and service yard beyond the buffer stop.
-  m.box(0xab532f, 0, 3.65, 29, 37, 7.83, 12)
-  m.box(0x456575, 0, 7.79, 29, 38, 0.351, 13.54)
+  m.box(0xab532f, -8, 3.65, 29, 37, 7.83, 12)
+  m.box(0x456575, -8, 7.79, 29, 38, 0.351, 13.54)
   for (let i = -3; i <= 3; i++) {
-    m.box(glass, i * 5, 4.4, 22.93, 4.316, 3.89, 0.172)
-    for (let j = -3; j <= 3; j++) m.box(steel, i * 5 + 0.61 * j, 4.4, 22.817, 0.071, 3.92, 0.089)
-    m.box(steel, i * 5, 4.4, 22.812, 4.423, 0.083, 0.091)
+    m.box(glass, i * 5 - 8, 4.4, 22.93, 4.316, 3.89, 0.172)
+    for (let j = -3; j <= 3; j++) m.box(steel, i * 5 - 8 + 0.61 * j, 4.4, 22.817, 0.071, 3.92, 0.089)
+    m.box(steel, i * 5 - 8, 4.4, 22.812, 4.423, 0.083, 0.091)
   }
   for (let i = 0; i < 22; i++) {
     const z = -72 + 4.19 * i
     if (i % 2 === 0) tree(m, -9.89, z, 10 + Math.sin(i) * 3, true)
     shrubs(m, -7.84, z, 1.859)
-    if (z < -19 && i % 2 === 1) tree(m, 27, z, 10.793, true)
   }
   // The free nozzle rests against a holder whenever it is disconnected.
   m.box(iron, 3.829, 0.475, 2.186, 0.078, 1.071, 0.086)

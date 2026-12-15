@@ -1,6 +1,7 @@
 import { Player, work, eye } from './player'
 import {
   stopped,
+  electricPickup,
   Sim,
   Flag,
   giveFlag,
@@ -207,7 +208,7 @@ export class Crew {
     }
     const boarding = this.needsStep(s)
     if (!this.auto && !this.manual && !boarding && this.climb === 0 && !s.coupled && s.phase === 'withdraw') {
-      if (s.job === 'outbound') this.walkTo(f.destination('couple', s), dt)
+      if (electricPickup(s)) this.walkTo(f.destination('couple', s), dt)
       return false
     }
     if (this.climb > 0 && (!boarding || f.tailStep !== s.paired)) {

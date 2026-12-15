@@ -4,6 +4,8 @@ import rules from '../design/rules.md?raw'
 import { build } from './scene'
 import {
   oilJob,
+  grainJob,
+  electricPickup,
   restoreSim,
   railGreen,
   insideWorks,
@@ -33,6 +35,7 @@ import {
   STEP,
 } from './sim'
 import { Player } from './player'
+import { diagram } from './diagram'
 import { guide, help, order } from './guidance'
 import { Sound } from './audio'
 import type { Lever } from './desk'
@@ -59,7 +62,7 @@ const driver = () =>
   new Player(
     world.camera,
     world.loco,
-    oilJob(s) ? world.tank : world.car,
+    grainJob(s) ? world.hopper : oilJob(s) ? world.tank : world.car,
     freight(s) ? world.flat : oilJob(s) ? world.car : world.tank,
     s,
     world.electric,
@@ -98,7 +101,17 @@ const jobs: Record<Job, { num: string; name: string; desc: string; next?: Job }>
     desc: 'Track 3 → Timber yard F and warehouse W · G32 and B17',
     next: 'outbound',
   },
-  outbound: { num: '12', name: 'Make up the return freight', desc: 'W and F → Track 3 · Electric pickup' },
+  outbound: {
+    num: '12',
+    name: 'Make up the return freight',
+    desc: 'W and F → Track 3 · Electric pickup',
+    next: 'grain',
+  },
+  grain: {
+    num: '13',
+    name: 'Load the grain hopper',
+    desc: 'Storage → Grain elevator M → Track 3 · 32 t of wheat',
+  },
 }
 const number = (job: Job) => jobs[job].num
 const saveKey = (job: Job) => 'industry/order-' + number(job) + '/v1'
@@ -151,6 +164,9 @@ function snapshot(job: Job) {
         'throw',
         'pump',
         'transfer',
+        'clearI2',
+        'hatch',
+        'filling',
         'cold',
         'request',
         'stage',
@@ -217,8 +233,7 @@ function restore() {
   let job: Job = 'delivery'
   try {
     const last = localStorage.getItem(activeKey)
-    if (last === 'collection' || last === 'shed' || last === 'oil' || last === 'inbound' || last === 'outbound')
-      job = last
+    if (last && Object.hasOwn(jobs, last)) job = last as Job
   } catch {
     /* use order 07 */
   }
@@ -267,6 +282,7 @@ function openPanel(type: Sheet) {
     link.rel = 'noopener'
     link.textContent = 'Illustrated rulebook (PDF)'
     content.append(link)
+    content.insertAdjacentHTML('beforeend', diagram(s))
     for (const line of rules.trim().split(/\n\n+/).slice(1)) {
       const heading = line.startsWith('## ')
       const item = document.createElement(heading ? 'h2' : 'p')
@@ -388,7 +404,7 @@ function respond(code: string) {
   if (code === 'KeyC') return view().toggle()
 
   if (code === 'KeyJ') return openPanel('jobs')
-  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'throw') return
+  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'filling' || s.phase === 'throw') return
   const task = view().workHere(s)
   if (crew.available(s, p.seated) && (code === 'KeyT' || code === 'KeyK')) {
     if (code === 'KeyT' ? crew.swap(s) : crew.assign(s)) {
@@ -517,26 +533,35 @@ function respond(code: string) {
       sound.tone(392, 0.74, 0.33)
       sound.tone(311, 0.75, 0.32)
       return
-    case 'KeyR':
+    case 'KeyR': {
+      const loading = s.phase === 'hatch'
       if (radio(s)) {
         sound.tone(774, 0.14)
 
         note(
-          electricMove(s)
-            ? 'Track 3 reserved for the electric. C for a lineside view.'
-            : s.phase === 'approach'
-              ? collecting(s)
-                ? 'B17 released. Check the rear window.'
-                : p.rear
-                  ? 'Track 2 clear.'
-                  : 'Track 2 clear. Press F to look back.'
-              : s.phase === 'draw'
-                ? 'Reversing neck clear.'
-                : 'Setting points. Wait for the signal.',
+          loading
+            ? 'Spout lowering. Keep the brake set.'
+            : electricMove(s)
+              ? 'Track 3 reserved for the electric. C for a lineside view.'
+              : s.phase === 'approach'
+                ? collecting(s)
+                  ? wagonCode(s) + ' released. Check the rear window.'
+                  : p.rear
+                    ? 'Track 2 clear.'
+                    : 'Track 2 clear. Press F to look back.'
+                : s.phase === 'draw'
+                  ? 'Reversing neck clear.'
+                  : 'Setting points. Wait for the signal.',
         )
         save()
-      } else note('Stop clear of the points before calling.')
+      } else
+        note(
+          s.phase === 'hatch'
+            ? 'Align the hatch under the spout and stop with at least 50% brake.'
+            : 'Stop clear of the points before calling.',
+        )
       return
+    }
   }
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-key]')) {
@@ -678,7 +703,14 @@ function hud() {
   const { objective, key: code, hint, metres } = guidance()
   const done = s.phase === 'done'
   const person = view()
-  const inCab = p.seated && !p.busy && !done && !crew.manual && s.phase !== 'transfer' && !electricMove(s)
+  const inCab =
+    p.seated &&
+    !p.busy &&
+    !done &&
+    !crew.manual &&
+    s.phase !== 'transfer' &&
+    s.phase !== 'filling' &&
+    !electricMove(s)
   const driving = inCab && !s.signalling
   const walking =
     (!p.seated || crew.manual) &&
@@ -743,7 +775,9 @@ function hud() {
         : p.points
           ? 'Frog'
           : atLocalPoints(s)
-            ? 'Points I1'
+            ? grainJob(s)
+              ? 'Points I2'
+              : 'Points I1'
             : inspectJ3(s)
               ? 'Points J3'
               : 'Points J',
@@ -789,7 +823,7 @@ function frame(time: number) {
       if (s.phase === 'transfer' || s.phase === 'done') p.points = p.crossing = p.buffers = false
       if (s.phase === 'done') {
         if (crew.manual) crew.swap(s)
-        if (!servicing(s) && !oilJob(s) && s.job !== 'outbound')
+        if (!servicing(s) && !oilJob(s) && !electricPickup(s))
           note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
         sound.tone(780, 0.21)
       }
@@ -801,6 +835,8 @@ function frame(time: number) {
         )
         sound.tone(780, 0.18)
       }
+      if (s.phase === 'hatch') note(s.bays ? '16 t loaded. Advance to hatch 2.' : 'I2 set for M. Stop at hatch 1.')
+      if (s.phase === 'returnGate' && grainJob(s)) note('32 t loaded. Spout clear.')
       if (s.phase === 'pump') note('I1 set for L. Horizontal bar.')
       if (phase === 'protect' && (s.phase === 'spot' || s.phase === 'neck')) note('Crossing clear. Gate open.')
       save()

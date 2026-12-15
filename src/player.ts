@@ -8,6 +8,11 @@ import {
   throughOffset,
   atLocalPoints,
   I1,
+  I2,
+  clearI2,
+  grainJob,
+  electricPickup,
+  SILO,
   PUMP,
   oilJob,
   atPump,
@@ -66,7 +71,7 @@ export function work(s: Sim): Work | null {
   if (electricMove(s)) return handover(s)
   const gate = gateTask(s)
   if (gate) return gate
-  if (s.phase === 'line') return 'points'
+  if (s.phase === 'line' || (s.phase === 'clearI2' && clearI2(s))) return 'points'
   if (s.phase === 'pump' && atPump(s)) return s.handbrake ? 'split' : 'secure'
   if (releaseRoad(s)) return 'reopen'
   if (s.phase === 'fetch' && atMate(s)) return s.paired ? 'releaseTail' : 'join'
@@ -108,7 +113,8 @@ export function cabHeave(s: Sim) {
   let joint = pulse(J3) + pulse(J3 + frog(road === 'three'))
   if (road === 'three') joint += pulse(farToe - throughOffset) + pulse(farToe - throughOffset - frog(true))
   else joint += pulse(0) + pulse(frog(!!road))
-  if (road === true || road === 'oil') joint += pulse(I1) + pulse(I1 + frog(road === 'oil'))
+  if ((road === true || road === 'grain') && onBranch(s)) joint += pulse(I2) + pulse(I2 + frog(road === 'grain'))
+  if (road === true || road === 'oil' || road === 'grain') joint += pulse(I1) + pulse(I1 + frog(road === 'oil'))
   return rough * 0.0015 * Math.min(2, (speed / 4.2) ** 2) + joint * 0.0032 * Math.min(1.5, speed / 3)
 }
 
@@ -166,6 +172,10 @@ export class Player {
       this.pos.set(-2.48, eye, SHED + 6.15)
       this.look(this.pos, v(-1.41, 1.97, SHED + 10.52))
       this.fov = 67
+    } else if (grainJob(s)) {
+      this.pos.set(-15.47, eye, track(140).z + 9)
+      this.look(this.pos, point(this.engine, 0.53, 2.14, 2.32))
+      this.fov = 65
     } else if (collecting(s)) {
       this.pos.set(-14.99, eye, roadZ + 22)
       this.look(this.pos, point(this.engine, 0.45, 2.21, 2.25))
@@ -250,7 +260,7 @@ export class Player {
     if (action === 'bend') return v(2.56, eye, 20)
     if (action === 'path') return v(-15.66, eye, roadZ - 8)
     const side = this.side(s)
-    if (action === 'points') return v(-18 + leverOffset - 0.71, eye, track(I1).z - 0.42)
+    if (action === 'points') return v(-18 + leverOffset - 0.71, eye, track(grainJob(s) ? I2 : I1).z - 0.42)
     if (action === 'ladder') return point(this.engine, side * 2.56, eye, stepZ)
     if (action === 'openShed' || action === 'closeShed') return v(-2.36, eye, SHED + 9.16)
     if (action === 'openWorks' || action === 'closeWorks') {
@@ -284,7 +294,7 @@ export class Player {
       else if (action === 'openWorks' || action === 'closeWorks') target.set(-14.65, 1.32, gateZ)
       else if (action === 'holdRoad' || action === 'reopen')
         target.set(cabinetX, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
-      else if (action === 'points') target.set(-18 + leverOffset, 0.85, track(I1).z + 1.05)
+      else if (action === 'points') target.set(-18 + leverOffset, 0.85, track(grainJob(s) ? I2 : I1).z + 1.05)
       else if (action === 'ladder') target.copy(point(this.engine, this.side(s) * 1.44, 1.63, stepZ))
       else {
         this.inspect = action === 'splitTail' || action === 'join' || action === 'split' || action === 'couple'
@@ -364,6 +374,7 @@ export class Player {
     return (
       stopped(s) &&
       s.phase !== 'transfer' &&
+      s.phase !== 'filling' &&
       !electricMove(s) &&
       s.phase !== 'setting' &&
       Math.abs(foot.z - roadZ) > 5.66 &&
@@ -490,9 +501,9 @@ export class Player {
       c.lookAt(point(model, 0.24 * side, 0.94, z + end * 0.32))
       fov = 69
     } else if (this.points && atLocalPoints(s)) {
-      const o = track(I1)
+      const o = track(grainJob(s) ? I2 : I1)
       const z = o.z + (this.crossing ? frog(false) : 0)
-      const x = o.x - (this.crossing ? 0.752 : 0)
+      const x = o.x + (this.crossing ? (grainJob(s) ? 0.752 : -0.752) : 0)
       c.position.set(x + (this.crossing ? 0 : 1.56), 3.5, z - (this.crossing ? 2.24 : 3.21))
       c.lookAt(x, 0, z + (this.crossing ? 0 : 1.38))
       fov = this.crossing ? 46 : 52
@@ -561,8 +572,8 @@ export class Player {
       c.lookAt(0, 2.21, Math.max(-77, this.engine.position.z))
       fov = 57
     } else if (this.outside) {
-      const p = (s.phase === 'done' && s.job !== 'outbound' ? this.wagon : this.engine).position.clone()
-      if (s.phase === 'done' && s.job !== 'outbound') p.lerp(this.tank.position, 0.5)
+      const p = (s.phase === 'done' && !electricPickup(s) ? this.wagon : this.engine).position.clone()
+      if (s.phase === 'done' && !electricPickup(s)) p.lerp(this.tank.position, 0.5)
       if (s.coupled) p.lerp(s.paired ? this.tank.position : this.wagon.position, 0.48)
       // As B17 closes on the tank wagon, frame both buffer faces.
       const approach =
@@ -577,9 +588,24 @@ export class Player {
       // siding, then look down the track between the two warehouse roofs.
       const curve = onBranch(s) ? ease(clamp((p.z + 26) / 36, 0, 1)) : 0
       const dock = ease(clamp((p.z - 56) / 30, 0, 1))
-      const angle = this.orbit - 1.19 - 2.84 * curve + 0.61 * dock - 0.18 * approach
+      // Follow the hopper around the bend, then look down into the hatch.
+      // Blend by distance in either direction, even when loading is paused.
+      const elevator = grainJob(s) && s.coupled ? ease(clamp((s.car - I2 - 14) / 41, 0, 1)) : 0
+      if (elevator) {
+        const focus = this.wagon.position.clone()
+        focus.y = 3.66
+        focus.z += clamp((track(SILO, 'grain').z - focus.z) * 0.48, -2.5, 2.5)
+        p.lerp(focus, elevator)
+      }
+      const angle = this.orbit - 1.19 - 2.84 * curve + 0.61 * dock - 0.18 * approach - 1.69 * elevator
       const tilt = clamp(
-        0.356 + 0.284 * curve + 0.352 * dock + 0.09 * approach + 0.32 * Math.sin(curve * PI) + this.elevation,
+        0.356 +
+          0.284 * curve +
+          0.352 * dock +
+          0.09 * approach +
+          0.32 * Math.sin(curve * PI) -
+          0.482 * elevator +
+          this.elevation,
         0.052,
         1.47,
       )
@@ -587,7 +613,7 @@ export class Player {
         (s.phase === 'done'
           ? 24
           : s.coupled
-            ? (s.paired ? 30 : 20.45) + curve * 5.2 + dock * 2.6 + 7.5 * approach
+            ? (s.paired ? 30 : 20.45) + curve * 5.2 + dock * 2.6 + 7.5 * approach - 15.35 * elevator
             : 15.81 + curve * 3.5) *
         this.zoom *
         Math.max(1, 1.49 / c.aspect)
@@ -652,7 +678,8 @@ export class Player {
     if (p.z < -95.4 || (p.z < -73.5 && Math.abs(p.x) > 3.02 && Math.abs(p.x) < 3.91)) return false
     if (p.z < -11.8 && p.x < -10.25) return false
     if ((p.z > 82 && p.z < 122 && p.x < -19.71) || (p.z > 80 && p.x > -14.36 && p.x < -6.67)) return false
-    if (p.z > 180 && (p.x < -38.3 || (p.x > -32.67 && p.x < -18.85))) return false
+    if (p.z > 180 && (p.x < -38.3 || (p.x > -32.67 && p.x < -20.15))) return false
+    if (p.z > 209 && p.z < 245 && p.x < -10.3 && p.x > -24) return false
     for (const pickup of [false, true])
       if (Math.abs(p.x - cabinetX) < 0.57 && Math.abs(p.z - cabinetZ(pickup)) < 0.47) return false
     return ![this.engine, this.wagon, this.tank, this.electric].some((m) => {
