@@ -194,7 +194,8 @@ export function desk(engine: Model) {
   const sheet = label(m, '07   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
   const pickup = label(m, '08   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
   const shed = label(m, '09   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
-  sheet.rotation.x = pickup.rotation.x = shed.rotation.x = -PI / 2
+  const oil = label(m, '10   T21', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
+  oil.rotation.x = sheet.rotation.x = pickup.rotation.x = shed.rotation.x = -PI / 2
   hit(m, 'Order', 0.635, 0.055, 0.003, 0.188, 0.042, 0.296)
   label(m, 'D 07', -0.152, -0.117, 0.279, 0.112, 0.037, 0, '#253834', '#f1e6cd')
   m.box(ink, 0, -0.425, 0.204, 0.217, 0.391, 0.093)
@@ -210,6 +211,7 @@ export function desk(engine: Model) {
       sheet.visible = s.job === 'delivery'
       pickup.visible = s.job === 'collection'
       shed.visible = s.job === 'shed'
+      oil.visible = s.job === 'oil'
       bounce.intensity = s.battery ? 1.43 : 0
       power.rotation.x = 0.81 - s.power * 0.28
       brake.rotation.y = (s.brake - 0.6) * 1.42

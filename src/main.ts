@@ -3,6 +3,9 @@ import { Crew, riding, wagonWork, flagName } from './crew'
 import rules from '../design/rules.md?raw'
 import { build } from './scene'
 import {
+  oilJob,
+  wagonCode,
+  atLocalPoints,
   park,
   ignition,
   indication,
@@ -45,7 +48,8 @@ const world = init()
 const sound = new Sound()
 const s = initial()
 world.update(s)
-const driver = () => new Player(world.camera, world.loco, world.car, world.tank, s)
+const driver = () =>
+  new Player(world.camera, world.loco, oilJob(s) ? world.tank : world.car, oilJob(s) ? world.car : world.tank, s)
 let p = driver()
 let crew = new Crew(driver())
 const view = () => crew.view(p, s)
@@ -64,7 +68,18 @@ function note(text: string, duration = 2.4) {
   noticeTime = duration
 }
 
-const number = (job: Job) => (job === 'shed' ? '09' : job === 'collection' ? '08' : '07')
+const jobs: Record<Job, { num: string; name: string; desc: string; next?: Job }> = {
+  delivery: { num: '07', name: 'Deliver B17', desc: 'Track 2 → Warehouse W · 8 pallets', next: 'collection' },
+  collection: { num: '08', name: 'Collect B17', desc: 'Warehouse W → Track 3 · Couple to T21', next: 'shed' },
+  shed: {
+    num: '09',
+    name: 'Shunt from the shed',
+    desc: 'Cold start · Stage B17 on track 2 · Shut down',
+    next: 'oil',
+  },
+  oil: { num: '10', name: 'Deliver T21', desc: 'Track 2 → Oil depot L · 24 t of vegetable oil' },
+}
+const number = (job: Job) => jobs[job].num
 const saveKey = (job: Job) => 'industry/order-' + number(job) + '/v1'
 const activeKey = 'industry/last-order'
 function save() {
@@ -105,6 +120,10 @@ function snapshot(job: Job) {
       sim.job !== job ||
       !Object.keys(initial()).every((k) => typeof sim[k] === typeof s[k as keyof typeof s]) ||
       ![
+        'line',
+        'throw',
+        'pump',
+        'transfer',
         'cold',
         'request',
         'stage',
@@ -141,6 +160,7 @@ function startJob(job: Job, resume = true) {
   crew = new Crew(driver())
   crew.restore(data?.crew)
   document.title = 'Industry · Order ' + number(job)
+  fill(el('wagonCode'), wagonCode(s))
   fill(el('orderNumber'), 'Order ' + number(job))
   if (data) {
     if (data.seated || !stopped(s)) p.board(s, true)
@@ -170,7 +190,7 @@ function restore() {
   let job: Job = 'delivery'
   try {
     const last = localStorage.getItem(activeKey)
-    if (last === 'collection' || last === 'shed') job = last
+    if (last === 'collection' || last === 'shed' || last === 'oil') job = last
   } catch {
     /* use order 07 */
   }
@@ -209,6 +229,16 @@ function openPanel(type: Sheet) {
   panel.classList.toggle('rules', type === 'rules')
   if (type === 'rules') {
     content.replaceChildren()
+    const link = document.createElement('a')
+    link.href = import.meta.env.DEV
+      ? './docs/yard-rulebook.pdf'
+      : location.pathname.endsWith('/play/') || location.pathname.endsWith('/play/index.html')
+        ? '../yard-rulebook.pdf'
+        : 'https://lukacslacko.github.io/industry/yard-rulebook.pdf'
+    link.target = '_blank'
+    link.rel = 'noopener'
+    link.textContent = 'Illustrated rulebook (PDF)'
+    content.append(link)
     for (const line of rules.trim().split(/\n\n+/).slice(1)) {
       const heading = line.startsWith('## ')
       const item = document.createElement(heading ? 'h2' : 'p')
@@ -216,7 +246,7 @@ function openPanel(type: Sheet) {
         ? 'red'
         : line.startsWith('Vertical white')
           ? 'rail'
-          : line.startsWith('Green,')
+          : line.startsWith('One yellow flag')
             ? 'flag'
             : ''
       if (swatch) {
@@ -229,18 +259,12 @@ function openPanel(type: Sheet) {
     }
   } else if (list) {
     content.innerHTML = ''
-    for (const job of ['delivery', 'collection', 'shed'] as const) {
+    for (const job of Object.keys(jobs) as Job[]) {
       const button = document.createElement('button')
       button.className = 'choice'
       const active = job === s.job
       const status = active ? (done ? 'Complete' : 'Current') : snapshot(job) ? 'Resume' : 'Start'
-      const title = job === 'shed' ? 'Shunt from the shed' : job === 'delivery' ? 'Deliver B17' : 'Collect B17'
-      const desc =
-        job === 'shed'
-          ? 'Cold start · Stage B17 on track 2 · Shut down'
-          : job === 'delivery'
-            ? 'Track 2 → Warehouse W · 8 pallets'
-            : 'Warehouse W → Track 3 · Couple to T21'
+      const { name: title, desc } = jobs[job]
       button.innerHTML = `<strong>${number(job)} · ${title}</strong><b>${status}</b><span>${desc}</span>`
       button.onclick = () => (active ? closePanel() : startJob(job))
       content.append(button)
@@ -254,7 +278,7 @@ function openPanel(type: Sheet) {
           : type === 'restart'
             ? '<p>This clears your progress on ' + current + '.</p>'
             : order(s)
-  const next = done && type === 'order' && !servicing(s)
+  const next = done && type === 'order' ? jobs[s.job].next : undefined
   fill(
     primary,
     type === 'restart'
@@ -262,19 +286,14 @@ function openPanel(type: Sheet) {
       : type === 'controls' || type === 'rules' || list
         ? 'Close'
         : next
-          ? pickup
-            ? 'Start order 09'
-            : 'Collect B17'
+          ? next === 'collection'
+            ? 'Collect B17'
+            : 'Start order ' + number(next)
           : done
             ? 'Return to yard'
             : 'Resume',
   )
-  primary.onclick =
-    type === 'restart'
-      ? () => startJob(s.job, false)
-      : next
-        ? () => startJob(pickup ? 'shed' : 'collection')
-        : closePanel
+  primary.onclick = type === 'restart' ? () => startJob(s.job, false) : next ? () => startJob(next) : closePanel
   secondary.hidden = false
   if (type === 'rules' || type === 'controls') {
     fill(secondary, type === 'rules' ? 'Controls' : 'Rulebook')
@@ -313,7 +332,7 @@ function power(notch: number) {
         : s.phase === 'request'
           ? 'Call by radio first.'
           : s.handbrake && s.coupled
-            ? 'Release B17’s handbrake first.'
+            ? 'Release ' + wagonCode(s) + '’s handbrake first.'
             : 'Wait for the route.',
     )
 }
@@ -339,7 +358,7 @@ function respond(code: string) {
   if (code === 'KeyC') return view().toggle()
 
   if (code === 'KeyJ') return openPanel('jobs')
-  if (s.phase === 'done') return
+  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'throw') return
   const task = work(s)
   if (crew.available(s, p.seated) && (code === 'KeyT' || code === 'KeyK')) {
     if (code === 'KeyT' ? crew.swap(s) : crew.assign(s)) {
@@ -616,7 +635,7 @@ function hud() {
   const { objective, key: code, hint, metres } = guidance()
   const done = s.phase === 'done'
   const person = view()
-  const inCab = p.seated && !p.busy && !done && !crew.manual
+  const inCab = p.seated && !p.busy && !done && !crew.manual && s.phase !== 'transfer'
   const driving = inCab && !s.signalling
   const walking = (!p.seated || crew.manual) && !person.busy && !person.outside && !done
   el('crew').hidden = !(!person.busy && !done && crew.available(s, p.seated) && !crew.auto)
@@ -645,7 +664,7 @@ function hud() {
   el('inspect').hidden = crew.auto || !walking || !task || !person.near(task, s)
   const dest = task ?? 'ladder'
   world.waypoint(
-    walking && !crew.auto && (!crew.manual || !!wagonWork(s)) && !person.near(dest, s)
+    walking && s.phase !== 'throw' && !crew.auto && (!crew.manual || !!wagonWork(s)) && !person.near(dest, s)
       ? person.destination(dest, s)
       : undefined,
   )
@@ -654,7 +673,18 @@ function hud() {
   if (inCab) {
     fill(el('amount'), Math.round(100 * s.brake) + '%')
     el('points').setAttribute('aria-pressed', String(p.points))
-    fill(el('points'), p.crossing ? 'Cab' : p.points ? 'Frog' : collecting(s) ? 'Points J3' : 'Points J')
+    fill(
+      el('points'),
+      p.crossing
+        ? 'Cab'
+        : p.points
+          ? 'Frog'
+          : atLocalPoints(s)
+            ? 'Points I1'
+            : collecting(s)
+              ? 'Points J3'
+              : 'Points J',
+    )
     for (const [i, id] of ['left', 'desk', 'right'].entries())
       el(id).setAttribute('aria-pressed', String(Math.sign(p.stance) === p.viewSide(i - 1)))
     fill(el('speed'), (Math.abs(s.v) * 3.6).toFixed(1))
@@ -687,15 +717,17 @@ function frame(time: number) {
       accumulated -= STEP
     }
     if (phase !== s.phase) {
+      if (s.phase === 'transfer' || s.phase === 'done') p.points = p.crossing = p.buffers = false
       if (s.phase === 'done') {
-        p.points = p.crossing = p.buffers = false
-        if (!servicing(s)) note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
+        if (!servicing(s) && !oilJob(s))
+          note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
         sound.tone(780, 0.21)
       }
       if (s.phase === 'shove' || s.phase === 'assemble') {
-        note((collecting(s) ? 'Track 3' : 'Route W') + ' set. Check the signal.')
+        note((collecting(s) ? 'Track 3' : oilJob(s) ? 'Works lead' : 'Route W') + ' set. Check the signal.')
         sound.tone(780, 0.18)
       }
+      if (s.phase === 'pump') note('I1 set for L. Horizontal bar.')
       if (s.phase === 'spot' || s.phase === 'neck') note('Road clear. Gate open.')
       save()
     }

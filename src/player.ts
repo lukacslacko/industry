@@ -1,6 +1,11 @@
 import * as T from 'three'
 import {
   stepZ,
+  atLocalPoints,
+  I1,
+  PUMP,
+  oilJob,
+  atPump,
   releaseRoad,
   atStage,
   servicing,
@@ -26,9 +31,11 @@ import {
 import { frog } from './points'
 const PI = Math.PI
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
-export type Work = 'couple' | 'release' | 'gate' | 'secure' | 'split' | 'join' | 'reopen'
+export type Work = 'couple' | 'release' | 'gate' | 'secure' | 'split' | 'join' | 'reopen' | 'points'
 export type Destination = Work | 'ladder'
 export function work(s: Sim): Work | null {
+  if (s.phase === 'line') return 'points'
+  if (s.phase === 'pump' && atPump(s)) return s.handbrake ? 'split' : 'secure'
   if (releaseRoad(s)) return 'reopen'
   if (s.phase === 'stage' && atStage(s)) return s.handbrake ? 'split' : 'secure'
   if (s.phase === 'approach' && contact(s)) return s.coupled ? 'release' : 'couple'
@@ -135,6 +142,7 @@ export class Player {
   // ladder animation can move the driver without a walking input.
   destination(action: Destination, s: Sim) {
     const side = this.side(s)
+    if (action === 'points') return v(-15.41, eye, track(I1).z - 0.42)
     if (action === 'ladder') return point(this.engine, side * 2.56, eye, stepZ)
     if (action === 'gate' || action === 'reopen') {
       const pickup = collecting(s) !== (action === 'reopen')
@@ -157,6 +165,7 @@ export class Player {
     if (this.near(action, s)) {
       if (action === 'gate' || action === 'reopen')
         target.set(-15.123, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
+      else if (action === 'points') target.set(-16.77, 0.85, track(I1).z + 1.13)
       else if (action === 'ladder') target.copy(point(this.engine, this.side(s) * 1.44, 1.63, stepZ))
       else {
         this.inspect = action === 'join' || action === 'split' || action === 'couple'
@@ -211,6 +220,7 @@ export class Player {
     const foot = this.destination('ladder', s)
     return (
       stopped(s) &&
+      s.phase !== 'transfer' &&
       s.phase !== 'setting' &&
       Math.abs(foot.z - roadZ) > 5.66 &&
       Math.abs(foot.z - cabinetZ(true)) > 0.7 &&
@@ -325,6 +335,13 @@ export class Player {
       c.position.copy(point(model, side * 2.11, 2.38, z - end * 0.59))
       c.lookAt(point(model, 0.24 * side, 0.94, z + end * 0.32))
       fov = 69
+    } else if (this.points && atLocalPoints(s)) {
+      const o = track(I1)
+      const z = o.z + (this.crossing ? frog(false) : 0)
+      const x = o.x - (this.crossing ? 0.752 : 0)
+      c.position.set(x + (this.crossing ? 0 : 1.56), 3.5, z - (this.crossing ? 2.24 : 3.21))
+      c.lookAt(x, 0, z + (this.crossing ? 0 : 1.38))
+      fov = this.crossing ? 46 : 52
     } else if (this.crossing) {
       const z = (collecting(s) ? J3 : 0) + frog(false)
       const x = collecting(s) ? 0.752 : -0.752
@@ -336,6 +353,16 @@ export class Player {
       c.position.set(collecting(s) ? -1.52 : 1.52, 3.1, z - 3.07)
       c.lookAt(0, 0, z + 1.38)
       fov = 48
+    } else if (this.outside && oilJob(s) && (s.phase === 'transfer' || s.phase === 'done')) {
+      const o = track(PUMP, 'oil')
+      const d = 7.85 * this.zoom
+      c.position.set(
+        o.x + 3 + Math.sin(this.orbit + 0.31) * d,
+        3.91 + this.elevation * 2.4,
+        o.z - Math.cos(this.orbit + 0.31) * d,
+      )
+      c.lookAt(o.x + 2.88, 1.87, o.z + 0.29)
+      fov = 57
     } else if (this.outside && s.phase === 'done' && s.job === 'delivery') {
       const z = track(s.car).z
       const d = 6.1 * this.zoom
@@ -441,7 +468,7 @@ export class Player {
 
   private walkable(p: T.Vector3, s: Sim) {
     if (this.pos.z < roadZ ? p.z >= roadZ - 4.74 : p.z <= roadZ + 4.74) return false
-    if (p.x > 9.1 || p.x < -22.42 || p.distanceTo(this.engine.position) > 42) return false
+    if (p.x > 9.1 || p.x < (p.z > 122 ? -39.5 : -22.42) || p.distanceTo(this.engine.position) > 42) return false
     if (Math.abs(p.z - roadZ - 11.41) < 0.32 && Math.abs(p.x + 18) > 3.05 && p.x < -3.7) return false
     if (
       Math.abs(p.z - SHED - 10.63) < 0.36 &&
@@ -451,7 +478,8 @@ export class Player {
       return false
     if (p.z < -95.4 || (p.z < -73.5 && Math.abs(p.x) > 4.22 && Math.abs(p.x) < 5.12)) return false
     if (p.z < -11.8 && p.x < -10.25) return false
-    if ((p.z > 82 && p.x < -19.71) || (p.z > 80 && p.x > -14.36 && p.x < -6.67)) return false
+    if ((p.z > 82 && p.z < 122 && p.x < -19.71) || (p.z > 80 && p.x > -14.36 && p.x < -6.67)) return false
+    if (p.z > 180 && (p.x < -38.3 || (p.x > -32.67 && p.x < -18.85))) return false
     for (const pickup of [false, true])
       if (Math.abs(p.x + 15.123) < 0.57 && Math.abs(p.z - cabinetZ(pickup)) < 0.47) return false
     return ![this.engine, this.wagon, this.tank].some((m) => {

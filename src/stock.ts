@@ -335,6 +335,15 @@ export function crate(m: Model, x: number, y: number, z: number) {
   }
   for (const side of [-1, 0, 1]) m.box(0x91512d, x + side * 0.429, y + 0.048, z, 0.112, 0.096, 1)
 }
+function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
+  const handwheel = child(m, a * 1.55, 1.043, -4.69)
+  handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
+  for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
+  handwheel.cyl(steel, 0, 0, 0, 0.04, 0.064, 'x')
+  handwheel.cyl(black, a * 0.044, 0.192, 0, 0.022, 0.098, 'x')
+  m.cyl(iron, a * 1.433, 1.043, -4.69, 0.061, 0.202, 'x')
+  handwheels.push(handwheel.finish())
+}
 export function boxcar() {
   const links: Model[] = [],
     handwheels: Model[] = []
@@ -362,13 +371,7 @@ export function boxcar() {
     for (const h of [1.36, 3.766]) m.box(0x673223, a * 1.495, h, 0, 0.122, 0.114, 11.186)
     label(m, 'B17', a * 1.563, 2.965, 4.541, 1.269, 0.514, (a * PI) / 2, '#673125')
     label(m, '21 55   150  0417-8', a * 1.559, 1.74, 4.541, 1.69, 0.193, (a * PI) / 2, '#673125')
-    const handwheel = child(m, a * 1.55, 1.043, -4.69)
-    handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
-    for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
-    handwheel.cyl(steel, 0, 0, 0, 0.04, 0.064, 'x')
-    handwheel.cyl(black, a * 0.044, 0.192, 0, 0.022, 0.098, 'x')
-    m.cyl(iron, a * 1.433, 1.043, -4.69, 0.061, 0.202, 'x')
-    handwheels.push(handwheel.finish())
+    fitHandbrake(m, a, handwheels)
     for (const j of [-1, 1])
       for (let k = 0; k < 2; k++) if (a < 0 || j < 0 || k > 0) crate(m, a * 0.649, 1.394, j * (2.281 + k * 1.234))
   }
@@ -389,7 +392,8 @@ export function boxcar() {
 export function tanker() {
   const m = new Model()
   const links: Model[] = []
-  chassis(m, WAGON, false, links)
+  const wheels = chassis(m, WAGON, false, links),
+    handwheels: Model[] = []
   m.cyl(0xffdea6, 0, 2.635, 0, 1.316, 8.562, 'z', 16)
   for (const a of [-1, 1]) {
     m.part(new T.CylinderGeometry(0.897, 1.316, 0.56, 16), 0xf4cc8e, 0, 2.635, a * 4.559, 1, 1, 1, (a * PI) / 2)
@@ -406,11 +410,16 @@ export function tanker() {
       m.box(steel, 0, 4.697, z, 1.344, 0.057, 0.056)
     }
     m.box(steel, a * 0.658, 4.7, 0, 0.052, 0.041, 2)
+    fitHandbrake(m, a, handwheels)
+    // Side outlet just clear of the central ladder.
+    m.cyl(steel, a * 1.34, 1.415, 1, 0.105, 0.562, 'x')
+    m.cyl(iron, a * 1.615, 1.415, 1, 0.158, 0.091, 'x')
+    m.cyl(yellow, a * 1.667, 1.415, 1, 0.108, 0.038, 'x')
     label(m, 'T21', a * 1.325, 2.63, 1.882, 0.87, 0.373, (a * PI) / 2, '#4a4841')
   }
   m.box(iron, 0, 3.973, 0, 1.389, 0.091, 2.049)
   m.cyl(0xa88e6c, 0, 4.088, 0, 0.392, 0.177)
-  return { m: m.finish(), link: links[0] }
+  return { m: m.finish(), link: links[0], wheels, handwheels }
 }
 export function place(m: T.Object3D, s: number, branch: Route, base: number) {
   const pose = vehiclePose(s, branch, base)
@@ -420,7 +429,7 @@ export function place(m: T.Object3D, s: number, branch: Route, base: number) {
 
 // Resolve each axle at its own chainage. The long body takes the chord,
 // but rolling the axles on that same chord would cut across the flangeways.
-export function roll(stock: ReturnType<typeof engine> | ReturnType<typeof boxcar>, s: number, branch: Route) {
+export function roll(stock: Pick<ReturnType<typeof engine>, 'm' | 'wheels'>, s: number, branch: Route) {
   const yaw = stock.m.rotation.y
   for (const { axle, offset } of stock.wheels) {
     const p = track(s + offset, branch),

@@ -15,7 +15,7 @@
   <div id="top">
     <button id="job" data-key="KeyO" title="Shunting order (O)" aria-label="Shunting order">
       <svg width="26" height="29" viewBox="0 0 26 29"><rect x="4" y="4" width="18" height="22" rx="2"/><path d="M9 4V2h8v4H9zM9 12h8M9 16h8M9 20h5"/></svg>
-      <span><small><span id="orderNumber">Order 07</span><span class="sep">/</span>B17</small><b id="objective">Track 2 → Warehouse W</b></span>
+      <span><small><span id="orderNumber">Order 07</span><span class="sep">/</span><span id="wagonCode">B17</span></small><b id="objective">Track 2 → Warehouse W</b></span>
       <span id="distance" hidden></span>
     </button>
     <nav>
@@ -53,12 +53,12 @@
     <button id="leave" data-key="KeyG">Climb down</button>
   </div>
   <div id="crew" hidden>
-    <div id="aspect" hidden><svg viewBox="0 0 32 26"><path d="M4 24V3" stroke="#fff7e2"/><path d="M5 3h22l-5 7 5 7H5z" fill="currentColor" stroke="none"/></svg><span></span></div>
+    <div id="aspect" hidden><svg viewBox="0 0 32 26"><path d="M4 24V3" stroke="#fff7e2"/><path d="M5 3h22v14H5z" fill="currentColor" stroke="#1f2726"/></svg><span></span></div>
     <button id="swap" data-key="KeyT"></button>
     <button id="assign" data-key="KeyK">K · Send flagman</button>
   </div>
   <div id="flags" hidden>
-    <button data-key="KeyW">Approach</button><button data-key="KeyS">Slow</button><button data-key="Space">Stop</button>
+    <button data-key="KeyW" title="Circle (W)">Approach</button><button data-key="KeyS" title="Sweep low (S)">Slow</button><button data-key="Space" title="Hold high (Space)">Stop</button>
   </div>
   <div id="windows" hidden>
     <button id="park" data-key="KeyP" title="Engine handbrake (P)">Handbrake</button>

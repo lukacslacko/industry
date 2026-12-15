@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { liquidDepot } from './depot'
 import { flagman } from './flagman'
 import { shed } from './shed'
 import { desk } from './desk'
@@ -7,7 +8,7 @@ import { railways } from './rails'
 import { street } from './street'
 import { grounds } from './world'
 import { engine, boxcar, tanker, place, roll } from './stock'
-import { Sim, route, TANKER, WAGON } from './sim'
+import { Sim, oilJob, route, TANKER, WAGON } from './sim'
 
 export function build(canvas: HTMLCanvasElement) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -64,7 +65,8 @@ export function build(canvas: HTMLCanvasElement) {
   car.m.add(tailHose)
   scene.add(loco.m, car.m, tank.m)
   landscape(scene)
-  const depot = shed(scene)
+  const depot = shed(scene),
+    oil = liquidDepot(scene)
   const switches = railways(scene)
   const dock = grounds(scene),
     traffic = street(scene)
@@ -83,9 +85,13 @@ export function build(canvas: HTMLCanvasElement) {
   function update(s: Sim) {
     const branch = route(s)
     place(loco.m, s.s, branch, 2.93)
-    place(car.m, s.car, branch, 3.75)
+    const active = oilJob(s) ? tank : car
+    const parked = oilJob(s) ? car : tank
+    place(active.m, s.car, branch, 3.75)
+    place(parked.m, TANKER, 'three', 3.75)
     roll(loco, s.s, branch)
-    roll(car, s.car, branch)
+    roll(active, s.car, branch)
+    roll(parked, TANKER, 'three')
     const dt = lastJob !== s.job || s.elapsed <= 0 || s.elapsed < last ? 1 : s.elapsed - last
     lastJob = s.job
     last = s.elapsed
@@ -94,18 +100,20 @@ export function build(canvas: HTMLCanvasElement) {
     loco.link.rotation.x = step(loco.link.rotation.x, s.coupled ? -Math.PI / 2 : 0, 5)
     loco.hose.visible = s.coupled
     car.tail.rotation.x = step(car.tail.rotation.x, s.joined ? -Math.PI / 2 : 0, 5)
-    tank.link.position.x = s.joined ? 0.14 : 0
+    parked.link.position.x = s.joined ? 0.14 : 0
     tailHose.visible = s.joined
-    car.link.position.x = s.coupled ? 0.14 : 0
-    car.handwheels.forEach((w) => (w.rotation.x = step(w.rotation.x, s.handbrake ? 0 : 7.78, 14)))
+    active.link.position.x = s.coupled ? 0.14 : 0
+    parked.handwheels.forEach((w) => (w.rotation.x = 0))
+    active.handwheels.forEach((w) => (w.rotation.x = step(w.rotation.x, s.handbrake ? 0 : 7.78, 14)))
     car.door.position.z = -3.13 * s.door
     loco.lights(s.battery)
     controls.update(s)
     switches(s)
     depot(s)
+    oil(s)
     dock(s)
     traffic(s)
-    const focus = s.phase === 'done' && s.job !== 'shed' ? car.m : loco.m
+    const focus = (s.phase === 'done' || s.phase === 'transfer') && s.job !== 'shed' ? active.m : loco.m
     light(focus.position.x, focus.position.z)
   }
   function cabDoor(side: number, amount: number, head: number) {

@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  PUMP,
+  I1,
+  atPump,
+  transferState,
+  releaseRoad,
   park,
   ignition,
   atStage,
@@ -56,6 +61,7 @@ import {
   gauge,
   headWidth,
   throwDistance,
+  localPoint,
   turnouts,
 } from '../src/points'
 
@@ -450,4 +456,87 @@ test('each signal faces the approaching driver on the right, including the curve
   depot.s = STAGE
   depot.phase = 'withdraw'
   assert.deepEqual(lit(depot), ['T2', 'S'])
+})
+
+test('10 needs a road release and a full local throw before T21 can reach L', () => {
+  const s = initial('oil')
+  assert.ok(radio(s))
+  drive(s, () => contact(s))
+  assert.ok(groundAction(s) && groundAction(s))
+  assert.ok(heads.find((h) => h.code === 'T2')!.clear(s))
+  drive(s, () => inZone(s))
+  assert.ok(radio(s))
+  until(s, () => s.phase === 'shove')
+  assert.ok(heads.find((h) => h.code === 'J')!.clear(s))
+  drive(s, () => inZone(s))
+  assert.ok(groundAction(s))
+  until(s, () => s.phase === 'spot')
+  drive(s, () => releaseRoad(s))
+  assert.ok(s.heldRoad && s.coupled)
+  assert.ok(groundAction(s) && !s.heldRoad)
+  assert.equal(s.phase, 'line')
+  assert.equal(alignment(s, localPoint), 0)
+  const at = s.s
+  assert.ok(!setPower(s, 1) && !radio(s))
+  assert.ok(groundAction(s))
+  until(s, () => s.timer >= 0.8)
+  assert.ok(Math.abs(alignment(s, localPoint) - 0.5) < 0.02)
+  assert.ok(!setPower(s, 3) && !groundAction(s))
+  until(s, () => s.phase === 'pump')
+  assert.equal(alignment(s, localPoint), 1)
+  assert.equal(s.s, at)
+  assert.equal(route(s), 'oil')
+  assert.deepEqual(track(s.car, 'oil'), track(s.car, true))
+  drive(s, () => atPump(s))
+  assert.ok(atPump(s))
+  assert.ok(groundAction(s) && !setPower(s, 2) && groundAction(s))
+  assert.equal(s.phase, 'withdraw')
+  const atL = s.car
+  assert.ok(!s.coupled && s.handbrake && !s.door)
+  assert.equal(transferState(s).hose, 0)
+  drive(s, () => inZone(s))
+  until(s, () => s.phase === 'transfer')
+  assert.ok(!canMove(s) && !setPower(s, 2) && !groundAction(s))
+  until(s, () => s.timer >= 2.25)
+  assert.equal(transferState(s).tonnes, 0)
+  until(s, () => s.timer >= 9)
+  assert.equal(transferState(s).hose, 1)
+  assert.ok(Math.abs(transferState(s).tonnes - 12) < 0.05)
+  const resume: Sim = JSON.parse(JSON.stringify(s))
+  for (const job of [s, resume]) {
+    until(job, () => job.phase === 'done')
+    assert.equal(transferState(job).tonnes, 24)
+    assert.equal(transferState(job).hose, 0)
+    assert.ok(!job.heldRoad && !job.door && job.handbrake && !job.coupled)
+    assert.equal(job.holds, 0)
+    assert.equal(job.car, atL)
+  }
+  assert.deepEqual(resume, s)
+})
+test('I1 diverges at the end of the common lead and straightens before the pump', () => {
+  const origin = track(I1, true)
+  for (let d = 0; d < 85; d += 0.5) {
+    for (const offset of [0, gauge, -gauge]) {
+      const p = track(I1 + d, 'oil', offset),
+        local = track(d, true, offset)
+      assert.equal(p.x, origin.x + local.x)
+      assert.equal(p.z, origin.z + local.z)
+      assert.equal(p.yaw, local.yaw)
+    }
+  }
+  assert.equal(track(PUMP - LINK - 6, 'oil').yaw, 0)
+  assert.equal(track(PUMP, 'oil').x, -36)
+})
+test('an overrun at L can be corrected before handover', () => {
+  const s: Sim = {
+    ...initial('oil'),
+    phase: 'pump',
+    s: PUMP - LINK + 3,
+    car: PUMP + 3,
+    coupled: true,
+    handbrake: false,
+  }
+  assert.ok(!groundAction(s))
+  drive(s, () => atPump(s), 1)
+  assert.ok(groundAction(s) && s.handbrake)
 })

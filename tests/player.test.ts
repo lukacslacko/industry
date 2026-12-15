@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
-import { Crew } from '../src/crew'
+import { guide } from '../src/guidance'
+import { Crew, flagPose } from '../src/crew'
 import {
   RETURN_CLEAR,
+  PUMP,
   DOCK,
   initial,
   Sim,
@@ -295,4 +297,81 @@ test('after releasing the road the driver can assign dock work without leaving t
   assert.ok(s.handbrake && !s.coupled && !s.heldRoad && !team.auto)
   assert.deepEqual(team.view(p, s).pos, cabinet)
   walk('ladder')
+})
+
+test('a single flag traces a circle, sweeps low or stays still above the head', () => {
+  const stop = flagPose('stop', 0),
+    sweeps = []
+  for (let i = 0; i < 48; i++) {
+    const t = i / 12
+    const high = flagPose('stop', t),
+      sweep = flagPose('slow', t),
+      circle = flagPose('approach', t)
+    assert.deepEqual(high, stop)
+    assert.ok(high.y > 0.55 && sweep.y < -0.25)
+    sweeps.push(sweep.x)
+    assert.ok(Math.abs(Math.hypot(circle.x - 0.38, circle.y) - 0.238) < 1e-6)
+    for (const p of [high, sweep, circle]) assert.ok(Math.hypot(p.x, p.y) < 0.64)
+  }
+  assert.ok(Math.max(...sweeps) - Math.min(...sweeps) > 0.36)
+})
+test('the driver can walk from the release cabinet to I1 and back, and work T21 at L', () => {
+  for (const d of [-1.19, 0, 1.19]) {
+    const s: Sim = {
+      ...initial('oil'),
+      phase: 'spot',
+      s: SPOT + d,
+      car: DOCK + d,
+      heldRoad: true,
+      handbrake: false,
+      coupled: true,
+    }
+    const { p, climbDown, walk } = crew(s)
+    climbDown()
+    walk('reopen')
+    assert.ok(p.operate(s) && !s.heldRoad)
+    assert.ok(!new Crew(crew(s).p).assign(s) && !p.operate(s))
+    walk('points')
+    assert.ok(p.operate(s))
+    s.phase = 'pump'
+    walk('ladder')
+    s.s = PUMP - LINK + d
+    s.car = PUMP + d
+    const driver = crew(s)
+    driver.climbDown()
+    driver.walk('secure')
+    assert.ok(driver.p.operate(s))
+    driver.walk('split')
+    assert.ok(driver.p.operate(s))
+    driver.walk('ladder')
+  }
+})
+
+test('flag prompts match the remaining gap from both the step and the cab', () => {
+  const s: Sim = {
+    ...initial('collection'),
+    phase: 'assemble',
+    s: ASSEMBLY - 80,
+    car: ASSEMBLY - 80 + LINK,
+    coupled: true,
+    handbrake: false,
+    brake: 0,
+    v: 0.7,
+    power: 1,
+    signalling: true,
+    flag: 'approach',
+  }
+  const { p } = crew(s)
+  p.board(s, true)
+  assert.equal(guide(s, p).key, '')
+  s.s = ASSEMBLY - 11
+  s.car = s.s + LINK
+  assert.equal(guide(s, p).key, 'KeyS')
+  s.flag = 'slow'
+  assert.equal(guide(s, p).key, '')
+  s.s = ASSEMBLY - 0.3
+  s.car = s.s + LINK
+  assert.equal(guide(s, p).hint, 'Signal stop')
+  s.signalling = false
+  assert.equal(guide(s, p).hint, 'Brake to a stop')
 })

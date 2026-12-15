@@ -299,7 +299,7 @@ export function grounds(scene: T.Scene) {
   sawmill(scene, -38, 41, 4)
   sawmill(scene, -10.51, 89, 1)
   sawmill(scene, -36, -18, 5)
-  sawmill(scene, -5, 147, 6)
+  sawmill(scene, -9, 147, 2)
   chimney(scene, -11, 104, 30)
   chimney(scene, -39, 51, 38)
   tanks(scene, -11, 119)
@@ -336,6 +336,7 @@ export function grounds(scene: T.Scene) {
   // A gravel footpath from the warehouse to the crossing cabinet.
   m.box(0xbaaa8c, -15.384, -0.224, 90.05, 1.66, 0.137, 24.1)
   for (let i = 0; i < 12; i++) m.box(0x99866e, -15.384, -0.15, 79.1 + 2 * i, 1.653, 0.015, 0.025)
+  m.box(0xbdae94, -15.384, -0.226, 114.5, 1.66, 0.136, 24.8)
   // The row of poplars and wire fence continue beyond the neck.
   for (let i = 0; i < 26; i++) {
     const z = -12 - i * 2.75

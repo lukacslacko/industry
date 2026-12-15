@@ -161,9 +161,14 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 #crew button+#assign,#flags button+button{border-left:1px solid #fff3}
 #aspect{display:flex;gap:6px;align-items:center;min-width:104px;padding:6px 11px;border-right:1px solid #fff3}
 #aspect svg{width:25px}
-#aspect[data-flag=approach]{color:#56eea9}
-#aspect[data-flag=slow],#swap{color:var(--gold)}
-#aspect[data-flag=stop]{color:#ff8b79}
+#aspect,#swap{color:var(--gold)}
+#aspect svg{overflow:visible}
+#aspect[data-flag=approach] svg{animation:circle-flag 1.59s linear infinite}
+#aspect[data-flag=slow] svg{animation:sweep-flag 1.7s ease-in-out infinite}
+#aspect[data-flag=stop] svg{transform:translateY(-5px)}
+@keyframes circle-flag{from{transform:rotate(0) translateX(-4px) rotate(0)}to{transform:rotate(360deg) translateX(-4px) rotate(-360deg)}}
+@keyframes sweep-flag{0%,100%{transform:translate(-5px,4px) rotate(45deg)}50%{transform:translate(5px,4px) rotate(45deg)}}
+@media(prefers-reduced-motion:reduce){#aspect[data-flag] svg{animation:none}}
 #flags{left:auto;right:var(--pad);top:auto;bottom:calc(var(--pad) + 6px)}
 #flags button{padding:14px 17px}
 #flags button:last-child{background:#b83a24}
@@ -174,12 +179,13 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 #panel.rules .head{position:sticky;top:-24px;background:var(--paper);padding-top:10px}
 #panel.rules footer{position:sticky;bottom:-24px;background:var(--paper);padding:12px 0}
 #panel.rules #content p{margin:8px 0 14px}
-#panel.rules #content p:first-child{font-size:13px;color:#4a5554}
+#panel.rules #content a{display:inline-block;color:#105e4d;font-weight:700;text-underline-offset:3px;padding:4px 0}
+#panel.rules #content p:first-of-type{font-size:13px;color:#4a5554}
 #panel.rules #content p:has(.swatch){display:flex;align-items:center;gap:10px}
 .swatch{display:block;flex:none;width:24px;height:24px;border-radius:5px;background:#183336}
 .swatch.red{background:radial-gradient(circle,#ff3626 30%,#173032 33%)}
 .swatch.rail{background:linear-gradient(90deg,#173032 42%,#fff7de 42% 58%,#173032 58%)}
-.swatch.flag{background:linear-gradient(#18b276 0 33%,#ffd050 33% 67%,#e63525 67%);border:2px solid #173032}
+.swatch.flag{background:linear-gradient(#19292b 0 10%,#ffcd19 10% 90%,#19292b 90%);border:2px solid #173032}
 @media(max-width:940px){#crew{top:calc(var(--pad) + 78px);flex-direction:column;align-items:stretch}#crew button,#aspect{font-size:12px;padding:8px 11px}#notice{top:42%;max-width:56vw}}
 @media(max-width:810px){#bottom:has(#instruments:not([hidden])) #action{bottom:66px}#drive button{width:33px}#drive button.level{width:26px}#drive button.stop{min-width:85px;font-size:13px}#look button{padding:8px;font-size:12px}}
 @media(max-height:810px){#panel.rules .head{top:-17px}#panel.rules footer{bottom:-17px}}

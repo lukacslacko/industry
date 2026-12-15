@@ -1,5 +1,5 @@
 // Distance in metres along the route increases towards the works.
-// The three routes share a common reversing neck up to J3.
+// The station routes share a common reversing neck up to J3.
 export const ENGINE = 11.6,
   WAGON = 12.4,
   LINK = (ENGINE + WAGON) / 2
@@ -26,10 +26,20 @@ function bend(start: number, offset: number) {
 const works = bend(0, -18)
 const departure = bend(J3, 5.45)
 export const curveEnd = works.arc * 2
-export type Route = boolean | 'three'
+// I1 lies beyond the warehouse. Its diverging road repeats the geometry
+// of J in a local frame so the two sets of blades and crossings match.
+export const I1 = 125,
+  PUMP = 208,
+  OIL_LOAD = 24
+export type Route = boolean | 'three' | 'oil'
 
 /** One alignment for railheads, sleepers, axles and clearances. */
-export function track(s: number, branch: Route = true, side = 0) {
+export function track(s: number, branch: Route = true, side = 0): { x: number; z: number; yaw: number } {
+  if (branch === 'oil' && s > I1) {
+    const origin = track(I1)
+    const p = track(s - I1, true, side)
+    return { x: origin.x + p.x, z: origin.z + p.z, yaw: p.yaw }
+  }
   let x = 0,
     z = s,
     yaw = 0
@@ -65,9 +75,13 @@ export const cabinetZ = (pickup: boolean) => roadZ + (pickup ? 13.6 : -6.211)
 export const SHED = -84,
   STAGE = 36,
   STANDING = 28
-export type Job = 'delivery' | 'collection' | 'shed'
+export type Job = 'delivery' | 'collection' | 'shed' | 'oil'
 export type Flag = 'approach' | 'slow' | 'stop'
 export type Phase =
+  | 'line'
+  | 'throw'
+  | 'pump'
+  | 'transfer'
   | 'cold'
   | 'stage'
   | 'shutdown'
@@ -115,6 +129,23 @@ export function initial(job: Job = 'delivery') {
     traffic: [-58, 28, -103],
   }
 }
+export const oilJob = (s: Sim) => s.job === 'oil'
+export const wagonCode = (s: Sim) => (oilJob(s) ? 'T21' : 'B17')
+export const atPump = (s: Sim) => Math.abs(s.car - PUMP) <= TOLERANCE
+export const toPump = (s: Sim) => oilJob(s) && ['pump', 'withdraw', 'transfer', 'done'].includes(s.phase)
+export const atLocalPoints = (s: Sim) =>
+  oilJob(s) && ['line', 'throw', 'pump', 'withdraw', 'transfer', 'done'].includes(s.phase)
+// The depot connects, transfers a batch, then stows the hose. The timer
+// is part of the saved job. Reloading cannot transfer the same batch twice.
+export const TRANSFER_END = 18
+export function transferState(s: Sim) {
+  const time = !oilJob(s) ? 0 : s.phase === 'done' ? TRANSFER_END : s.phase === 'transfer' ? s.timer : 0
+  return {
+    time,
+    hose: clamp(Math.min((time - 1.5) / 1.5, (16.5 - time) / 1.5), 0, 1),
+    tonnes: OIL_LOAD * clamp((time - 3) / 12, 0, 1),
+  }
+}
 export const servicing = (s: Sim) => s.job === 'shed'
 export const collecting = (s: Sim) => s.job === 'collection'
 export const onThree = (s: Sim) => collecting(s) && ['assemble', 'withdraw', 'done'].includes(s.phase)
@@ -123,8 +154,8 @@ export const onBranch = (s: Sim) =>
     ? false
     : collecting(s)
       ? !onThree(s)
-      : ['shove', 'protect', 'spot', 'withdraw', 'done'].includes(s.phase)
-export const route = (s: Sim): Route => (onThree(s) ? 'three' : onBranch(s))
+      : ['shove', 'protect', 'spot', 'withdraw', 'done'].includes(s.phase) || atLocalPoints(s)
+export const route = (s: Sim): Route => (toPump(s) ? 'oil' : onThree(s) ? 'three' : onBranch(s))
 export const stopped = (s: Sim) => s.v === 0 && (s.brake >= 0.5 || s.parked) && !s.power
 export const contact = (s: Sim) => Math.abs(s.s + LINK - s.car) < 0.0001
 export const atTanker = (s: Sim) => Math.abs(s.car + WAGON - TANKER) < 0.0001
@@ -133,7 +164,19 @@ export const canMove = (s: Sim) =>
   !s.parked &&
   s.running &&
   s.air >= 1 &&
-  !['cold', 'shutdown', 'request', 'returnGate', 'neck', 'setting', 'protect', 'done'].includes(s.phase) &&
+  ![
+    'line',
+    'throw',
+    'transfer',
+    'cold',
+    'shutdown',
+    'request',
+    'returnGate',
+    'neck',
+    'setting',
+    'protect',
+    'done',
+  ].includes(s.phase) &&
   !(s.coupled && (s.handbrake || s.joined))
 export const atStage = (s: Sim) => Math.abs(s.s - STAGE) <= TOLERANCE
 export const atShed = (s: Sim) => Math.abs(s.s - SHED) <= 1.6
@@ -142,7 +185,8 @@ export const releaseRoad = (s: Sim) =>
   s.heldRoad && (returningRoad(s) ? s.s <= RETURN_CLEAR : s.phase === 'spot' && aligned(s) && s.s > ROAD_CLEAR)
 export const endClear = (s: Sim) => s.s <= CLEAR + (collecting(s) ? J3 : 0)
 export const atCrossing = (s: Sim) => s.s >= STOP_LINE - 10
-const withdrawn = (s: Sim) => (servicing(s) ? atShed(s) : s.s <= (collecting(s) ? J3 - 10 : 85))
+const withdrawn = (s: Sim) =>
+  oilJob(s) ? s.s <= PUMP - 24 : servicing(s) ? atShed(s) : s.s <= (collecting(s) ? J3 - 10 : 85)
 
 export function target(s: Sim) {
   switch (s.phase) {
@@ -162,8 +206,10 @@ export function target(s: Sim) {
       return SPOT
     case 'assemble':
       return ASSEMBLY
+    case 'pump':
+      return PUMP - LINK
     case 'withdraw':
-      return servicing(s) ? SHED : collecting(s) ? J3 - 13 : 83
+      return oilJob(s) ? PUMP - 27 : servicing(s) ? SHED : collecting(s) ? J3 - 13 : 83
     default:
       return s.s
   }
@@ -176,7 +222,7 @@ export function direction(s: Sim) {
     return s.phase === 'withdraw' ? 1 : -1
   return ['draw', 'withdraw', 'neck', 'returnGate'].includes(s.phase) ||
     (s.phase === 'protect' && collecting(s)) ||
-    (s.phase === 'spot' && s.s > SPOT + TOLERANCE)
+    ((s.phase === 'spot' || s.phase === 'pump') && s.s > target(s) + TOLERANCE)
     ? -1
     : 1
 }
@@ -187,6 +233,7 @@ export function inZone(s: Sim) {
     (s.phase === 'draw' && !s.heldRoad && endClear(s)) ||
     (s.phase === 'shove' && atCrossing(s)) ||
     (s.phase === 'spot' && aligned(s)) ||
+    (s.phase === 'pump' && atPump(s)) ||
     (s.phase === 'assemble' && atTanker(s)) ||
     (s.phase === 'withdraw' && withdrawn(s))
   )
@@ -221,6 +268,10 @@ export function groundAction(s: Sim) {
   if (!stopped(s)) return false
   if (releaseRoad(s)) {
     s.heldRoad = false
+    if (oilJob(s)) s.phase = 'line'
+    s.timer = 0
+  } else if (s.phase === 'line' && oilJob(s) && !s.heldRoad && s.car + WAGON / 2 < I1) {
+    s.phase = 'throw'
     s.timer = 0
   } else if (s.phase === 'approach' && contact(s)) {
     if (!s.coupled) s.coupled = true
@@ -234,7 +285,8 @@ export function groundAction(s: Sim) {
     s.heldRoad = true
   } else if (
     (s.phase === 'stage' && atStage(s)) ||
-    (s.phase === 'spot' && aligned(s)) ||
+    (s.phase === 'spot' && aligned(s) && !oilJob(s)) ||
+    (s.phase === 'pump' && atPump(s)) ||
     (s.phase === 'assemble' && atTanker(s))
   ) {
     if (s.phase === 'assemble' && !s.joined) s.joined = true
@@ -253,7 +305,8 @@ export function speedLimit(s: Sim) {
   if (s.phase === 'withdraw' && !collecting(s)) return 6
   if (s.phase === 'assemble' && s.signalling && s.flag === 'slow') return 2.5
   if (s.phase === 'assemble') return clamp(3 + (ASSEMBLY - s.s - 6) * 0.61, 3, LIMIT)
-  if (s.phase === 'spot') return clamp(2.5 + (Math.abs(s.s - SPOT) - 4) * 0.55, 2.5, LIMIT)
+  if (s.phase === 'spot' || s.phase === 'pump')
+    return clamp(2.5 + (Math.abs(s.s - target(s)) - 4) * 0.55, 2.5, LIMIT)
   if (['shove', 'draw', 'withdraw'].includes(s.phase)) return clamp(6 + Math.abs(s.s - target(s)) * 0.5, 6, LIMIT)
   return LIMIT
 }
@@ -285,10 +338,12 @@ export function ignition(s: Sim) {
   return true
 }
 
-export function indication(s: Sim): Flag {
-  if (s.signalling) return s.flag
+export function requestedFlag(s: Sim): Flag {
   const gap = ASSEMBLY - s.s
   return atTanker(s) || (gap <= 0.35 && s.v > 0.15) ? 'stop' : gap <= 11 ? 'slow' : 'approach'
+}
+export function indication(s: Sim): Flag {
+  return s.signalling ? s.flag : requestedFlag(s)
 }
 export function giveFlag(s: Sim, flag: Flag) {
   if (!s.signalling || s.phase !== 'assemble' || (flag !== 'stop' && (atTanker(s) || !canMove(s)))) return false
@@ -321,6 +376,14 @@ export function tick(s: Sim) {
   const roadClear = s.traffic.every((x, i) => Math.abs(x + 18) > 4.8 + lengths[i] / 2)
 
   const pickup = collecting(s)
+  if (s.phase === 'throw' && s.timer >= 1.6) s.phase = 'pump'
+  if (s.phase === 'transfer') {
+    if (s.timer >= TRANSFER_END) {
+      s.phase = 'done'
+      s.timer = 0
+    }
+    return
+  }
   if (s.phase === 'setting' && s.timer >= 2.2) s.phase = pickup ? 'assemble' : 'shove'
   if (s.phase === 'protect' && roadClear && s.timer >= 2.8) s.phase = pickup ? 'neck' : 'spot'
   if (s.starter > 0) {
@@ -332,7 +395,7 @@ export function tick(s: Sim) {
   if (s.phase === 'withdraw') {
     if (s.job === 'delivery') s.door = Math.min(1, s.door + STEP * 0.46)
     if (withdrawn(s) && stopped(s)) {
-      s.phase = servicing(s) ? 'shutdown' : 'done'
+      s.phase = oilJob(s) ? 'transfer' : servicing(s) ? 'shutdown' : 'done'
       s.timer = 0
       return
     }
@@ -344,7 +407,7 @@ export function tick(s: Sim) {
   const drag = 0.049 + 0.009 * speed + s.pressure * (s.coupled ? 1.34 : 1.65)
   if (speed > governor) speed = Math.max(governor, speed - STEP * Math.max(0.83, drag))
   else speed = clamp(speed + (traction - drag) * STEP, 0, governor)
-  s.v = speed * s.dir
+  s.v = speed === 0 ? 0 : speed * s.dir
   s.s += s.v * STEP
 
   // Buffer contact and the physical / authority limits take priority over input.
@@ -367,6 +430,10 @@ export function tick(s: Sim) {
   }
   // The crew must stop within walking range of the far cabinet.
   if (returningRoad(s)) lo = RETURN_CLEAR - 6
+  if (atLocalPoints(s)) {
+    lo = s.phase === 'withdraw' ? PUMP - 32 : ROAD_CLEAR
+    hi = s.phase === 'withdraw' ? s.car - LINK : PUMP - LINK + 5
+  }
   if (servicing(s)) {
     lo = s.phase === 'stage' ? STANDING - LINK : SHED - 3
     hi = s.phase === 'stage' ? STAGE + 5 : s.car - LINK

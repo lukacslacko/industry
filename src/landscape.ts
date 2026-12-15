@@ -155,7 +155,14 @@ export function landscape(scene: T.Scene) {
             ? -6
             : j * (4 + ring * 1.9 + Math.sin(angle * 5 + ring) * 1.74 + Math.cos(9 * angle) * 1.16) + rand() * 6
         points.push(
-          v(Math.cos(angle) * dist, h, Math.sin(angle) * dist + 38 - Math.max(0, -Math.sin(angle)) ** 6 * 46),
+          v(
+            Math.cos(angle) * dist,
+            h,
+            Math.sin(angle) * dist +
+              38 +
+              Math.max(0, Math.sin(angle)) ** 4 * 97 -
+              Math.max(0, -Math.sin(angle)) ** 6 * 46,
+          ),
         )
       }
       points.push(points[0])
@@ -181,7 +188,7 @@ export function landscape(scene: T.Scene) {
       choose(leaves),
       r * Math.sin(angle),
       3,
-      r * Math.cos(angle) * 1.72 + 33,
+      r * Math.cos(angle) * 1.72 + 33 + Math.max(0, Math.cos(angle)) ** 4 * 63,
       3 + rand() * 3,
       4 + rand() * 8,
       6,
@@ -199,7 +206,7 @@ export function landscape(scene: T.Scene) {
     }
     for (let i = 0; i < 3; i++) {
       const z = k + i * 8.1 + 2
-      if (z < 55 || z > 133) tree(trees, -28 - rand() * 4, z, 10 + rand() * 9, true)
+      if (z < 55) tree(trees, -28 - rand() * 4, z, 10 + rand() * 9, true)
       if (z < 3 || (z > 49 && Math.abs(z - roadZ) > 7)) tree(trees, 21 + rand() * 7, z, 7 + rand() * 9, true)
       if (z > 44 && z < 141 && Math.abs(z - roadZ) > 7 && Math.abs(z - 89) > 10 && Math.abs(z - 119) > 11)
         tree(trees, z < 60 ? -26.55 : -6.55, z, 8 + rand() * 5, true)

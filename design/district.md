@@ -14,6 +14,8 @@ Use original models, fictional businesses and an invented track layout. The map 
 
 ## Two businesses for the first shift
 
+The [browser game](https://lukacslacko.github.io/industry/play/) splits these deliveries into separate orders. Orders 07 and 08 cover the warehouse. Order 10 covers the oil depot, with an accelerated transfer of 24 t and a stop at W to release the road. The combined shift, limited storage capacity and competing schedules below remain planned.
+
 **Warehouse W.** B17 stops on a straight siding parallel to the high platform. The deck is level with the wagon floor. Centre the sliding door on the platform-facing long side opposite the warehouse bay. Both wagon ends stay closed.
 
 After securement and handover, the crew opens that side door and lays the bridge plate. A forklift crosses at right angles to the rails, taking eight pallets of packaging into storage. Six pallets of prepared goods return through the same door. A waiting truck can delay the last pallet. The crew clears the forklift, stows the plate, secures the door and releases B17. The diesel couples at the end and draws the wagon along the platform.

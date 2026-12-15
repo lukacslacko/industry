@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { child, black, ivory, yellow, iron, v, PI } from './kit'
 import { Sim, indication } from './sim'
-import { Crew, riding } from './crew'
+import { Crew, riding, flagPose } from './crew'
 
 // The boxcar's outer running board is on the +X side. The flag extends
 // past the wagon and moves in the plane seen from the cab.
@@ -32,17 +32,21 @@ export function flagman(scene: T.Scene, wagon: T.Group) {
   grip.box(yellow, -0.019, -0.209, -0.307, 0.131, 0.142, 0.136)
   grip.finish()
   const arm = child(coat, 0.244, 0.492, 0)
-  arm.box(navy, 0.251, 0, 0, 0.538, 0.165, 0.157)
-  arm.box(ivory, 0.307, 0, 0, 0.053, 0.173, 0.163)
-  arm.box(yellow, 0.541, 0, 0, 0.157, 0.14, 0.138)
+  // Two equal segments let the wrist travel in a circle without stretching the sleeve.
+  const reach = 0.32
+  arm.box(navy, 0.16, 0, 0, 0.366, 0.165, 0.157)
+  arm.box(ivory, 0.203, 0, 0, 0.053, 0.173, 0.163)
   arm.finish()
-  const flag = child(arm, 0.544, 0, 0)
+  const forearm = child(arm, reach, 0, 0)
+  forearm.box(navy, 0.149, 0, 0, 0.376, 0.149, 0.152)
+  forearm.box(yellow, reach, 0, 0, 0.157, 0.14, 0.138)
+  forearm.finish()
+  const flag = child(forearm, reach, 0, 0)
   flag.cyl(iron, 0, 0.273, 0, 0.02, 0.865)
-  const cloth = new T.Mesh(new T.BoxGeometry(0.627, 0.461, 0.03), new T.MeshBasicMaterial())
+  const cloth = new T.Mesh(new T.BoxGeometry(0.627, 0.461, 0.03), new T.MeshBasicMaterial({ color: 0xffcd19 }))
   cloth.position.set(0.314, 0.464, 0)
   flag.add(cloth)
-  flag.box(ivory, 0.313, 0.655, 0, 0.63, 0.052, 0.042)
-  flag.box(ivory, 0.313, 0.27, 0, 0.63, 0.052, 0.042)
+  for (const y of [0.66, 0.268]) flag.box(0x202532, 0.313, y, 0, 0.629, 0.038, 0.041)
   flag.finish()
   coat.finish()
   m.finish()
@@ -54,16 +58,13 @@ export function flagman(scene: T.Scene, wagon: T.Group) {
     if (onStep) {
       m.position.set(1.835, 0.573, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
       m.rotation.y = wagon.rotation.y
-      const aspect = indication(s)
-      const wave = Math.sin(s.elapsed * 4.3)
-      arm.rotation.set(
-        0,
-        0,
-        aspect === 'stop' ? 1.31 : aspect === 'slow' ? -0.41 + 0.086 * wave : 0.33 + 0.47 * wave,
-      )
-      flag.rotation.z = -arm.rotation.z + (aspect === 'slow' ? -0.84 : 0)
-      cloth.material.color.setHex(aspect === 'stop' ? 0xff2015 : aspect === 'slow' ? 0xffc216 : 0x00cd6c)
+      const { x, y, tilt } = flagPose(indication(s), s.elapsed)
+      const bend = Math.acos(Math.hypot(x, y) / (2 * reach))
+      arm.rotation.set(0, 0, Math.atan2(y, x) - bend)
+      forearm.rotation.z = 2 * bend
+      flag.rotation.z = tilt - arm.rotation.z - forearm.rotation.z
     } else {
+      forearm.rotation.z = 0
       m.position.copy(crew.person.pos)
       m.position.y = -0.128
       m.rotation.y = crew.person.yaw

@@ -12,7 +12,7 @@ export type Head = {
 }
 const fromShed = (s: Sim) => s.job === 'shed' && s.phase === 'approach'
 const toShed = (s: Sim) => s.job === 'shed' && s.phase === 'withdraw'
-const toW = (s: Sim) => s.job === 'delivery' && s.phase === 'shove'
+const toWorks = (s: Sim) => (s.job === 'delivery' || s.job === 'oil') && s.phase === 'shove'
 export const heads: Head[] = [
   { code: 'D', at: -67, route: false, direction: 1, offset: 2.42, clear: (s) => fromShed(s) && s.s < -61 },
   {
@@ -21,7 +21,7 @@ export const heads: Head[] = [
     route: false,
     direction: 1,
     offset: 2.39,
-    clear: (s) => (fromShed(s) || toW(s) || s.phase === 'assemble') && s.s < J3,
+    clear: (s) => (fromShed(s) || toWorks(s) || s.phase === 'assemble') && s.s < J3,
   },
   {
     code: 'J',
@@ -29,7 +29,7 @@ export const heads: Head[] = [
     route: false,
     direction: 1,
     offset: 2.36,
-    clear: (s) => (fromShed(s) || toW(s)) && s.s < 0,
+    clear: (s) => (fromShed(s) || toWorks(s)) && s.s < 0,
   },
   {
     code: 'T2',
@@ -37,7 +37,7 @@ export const heads: Head[] = [
     route: false,
     direction: -1,
     offset: 2.169,
-    clear: (s) => (toShed(s) || (s.job === 'delivery' && s.phase === 'draw')) && s.s > 3,
+    clear: (s) => (toShed(s) || ((s.job === 'delivery' || s.job === 'oil') && s.phase === 'draw')) && s.s > 3,
   },
   {
     code: 'T3',

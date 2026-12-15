@@ -1,10 +1,27 @@
 import * as T from 'three'
-import { PI, black, iron, steel, ivory, red, choose, child, rand, v, shadow, label, board, Model } from './kit'
+import {
+  PI,
+  black,
+  iron,
+  steel,
+  ivory,
+  red,
+  yellow,
+  choose,
+  child,
+  rand,
+  v,
+  shadow,
+  label,
+  board,
+  Model,
+} from './kit'
 import { heads, placement } from './signals'
-import { track, Sim, CROSSING, J3 } from './sim'
+import { track, Sim, CROSSING, J3, I1, PUMP } from './sim'
 import {
   gauge,
   turnouts,
+  localPoint,
   Turnout,
   bladeLength,
   headWidth,
@@ -35,8 +52,18 @@ function railSegment(m: Model, a: Point, b: Point, w = headWidth) {
 
 // Long timbers under the turnout support both routes. The diverging
 // route only receives its own sleepers once the tracks separate.
-function lineOfWay(parent: T.Object3D, offset: number, start: number, end: number, fork?: Turnout, main = false) {
+function lineOfWay(
+  parent: T.Object3D,
+  offset: number,
+  start: number,
+  end: number,
+  fork?: Turnout,
+  main = false,
+  local = false,
+) {
   const branch = fork?.route ?? false
+  const junctions: readonly Turnout[] = local ? [localPoint] : turnouts
+  const road = local ? -Infinity : roadZ
   for (let k = start; k < end; k += 28) {
     const m = child(parent)
     const stop = Math.min(end, k + 28)
@@ -44,13 +71,13 @@ function lineOfWay(parent: T.Object3D, offset: number, start: number, end: numbe
       const s = k + i * 0.7
       if (s >= stop) break
       const p = track(s, branch, offset)
-      const paved = Math.abs(p.z - roadZ) < 4.25
+      const paved = Math.abs(p.z - road) < 4.25
       const at = (color: number, x: number, y: number, w: number, h: number, d: number) => {
         const o = track(s, branch, offset + x)
         m.box(color, o.x, y, o.z, w, h, d, 0, p.yaw)
       }
       if (paved) continue
-      const t = !branch && !offset ? turnouts.find((t) => s >= t.start && s < t.start + 17) : undefined
+      const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined
       const ext = t ? track(s, t.route).x : 0
       if (!fork || p.z > fork.start + 16.95) {
         at(0x94806b, ext / 2, -0.287, 3.66 + Math.abs(ext), 0.23, 0.821)
@@ -97,7 +124,7 @@ function lineOfWay(parent: T.Object3D, offset: number, start: number, end: numbe
     for (const sign of [-1, 1]) {
       const railPoint = (s: number) => track(s, branch, offset + sign * gauge)
       for (let s = k; s < stop; s += 0.5) {
-        const t = fork ?? (!offset ? turnouts.find((t) => s >= t.start && s < t.start + 17) : undefined)
+        const t = fork ?? (!offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined)
         if (t && sign === (fork ? -t.side : t.side)) {
           const d = s - t.start
           if (d < bladeLength) continue // Supplied by the moving blade
@@ -138,7 +165,7 @@ function crossing(m: Model, t: Turnout) {
   }
 }
 
-function switchGear(scene: T.Scene, t: Turnout) {
+function switchGear(scene: T.Object3D, t: Turnout) {
   const base = child(scene)
   crossing(base, t)
   const x = t.side * 1.79,
@@ -159,12 +186,32 @@ function switchGear(scene: T.Scene, t: Turnout) {
   rods.finish()
   const indicator = child(scene, x, 0.572, z)
   indicator.cyl(iron, 0, -0.216, 0, 0.037, 0.519)
-  indicator.box(black, 0, 0.014, 0, 0.391, 0.388, 0.234)
+  // All four faces must agree. The operator at I1 sees the side while
+  // the driver sees an end, so rotate the bars in their own planes.
+  indicator.box(black, 0, 0.014, 0, 0.391, 0.388, 0.391)
+  const endBars = child(indicator, 0, 0.014),
+    sideBars = child(indicator, 0, 0.014)
   for (const a of [-1, 1]) {
-    indicator.box(ivory, 0, 0.014, a * 0.124, 0.067, 0.291, 0.012)
-    indicator.box(ivory, a * 0.198, 0.014, 0, 0.012, 0.069, 0.201)
+    endBars.box(ivory, 0, 0, a * 0.202, 0.067, 0.291, 0.012)
+    sideBars.box(ivory, a * 0.202, 0, 0, 0.012, 0.291, 0.067)
   }
+  endBars.finish()
+  sideBars.finish()
   indicator.finish()
+  const stand = t.name === 'I1' ? child(scene, 2.05, 0.45, 1.05) : null
+  if (stand) {
+    const mount = child(scene, 2.05, 0, 1.05)
+    mount.box(iron, 0, 0.118, 0, 0.5, 0.57, 1.04)
+    mount.cyl(black, 0, 0.45, 0, 0.172, 0.37, 'x')
+    for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 0.527, 0.074, 1.052)
+    mount.box(iron, 0.52, 0.55, 1.48, 0.071, 1.49, 0.071)
+    board(mount, 'I1', 0.52, 1.384, 1.48, 0.657, 0.423)
+    mount.finish()
+    stand.cyl(yellow, 0, 0.507, 0, 0.042, 1.081)
+    stand.cyl(black, 0, 1.06, 0, 0.059, 0.293)
+    stand.cyl(red, 0, 0.311, 0, 0.162, 0.16, 'x')
+    stand.finish()
+  }
   // Tapered steel blades. Only rebuild the instance transforms when the
   // throw changes. Both heel positions stay fixed throughout the throw.
   const n = 32
@@ -177,7 +224,8 @@ function switchGear(scene: T.Scene, t: Turnout) {
     const progress = alignment(s, t)
     if (progress === previous) return
     previous = progress
-    indicator.rotation.y = (t.side * PI * progress) / 2
+    if (stand) stand.rotation.x = (progress - 0.5) * 1.74
+    endBars.rotation.z = sideBars.rotation.x = (t.side * PI * progress) / 2
     rods.position.x = t.side * throwDistance * (0.5 - progress)
     let index = 0
     for (const curved of [false, true]) {
@@ -228,9 +276,16 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
 export function railways(scene: T.Scene) {
   lineOfWay(scene, 0, -115, 191)
   lineOfWay(scene, 10.91, -146, 193, undefined, true)
-  lineOfWay(scene, 0, 0, 122, turnouts[0])
+  lineOfWay(scene, 0, 0, I1, turnouts[0])
   lineOfWay(scene, 0, J3, 193, turnouts[1])
   const points = turnouts.map((t) => switchGear(scene, t))
+  const origin = track(I1)
+  const industry = new T.Group()
+  industry.position.set(origin.x, 0, origin.z)
+  scene.add(industry)
+  lineOfWay(industry, 0, 0, 43, undefined, false, true)
+  lineOfWay(industry, 0, 0, PUMP - I1 + 16, localPoint, false, true)
+  points.push(switchGear(industry, localPoint))
   const m = child(scene)
   for (const lane of [-18, 0, 5.45, 10.91])
     for (const sign of [-1, 1]) {
@@ -262,13 +317,16 @@ export function railways(scene: T.Scene) {
       }
     }
   }
-  for (const s of [-1, 1]) {
-    m.box(black, -18 + s * 0.73, 0.301, 121, 0.151, 1.33, 0.15)
-    m.box(iron, -18 + s * 0.73, 0.24, 121.6, 0.151, 1.71, 0.142, 0.812)
-    m.cyl(black, -18 + s * 0.73, 0.891, 120.77, 0.24, 0.29, 'z')
+  for (const end of [track(I1 + 42), track(PUMP + 15, 'oil')]) {
+    const { x, z } = end
+    for (const sign of [-1, 1]) {
+      m.box(black, x + sign * 0.73, 0.301, z, 0.151, 1.33, 0.15)
+      m.box(iron, x + sign * 0.73, 0.24, z + 0.6, 0.151, 1.71, 0.142, 0.812)
+      m.cyl(black, x + sign * 0.73, 0.891, z - 0.23, 0.24, 0.29, 'z')
+      m.box(ivory, x + sign * 0.77, 0.784, z - 0.122, 0.548, 0.418, 0.027)
+    }
+    m.box(red, x, 0.784, z, 2.622, 0.419, 0.218)
   }
-  m.box(red, -18, 0.784, 121, 2.622, 0.419, 0.218)
-  for (const x of [-18.77, -17.23]) m.box(ivory, x, 0.784, 120.878, 0.548, 0.418, 0.027)
   m.finish()
 
   for (const [z, text] of [

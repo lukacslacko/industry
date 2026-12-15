@@ -1,9 +1,16 @@
 import {
   Sim,
+  oilJob,
+  wagonCode,
+  transferState,
+  OIL_LOAD,
+  I1,
+  PUMP,
   servicing,
   returningRoad,
   releaseRoad,
   ASSEMBLY,
+  requestedFlag,
   target,
   contact,
   stopped,
@@ -24,25 +31,60 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   const stage = s.phase,
     pickup = collecting(s)
   const shed = servicing(s)
+  const oil = oilJob(s),
+    car = wagonCode(s)
   const objectives = {
+    line: 'Set I1 for the oil depot',
+    throw: 'Setting I1 for L',
+    pump: 'Align T21 at pump L',
+    transfer: 'Unload T21',
     cold: 'Start the diesel',
     shutdown: 'Shut down the diesel',
     stage: 'Spot B17 on track 2',
-    request: shed ? 'Shed → Track 2' : pickup ? 'Warehouse W → Track 3' : 'Track 2 → Warehouse W',
-    approach: contact(s) ? (s.coupled ? 'Release B17’s handbrake' : 'Couple B17') : 'Approach B17',
+    request: oil
+      ? 'Track 2 → Oil depot L'
+      : shed
+        ? 'Shed → Track 2'
+        : pickup
+          ? 'Warehouse W → Track 3'
+          : 'Track 2 → Warehouse W',
+    approach: contact(s) ? (s.coupled ? 'Release ' + car + '’s handbrake' : 'Couple ' + car) : 'Approach ' + car,
     returnGate: 'Protect the crossing',
     neck: 'Request the reversing neck',
     draw: returningRoad(s) ? 'Stop clear of the road' : pickup ? 'Pull clear of J3' : 'Pull clear of the points',
-    setting: pickup ? 'Setting track 3' : 'Setting the warehouse route',
+    setting: oil ? 'Setting the works lead' : pickup ? 'Setting track 3' : 'Setting the warehouse route',
     shove: 'Stop before the crossing',
     protect: 'Securing the crossing',
-    spot: 'Align B17 at warehouse W',
+    spot: oil ? 'Stop at W before I1' : 'Align B17 at warehouse W',
     assemble: s.joined ? 'Secure B17 and detach' : atTanker(s) ? 'Couple B17 to T21' : 'Push B17 up to T21',
-    withdraw: shed ? 'Return to the shed' : pickup ? 'Pull the diesel clear of J3' : 'Pull clear of the platform',
-    done: shed ? 'Diesel secured in the shed' : pickup ? 'B17 and T21 on track 3' : 'B17 delivered to warehouse W',
+    withdraw: oil
+      ? 'Pull clear of the pump'
+      : shed
+        ? 'Return to the shed'
+        : pickup
+          ? 'Pull the diesel clear of J3'
+          : 'Pull clear of the platform',
+    done: oil
+      ? 'T21 empty at depot L'
+      : shed
+        ? 'Diesel secured in the shed'
+        : pickup
+          ? 'B17 and T21 on track 3'
+          : 'B17 delivered to warehouse W',
   }
   let objective = releaseRoad(s) ? 'Reopen the road' : objectives[stage]
   const action = (key: string, hint: string, metres?: number): Guide => ({ objective, key, hint, metres })
+  if (stage === 'throw') return action('', 'Wait for the horizontal bar')
+  if (stage === 'transfer') {
+    const { time, tonnes } = transferState(s)
+    objective =
+      time < 3
+        ? 'Connecting the hose'
+        : time >= 15
+          ? 'Stowing the hose'
+          : 'Oil received · ' + tonnes.toFixed(1) + ' / ' + OIL_LOAD + ' t'
+    return action('KeyC', p.outside ? 'Cab view' : 'Watch the pump')
+  }
   if (stage === 'done')
     return action('KeyO', shed ? 'Shed record' : pickup ? 'Departure record' : 'Delivery record')
   if (p.busy) return action('', p.seated ? 'Boarding' : 'Climbing down')
@@ -55,16 +97,18 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     const d = Math.max(0, ASSEMBLY - s.s)
     objective = 'Flagman · T21'
     if (atTanker(s) && stopped(s)) return action('KeyE', 'Step down to couple', 0)
-    if (s.flag !== 'stop' && d < 0.34) return action('Space', 'Signal stop', d)
     if (s.flag === 'stop' && !stopped(s)) return action('', 'Stopping', d)
-    if (d < 11 && s.flag !== 'slow') return action('KeyS', 'Signal slow', d)
+    const requested = requestedFlag(s)
+    if (requested === 'stop') return action('Space', 'Signal stop', d)
+    if (requested === 'slow' && s.flag !== 'slow') return action('KeyS', 'Signal slow', d)
     if (s.flag === 'stop') return action('KeyW', 'Signal approach', d)
-    return action('Space', 'Signal stop', d)
+    return action('', s.flag === 'slow' ? 'Watch the buffer gap' : 'Approaching T21', d)
   }
   if (!p.seated) {
     if (p.outside) return action('KeyC', 'Return to first person')
     const dest = todo ?? 'ladder'
     const names = {
+      points: 'I1 lever',
       ladder: 'cab ladder',
       gate: 'crossing controls',
       reopen: 'road release',
@@ -79,7 +123,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       return action('KeyQ', 'Face ' + names[dest], p.distance(dest, s))
     }
     const text = {
-      couple: 'Couple B17 and connect air',
+      points: 'Set I1 for L',
+      couple: 'Couple ' + car + ' and connect air',
       release: 'Release handbrake',
       reopen: pickup ? 'Reopen road and close gate' : 'Reopen road traffic',
       gate: pickup ? 'Stop road traffic' : 'Stop traffic and open gate',
@@ -104,7 +149,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   if (s.v === 0 && !s.power && !stopped(s)) return action('Space', 'Set at least 50% brake')
   if (stage === 'neck') return action('KeyR', 'Request neck S3')
   if (stage === 'request') return action('KeyR', pickup ? 'Request B17 release' : 'Radio for track 2')
-  if (!stopped(s) && (inZone(s) || todo)) {
+  const stopFlag = stage === 'assemble' && requestedFlag(s) === 'stop'
+  if (!stopped(s) && (inZone(s) || todo || stopFlag)) {
     return action(
       s.brake === 1 ? '' : 'Space',
       s.brake === 1 ? 'Braking' : 'Brake to a stop',
@@ -112,7 +158,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     )
   }
   if (todo) return action('KeyE', 'Climb down')
-  if (inZone(s) && stage === 'draw') return action('KeyR', pickup ? 'Request track 3' : 'Request route to W')
+  if (inZone(s) && stage === 'draw')
+    return action('KeyR', pickup ? 'Request track 3' : oil ? 'Request works lead' : 'Request route to W')
   const d = Math.abs(s.s - target(s))
   if (direction(s) !== s.dir) {
     if (!stopped(s)) return action('Space', 'Stop to change direction', d)
@@ -122,6 +169,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   if (s.brake === 1) return action('', 'Braking', d)
   if (stage === 'approach' && !contact(s) && d < 16) return action('', 'Close the buffer gap', d)
   if ((stage === 'stage' || (stage === 'withdraw' && shed)) && d < 4) return action('', 'Watch the stop mark', d)
+  if (oil && stage === 'pump' && d < 4) return action('', 'Watch the T21 mark', d)
+  if (oil && stage === 'spot' && d < 3) return action('', 'Stop at W', d)
   if (stage === 'spot' && d < 3) return action('', 'Watch the door mark', d)
   if (s.power < 3 && d > 16) return action('KeyW', 'Increase power', d)
 
@@ -129,29 +178,32 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     if (!p.rear) return action('KeyF', 'Look back for flags', d)
     if (p.stance !== 2) return action('LeftWindow', 'Lean out for flags', d)
   }
-  if (stage === 'assemble' && d < 8) return action('', 'Close the buffer gap', d)
+  if (stage === 'assemble' && d <= 11) return action('', 'Watch the buffer gap', d)
   if (!p.external && Math.abs(p.stance) < 2 && s.dir === 1 && s.coupled)
     return action('KeyC', 'View leading wagon', d)
   if (!p.external && p.rear !== (s.dir === 1)) return action('KeyF', p.rear ? 'Look ahead' : 'Look back', d)
   return action(
     '',
-    stage === 'spot'
-      ? 'Approaching the platform'
-      : stage === 'withdraw'
-        ? 'Withdrawing'
-        : stage === 'assemble'
-          ? 'Approaching T21'
-          : 'Approaching the stop mark',
+    stage === 'pump'
+      ? 'Approaching pump L'
+      : stage === 'spot'
+        ? 'Approaching the platform'
+        : stage === 'withdraw'
+          ? 'Withdrawing'
+          : stage === 'assemble'
+            ? 'Approaching T21'
+            : 'Approaching the stop mark',
     d,
   )
 }
 
-// Project the same three track alignments used by the game onto the order.
+// Project the same track alignments used by the game onto the order.
 function diagram(s: Sim) {
   const shed = servicing(s)
   const start = shed ? -100 : -60
   const point = (at: number, branch: ReturnType<typeof route>) => {
     const p = track(at, branch)
+    if (oilJob(s)) return { x: 95 + p.z * 1.371, y: 105 + p.x * (p.x > 0 ? 6 : 2.17) }
     return { x: shed ? 184 + p.z * 1.69 : 145 + p.z * 2.12, y: 94 + p.x * (p.x > 0 ? 7.8 : 3) }
   }
   const line = (branch: ReturnType<typeof route>, end: number) => {
@@ -170,6 +222,23 @@ function diagram(s: Sim) {
     return `<rect fill="${color}" transform="translate(${x} ${y}) rotate(${angle})" x="${-length / 2}" y="-6" width="${length}" height="12" rx="2"/>`
   }
   const current = route(s)
+  if (oilJob(s)) {
+    const end = current === 'oil' ? PUMP + 15 : current ? I1 : 96
+    return `<svg viewBox="0 0 408 162" role="img" aria-label="Track 2 to the works lead via J. Stop at W, then set I1 for oil depot L.">
+      <path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="10" d="M188 15V156"/>
+      <g stroke="#8d816f" stroke-width="4" fill="none">
+        <path d="${line(false, 96)}${line(true, I1 + 42)}${line('three', 96)}${line('oil', PUMP + 15)}"/>
+        <path stroke="#116458" d="${line(current, end)}"/>
+      </g>
+      <path stroke="#bf8839" stroke-width="5" d="M220 55H253 M358 15H382"/>
+      <text x="19" y="88">Neck</text><text x="58" y="124">J3</text><text x="92" y="124">J</text>
+      <text x="239" y="109">Track 2</text><text x="239" y="142">Track 3</text>
+      <text x="146" y="34">Road</text><text x="228" y="45">W</text><text x="258" y="84">I1</text><text x="333" y="52">L · Oil depot</text>
+      ${rolling(s.s, current, '#bc3725', 15)}
+      ${rolling(s.car, current, '#c38121', 16)}
+      ${rolling(TANKER, 'three', '#7e3d21', 16)}
+      </svg>`
+  }
   return `<svg viewBox="0 0 408 160" role="img" aria-label="Yard diagram. The current route is highlighted.">
     <g transform="translate(${shed ? 12 : 0},0)"><path stroke="#bdab8b" stroke-dasharray="5 4" stroke-width="12" d="M286 9V150"/></g>
     <g stroke="#8d816f" stroke-width="4" fill="none">
@@ -188,34 +257,45 @@ function diagram(s: Sim) {
 }
 export function order(s: Sim) {
   const pickup = collecting(s)
-  const tasks: [string, Phase[]][] = servicing(s)
+  const tasks: [string, Phase[]][] = oilJob(s)
     ? [
-        ['Connect battery, start and charge air', ['cold']],
-        ['Radio for track 2', ['request']],
-        ['Couple B17 and release its handbrake', ['approach']],
-        ['Push to the B17 mark, secure and detach', ['stage']],
-        ['Return to the D 07 mark in the shed', ['withdraw']],
-        ['Set handbrake, stop and isolate', ['shutdown']],
+        ['Request track 2 and couple T21', ['request', 'approach']],
+        ['Draw clear and request the works lead', ['draw', 'setting']],
+        ['Protect the road and open the gate', ['shove', 'protect']],
+        ['Stop at W and release the road on foot', ['spot']],
+        ['Walk to I1 and set the lever for L', ['line', 'throw']],
+        ['Align T21 with the pump, secure and detach', ['pump']],
+        ['Pull clear and stop the diesel', ['withdraw']],
+        ['Wait for 24 t and the hose to be stowed', ['transfer']],
       ]
-    : pickup
+    : servicing(s)
       ? [
-          ['Request B17 and couple up', ['request', 'approach']],
-          ['Stop road traffic at the W cabinet', ['returnGate', 'protect']],
-          ['Cross and reopen the road on foot', ['neck']],
-          ['Pull clear of J3', ['draw']],
-          ['Request track 3 and push up to T21', ['setting', 'assemble']],
-          ['Join the wagons, secure B17 and split', []],
-          ['Withdraw the diesel past J3', ['withdraw']],
-        ]
-      : [
-          ['Request permission for track 2', ['request']],
+          ['Connect battery, start and charge air', ['cold']],
+          ['Radio for track 2', ['request']],
           ['Couple B17 and release its handbrake', ['approach']],
-          ['Draw into the neck and request W', ['draw', 'setting']],
-          ['Stop for the road and open the gate', ['shove', 'protect']],
-          ['Spot B17 and reopen the road on foot', ['spot']],
-          ['Secure B17 and detach', []],
-          ['Withdraw the diesel from the dock', ['withdraw']],
+          ['Push to the B17 mark, secure and detach', ['stage']],
+          ['Return to the D 07 mark in the shed', ['withdraw']],
+          ['Set handbrake, stop and isolate', ['shutdown']],
         ]
+      : pickup
+        ? [
+            ['Request B17 and couple up', ['request', 'approach']],
+            ['Stop road traffic at the W cabinet', ['returnGate', 'protect']],
+            ['Cross and reopen the road on foot', ['neck']],
+            ['Pull clear of J3', ['draw']],
+            ['Request track 3 and push up to T21', ['setting', 'assemble']],
+            ['Join the wagons, secure B17 and split', []],
+            ['Withdraw the diesel past J3', ['withdraw']],
+          ]
+        : [
+            ['Request permission for track 2', ['request']],
+            ['Couple B17 and release its handbrake', ['approach']],
+            ['Draw into the neck and request W', ['draw', 'setting']],
+            ['Stop for the road and open the gate', ['shove', 'protect']],
+            ['Spot B17 and reopen the road on foot', ['spot']],
+            ['Secure B17 and detach', []],
+            ['Withdraw the diesel from the dock', ['withdraw']],
+          ]
   const done = s.phase === 'done'
   const stage = done
     ? tasks.length
@@ -232,16 +312,20 @@ export function order(s: Sim) {
         `<div class="entry ${stage > i ? 'done' : stage === i ? 'active' : ''}"><strong>${label}</strong><span>${stage > i ? '✓' : stage === i ? 'Current' : ''}</span></div>`,
     )
     .join('')
-  const manifest = servicing(s)
-    ? '<strong>Engine shed → Track 2 → Shed</strong><br>B17 · Stage the boxcar for collection. Return light.'
-    : pickup
-      ? '<strong>Warehouse W → Track 3</strong><br>B17 · 6 outbound pallets · T21 empty<br>The crew has removed the bridge and closed the side door.'
-      : '<strong>Gömöri · Track 2</strong><br>B17 · 8 pallets of packaging · Warehouse W'
-  const record = servicing(s)
-    ? 'B17 secured on track 2. Diesel shut down.'
-    : pickup
-      ? 'B17 and empty T21 coupled on track 3.'
-      : 'Warehouse crew accepted B17.'
+  const manifest = oilJob(s)
+    ? '<strong>Track 2 → Oil depot L</strong><br>T21 · 24 t of vegetable oil · Set I1 locally after W.'
+    : servicing(s)
+      ? '<strong>Engine shed → Track 2 → Shed</strong><br>B17 · Stage the boxcar for collection. Return light.'
+      : pickup
+        ? '<strong>Warehouse W → Track 3</strong><br>B17 · 6 outbound pallets · T21 empty<br>The crew has removed the bridge and closed the side door.'
+        : '<strong>Gömöri · Track 2</strong><br>B17 · 8 pallets of packaging · Warehouse W'
+  const record = oilJob(s)
+    ? 'Depot L received 24 t. T21 empty, hose stowed.'
+    : servicing(s)
+      ? 'B17 secured on track 2. Diesel shut down.'
+      : pickup
+        ? 'B17 and empty T21 coupled on track 3.'
+        : 'Warehouse crew accepted B17.'
   return (
     '<p>' +
     manifest +
@@ -283,4 +367,4 @@ export const help =
   ]
     .map(([a, b]) => '<div class="entry"><span>' + a + '</span><strong>' + b + '</strong></div>')
     .join('') +
-  '<p>A and D follow the view. In buffer view, F changes ends. With B17 coupled, the rear view follows its far end.</p><p>Tap W to release the brake and add power. The governor slows the train near the dock. Use Space when the stop prompt appears.</p><p>Drag the black power handle or the red brake, click the silver reverser, or use the on-screen buttons.</p>'
+  '<p>A and D follow the view. In buffer view, F changes ends. With a wagon coupled, the rear view follows its far end.</p><p>Tap W to release the brake and add power. The governor slows the train near the dock or pump. Use Space when the stop prompt appears.</p><p>Drag the black power handle or the red brake, click the silver reverser, or use the on-screen buttons.</p>'

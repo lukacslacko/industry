@@ -3,7 +3,7 @@ import { stopped, Sim, Flag, giveFlag, indication } from './sim'
 
 export function wagonWork(s: Sim) {
   const task = work(s)
-  return task && task !== 'gate' && task !== 'reopen' && stopped(s) ? task : null
+  return task && task !== 'gate' && task !== 'reopen' && task !== 'points' && stopped(s) ? task : null
 }
 export const riding = (s: Sim) => s.phase === 'assemble' && !s.joined
 export const flagName: Record<Flag, string> = { approach: 'Approach', slow: 'Slow', stop: 'Stop' }
@@ -130,4 +130,12 @@ export class Crew {
     this.auto = !!data.auto
     this.deployed = !!data.deployed
   }
+}
+
+// Wrist and staff angle in the plane facing the driver. Colours stay fixed.
+export function flagPose(flag: Flag, seconds: number) {
+  if (flag === 'stop') return { x: 0.147, y: 0.614, tilt: 0 }
+  if (flag === 'slow') return { x: 0.355 + 0.192 * Math.sin(seconds * 3.7), y: -0.305, tilt: -0.91 }
+  const t = seconds * 3.95
+  return { x: 0.38 + 0.238 * Math.cos(t), y: 0.238 * Math.sin(t), tilt: 0 }
 }
