@@ -20,6 +20,8 @@ import {
   tailRoute,
   brakingDistance,
   electricMove,
+  handover,
+  GATE_CLEAR,
   speedLimit,
   requestedFlag,
   target,
@@ -44,14 +46,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   const oil = oilJob(s),
     car = wagonCode(s)
   const objectives = {
-    arrival:
-      s.timer < 19
-        ? 'Electric freight arriving on 3'
-        : s.timer < 23
-          ? 'Detaching B17 and G32'
-          : 'Wait for the electric to clear',
-    departure:
-      s.timer < 19 ? 'Electric approaching on 3' : s.timer < 23 ? 'Coupling to B17' : 'Freight departing on 3',
+    arrival: s.exchangeDone ? 'Wait for the electric to clear' : 'Electric freight arriving on 3',
+    departure: s.exchangeDone ? 'Freight departing on 3' : 'Electric approaching on 3',
     fetch: atMate(s) ? (s.paired ? 'Release G32’s handbrake' : 'Couple B17 to G32') : 'Push B17 up to G32',
     stow: 'Leave both wagons on track 3',
     dispatch: 'Call for electric pickup',
@@ -115,8 +111,10 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   const aimingForDoor = stage === 'spot' && !oil && !s.paired && !stopped(s)
   const entering = stage === 'spot' && (s.heldRoad || insideWorks(s)) && !gateClear(s)
-  const early = !stopped(s) && (stage === 'shove' || aimingForDoor || entering)
+  const drawUp = stage === 'returnGate' && p.seated && s.s > GATE_CLEAR + 4
+  const early = drawUp || (!stopped(s) && (stage === 'shove' || aimingForDoor || entering))
   let objective = releaseRoad(s) && !aimingForDoor ? 'Reopen the road' : objectives[stage]
+  if (drawUp) objective = 'Draw up short of the gate'
   if (entering && (!stopped(s) || !s.heldRoad)) objective = 'Move clear of the works gate'
   const gate = gateTask(s)
   if (gate && stopped(s))
@@ -133,7 +131,26 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     const progress = shed ? s.shedDoors : s.worksGate
     return action('', Math.round(100 * (opening ? progress : 1 - progress)) + '%')
   }
-  if (electricMove(s)) return action('KeyC', p.outside ? 'Cab view' : 'Watch track 3')
+  if (s.overrun && p.seated) {
+    objective = s.incident
+    if (s.v !== 0)
+      return s.overrun.direction === s.dir ? action('', 'Emergency braking') : action('Space', 'Brake once clear')
+    if (s.overrun.direction === s.dir) return action('KeyX', 'Reverse to clear the limit')
+    return action('KeyW', 'Move back clear')
+  }
+  if (electricMove(s)) {
+    const task = handover(s)
+    if (crew?.manual && !task) return action('KeyT', 'Return to driver')
+    if (!task) return action('KeyC', p.outside ? 'Cab view' : 'Watch track 3')
+    objective = {
+      secure: 'Set B17’s handbrake',
+      split: 'Detach the electric',
+      couple: 'Couple the electric to B17',
+      release: 'Release B17’s handbrake',
+    }[task]
+    if (!crew?.manual)
+      return crew?.auto ? action('', 'Flagman at work') : action('KeyK', 'Send flagman · T to take over')
+  }
   if (stage === 'throw') return action('', 'Wait for the horizontal bar')
   if (stage === 'transfer') {
     const { time, tonnes } = transferState(s)
@@ -151,10 +168,12 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   if ((stage === 'protect' && !railGreen(s)) || stage === 'setting')
     return action('', stage === 'protect' ? 'Wait for crossing green' : 'Wait for the signal')
   const todo = early ? null : work(s)
-  if (crew?.returning && p.seated) return action('', 'Flagman boarding')
+  if (crew?.returning && p.seated)
+    return action('', crew.walking ? 'Flagman walking to the last wagon' : 'Flagman boarding')
   if (crew?.auto) return action('', 'Flagman at work')
   if (crew?.manual && !wagonWork(s)) return action('KeyT', 'Return to driver')
   if (s.signalling) {
+    if (returningRoad(s)) return action('KeyE', 'Step down at the crossing')
     const d = Math.max(0, target(s) - s.s)
     objective = stage === 'fetch' ? 'Flagman · G32' : 'Flagman · T21'
     if (atMate(s) && stopped(s)) return action('KeyE', 'Step down to couple', 0)
@@ -171,7 +190,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   if (!p.seated) {
     if (p.outside) return action('KeyC', 'Return to first person')
-    const dest = p.nextStop(todo ?? 'ladder', s)
+    const dest = p.destinationNow(s)
     if (dest === 'path' || dest === 'bend') {
       objective =
         dest === 'bend' ? 'Follow the curve' : pickup ? 'Walk to the crossing path' : 'Walk back across the road'
@@ -193,7 +212,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       releaseTail: 'G32 handbrake',
       release: 'handbrake',
       secure: 'handbrake',
-      split: 'diesel coupling',
+      split: electricMove(s) ? 'electric coupling' : 'diesel coupling',
     }
     if (!p.near(dest, s)) {
       objective = 'Walk to the ' + names[dest]
@@ -210,15 +229,17 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       openShed: 'Pull chain to open doors',
       closeShed: 'Pull chain to close doors',
       secure: 'Set handbrake',
-      split: 'Uncouple the diesel',
+      split: electricMove(s) ? 'Uncouple the electric' : 'Uncouple the diesel',
       join: stage === 'fetch' ? 'Couple B17 and G32' : 'Couple B17 and T21',
       splitTail: 'Uncouple G32',
       secureTail: 'Set G32 handbrake',
       releaseTail: 'Release G32 handbrake',
-      ladder: 'Board the shunter',
+      ladder: stage === 'returnGate' ? 'Board or walk to the cabinet' : 'Board the shunter',
     }
     return action('KeyE', text[dest])
   }
+  if (returningRoad(s) && releaseRoad(s) && stopped(s)) return action('KeyT', 'Work from the last wagon')
+  if (stage === 'fetch' && atMate(s) && stopped(s)) return action('KeyK', 'Send flagman to G32')
   if (gate && stopped(s)) return action('KeyE', 'Climb down')
   if (stage === 'cold') {
     if (!s.battery) return action('KeyY', 'Connect battery')
@@ -232,7 +253,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   if (s.parked) return action('KeyP', 'Release engine handbrake')
   if (s.v === 0 && !s.power && !stopped(s)) return action('Space', 'Set at least 50% brake')
-  if (stage === 'neck') return action('KeyR', 'Request the neck')
+  if (stage === 'neck' && stopped(s)) return action('KeyR', 'Request the neck')
   if (stage === 'dispatch') return action('KeyR', 'Call electric locomotive')
   if (stage === 'request')
     return action(
@@ -247,7 +268,11 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     closing && gap <= brakingDistance(s) + Math.abs(s.v) * 0.46 && (!contactMove || Math.abs(s.v) * 3.6 > 3)
   if (
     !stopped(s) &&
-    ((!early && inZone(s)) || todo || stopFlag || mustBrake || (early && (gap < 1 || s.s >= target(s))))
+    ((!early && inZone(s)) ||
+      todo ||
+      stopFlag ||
+      mustBrake ||
+      (early && (gap < 1 || (s.v !== 0 && (s.s - target(s)) * s.v > 0))))
   ) {
     return action(
       s.brake === 1 ? '' : 'Space',
@@ -387,7 +412,8 @@ export function order(s: Sim) {
   const tasks: [string, Phase[]][] =
     s.job === 'inbound'
       ? [
-          ['Radio for the electric freight on track 3', ['request', 'arrival']],
+          ['Radio for the electric freight on track 3', ['request']],
+          ['Flagman · Secure B17 and detach the electric', ['arrival']],
           ['Couple to the pair and release B17', ['approach']],
           ['Pull both wagons clear of J3 and call for the works', ['draw', 'setting']],
           ['Stop traffic, wait for green and open the gate', ['shove', 'protect']],
@@ -399,13 +425,17 @@ export function order(s: Sim) {
       : s.job === 'outbound'
         ? [
             ['Collect B17 from warehouse W', ['request', 'approach']],
-            ['Push to F, couple G32 and release its handbrake', ['fetch']],
-            ['Stop traffic, open the gate and call for the neck', ['returnGate', 'protect', 'neck']],
+            ['Push to F. Have the flagman couple and release G32', ['fetch']],
+            [
+              'Draw up or walk to the cabinet. Stop traffic, open the gate and call for the neck',
+              ['returnGate', 'protect', 'neck'],
+            ],
             ['Close the gate, then release traffic', s.heldRoad ? ['draw'] : []],
             ['Pull both wagons clear of J3 and call for track 3', s.heldRoad ? [] : ['draw', 'setting']],
             ['Place both wagons between T3 and the road. Secure and detach', ['stow']],
             ['Withdraw the diesel clear of J3', ['withdraw']],
-            ['Call for pickup and watch the freight leave', ['dispatch', 'departure']],
+            ['Call for electric pickup', ['dispatch']],
+            ['Flagman · Couple the electric and release B17', ['departure']],
           ]
         : oilJob(s)
           ? [
@@ -497,7 +527,7 @@ export function order(s: Sim) {
     diagram(s) +
     rows +
     (done
-      ? `<p>${record} <b>${Math.floor(s.elapsed / 60)} min ${Math.floor(s.elapsed % 60)} s</b></p><p>Hard contacts or overruns · ${s.impacts}${s.impacts ? ` · Highest speed ${s.worst.toFixed(1)} km/h` : ''}<br>Penalty · ${s.penalty} points &nbsp; <b>Score ${Math.max(0, 100 - s.penalty)}/100</b></p>`
+      ? `<p>${record} <b>${Math.floor(s.elapsed / 60)} min ${Math.floor(s.elapsed % 60)} s</b></p><p>Violations · ${s.violations}${s.incident ? ' · ' + s.incident : ''}<br>Hard contacts or overruns · ${s.impacts}${s.impacts ? ` · Highest speed ${s.worst.toFixed(1)} km/h` : ''}<br>Penalty · ${s.penalty} points &nbsp; <b>Score ${Math.max(0, 100 - s.penalty)}/100</b></p>`
       : freight(s)
         ? '<p>Red diesel · Blue electric · Brown B17 · Gold G32</p>'
         : '<p>Red marks the diesel, brown B17 and gold T21. The green line shows the current route.</p>')
@@ -514,7 +544,7 @@ export const help =
     ['Full brake', 'Space'],
     ['Engine handbrake', 'P'],
     ['Battery / diesel in shed', 'Y'],
-    ['Crew role / assign wagon work', 'T / K'],
+    ['Crew role / send flagman', 'T / K'],
     ['Flag approach / slow / stop', 'W / S / Space'],
     ['Look at driver / buffers on the step', 'F'],
     ['Yard rulebook', 'L'],

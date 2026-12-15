@@ -6,6 +6,14 @@ import { guide } from '../src/guidance'
 import { Crew, flagPose } from '../src/crew'
 import {
   railGreen,
+  indication,
+  sighting,
+  J3,
+  reach,
+  GATE_CLEAR,
+  carRoute,
+  radio,
+  handover,
   SHED,
   tick,
   RETURN_CLEAR,
@@ -26,7 +34,7 @@ import {
   SPOT,
   STEP,
 } from '../src/sim'
-import { Player, work, Destination } from '../src/player'
+import { Player, work, Destination, cabHeave } from '../src/player'
 
 function finishStroke(s: Sim) {
   assert.ok(s.gateMotion)
@@ -65,7 +73,7 @@ function crew(s: Sim) {
   const p = new Player(
     camera,
     engine,
-    model(s.car, route(s), 3.75),
+    model(s.car, carRoute(s), 3.75),
     freight(s) ? model(s.tail, tailRoute(s), 3.75) : model(TANKER, 'three', 3.75),
     s,
   )
@@ -610,5 +618,233 @@ test('after drawing both wagons into the neck the driver can follow the path to 
     walk('ladder')
     p.board(s)
     assert.ok(p.seated)
+  }
+})
+
+test('the far step follows G32 at F and the signaller walks back to B17 after splitting', () => {
+  const s: Sim = {
+    ...initial('inbound'),
+    phase: 'mill',
+    s: MILL - WAGON - LINK,
+    car: MILL - WAGON,
+    tail: MILL,
+    handbrake: false,
+    coupled: true,
+  }
+  const team = new Crew(crew(s).p, s)
+  assert.equal(team.person.stepCar, team.person.tank)
+  assert.equal(indication(s), 'stop')
+  assert.equal(sighting(s)?.name, 'G32 · F')
+  assert.equal(indication({ ...s, tail: MILL - 8 }), 'slow')
+  assert.equal(indication({ ...s, tail: MILL - 24 }), 'approach')
+  assert.ok(team.assign(s))
+  let walking = 0
+  for (let i = 0; i < 1050; i++) {
+    team.update(s, STEP)
+    if (team.walking) walking++
+  }
+  assert.ok(walking > 275 && !team.deployed && !team.returning)
+  assert.equal(s.phase, 'spot')
+  assert.equal(team.person.stepCar, team.person.wagon)
+  assert.equal(sighting(s)?.name, 'B17 · W')
+  assert.equal(indication({ ...s, car: DOCK + 5 }), 'slow')
+  assert.equal(indication({ ...s, car: DOCK }), 'stop')
+  const other = new Crew(crew(s).p, s)
+  other.restore(team.save())
+  assert.equal(other.person.stepCar, other.person.wagon)
+})
+test('the signaller at the B17 buffers handles G32 and walks to its outer step while the driver can board', () => {
+  const s: Sim = {
+    ...initial('outbound'),
+    phase: 'fetch',
+    s: MILL - WAGON - LINK,
+    car: MILL - WAGON,
+    handbrake: false,
+    coupled: true,
+  }
+  const team = new Crew(crew(s).p, s),
+    driver = crew(s)
+  driver.p.board(s, true)
+  assert.equal(guide(s, driver.p, team).key, 'KeyK')
+  assert.ok(team.assign(s))
+  for (let i = 0; i < 780; i++) team.update(s, STEP)
+  assert.ok(s.paired && !s.tailBrake && !team.deployed && team.person.stepCar === team.person.tank)
+  assert.equal(s.phase, 'returnGate')
+  assert.ok(!s.heldRoad && !s.worksGate)
+  assert.equal(guide(s, driver.p, team).key, 'KeyX')
+  const walker = crew(s)
+  walker.p.pos.copy(walker.p.destination('join', s))
+  assert.equal(walker.p.destinationNow(s), 'ladder')
+  walker.walk('ladder')
+  walker.p.board(s)
+  assert.ok(walker.p.seated)
+  const cabinet = crew({ ...s, s: GATE_CLEAR + 3 })
+  cabinet.climbDown()
+  cabinet.walk('holdRoad')
+})
+test('stand on the last wagon, step down after the road, work both controls and watch the tail clear J3', () => {
+  for (const at of [33.3, 15, -12, -57]) {
+    const s: Sim = {
+      ...initial('outbound'),
+      phase: 'draw',
+      s: at,
+      car: at + LINK,
+      tail: at + LINK + WAGON,
+      dir: -1,
+      coupled: true,
+      paired: true,
+      handbrake: false,
+      tailBrake: false,
+      worksGate: 1,
+      heldRoad: true,
+      timer: 10,
+    }
+    const f = crew(s),
+      team = new Crew(f.p, s)
+    assert.equal(indication(s), 'stop')
+    assert.equal(sighting(s)?.name, 'Road')
+    assert.equal(indication({ ...s, s: 39 }), 'slow')
+    assert.ok(team.swap(s) && s.signalling)
+    f.advance(2)
+    assert.ok(f.camera.position.distanceTo(f.p.tank.position) < 7)
+    assert.ok(team.stepDown(s) && team.manual)
+    f.advance(55)
+    closeGate(s, f.p, f.walk)
+    f.walk('reopen')
+    assert.ok(f.p.operate(s) && !s.heldRoad)
+    assert.ok(team.swap(s) && !team.manual)
+    for (let i = 0; i < 3900; i++) team.update(s, STEP)
+    assert.ok(!team.deployed && !team.returning && f.p.stepCar === f.p.tank)
+    assert.equal(sighting(s)?.name, 'J3')
+    const clear = J3 - 4 - reach(s)
+    assert.equal(indication({ ...s, s: clear + 2 }), 'slow')
+    assert.equal(indication({ ...s, s: clear }), 'stop')
+  }
+})
+test('ground work for the electric requires the signaller at B17, manually or by assignment', () => {
+  for (const job of ['inbound', 'outbound'] as const) {
+    const s = initial(job)
+    if (job === 'outbound')
+      Object.assign(s, { phase: 'dispatch', s: -49, car: 39, paired: true, tail: 39 + WAGON, tailBrake: false })
+    assert.ok(radio(s))
+    for (let i = 0; i < 1280; i++) tick(s)
+    const driver = crew(s),
+      f = crew(s),
+      team = new Crew(f.p, s)
+    const task = handover(s)!
+    driver.p.pos.copy(driver.p.destination(task, s))
+    assert.ok(!driver.p.operate(s))
+    if (job === 'inbound') {
+      assert.ok(team.swap(s))
+      assert.ok(f.p.near('secure', s))
+      assert.ok(f.p.operate(s) && s.handbrake)
+      f.walk('split')
+      assert.ok(f.p.operate(s) && !s.electricCoupled)
+      assert.ok(team.swap(s))
+    } else {
+      assert.ok(team.assign(s))
+      for (let i = 0; i < 300; i++) {
+        tick(s)
+        team.update(s, STEP)
+      }
+      assert.ok(!team.auto && s.electricCoupled && !s.handbrake)
+    }
+    assert.equal(handover(s), null)
+    assert.ok(s.exchangeDone)
+  }
+})
+test('cab motion follows track position and speed, with a local impulse at a turnout', () => {
+  const s = { ...initial(), s: 2.93, v: 2 }
+  assert.equal(cabHeave({ ...s, v: 0 }), 0)
+  assert.equal(cabHeave({ ...s, elapsed: 65 }), cabHeave(s))
+  assert.ok(Math.abs(cabHeave(s)) > Math.abs(cabHeave({ ...s, s: 39 })) * 3)
+  for (let i = 0; i < 500; i++) {
+    const sample = { ...s, s: i / 5 }
+    assert.ok(Math.abs(cabHeave(sample)) < 0.0035)
+    assert.ok(Math.abs(cabHeave({ ...sample, v: 4 })) < 0.0055)
+  }
+})
+
+test('the assigned signaller works both return controls and walks back clear of the train on a short or long pull', () => {
+  for (const at of [33, 19, 9, 1, -8, -13, -32, -57]) {
+    const s: Sim = {
+      ...initial('outbound'),
+      phase: 'draw',
+      s: at,
+      car: at + LINK,
+      tail: at + LINK + WAGON,
+      dir: -1,
+      coupled: true,
+      paired: true,
+      handbrake: false,
+      tailBrake: false,
+      worksGate: 1,
+      heldRoad: true,
+      timer: 10,
+    }
+    const { p } = crew(s),
+      team = new Crew(p, s)
+    assert.ok(team.assign(s))
+    for (let i = 0; i < 6400 && team.deployed; i++) {
+      tick(s)
+      team.update(s, STEP)
+      if (team.walking) {
+        for (const m of [p.engine, p.wagon, p.tank]) {
+          const pt = m.worldToLocal(p.pos.clone())
+          assert.ok(
+            Math.abs(pt.x) > 1.82 || Math.abs(pt.z) > 6.46,
+            'cut through train at ' + at + ' ' + p.pos.toArray(),
+          )
+        }
+      }
+    }
+    assert.ok(!team.deployed && s.worksGate === 0 && !s.heldRoad && !team.auto, 'failed to return at ' + at)
+    assert.equal(sighting(s)?.name, 'J3')
+  }
+})
+
+test('the signaller guides the light diesel from the standing wagon until ground work begins', () => {
+  for (const job of ['delivery', 'oil', 'collection', 'outbound', 'shed', 'inbound'] as const) {
+    const s: Sim = { ...initial(job), phase: 'approach', car: job === 'inbound' ? 39 : initial(job).car }
+    const { p } = crew(s),
+      team = new Crew(p, s)
+    team.update(s, STEP)
+    assert.ok(team.deployed && team.showingFlag(s))
+    assert.equal(sighting(s)?.name, job === 'oil' ? 'T21' : 'B17')
+    assert.equal(indication({ ...s, s: s.car - LINK - 20 }), 'approach')
+    assert.equal(indication({ ...s, s: s.car - LINK - 4 }), 'slow')
+    s.s = s.car - LINK
+    assert.equal(indication(s), 'stop')
+    assert.ok(team.assign(s) && !team.showingFlag(s))
+  }
+})
+
+test('the works-side handwheel can be worked before the cabinet without clearing the rail light', () => {
+  for (const job of ['outbound', 'collection'] as const) {
+    const s: Sim = {
+      ...initial(job),
+      phase: 'returnGate',
+      s: 88,
+      car: 88 + LINK,
+      tail: 88 + LINK + WAGON,
+      dir: -1,
+      coupled: true,
+      paired: job === 'outbound',
+      handbrake: false,
+      tailBrake: false,
+    }
+    const { p, climbDown, walk } = crew(s)
+    climbDown()
+    assert.equal(p.destinationNow(s), 'holdRoad')
+    walk('openWorks')
+    assert.equal(p.destinationNow(s), 'openWorks')
+    assert.ok(p.operate(s) && s.gateMotion === 1)
+    finishStroke(s)
+    assert.ok(s.worksGate === 1 && !s.heldRoad && !railGreen(s))
+    assert.equal(p.destinationNow(s), 'holdRoad')
+    walk('holdRoad')
+    assert.ok(p.operate(s) && s.heldRoad && !railGreen(s))
+    for (let i = 0; i < 320; i++) tick(s)
+    assert.ok(railGreen(s) && radio(s))
   }
 })

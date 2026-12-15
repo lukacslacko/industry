@@ -1,4 +1,6 @@
-import { ELECTRIC, T3, collecting, ends, J3, Sim, track, Route } from './sim'
+import { betweenTracks, stepSide, plainSide } from './gauge'
+import { collecting, ends, ELECTRIC, T2, T3, WORKS_HEAD, J3, track, Route } from './track'
+import type { Sim } from './sim'
 
 // The lower white light permits the current ordered movement. Position
 // relative to the route tangent, including on the curved works lead.
@@ -31,7 +33,7 @@ export const heads: Head[] = [
     at: J3 - 4,
     route: false,
     direction: 1,
-    offset: 2.39,
+    offset: plainSide(0.3, 0.36),
     clear: (s) => (fromShed(s) || toWorks(s) || toThree(s)) && ends(s).high <= J3 - 4,
   },
   {
@@ -39,37 +41,44 @@ export const heads: Head[] = [
     at: -3.9,
     route: false,
     direction: 1,
-    offset: 2.36,
+    offset: plainSide(0.3, 0.36),
     clear: (s) => (fromShed(s) || toWorks(s)) && ends(s).high <= -3.9,
   },
   {
     code: 'T2',
-    at: 8.32,
+    at: T2,
     route: false,
     direction: -1,
-    offset: 2.169,
+    offset: betweenTracks,
     clear: (s) =>
-      (toShed(s) || ((s.job === 'delivery' || s.job === 'oil') && s.phase === 'draw')) && ends(s).low >= 8.32,
+      (toShed(s) || ((s.job === 'delivery' || s.job === 'oil') && s.phase === 'draw')) && ends(s).low >= T2,
   },
   {
     code: 'T3',
     at: T3,
     route: 'three',
     direction: -1,
-    offset: 2.33,
+    offset: betweenTracks + 0.055,
     clear: (s) =>
       (fromThree(s) && ends(s).low >= T3) ||
-      ((s.phase === 'arrival' || (s.phase === 'departure' && s.timer >= 21)) && s.electric - ELECTRIC / 2 >= T3),
+      ((s.phase === 'arrival' || s.phase === 'departure') && s.exchangeDone && s.electric - ELECTRIC / 2 >= T3),
   },
   {
     code: 'W',
-    at: 26,
+    at: WORKS_HEAD,
     route: true,
     direction: -1,
-    offset: 2.38,
-    clear: (s) => collecting(s) && s.phase === 'draw' && ends(s).low >= 26,
+    offset: stepSide(0.3, 0.45),
+    clear: (s) => collecting(s) && s.phase === 'draw' && ends(s).low >= WORKS_HEAD,
   },
-  { code: 'S', at: -67, route: false, direction: -1, offset: 2.42, clear: (s) => toShed(s) && ends(s).low >= -67 },
+  {
+    code: 'S',
+    at: -67,
+    route: false,
+    direction: -1,
+    offset: betweenTracks,
+    clear: (s) => toShed(s) && ends(s).low >= -67,
+  },
 ]
 export function placement(head: Head) {
   const p = track(head.at, head.route, -head.direction * head.offset)

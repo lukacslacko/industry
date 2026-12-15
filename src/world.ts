@@ -1,3 +1,4 @@
+import { stepSide } from './gauge'
 import * as T from 'three'
 import {
   Model,
@@ -35,7 +36,7 @@ function windowAt(m: Model, x: number, y: number, z: number, w: number, h: numbe
 }
 function station(scene: T.Scene) {
   // Local X follows the platform, local Z faces the rails.
-  const m = child(scene, 21.7, 0, 21)
+  const m = child(scene, 22.24, 0, 21)
   m.rotation.y = -PI / 2
   m.box(0xb1a69a, 0, 0.05, 4, 70, 0.59, 8)
   m.box(ivory, 0, 0.24, 8, 70, 0.27, 0.451)
@@ -283,12 +284,13 @@ function warehouse(scene: T.Scene) {
   m.add(dockLight)
   label(m, 'W   •   RAKTÁR', -4.46, 5.385, -16.51, 5.08, 0.863, PI, '#11518b')
   label(m, 'W   •   RAKTÁR', -1.196, 5.98, 0, 4.678, 0.79, PI / 2, '#144889')
+  const markerX = stepSide(0.49, 0.22)
   for (const a of [-1, 1]) {
-    m.box(yellow, 2.161, 0.533, a * 1.2, 0.137, 1.63, 0.159)
-    m.box(black, 2.164, 0.659, a * 1.2, 0.173, 0.294, 0.191)
-    m.box(yellow, 2.176, -0.238, a * 1.2, 1.02, 0.064, 0.16)
+    m.box(yellow, markerX, 0.533, a * 1.2, 0.137, 1.63, 0.159)
+    m.box(black, markerX, 0.659, a * 1.2, 0.173, 0.294, 0.191)
+    m.box(yellow, markerX, -0.238, a * 1.2, 1.02, 0.064, 0.16)
   }
-  board(m, 'W', 2.165, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
+  board(m, 'W', markerX, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
   m.finish()
   const plate = child(scene, -19.73, 1.404, z)
   plate.box(steel, 0, 0, 0, 0.654, 0.039, 1.903)

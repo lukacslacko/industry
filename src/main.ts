@@ -13,6 +13,7 @@ import {
   park,
   ignition,
   indication,
+  sighting,
   giveFlag,
   servicing,
   atMate,
@@ -31,7 +32,7 @@ import {
   collecting,
   STEP,
 } from './sim'
-import { Player, work } from './player'
+import { Player } from './player'
 import { guide, help, order } from './guidance'
 import { Sound } from './audio'
 import type { Lever } from './desk'
@@ -61,6 +62,7 @@ const driver = () =>
     oilJob(s) ? world.tank : world.car,
     freight(s) ? world.flat : oilJob(s) ? world.car : world.tank,
     s,
+    world.electric,
   )
 let p = driver()
 let crew = new Crew(driver(), s)
@@ -350,6 +352,7 @@ panel.onclick = (e) => {
   if (e.target === panel && !panel.matches(':hover')) closePanel()
 }
 function power(notch: number) {
+  if (s.overrun?.direction === s.dir && notch) return note('Reverse and move back clear first.')
   if (crew.returning && notch) return note('Wait for the flagman to board.')
   if (setPower(s, notch)) sound.tone(122, 0.053, 0.09)
   else
@@ -385,8 +388,8 @@ function respond(code: string) {
   if (code === 'KeyC') return view().toggle()
 
   if (code === 'KeyJ') return openPanel('jobs')
-  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'throw' || electricMove(s)) return
-  const task = work(s)
+  if (s.phase === 'done' || s.phase === 'transfer' || s.phase === 'throw') return
+  const task = view().workHere(s)
   if (crew.available(s, p.seated) && (code === 'KeyT' || code === 'KeyK')) {
     if (code === 'KeyT' ? crew.swap(s) : crew.assign(s)) {
       keys.clear()
@@ -394,6 +397,7 @@ function respond(code: string) {
     } else note('Crew change unavailable.')
     return
   }
+  if (electricMove(s) && !crew.manual) return
   if (s.signalling) {
     if (code === 'KeyF') return crew.person.watchDriver()
     if (code === 'KeyE' && crew.stepDown(s)) {
@@ -411,19 +415,26 @@ function respond(code: string) {
   if (!p.seated || crew.manual) {
     const person = view()
     if (crew.manual && !wagonWork(s)) return
-    const dest = person.nextStop(task ?? 'ladder', s)
+    const dest = person.destinationNow(s)
     if (code === 'KeyQ') return person.face(dest, s)
     if (code !== 'KeyE') return
     if (person.outside) return person.toggle()
-    if (s.gateMotion || dest === 'path' || dest === 'bend') return
-    if (s.phase === 'protect' && !railGreen(s)) return note('Wait for crossing green.')
-    if (!person.near(dest, s)) return note('Walk closer. Q faces the marker.')
-    if (!task) {
+    // The marker suggests the next task. A driver who walked back to
+    // the ladder may board first, even with work pending elsewhere.
+    if (!crew.manual && task && !servicing(s) && person.near('ladder', s) && !person.near(task, s)) {
       person.board(s)
       save()
       return
     }
-    if (person.operate(s)) {
+    if (s.gateMotion || dest === 'path' || dest === 'bend') return
+    if (s.phase === 'protect' && !railGreen(s)) return note('Wait for crossing green.')
+    if (!person.near(dest, s)) return note('Walk closer. Q faces the marker.')
+    if (dest === 'ladder') {
+      person.board(s)
+      save()
+      return
+    }
+    if (task && person.operate(s)) {
       if (task === 'reopen') note('Road traffic released.')
       if (s.gateMotion) person.face(task, s)
       sound.tone(184, 0.18)
@@ -676,17 +687,20 @@ function hud() {
     !done &&
     !s.gateMotion &&
     !(s.phase === 'protect' && !railGreen(s))
-  el('crew').hidden = !(!person.busy && !done && crew.available(s, p.seated) && !crew.auto)
+  const showFlag = crew.showingFlag(s)
+  const swapAvailable = crew.available(s, p.seated)
+  el('crew').hidden = person.busy || done || crew.auto || (!swapAvailable && !showFlag)
+  el('swap').hidden = !swapAvailable
   el('assign').hidden = !wagonWork(s)
   fill(el('swap'), crew.manual || s.signalling ? 'T · Driver' : 'T · Flagman')
   const aspect = el('aspect')
-  aspect.hidden = !riding(s) || crew.deployed
+  aspect.hidden = !showFlag
   if (!aspect.hidden) {
     const flag = indication(s)
     if (aspect.dataset.flag !== flag) aspect.dataset.flag = flag
-    fill(aspect.querySelector('span')!, flagName[flag])
+    fill(aspect.querySelector('span')!, flagName[flag] + (s.signalling ? '' : ' · ' + sighting(s)!.name))
   }
-  el('flags').hidden = !s.signalling || atMate(s)
+  el('flags').hidden = !s.signalling || !!wagonWork(s) || atMate(s)
   el('park').setAttribute('aria-pressed', String(s.parked))
   el('buffers').setAttribute('aria-pressed', String(p.buffers))
   fill(el('buffers'), p.buffers ? 'Cab' : 'Buffers')
@@ -709,9 +723,9 @@ function hud() {
   el('look').hidden = !driving && !s.signalling
   el('windows').hidden = !driving || p.external
   el('groundhelp').hidden = el('walk').hidden = !walking
-  const task = work(s)
+  const task = view().workHere(s)
   el('inspect').hidden = crew.auto || !walking || !task || !person.near(task, s)
-  const dest = person.nextStop(task ?? 'ladder', s)
+  const dest = person.destinationNow(s)
   world.waypoint(
     walking && s.phase !== 'throw' && !crew.auto && (!crew.manual || !!wagonWork(s)) && !person.near(dest, s)
       ? person.destination(dest, s)
@@ -761,6 +775,7 @@ function frame(time: number) {
     accumulated += dt
     const phase = s.phase,
       holds = s.holds,
+      violations = s.violations,
       penalty = s.penalty
     while (accumulated >= STEP) {
       tick(s)
@@ -773,6 +788,7 @@ function frame(time: number) {
     if (phase !== s.phase) {
       if (s.phase === 'transfer' || s.phase === 'done') p.points = p.crossing = p.buffers = false
       if (s.phase === 'done') {
+        if (crew.manual) crew.swap(s)
         if (!servicing(s) && !oilJob(s) && s.job !== 'outbound')
           note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
         sound.tone(780, 0.21)
@@ -786,20 +802,24 @@ function frame(time: number) {
         sound.tone(780, 0.18)
       }
       if (s.phase === 'pump') note('I1 set for L. Horizontal bar.')
-      if (phase === 'protect' && (s.phase === 'spot' || s.phase === 'neck')) note('Gate open. Return to the cab.')
+      if (phase === 'protect' && (s.phase === 'spot' || s.phase === 'neck')) note('Crossing clear. Gate open.')
       save()
     }
     if (penalty !== s.penalty) {
       sound.tone(54, 0.35, 0.58)
       note(
-        (holds === s.holds ? 'Hard buffer contact' : 'Movement limit exceeded') +
+        (s.violations !== violations
+          ? s.incident
+          : holds === s.holds
+            ? 'Hard buffer contact'
+            : 'Movement limit exceeded') +
           ' · −' +
           (s.penalty - penalty) +
           ' points',
         4,
       )
     } else if (holds !== s.holds) note('Movement limit reached. Brake applied.')
-    if (s.phase !== 'request' && s.phase !== 'done' && s.elapsed - lastSave > 1) save()
+    if (s.phase !== 'done' && s.elapsed - lastSave > 1) save()
     noticeTime -= dt
     sound.update(s, false)
     world.update(s)

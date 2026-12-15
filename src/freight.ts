@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, label, PI } from './kit'
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
-import { chassis, fitHandbrake } from './stock'
+import { chassis, fitHandbrake, runningStep } from './stock'
 import { worker } from './worker'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
@@ -121,6 +121,7 @@ export function timberWagon() {
     links: Model[] = [],
     handwheels: Model[] = []
   const wheels = chassis(m, WAGON, false, links)
+  runningStep(m, true)
   m.box(0x98562a, 0, 1.338, 0, 2.744, 0.114, 11.22)
   for (const a of [-1, 1]) {
     m.box(green, 0, 2.139, a * 5.521, 2.756, 1.621, 0.171)
@@ -152,7 +153,9 @@ export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>
     teal = 0x12736d
   m.box(0xb9a585, 4, -0.233, 0, 4.53, 0.248, 34)
   for (const z of [-9, 9]) {
-    for (const x of [-2.81, 6.51]) {
+    // The near portal spans both the oil curve and the timber road.
+    if (z < 0) m.box(teal, -4.84, 6.62, z, 4.305, 0.374, 0.488)
+    for (const x of [z < 0 ? -6.75 : -2.81, 6.51]) {
       m.box(0x9d9889, x, 0.189, z, 0.79, 0.712, 0.849)
       m.box(teal, x, 3.447, z, 0.403, 5.815, 0.458)
       for (const d of [-1, 1]) m.line(teal, v(x, 5.103, z), v(x, 6.44, z + d * 1.74), 0.114)

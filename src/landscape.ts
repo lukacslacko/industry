@@ -161,7 +161,7 @@ export function landscape(scene: T.Scene) {
             Math.sin(angle) * dist +
               38 +
               Math.max(0, Math.sin(angle)) ** 4 * 97 -
-              Math.max(0, -Math.sin(angle)) ** 6 * 46,
+              Math.max(0, -Math.sin(angle)) ** 6 * 163,
           ),
         )
       }
@@ -184,9 +184,12 @@ export function landscape(scene: T.Scene) {
   for (let j = 0; j < 300; j++) {
     const angle = rand() * 2 * PI,
       r = 88 + rand() * 18
+    // The through line continues beyond the shed. Leave a cutting in
+    // the far tree line for the electric and its overhead wires.
+    const x = r * Math.sin(angle)
     ground.stone(
       choose(leaves),
-      r * Math.sin(angle),
+      Math.cos(angle) < 0 && x > -10 && x < 24 ? (x < 5 ? -11 : 24) : x,
       3,
       r * Math.cos(angle) * 1.72 + 33 + Math.max(0, Math.cos(angle)) ** 4 * 63,
       3 + rand() * 3,

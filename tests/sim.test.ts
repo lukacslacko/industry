@@ -1,7 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  B17,
+  handover,
+  T2,
   T3,
+  WORKS_HEAD,
+  farToe,
+  CROSSING,
   inspectJ3,
   gateClear,
   gateTask,
@@ -171,7 +177,7 @@ test('request, buffer contact, coupling, handbrake and reverser are separate ope
   assert.equal(reverse(s), false)
   assert.equal(groundAction(s), false)
   until(s, () => contact(s) && stopped(s))
-  assert.equal(s.car, 40)
+  assert.equal(s.car, B17)
   assert.equal(s.coupled, false)
   assert.ok(groundAction(s))
   assert.equal(s.coupled, true)
@@ -211,7 +217,7 @@ test('turnout, crossing, alignment and withdrawal work without an automatic inte
   s.traffic = [-18, 1, -52] // bus on the crossing, truck and car approaching
   assert.ok(groundAction(s))
   assert.equal(s.heldRoad, true)
-  assert.equal(setPower(s, 1), false)
+  assert.ok(canMove(s))
   gate(s, 'openWorks')
   assert.equal(s.phase, 'spot')
   assert.ok(s.traffic[0] > -8.2 && s.traffic[1] > -10.2 && s.traffic[2] < -25)
@@ -303,14 +309,14 @@ test('collection protects the return crossing, clears both switches, joins the w
   assert.ok(groundAction(s))
   assert.ok(groundAction(s))
   assert.equal(s.phase, 'returnGate')
-  assert.equal(setPower(s, 3), false)
+  assert.ok(canMove(s))
   assert.equal(radio(s), false)
   s.traffic = [-18, 0, -36]
   assert.ok(groundAction(s))
   assert.ok(s.heldRoad)
   gate(s, 'openWorks')
   assert.equal(s.phase, 'neck')
-  assert.equal(setPower(s, 1), false)
+  assert.ok(canMove(s))
   assert.ok(radio(s))
   assert.ok(reverse(s))
   setPower(s, 4)
@@ -488,7 +494,7 @@ test('each signal faces the approaching driver on the right, including the curve
     const dx = p.x - center.x,
       dz = p.z - center.z
     const side = -head.direction * (dx * Math.cos(center.yaw) - dz * Math.sin(center.yaw))
-    assert.ok(side > 2 && side < 2.6, head.code + ' side')
+    assert.ok(side > 2 && side < 3.6, head.code + ' side')
     const approach = track(head.at - 10 * head.direction, head.route)
     assert.ok(
       (approach.x - p.x) * Math.sin(p.yaw) + (approach.z - p.z) * Math.cos(p.yaw) > 8,
@@ -622,7 +628,7 @@ test('speed advice never governs traction, with a persistent deduction only for 
     assert.equal(s.penalty, penalty)
     until(s, () => s.holds === 1)
     assert.equal(s.impacts, 2)
-    assert.ok(s.penalty > penalty && ends(s).low >= -67)
+    assert.ok(s.penalty >= penalty + 30 && ends(s).low < -67 && s.incident === 'Passed S at red')
   }
   assert.deepEqual(fast, save)
 })
@@ -652,8 +658,17 @@ test('11 receives the electric block and delivers logs and packaging on separate
   assert.ok(!setPower(s, 1) && !groundAction(s))
   until(s, () => s.timer > 9)
   const save: Sim = JSON.parse(JSON.stringify(s))
-  until(s, () => s.timer > 20)
-  assert.ok(freightLinked(s) && !mainHeld(s))
+  for (const inbound of [s, save]) {
+    until(inbound, () => handover(inbound) === 'secure')
+    const stoppedAt = inbound.electric
+    for (let i = 0; i < 360; i++) tick(inbound)
+    assert.ok(freightLinked(inbound) && !inbound.handbrake && !mainHeld(inbound))
+    assert.ok(groundAction(inbound) && inbound.handbrake && freightLinked(inbound))
+    assert.equal(handover(inbound), 'split')
+    for (let i = 0; i < 360; i++) tick(inbound)
+    assert.equal(stoppedAt, inbound.electric)
+    assert.ok(groundAction(inbound) && !freightLinked(inbound))
+  }
   assert.ok(Math.abs(s.car - s.electric - (WAGON + ELECTRIC) / 2) < 1e-6)
   const arrived = s.car
   until(s, () => s.phase === 'approach')
@@ -697,6 +712,9 @@ test('12 collects the two loads, clears the crossover and dispatches the whole b
   drive(s, () => atMate(s))
   assert.ok(groundAction(s) && s.paired && !canMove(s))
   assert.ok(groundAction(s) && !s.tailBrake)
+  // Draw up with the whole pair first. The cabinet remains available.
+  drive(s, () => s.s < GATE_CLEAR + 4)
+  assert.ok(s.s > GATE_CLEAR && !s.heldRoad && s.worksGate === 0)
   assert.ok(groundAction(s) && s.heldRoad)
   gate(s, 'openWorks')
   assert.ok(radio(s))
@@ -707,13 +725,18 @@ test('12 collects the two loads, clears the crossover and dispatches the whole b
   assert.ok(radio(s))
   until(s, () => s.phase === 'stow')
   drive(s, () => atStow(s))
-  assert.ok(ends(s).low >= 16.2 && track(ends(s).high, 'main').z < roadZ - 5.5)
+  assert.ok(ends(s).low >= T3 && track(ends(s).high, 'main').z < roadZ - 5.5)
   assert.ok(groundAction(s) && groundAction(s) && s.paired && !s.coupled)
   assert.ok(!radio(s))
   const standing = s.car
   drive(s, () => endClear(s))
   until(s, () => s.phase === 'dispatch')
   assert.ok(radio(s) && electricMove(s) && !setPower(s, 1))
+  until(s, () => handover(s) === 'couple')
+  assert.ok(!freightLinked(s) && s.handbrake && groundAction(s))
+  assert.ok(freightLinked(s) && s.handbrake && handover(s) === 'release')
+  for (let i = 0; i < 300; i++) tick(s)
+  assert.ok(s.handbrake && s.car === standing && groundAction(s) && !s.handbrake)
   until(s, () => s.timer > 21)
   assert.ok(freightLinked(s) && s.car === standing)
   assert.ok(s.electric - ELECTRIC / 2 >= T3)
@@ -725,7 +748,7 @@ test('12 collects the two loads, clears the crossover and dispatches the whole b
 })
 
 test('track 3 leaves clearance for both locomotives, and the points view follows the route', () => {
-  const s: Sim = { ...initial('outbound'), phase: 'stow', coupled: true, paired: true, s: 23 }
+  const s: Sim = { ...initial('outbound'), phase: 'stow', coupled: true, paired: true, s: 24.5 }
   assert.ok(ends(s).low > T3 && !atStow(s), 'the diesel fits but its replacement would pass T3')
   s.s = 27
   assert.ok(atStow(s))
@@ -752,7 +775,7 @@ test('the crossing lamp confirms a clear road independently of either gate posit
   assert.ok(railGreen(s) && !railGreen(s, true))
   assert.equal(s.worksGate, 0)
   assert.equal(gateTask(s), 'openWorks')
-  assert.ok(!canMove(s) && groundAction(s))
+  assert.ok(canMove(s) && groundAction(s))
   for (let i = 0; i < 50; i++) tick(s)
   assert.ok(s.worksGate > 0 && s.worksGate < 1 && !groundAction(s))
   const copy = restoreSim(s.job, JSON.parse(JSON.stringify(s)))
@@ -818,4 +841,144 @@ test('11 can release traffic as soon as the diesel clears the road and shunt the
   assert.ok(s.s >= GATE_CLEAR && !s.holds && s.paired && s.worksGate === 1)
   gate(s, 'closeWorks')
   assert.equal(s.phase, 'mill')
+})
+
+test('a red, an exposed road and a shut gate are physical limits with distinct penalties and recovery', () => {
+  const base: Sim = {
+    ...initial('outbound'),
+    coupled: true,
+    paired: true,
+    handbrake: false,
+    tailBrake: false,
+    dir: -1,
+    phase: 'returnGate',
+    s: GATE_CLEAR + 0.28,
+  }
+  const cases: [Sim, number, string][] = [
+    [base, 50, 'gate'],
+    [
+      { ...base, phase: 'neck', worksGate: 1, heldRoad: true, timer: 5, s: 32.15, traffic: [-55, 60, -84] },
+      30,
+      'W',
+    ],
+    [{ ...base, phase: 'shove', job: 'inbound', s: CROSSING - 5.5 - reach(base) - 0.23, dir: 1 }, 40, 'crossing'],
+    [{ ...initial(), phase: 'approach', dir: -1, s: T2 + 6.1 }, 30, 'T2'],
+    [{ ...initial('inbound'), phase: 'approach', dir: -1, s: T3 + 6.1, car: 39 }, 30, 'T3'],
+    [{ ...initial(), phase: 'draw', s: -61, dir: -1 }, 30, 'S'],
+    [{ ...initial(), phase: 'draw', s: -10, dir: 1 }, 30, 'J'],
+    [{ ...initial(), phase: 'draw', s: J3 - 10, dir: 1 }, 30, 'J3'],
+    [
+      {
+        ...initial('shed'),
+        phase: 'request',
+        dir: 1,
+        s: -73,
+        shedDoors: 1,
+        air: 1,
+        running: true,
+        battery: true,
+        parked: false,
+      },
+      30,
+      'D',
+    ],
+  ]
+  for (const [state, penalty, reason] of cases) {
+    const s = { ...state }
+    assert.ok(setPower(s, 1))
+    until(s, () => s.violations === 1, 10)
+    if (reason !== 'gate') {
+      assert.ok(s.v !== 0 && s.brake === 1)
+      setBrake(s, 0)
+      assert.equal(s.brake, 1)
+      until(s, () => stopped(s))
+    }
+    assert.ok(stopped(s) && s.overrun && s.incident.includes(reason), s.incident)
+    assert.equal(s.penalty, penalty)
+    assert.ok(!radio(s) && !groundAction(s) && !setPower(s, 1))
+    const save = restoreSim(s.job, JSON.parse(JSON.stringify(s)))
+    assert.ok(reverse(save) && setPower(save, 1))
+    until(save, () => !save.overrun, 4)
+    setBrake(save)
+    until(save, () => stopped(save))
+    assert.equal(save.penalty, penalty)
+    assert.equal(save.violations, 1)
+  }
+})
+test('track 2 has its own marked approach beyond the crossover and does not govern the works', () => {
+  const t2 = heads.find((h) => h.code === 'T2')!
+  const p = placement(t2)
+  assert.ok(t2.at > farToe + 7 && t2.route === false)
+  assert.ok(track(t2.at, true).x < -3.5 && p.x > 3)
+  const s: Sim = {
+    ...initial('outbound'),
+    phase: 'draw',
+    s: T2 + 6.25,
+    dir: -1,
+    paired: true,
+    coupled: true,
+    handbrake: false,
+    tailBrake: false,
+  }
+  assert.ok(!t2.clear(s) && setPower(s, 2))
+  until(s, () => ends(s).low < T2 - 2)
+  assert.equal(s.violations, 0)
+})
+test('a return may clear the road, shut the gate and release traffic before requesting W', () => {
+  const s: Sim = {
+    ...initial('outbound'),
+    s: 37,
+    heldRoad: true,
+    timer: 9,
+    worksGate: 1,
+    phase: 'neck',
+    dir: -1,
+    paired: true,
+    coupled: true,
+    tailBrake: false,
+    handbrake: false,
+  }
+  const suggested = { ...s, s: target(s) }
+  assert.ok(releaseRoad(suggested) && ends(suggested).low > WORKS_HEAD)
+  drive(s, () => releaseRoad(s), 1)
+  assert.ok(ends(s).low > WORKS_HEAD && ends(s).high <= CROSSING - 5.5)
+  gate(s, 'closeWorks')
+  assert.ok(groundAction(s) && !s.heldRoad && radio(s))
+  drive(s, () => endClear(s))
+  assert.ok(!s.violations && radio(s))
+})
+
+test('a stage save made before moving the track 2 signal resumes without shifting the train', () => {
+  const s = restoreSim('shed', {
+    phase: 'stage',
+    s: 16,
+    car: 16 + LINK,
+    coupled: true,
+    shedDoors: 1,
+    parked: false,
+    air: 1,
+    handbrake: false,
+    running: true,
+  })
+  tick(s)
+  assert.equal(s.s, 16)
+  assert.equal(s.holds, 0)
+  drive(s, () => atStage(s))
+  assert.equal(s.violations, 0)
+})
+
+test('a fast red overrun takes braking distance, survives a reload and is scored just once', () => {
+  const s: Sim = { ...initial(), s: T2 + 5.81, phase: 'approach', v: -2, dir: -1, power: 3, pressure: 0, brake: 0 }
+  tick(s)
+  assert.ok(s.overrun && s.v < 0 && s.power === 0 && s.brake === 1)
+  const once = s.penalty
+  const copy = restoreSim(s.job, JSON.parse(JSON.stringify(s)))
+  for (const t of [s, copy]) {
+    until(t, () => stopped(t))
+    assert.ok(ends(t).low < T2 - 1 && ends(t).low >= T2 - 3.5)
+    assert.equal(t.penalty, once)
+    assert.equal(t.violations, 1)
+    assert.equal(t.holds, 1)
+  }
+  assert.deepEqual(copy, s)
 })

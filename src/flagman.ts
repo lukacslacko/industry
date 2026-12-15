@@ -5,7 +5,7 @@ import { worker } from './worker'
 import { Player } from './player'
 import { Crew, riding, flagPose } from './crew'
 
-// The boxcar's outer running board is on the +X side. The flag extends
+// The last wagon’s outer running board is on the +X side. The flag extends
 // past the wagon and moves in the plane seen from the cab.
 export function flagman(scene: T.Scene) {
   const m = child(scene)
@@ -51,15 +51,16 @@ export function flagman(scene: T.Scene) {
   forearm.finish()
   const flag = child(forearm, reach, 0, 0)
   flag.cyl(iron, 0, 0.273, 0, 0.02, 0.865)
-  const cloth = new T.Mesh(new T.BoxGeometry(0.627, 0.461, 0.03), new T.MeshBasicMaterial({ color: 0xffcd19 }))
-  cloth.position.set(0.314, 0.464, 0)
+  const cloth = new T.Mesh(new T.BoxGeometry(0.475, 0.461, 0.03), new T.MeshBasicMaterial({ color: 0xffcd19 }))
+  cloth.position.set(0.238, 0.464, 0)
   flag.add(cloth)
-  for (const y of [0.66, 0.268]) flag.box(0x202532, 0.313, y, 0, 0.629, 0.038, 0.041)
+  for (const y of [0.66, 0.268]) flag.box(0x202532, 0.238, y, 0, 0.478, 0.038, 0.041)
   flag.finish()
+  flag.scale.setScalar(0.87)
   coat.finish()
   m.finish()
   return (s: Sim, crew: Crew, external: boolean, p?: Player) => {
-    const wagon = crew.person.wagon,
+    const wagon = crew.person.stepCar,
       fromWorker = s.signalling || crew.manual
     driver.visible = !!p && (external || fromWorker)
     if (p && driver.visible) {
@@ -70,7 +71,7 @@ export function flagman(scene: T.Scene) {
           s.signalling || (crew.manual && riding(s)) ? 1 : T.MathUtils.smoothstep(Math.abs(p.headX), 1.12, 2)
         const side = s.signalling || crew.manual ? 1 : Math.sign(p.headX)
         driver.position
-          .set(side * (0.664 + 0.51 * lean), 2.481 + 0.136 * lean, 3.255 + 0.115 * lean)
+          .set(side * (0.664 + 0.44 * lean), 2.481 + 0.136 * lean, 3.255 + 0.115 * lean)
           .applyQuaternion(p.engine.quaternion)
           .add(p.engine.position)
         driver.rotation.set(0, p.engine.rotation.y, -side * 0.884 * lean, 'YXZ')
@@ -85,18 +86,21 @@ export function flagman(scene: T.Scene) {
     const onStep = !crew.deployed
     m.visible = external || !fromWorker
     if (!m.visible) return
-    flag.visible = onStep && riding(s)
+    flag.visible = crew.showingFlag(s)
     // The jacket is symmetrical. Pivot the boots and head while keeping
     // the inboard hand on the grab iron and the flag clear of the wagon.
     head.rotation.y = onStep ? crew.facing : 0
     head.rotation.x = onStep && riding(s) ? -0.24 : crew.working ? -0.42 : 0
     for (const leg of legs) leg.rotation.y = onStep ? crew.facing : 0
-    if (onStep) {
-      m.position.set(1.835, 0.573, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
-      m.rotation.y = wagon.rotation.y
+    if (onStep || flag.visible) {
+      if (onStep) m.position.set(1.835, 0.573, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
+      else m.position.copy(crew.person.pos).setY(-0.128)
+      m.rotation.y = onStep ? wagon.rotation.y : crew.person.wagon.rotation.y
       const { x, y, tilt } = flag.visible ? flagPose(indication(s), s.elapsed) : { x: 0.13, y: -0.581, tilt: 0 }
       const bend = Math.acos(Math.hypot(x, y) / (2 * reach))
-      arm.rotation.set(0, 0, Math.atan2(y, x) - bend)
+      // Angle the sweep along the wagon. The whole flag stays within
+      // the riding-side gauge, including the tip of the low sweep.
+      arm.rotation.set(0, flag.visible ? -0.935 : 0, Math.atan2(y, x) - bend, 'YXZ')
       forearm.rotation.z = 2 * bend
       flag.rotation.z = tilt - arm.rotation.z - forearm.rotation.z
     } else {

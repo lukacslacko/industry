@@ -170,6 +170,7 @@ export function build(canvas: HTMLCanvasElement) {
     car: car.m,
     tank: tank.m,
     flat: flat.m,
+    electric: electric.m,
     worker,
     waypoint,
     controls,

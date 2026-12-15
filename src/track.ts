@@ -1,0 +1,96 @@
+import type { Sim } from './sim'
+// Distance in metres along the route increases towards the works.
+// The station routes share a common reversing neck up to J3.
+export const ENGINE = 11.6,
+  WAGON = 12.4,
+  LINK = (ENGINE + WAGON) / 2
+export const B17 = 46,
+  DOCK = 106,
+  TANKER = 50.5,
+  CROSSING = 70,
+  LIMIT = 15
+export const SPOT = DOCK - LINK,
+  TOLERANCE = 1.2
+export const STEP = 1 / 60
+export const ROAD_CLEAR = CROSSING + ENGINE / 2 + 5.5
+export const RETURN_CLEAR = CROSSING - LINK - WAGON / 2 - 5.5
+export const ASSEMBLY = TANKER - WAGON - LINK
+export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
+export const radius = (29.5 ** 2 + 9 ** 2) / 18
+export const J3 = -22
+function bend(start: number, offset: number) {
+  const angle = Math.acos(1 - Math.abs(offset) / (2 * radius))
+  return { start, offset, arc: angle * radius, length: 2 * radius * Math.sin(angle) }
+}
+const works = bend(0, -18)
+const departure = bend(J3, 5.45)
+export const curveEnd = works.arc * 2
+// I1 lies beyond the warehouse. Its diverging road repeats the geometry
+// of J in a local frame so the two sets of blades and crossings match.
+export const I1 = 125,
+  PUMP = 208,
+  OIL_LOAD = 24
+export const MILL = 151,
+  ELECTRIC = 14.6,
+  RECEIVING = 39,
+  T2 = 20,
+  T3 = 18,
+  WORKS_HEAD = 26
+export const junctionMid = J3 + departure.arc
+export const farToe = J3 + departure.length
+export const throughOffset = departure.length - 2 * departure.arc
+export type Route = boolean | 'three' | 'oil' | 'main'
+
+/** One alignment for railheads, sleepers, axles and clearances. */
+export function track(s: number, branch: Route = true, side = 0): { x: number; z: number; yaw: number } {
+  if (branch === 'main') return { x: departure.offset + side, z: s + throughOffset, yaw: 0 }
+  if (branch === 'oil' && s > I1) {
+    const origin = track(I1)
+    const p = track(s - I1, true, side)
+    return { x: origin.x + p.x, z: origin.z + p.z, yaw: p.yaw }
+  }
+  let x = 0,
+    z = s,
+    yaw = 0
+  const { start, offset, arc, length } = branch === 'three' ? departure : works
+  const d = s - start
+  if (branch && d > 0) {
+    if (d >= 2 * arc) {
+      x = offset
+      z = start + length + d - 2 * arc
+    } else {
+      const second = d > arc
+      const angle = (second ? 2 * arc - d : d) / radius
+      const lateral = Math.sign(offset) * radius * (1 - Math.cos(angle))
+      const along = radius * Math.sin(angle)
+      x = second ? offset - lateral : lateral
+      z = start + (second ? length - along : along)
+      yaw = Math.sign(offset) * angle
+    }
+  }
+  return { x: x + side * Math.cos(yaw), z: z - side * Math.sin(yaw), yaw }
+}
+
+export function vehiclePose(s: number, branch: Route, base: number) {
+  const a = track(s - base, branch),
+    b = track(s + base, branch)
+  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z) }
+}
+
+export const stepZ = 3.35
+export const roadZ = track(CROSSING).z
+// The works gate is set back from the road. The road may be released
+// as soon as the train clears it, even if the gate still straddles the diesel.
+export const GATE = CROSSING + 8.3
+export const gateZ = track(GATE).z
+export const GATE_CLEAR = GATE + 0.5 + ENGINE / 2
+export const cabinetX = -14.68
+export const cabinetZ = (pickup: boolean) => roadZ + (pickup ? 13.6 : -6.211)
+
+export const SHED = -84,
+  STAGE = 36,
+  STANDING = 34
+
+export const collecting = (s: Sim) => s.job === 'collection' || s.job === 'outbound'
+export const reach = (s: Sim) => (s.coupled ? LINK + WAGON / 2 + (s.paired ? WAGON : 0) : ENGINE / 2)
+export const ends = (s: Sim) => ({ low: s.s - ENGINE / 2, high: s.s + reach(s) })

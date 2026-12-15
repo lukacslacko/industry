@@ -1,14 +1,16 @@
 # Yard rulebook
 
-Edition 4 · Orders 07–12. These rules apply only to this fictional game yard.
+Edition 5 · Orders 07–12. These rules apply only to this fictional game yard.
 
 ## Movement signals
 
-Read the head facing you on the right in your direction of travel. Ignore the back of a head. A left-side exception would need an arrow pointing to its track. There are no such exceptions in these orders.
+Read the head facing you on the right in your direction of travel. Ignore the back of a head. An arrow points to the track the head governs. Any left-side exception must have an arrow.
 
 Red above means stop. White below permits the ordered shunt up to the next limit. A dark head gives no permission. R calls the station when stopped. Check the route before moving.
 
-J and J3 guard the points from the neck. T2, T3 and W face movements back toward the neck. D faces departures from the shed. S guards entry to the shed.
+J and J3 guard the points from the neck. Coming back, use T2 on track 2, T3 on track 3 and W on the works lead. From the industries, ignore T2 even when you can see its white light. D faces departures from the shed. S guards entry to the shed.
+
+Place each signal on its own approach, clear of the switch and visible before the first shared rails. Never put a head where two routes could claim it. Use a track arrow between adjacent lines.
 
 ## Points and stopping
 
@@ -24,7 +26,9 @@ The 15 board gives the yard speed in km/h. Guide shows a suggested speed for the
 
 Use W and S to change power. Notch 1 gives a crawl. Drag the red lever or use [ and ] to change braking by 20 percentage points. Space applies full brake. W releases the service brake and adds power. A heavier cut takes longer to stop. Use X to reverse at rest.
 
-The game stops the train at buffer contact or the end of an authorised movement. Above 3 km/h, each such stop costs two points per excess km/h, rounded up. A job starts at 100 points. Press O at the end to see the score, number of incidents and worst speed. Speed alone costs nothing.
+Each job starts at 100. Passing a red movement signal costs 30 points. Entering an unprotected crossing costs 40. Hitting the shut works gate costs 50. The leading buffers count, even at a crawl. After an emergency stop press X, ease back clear with W, brake and correct the route.
+
+Buffer contact or a forced stop above 3 km/h also costs two points for each excess km/h, with the total rounded up. Speed alone costs nothing. Press O at the end for incidents and score.
 
 ## Road crossing and works gate
 
@@ -32,17 +36,19 @@ The red-edged cross marks the road. Flashing red lamps stop road traffic. Dark l
 
 Look for the white X below the rail lights. Upper red means stop while the road is open or clearing. Lower green means traffic is held and the crossing is clear. Check the gate and your route separately.
 
-Stop short and climb down. Press E at the approach cabinet marked W. Wait for green, then walk to the yellow handwheel on the gatepost. Press E once to open both leaves. Walk back to the cab. In 08 and 12 call for the neck with R before moving.
+Stop short and climb down. On the way out you can walk to the cabinet straight away or board and draw up short of the gate first. Press E at the approach cabinet marked W. Wait for green, then walk to the yellow handwheel on the gatepost. Press E once to open both leaves. From the works side you can also open the gate first. The road stays open until you use the cabinet. Check for green before crossing. In 08 and 12 call for the neck with R before passing signal W.
 
 Entering the works in 07, 10 and 11, stop once the last buffer clears the road. Press E at the far cabinet to release traffic. If the diesel still straddles the gate, move it clear. Press E at the wheel to shut the gate.
 
-Leaving in 08 and 12, stop with the last wagon clear of the road. Keep traffic stopped. Walk back across the road to shut the gate, then return to the station-side cabinet and press E to release traffic.
+Leaving in 08 and 12, stop with the last wagon clear of the road. Keep traffic stopped. Press T to switch to the signaller on the last wagon and E to climb down. Walk back across the road and press E at the wheel to shut the gate. Return to the station-side cabinet and press E to release traffic. T returns to the driver. You can also press K from the cab to assign both tasks, or do them as driver.
 
 ## One flag, three signals
 
 One yellow flag carries all three commands. Circle it to approach. Sweep it sideways below shoulder height to slow. Hold it still above your head to stop.
 
-On the step the flagman watches the direction of travel. In 08 and 12, press F and hold A to watch the flagman from the rear window. Use T to take his place on the step. Send W for approach, S for slow or Space for stop. F looks between the driver and buffers. Use E to step down at contact.
+On the first approach, watch for the flag beside the standing wagon. Once coupled, the signaller rides the wagon farthest from the diesel and faces the direction of travel. From the cab press F and hold A to look back. Read the destination beside the flag. Stop at F, W or L means the load is in position. On a pull out, Stop at Road means the last buffers are clear. After reopening the road watch for Stop at J3. A flag grants no route authority.
+
+On the push to T21 in 08 or G32 in 12 press T to signal from B17. Send W for approach, S for slow or Space for stop. F looks between driver and buffers. Use E to step down at contact.
 
 Stop with at least 50% brake for ground work. For wagon work, press E to leave the cab yourself, T to work as the flagman or K to send him. Work within reach. Couple before releasing a brake. Secure before detaching. T returns control to the driver. Give the flagman time to walk back to the step.
 
@@ -60,10 +66,18 @@ Centre T21 between the yellow marks at L. If you pass them, stop and ease back. 
 
 ## Through freight and timber yard F
 
-In 11 board the diesel and call with R. Use C to watch the electric arrive on track 3. Wait until it clears. Couple to B17 and draw both wagons clear of J3. Call for the works lead. Protect the crossing and open the gate. Push through, release the road and close the gate.
+At either electric handover, the electric waits for the signaller. Press K to assign the work or T to take over. Walk to each fitting and press E. T returns you to the cab.
 
-Leave I1 straight. Stop G32 beneath the crane at F. Set its brake and split it from B17. Pull B17 back to the door at W, secure it, detach and pull clear.
+In 11 board the diesel and call with R. Use C to watch track 3. Set B17’s brake and detach the electric. Once it leaves, couple the diesel to B17 and draw both wagons clear of J3. Call for the works lead. Protect the crossing and open the gate. Push through, release the road and close the gate.
 
-In 12 collect B17 at W, push it up to G32 at F and couple both. Release G32’s brake. Protect the road, open the gate and call for the neck. Draw both wagons out. Close the gate, reopen the road, clear J3 and request track 3.
+Leave I1 straight. Follow the flag on G32 to the crane at F. Secure G32 and split it from B17. Wait for the signaller to walk back to B17. Pull B17 to the door at W, secure it, detach and pull clear.
 
-Push the entire train between T3 and the road. Secure the pair and detach. Pull the diesel clear of J3. Stop, radio with R and watch the electric collect both wagons. Each order has its own save.
+In 12 collect B17 at W and push up to G32 at F. K sends the signaller to couple and release G32’s brake. Walk to the cabinet or board and draw up. Hold the road, open the gate and call for the neck. Draw both wagons out. Close the gate, reopen the road, clear J3 and request track 3.
+
+Fit the entire train between T3 and the road with room for the electric. Secure the pair and detach. Pull the diesel clear of J3. Stop and call with R. Couple the electric to B17, then release B17’s brake. Each order has its own save.
+
+## Loading gauge
+
+Use the same clearance for every vehicle and the signaller’s full flag sweep. Measure from the vehicle centreline above rail level. Allow 2.80 m on the riding-step side. On the other side allow 1.75 m up to platform height (1.42 m) and 2.04 m above it. Keep 4.85 m clear overhead. On wired tracks reserve another passage up to 5.78 m for the collector, 1.30 m either side of centre.
+
+The riding side stays fixed when reversing. Sweep this outline along the line between the bogies, including both overhanging ends, on every route through curves and points. Keep signs, levers, posts, structures and open gates outside the full sweep.

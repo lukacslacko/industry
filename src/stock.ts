@@ -348,8 +348,9 @@ export function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
   m.cyl(iron, a * 1.433, 1.043, -4.69, 0.061, 0.202, 'x')
   handwheels.push(handwheel.finish())
 }
-function runningStep(m: Model) {
-  // Single riding step and vertical grab iron at the T21 end.
+export function runningStep(m: Model, flat = false) {
+  // The timber wagon has no wall to carry the upper grab bracket.
+  if (flat) m.box(iron, 1.434, 1.932, 4.903, 0.09, 1.355, 0.096)
   m.box(iron, 1.68, 0.51, 5.205, 0.554, 0.089, 0.687)
   m.box(yellow, 1.959, 0.51, 5.205, 0.029, 0.081, 0.685)
   for (const z of [4.93, 5.48]) m.line(iron, v(1.33, 1.144, z), v(1.79, 0.502, z), 0.047)
