@@ -1,27 +1,70 @@
 import * as T from 'three'
+import { flagman } from './flagman'
+import { shed } from './shed'
 import { desk } from './desk'
 import { lighting, landscape } from './landscape'
 import { railways } from './rails'
 import { street } from './street'
 import { grounds } from './world'
-import { engine, boxcar, tanker, place } from './stock'
+import { engine, boxcar, tanker, place, roll } from './stock'
 import { Sim, route, TANKER, WAGON } from './sim'
 
 export function build(canvas: HTMLCanvasElement) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(41, 1, 0.037, 420)
+  const camera = new T.PerspectiveCamera(41, 1, 0.092, 390)
+  const marker = new T.Group()
+  const arrow = new T.Group()
+  const shape = new T.Shape(
+    [
+      [-0.124, 0.985],
+      [0.124, 0.985],
+      [0.124, 0.462],
+      [0.365, 0.462],
+      [0, 0],
+      [-0.365, 0.462],
+      [-0.124, 0.462],
+    ].map(([x, y]) => new T.Vector2(x, y)),
+  )
+  const arrowBody = new T.ExtrudeGeometry(shape, {
+    depth: 0.095,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.012,
+    bevelSegments: 1,
+  })
+  const ink = new T.MeshBasicMaterial({ color: 0x132b32 })
+  const gold = new T.MeshBasicMaterial({ color: 0xffca31 })
+  const edge = new T.Mesh(arrowBody, ink)
+  edge.scale.set(1.23, 1.11, 0.85)
+  edge.position.y = -0.048
+  arrow.add(edge, new T.Mesh(arrowBody, [gold, ink]))
+  const ring = new T.Mesh(new T.RingGeometry(0.349, 0.392, 32), gold)
+  ring.rotation.x = -Math.PI / 2
+  ring.position.y = 0.028
+  marker.add(arrow, ring)
+  scene.add(marker)
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+  function waypoint(at?: T.Vector3) {
+    marker.visible = !!at
+    if (!at) return
+    marker.position.set(at.x, 0, at.z)
+    arrow.position.y = 0.474 + (reduced.matches ? 0 : 0.119 * Math.sin(performance.now() * 0.004))
+    arrow.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z)
+  }
   const light = lighting(scene, renderer)
   const loco = engine(),
     controls = desk(loco.m),
     car = boxcar()
   const tank = tanker()
+  const worker = flagman(scene, car.m)
   place(tank.m, TANKER, 'three', 3.75)
   const tailHose = loco.hose.clone()
   tailHose.position.z = WAGON / 2
   car.m.add(tailHose)
   scene.add(loco.m, car.m, tank.m)
   landscape(scene)
+  const depot = shed(scene)
   const switches = railways(scene)
   const dock = grounds(scene),
     traffic = street(scene)
@@ -41,8 +84,8 @@ export function build(canvas: HTMLCanvasElement) {
     const branch = route(s)
     place(loco.m, s.s, branch, 2.93)
     place(car.m, s.car, branch, 3.75)
-    loco.wheels.forEach((w) => (w.rotation.x = s.s / 0.46))
-    car.wheels.forEach((w) => (w.rotation.x = s.car / 0.46))
+    roll(loco, s.s, branch)
+    roll(car, s.car, branch)
     const dt = lastJob !== s.job || s.elapsed <= 0 || s.elapsed < last ? 1 : s.elapsed - last
     lastJob = s.job
     last = s.elapsed
@@ -56,11 +99,13 @@ export function build(canvas: HTMLCanvasElement) {
     car.link.position.x = s.coupled ? 0.14 : 0
     car.handwheels.forEach((w) => (w.rotation.x = step(w.rotation.x, s.handbrake ? 0 : 7.78, 14)))
     car.door.position.z = -3.13 * s.door
+    loco.lights(s.battery)
     controls.update(s)
     switches(s)
+    depot(s)
     dock(s)
     traffic(s)
-    const focus = s.phase === 'done' ? car.m : loco.m
+    const focus = s.phase === 'done' && s.job !== 'shed' ? car.m : loco.m
     light(focus.position.x, focus.position.z)
   }
   function cabDoor(side: number, amount: number, head: number) {
@@ -72,5 +117,17 @@ export function build(canvas: HTMLCanvasElement) {
       door.position.set(-a * Math.min(1, open * 6) * 0.157, 0, -1.11 * open)
     })
   }
-  return { scene, renderer, camera, loco: loco.m, car: car.m, tank: tank.m, controls, update, cabDoor }
+  return {
+    scene,
+    renderer,
+    camera,
+    loco: loco.m,
+    car: car.m,
+    tank: tank.m,
+    worker,
+    waypoint,
+    controls,
+    update,
+    cabDoor,
+  }
 }

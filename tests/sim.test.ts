@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  park,
+  ignition,
+  atStage,
+  atShed,
+  giveFlag,
+  indication,
+  canMove,
+  SHED,
+  STAGE,
   type Sim,
   atTanker,
   J3,
@@ -34,7 +43,21 @@ import {
   direction,
   inZone,
 } from '../src/sim'
-import { alignment, blade, bladeLength, frog, gauge, headWidth, throwDistance, turnouts } from '../src/points'
+import { heads, placement } from '../src/signals'
+import {
+  crossingPlan,
+  crossingDistance,
+  frogStart,
+  frogEnd,
+  alignment,
+  blade,
+  bladeLength,
+  frog,
+  gauge,
+  headWidth,
+  throwDistance,
+  turnouts,
+} from '../src/points'
 
 function until(s: Sim, condition: () => boolean, seconds = 75) {
   for (let n = 0; n < seconds / STEP; n++) {
@@ -132,14 +155,19 @@ test('turnout, crossing, alignment and withdrawal work without an automatic inte
   until(s, () => s.phase === 'spot', 8)
   assert.ok(s.traffic[0] > -8.2 && s.traffic[1] < 0 && s.traffic[1] > -10 && s.traffic[2] < -25)
   assert.ok(setPower(s, 3))
-  until(s, () => !s.heldRoad)
-  assert.ok(s.s > ROAD_CLEAR)
+  until(s, () => s.s > ROAD_CLEAR)
+  assert.ok(s.heldRoad)
   assert.equal(groundAction(s), false)
   until(s, () => inZone(s))
   setBrake(s)
   until(s, () => stopped(s))
   assert.ok(aligned(s))
   const mark = s.car
+  assert.ok(s.heldRoad)
+  for (let n = 0; n < 240; n++) tick(s)
+  assert.ok(s.heldRoad)
+  assert.ok(groundAction(s))
+  assert.ok(!s.heldRoad && !s.handbrake)
   assert.ok(groundAction(s))
   assert.equal(s.handbrake, true)
   assert.equal(s.coupled, true)
@@ -229,7 +257,13 @@ test('collection protects the return crossing, clears both switches, joins the w
   setPower(s, 4)
   until(s, () => s.s < RETURN_CLEAR + 0.3)
   assert.ok(s.heldRoad)
-  until(s, () => !s.heldRoad)
+  until(s, () => inZone(s))
+  assert.ok(!groundAction(s))
+  setBrake(s)
+  until(s, () => stopped(s))
+  assert.ok(s.heldRoad)
+  assert.ok(groundAction(s))
+  assert.ok(!s.heldRoad)
   assert.ok(s.car + WAGON / 2 < 70 - 5.5)
   drive(s, () => s.s < CLEAR)
   assert.equal(radio(s), false, 'the first clearance mark is not sufficient for J3')
@@ -264,4 +298,156 @@ test('collection protects the return crossing, clears both switches, joins the w
   assert.equal(s.door, 0)
   assert.equal(s.heldRoad, false)
   assert.ok(s.s < J3 - 10)
+})
+
+test('both flange envelopes pass through every slice of both crossing assemblies', () => {
+  for (const t of turnouts)
+    for (const curved of [false, true]) {
+      const side = curved ? -t.side : t.side
+      const outlines = crossingPlan()
+      for (let d = frogStart + 0.001; d < frogEnd; d += 0.01) {
+        const z = frog(false) + d
+        // Project the wheel flange (35 mm, centred at 685 mm) to the
+        // longitudinal slice in world coordinates, then reflect into the plan.
+        const lateral = (x: number) => {
+          const p = curved ? track(t.start + crossingDistance(true, d), t.route, -t.side * gauge) : { yaw: 0 }
+          const center = track(t.start + crossingDistance(curved, d), curved && t.route, side * gauge)
+          assert.ok(Math.abs(center.z - z - t.start) < 1e-6)
+          return (center.x + ((x - gauge) * side) / Math.cos(p.yaw)) * t.side
+        }
+        const flange = [lateral(0.6675), lateral(0.7025)].sort((a, b) => a - b)
+        const tread = [lateral(0.678), lateral(0.818)].sort((a, b) => a - b)
+        let supported = false
+        for (const poly of outlines) {
+          const hits: number[] = []
+          poly.forEach(([x0, d0], i) => {
+            const [x1, d1] = poly[(i + 1) % poly.length]
+            if (d0 > d !== d1 > d) hits.push(x0 + ((x1 - x0) * (d - d0)) / (d1 - d0))
+          })
+          hits.sort((a, b) => a - b)
+          for (let i = 0; i < hits.length; i += 2) {
+            assert.ok(hits[i + 1] < flange[0] || hits[i] > flange[1], t.name + ' blocked at ' + d)
+            if (hits[i + 1] > tread[0] && hits[i] < tread[1]) supported = true
+          }
+        }
+        assert.ok(supported, t.name + ' missing tread support at ' + d)
+      }
+    }
+})
+
+test('09 starts cold, parks B17 on 2 and shuts down inside the shed', () => {
+  const s = initial('shed')
+  assert.ok(s.parked && !s.battery && !s.running && !s.air)
+  assert.ok(!canMove(s) && !park(s) && !radio(s))
+  assert.ok(ignition(s) && s.battery && !s.running)
+  assert.ok(ignition(s) && !ignition(s))
+  until(s, () => s.running)
+  assert.ok(!park(s))
+  until(s, () => s.air === 1)
+  assert.ok(park(s) && !s.parked)
+  assert.ok(radio(s))
+  assert.equal(route(s), false)
+  drive(s, () => contact(s))
+  assert.ok(groundAction(s) && groundAction(s))
+  assert.ok(s.coupled && !s.handbrake)
+  drive(s, () => atStage(s))
+  assert.ok(Math.abs(s.car - STAGE - LINK) < TOLERANCE && !s.heldRoad)
+  assert.ok(groundAction(s) && groundAction(s))
+  assert.ok(!s.coupled && s.handbrake)
+  drive(s, () => atShed(s))
+  until(s, () => s.phase === 'shutdown')
+  assert.ok(Math.abs(s.s - SHED) <= 1.6)
+  assert.ok(!ignition(s))
+  assert.ok(park(s) && ignition(s))
+  assert.ok(!s.running && s.battery && !canMove(s))
+  assert.ok(ignition(s))
+  assert.equal(s.phase, 'done')
+  assert.ok(!s.battery && !s.running && !s.pressure && s.parked)
+  assert.equal(s.holds, 0)
+})
+
+test('service brake supports proportional retardation and parking requires a stop', () => {
+  const s = couple()
+  reverse(s)
+  setPower(s, 5)
+  until(s, () => s.v < -3.1)
+  assert.ok(!park(s))
+  const hard = { ...s, traffic: [...s.traffic] }
+  setBrake(s, 0.2)
+  setBrake(hard)
+  assert.equal(s.power, 0)
+  for (let i = 0; i < 5 / STEP && !stopped(hard); i++) {
+    tick(s)
+    tick(hard)
+  }
+  assert.ok(stopped(hard))
+  assert.ok(s.v < 0 && s.pressure > 0.19 && s.pressure < 0.21)
+  setBrake(s)
+  until(s, () => stopped(s))
+  assert.ok(park(s) && !setPower(s, 1))
+  assert.ok(park(s) && setPower(s, 1))
+})
+test('flagman can stop early, signal approach, slow, and reach T21 without a hard stop overrun', () => {
+  const s: Sim = {
+    ...initial('collection'),
+    s: -51,
+    car: -51 + LINK,
+    coupled: true,
+    handbrake: false,
+    phase: 'assemble',
+    dir: -1,
+  }
+  assert.equal(indication(s), 'approach')
+  assert.ok(!giveFlag(s, 'approach'))
+  s.signalling = true
+  assert.ok(giveFlag(s, 'approach'))
+  until(s, () => s.s > 0)
+  assert.ok(giveFlag(s, 'stop'))
+  until(s, () => stopped(s))
+  assert.ok(!atTanker(s))
+  assert.ok(giveFlag(s, 'approach'))
+  until(s, () => ASSEMBLY - s.s <= 11)
+  assert.equal(indication({ ...s, signalling: false }), 'slow')
+  assert.ok(giveFlag(s, 'slow'))
+  until(s, () => ASSEMBLY - s.s < 0.33)
+  assert.ok(s.v * 3.6 < 2.51)
+  assert.equal(indication({ ...s, signalling: false }), 'stop')
+  until(s, () => stopped(s))
+  assert.equal(s.flag, 'stop')
+  assert.ok(atTanker(s) && !giveFlag(s, 'approach'))
+})
+
+test('each signal faces the approaching driver on the right, including the curved return from W', () => {
+  for (const head of heads) {
+    const p = placement(head),
+      center = track(head.at, head.route)
+    const dx = p.x - center.x,
+      dz = p.z - center.z
+    const side = -head.direction * (dx * Math.cos(center.yaw) - dz * Math.sin(center.yaw))
+    assert.ok(side > 2 && side < 2.6, head.code + ' side')
+    const approach = track(head.at - 10 * head.direction, head.route)
+    assert.ok(
+      (approach.x - p.x) * Math.sin(p.yaw) + (approach.z - p.z) * Math.cos(p.yaw) > 8,
+      head.code + ' facing',
+    )
+    assert.ok(!head.clear(initial()))
+  }
+  const lit = (s: Sim) => heads.filter((h) => h.clear(s)).map((h) => h.code)
+  const s = initial('collection')
+  s.phase = 'protect'
+  assert.deepEqual(lit(s), [])
+  s.phase = 'neck'
+  assert.ok(radio(s))
+  assert.deepEqual(lit(s), ['W'])
+  s.s = -50
+  s.phase = 'setting'
+  assert.deepEqual(lit(s), [])
+  s.phase = 'assemble'
+  assert.deepEqual(lit(s), ['J3'])
+  const depot = initial('shed')
+  depot.phase = 'approach'
+  assert.deepEqual(lit(depot), ['D', 'J3', 'J'])
+  depot.s = STAGE
+  depot.phase = 'withdraw'
+  assert.deepEqual(lit(depot), ['T2', 'S'])
 })

@@ -1,7 +1,22 @@
 import * as T from 'three'
 import { PI, black, iron, steel, ivory, red, choose, child, rand, v, shadow, label, board, Model } from './kit'
-import { track, Sim, onBranch, onThree, collecting, CROSSING, J3 } from './sim'
-import { gauge, turnouts, Turnout, bladeLength, headWidth, frog, blade, alignment, throwDistance } from './points'
+import { heads, placement } from './signals'
+import { track, Sim, CROSSING, J3 } from './sim'
+import {
+  gauge,
+  turnouts,
+  Turnout,
+  bladeLength,
+  headWidth,
+  crossingDistance,
+  crossingPlan,
+  frogStart,
+  frogEnd,
+  frog,
+  blade,
+  alignment,
+  throwDistance,
+} from './points'
 const sleepers = [0x705340, 0x82604b, 0x755542, 0x947361, 0x886451]
 const stones = [0x837567, 0xa69786, 0x706866, 0x958879, 0x625853, 0xa68a74]
 const rail = 0x784632
@@ -86,10 +101,11 @@ function lineOfWay(parent: T.Object3D, offset: number, start: number, end: numbe
         if (t && sign === (fork ? -t.side : t.side)) {
           const d = s - t.start
           if (d < bladeLength) continue // Supplied by the moving blade
-          const cross = frog(!!fork)
-          if (d + 0.5 > cross - 0.31 && d < cross + 0.51) {
-            if (d < cross - 0.31) railSegment(m, railPoint(s), railPoint(t.start + cross - 0.31))
-            if (d + 0.5 > cross + 0.51) railSegment(m, railPoint(t.start + cross + 0.51), railPoint(s + 0.5))
+          const begin = crossingDistance(!!fork, frogStart)
+          const end = crossingDistance(!!fork, frogEnd)
+          if (d + 0.5 > begin && d < end) {
+            if (d < begin) railSegment(m, railPoint(s), railPoint(t.start + begin))
+            if (d + 0.5 > end) railSegment(m, railPoint(t.start + end), railPoint(s + 0.5))
             continue
           }
         }
@@ -109,12 +125,16 @@ function crossing(m: Model, t: Turnout) {
       const guard = (i: number) => point(i * 0.4, -gauge + 0.131 + (Math.abs(i) === 5 ? 0.106 : 0))
       railSegment(m, guard(j), guard(j + 1), 0.064)
     }
-    // Wing rail and tapered crossing nose, leaving a flange channel.
-    railSegment(m, point(-0.31, gauge), point(0.21, gauge - 0.126))
-    railSegment(m, point(0.21, gauge - 0.126), point(0.77, gauge - 0.144))
-    railSegment(m, point(0.77, gauge - 0.144), point(1.08, gauge - 0.218))
-    railSegment(m, point(0.075, gauge), point(0.235, gauge), 0.027)
-    railSegment(m, point(0.235, gauge), point(0.51, gauge), 0.058)
+  }
+  for (const outline of crossingPlan()) {
+    const shape = new T.Shape(outline.map(([x, d]) => new T.Vector2(x * t.side, -d)))
+    for (const [height, y, color] of [
+      [0.081, -0.11, rail],
+      [0.032, -0.029, 0xd0cdd0],
+    ]) {
+      const solid = new T.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
+      m.part(solid, color, 0, y, t.start + frog(false), 1, 1, 1, -PI / 2)
+    }
   }
 }
 
@@ -142,7 +162,7 @@ function switchGear(scene: T.Scene, t: Turnout) {
   indicator.box(black, 0, 0.014, 0, 0.391, 0.388, 0.234)
   for (const a of [-1, 1]) {
     indicator.box(ivory, 0, 0.014, a * 0.124, 0.067, 0.291, 0.012)
-    indicator.box(ivory, a * 0.198, 0.014, 0, 0.012, 0.069, 0.187)
+    indicator.box(ivory, a * 0.198, 0.014, 0, 0.012, 0.069, 0.201)
   }
   indicator.finish()
   // Tapered steel blades. Only rebuild the instance transforms when the
@@ -261,20 +281,13 @@ export function railways(scene: T.Scene) {
     board(box, text, 0, 1.24, 0, 0.67, 0.44)
     box.finish()
   }
-  const inbound = signal(scene, -2.36, -3.9, PI, 'J 2')
-  const outbound = signal(scene, 2.169, 8.32, 0, 'T 2')
-  const three = signal(scene, 2.39, J3 - 4, PI, 'J 3')
-  const works = track(26, true, -2.38)
-  const returnSignal = signal(scene, works.x, works.z, works.yaw, 'W')
-  const exit = signal(scene, 7.78, 16.2, 0, 'T 3')
-  const stop = signal(scene, -2.42, -67, 0, 'S')
-  stop(false)
+  const signals = heads.map((head) => {
+    const p = placement(head)
+    const set = signal(scene, p.x, p.z, p.yaw, head.code)
+    return (s: Sim) => set(head.clear(s))
+  })
   return (s: Sim) => {
     points.forEach((update) => update(s))
-    inbound(onBranch(s) && !collecting(s) && s.s < 0)
-    outbound(!collecting(s) && s.phase === 'draw' && s.s > 6)
-    three(s.phase === 'assemble' && s.s < J3)
-    returnSignal(collecting(s) && s.phase === 'draw' && s.s > 20)
-    exit(onThree(s) && s.phase === 'withdraw' && s.s > 10)
+    signals.forEach((update) => update(s))
   }
 }

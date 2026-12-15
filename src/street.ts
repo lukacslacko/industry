@@ -10,9 +10,9 @@ function vehicle(type: number) {
   const m = new Model()
   const len = [10, 6, 4.2][type],
     d = bus || truck ? 2.34 : 1.73
-  m.box(body, 0, 0.833, 0, len, 1.078, d)
+  m.box(body, 0, 0.833, 0, len, 1.08, d)
   if (bus) {
-    m.box(ivory, 0, 2.067, 0, len, 1.793, d)
+    m.box(ivory, 0, 2.168, 0, len, 1.59, d)
     m.box(0xd6b780, -0.67, 3, 0, 3, 0.21, 1.82)
     for (let k = 0; k < 8; k++)
       for (const a of [-1, 1]) {
@@ -39,7 +39,7 @@ function vehicle(type: number) {
       m.cyl(steel, x, r, a * (d * 0.447 + 0.155), r * 0.6, 0.061, 'z', 12)
     }
   }
-  m.box(iron, len / 2, 0.529, 0, 0.162, 0.142, d)
+  m.box(iron, len / 2, 0.529, 0, 0.162, 0.142, d + 0.032)
   shadow(m, 0, 0.009, 0, len * 1.423, d * 1.5)
   return m.finish()
 }
@@ -170,13 +170,15 @@ export function street(scene: T.Scene) {
   const fork = forklift(scene)
   return (s: Sim) => {
     const open =
-      s.job === 'collection'
-        ? s.phase === 'draw' && !s.heldRoad
-          ? 1 - clamp(s.timer / 2.25, 0, 1)
-          : Number(!['setting', 'assemble', 'withdraw', 'done'].includes(s.phase))
-        : s.phase === 'protect'
-          ? clamp(s.timer / 2.25, 0, 1)
-          : Number(['spot', 'withdraw', 'done'].includes(s.phase))
+      s.job === 'shed'
+        ? 0
+        : s.job === 'collection'
+          ? s.phase === 'draw' && !s.heldRoad
+            ? 1 - clamp(s.timer / 2.25, 0, 1)
+            : Number(!['setting', 'assemble', 'withdraw', 'done'].includes(s.phase))
+          : s.phase === 'protect'
+            ? clamp(s.timer / 2.25, 0, 1)
+            : Number(['spot', 'withdraw', 'done'].includes(s.phase))
     gates.forEach((g, i) => g.position.set(-18 + (i ? 1 : -1) * (1.644 + open * 3.35), 0, roadZ + 11))
     cars.forEach((c, i) => {
       c.position.x = s.traffic[i]

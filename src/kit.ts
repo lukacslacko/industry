@@ -192,7 +192,14 @@ export function decal(
   yaw = 0,
   lit = false,
 ) {
-  const opt = { map, transparent: true, depthWrite: false }
+  const opt = {
+    map,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  }
   const a = new T.Mesh(plane, lit ? new T.MeshLambertMaterial(opt) : new T.MeshBasicMaterial(opt))
   a.position.set(x, y, z)
   a.scale.set(w, h, 1)
@@ -245,11 +252,14 @@ export function board(
   bg = '#fff6e8',
   fg = '#241912',
 ) {
-  m.box(iron, x, y, z, w + 0.037, h + 0.037, 0.19)
-  for (const side of [-1, 1]) {
-    const face = label(m, text, x, y, z + side * 0.098, w, h, side === 1 ? 0 : PI, bg, fg)
+  // Leave both faces open. No backing plane competes with the painted face.
+  for (const sign of [-1, 1]) {
+    m.box(iron, x + (sign * (w + 0.02)) / 2, y, z, 0.02, h + 0.04, 0.2)
+    m.box(iron, x, y + (sign * (h + 0.02)) / 2, z, w, 0.02, 0.2)
+    const face = label(m, text, x, y, z + sign * 0.1, w, h, sign === 1 ? 0 : PI, bg, fg)
     face.material.transparent = false
     face.material.depthWrite = true
+    face.material.polygonOffset = false
   }
 }
 const shade = surface(128, 128, (c) => {

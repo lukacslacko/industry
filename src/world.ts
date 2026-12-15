@@ -283,7 +283,7 @@ function warehouse(scene: T.Scene) {
   label(m, 'W     B17', -1.196, 5.98, 0, 4.678, 0.79, PI / 2, '#144889')
   for (const a of [-1, 1]) {
     m.box(yellow, 2.161, 0.533, a * 1.2, 0.137, 1.63, 0.159)
-    m.box(black, 2.164, 0.659, a * 1.2, 0.149, 0.294, 0.161)
+    m.box(black, 2.164, 0.659, a * 1.2, 0.173, 0.294, 0.191)
     m.box(yellow, 2.176, -0.238, a * 1.2, 1.02, 0.064, 0.16)
   }
   board(m, 'B17', 2.165, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
@@ -345,9 +345,9 @@ export function grounds(scene: T.Scene) {
     if (i % 4 !== 0) shrubs(m, -11.33, z, 1.1 + rand() * 0.66)
   }
   for (let j = 0; j < 9; j++) {
-    const x = j % 2 ? 6.5 : -7.68
+    const x = j % 2 ? 7.74 : -8.63
     tree(m, x, -82 - j * 1.61, 8.9 + rand() * 4.2, true)
-    shrubs(m, x * 0.62, -78 - j * 1.84, 1.26)
+    shrubs(m, x * 0.87, -78 - j * 1.84, 1.26)
   }
   // A narrow path on the engine's ladder side.
   m.box(0xc4b595, -3.68, -0.256, 20, 3.12, 0.137, 10)

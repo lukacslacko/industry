@@ -1,7 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
-import { initial, Sim, route, vehiclePose, Route, LINK, TANKER, ASSEMBLY, SPOT, STEP } from '../src/sim'
+import { Crew } from '../src/crew'
+import {
+  RETURN_CLEAR,
+  DOCK,
+  initial,
+  Sim,
+  route,
+  vehiclePose,
+  Route,
+  LINK,
+  TANKER,
+  ASSEMBLY,
+  SPOT,
+  STEP,
+} from '../src/sim'
 import { Player, Destination } from '../src/player'
 
 function crew(s: Sim) {
@@ -151,4 +165,134 @@ test('the outside view frames the tank wagon and B17 as the buffers meet', () =>
       assert.ok(Math.abs(center.x) < 0.95 && Math.abs(center.y) < 0.75, 'Both wagons should be in sight')
     }
   }
+})
+
+test('A and D follow the view including sustained backward leans, buffer camera changes ends', () => {
+  const s = initial()
+  const { p, advance, camera } = crew(s)
+  p.board(s, true)
+  p.turn()
+  p.shift(p.viewSide(-1))
+  advance(70, 'KeyA')
+  assert.ok(p.headX > 1.95)
+  p.shift(p.viewSide(1))
+  advance(90, 'KeyD')
+  assert.ok(p.headX < -1.95)
+  p.toggleBuffers()
+  advance(1)
+  assert.ok(camera.position.z > s.s + 4)
+  p.turn()
+  advance(1)
+  assert.ok(camera.position.z < s.s - 4)
+})
+test('road release requires walking from each far-side stop back to the corresponding cabinet', () => {
+  for (const pickup of [true, false])
+    for (const diff of pickup ? [-6, -4, -2, 0] : [-1.19, 0, 1.19]) {
+      const at = (pickup ? RETURN_CLEAR : SPOT) + diff
+      const s: Sim = {
+        ...initial(pickup ? 'collection' : 'delivery'),
+        s: at,
+        car: at + LINK,
+        coupled: true,
+        heldRoad: true,
+        handbrake: false,
+        phase: pickup ? 'draw' : 'spot',
+      }
+      const { p, walk, climbDown } = crew(s)
+      climbDown()
+      assert.ok(!p.operate(s))
+      walk('reopen')
+      assert.ok(p.operate(s) && !s.heldRoad)
+      walk(pickup ? 'ladder' : 'secure')
+      if (!pickup) assert.ok(Math.abs(s.car - DOCK) <= 1.2)
+    }
+})
+test('crew change preserves the driver, accepts manual joint and delegates securement and split', () => {
+  const s: Sim = {
+    ...initial('collection'),
+    phase: 'assemble',
+    s: ASSEMBLY,
+    car: ASSEMBLY + LINK,
+    handbrake: false,
+    coupled: true,
+  }
+  const { p } = crew(s)
+  p.board(s, true)
+  const { p: worker } = crew(s)
+  const team = new Crew(worker)
+  const pos = p.pos.clone()
+  assert.ok(team.swap(s))
+  assert.equal(team.view(p, s), worker)
+  assert.ok(worker.near('join', s))
+  assert.ok(worker.operate(s) && s.joined)
+  assert.ok(team.assign(s))
+  for (let i = 0; i < 900; i++) team.update(s, STEP)
+  assert.ok(s.handbrake && !s.coupled && s.joined && !team.auto)
+  assert.equal(team.view(p, s), p)
+  assert.deepEqual(p.pos, pos)
+})
+
+test('switching roles on the step retains the camera at B17 until a stopped dismount', () => {
+  const s: Sim = {
+    ...initial('collection'),
+    phase: 'assemble',
+    s: ASSEMBLY,
+    car: ASSEMBLY + LINK,
+    handbrake: false,
+    coupled: true,
+  }
+  const { p, advance, camera } = crew(s)
+  const team = new Crew(p)
+  s.signalling = true
+  s.v = 0.25
+  advance(1)
+  const seated = camera.position.clone()
+  assert.ok(!team.stepDown(s))
+  s.v = 0
+  assert.ok(team.stepDown(s) && p.busy)
+  assert.ok(!p.operate(s))
+  advance(9)
+  assert.ok(camera.position.y < seated.y && camera.position.y > p.pos.y)
+  advance(60)
+  assert.ok(p.near('join', s))
+  assert.ok(p.operate(s) && s.joined)
+})
+
+test('automated wagon work resumes at the saved position, with no access to the crossing cabinet', () => {
+  const s: Sim = { ...initial('collection'), phase: 'approach', s: SPOT, car: DOCK }
+  const team = new Crew(crew(s).p)
+  assert.ok(team.assign(s))
+  for (let i = 0; i < 72; i++) team.update(s, STEP)
+  const resumed = new Crew(crew(s).p)
+  resumed.restore(JSON.parse(JSON.stringify(team.save())))
+  assert.deepEqual(resumed.person.pos, team.person.pos)
+  for (let i = 0; i < 240; i++) resumed.update(s, STEP)
+  assert.ok(!resumed.auto && s.coupled && !s.handbrake)
+  assert.equal(s.phase, 'returnGate')
+  assert.ok(!s.heldRoad && !resumed.assign(s))
+})
+
+test('after releasing the road the driver can assign dock work without leaving the cabinet', () => {
+  const s: Sim = {
+    ...initial(),
+    phase: 'spot',
+    s: SPOT,
+    car: DOCK,
+    coupled: true,
+    heldRoad: true,
+    handbrake: false,
+  }
+  const { p, climbDown, walk } = crew(s)
+  const team = new Crew(crew(s).p)
+  climbDown()
+  walk('reopen')
+  assert.ok(!team.available(s, p.seated))
+  assert.ok(p.operate(s))
+  const cabinet = p.pos.clone()
+  assert.ok(team.available(s, p.seated) && team.assign(s))
+  for (let i = 0; i < 360; i++) team.update(s, STEP)
+  assert.equal(s.phase, 'withdraw')
+  assert.ok(s.handbrake && !s.coupled && !s.heldRoad && !team.auto)
+  assert.deepEqual(team.view(p, s).pos, cabinet)
+  walk('ladder')
 })

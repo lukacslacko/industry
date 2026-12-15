@@ -18,7 +18,7 @@ import {
   label,
   panel,
 } from './kit'
-import { ENGINE, WAGON, vehiclePose, Route, stepZ } from './sim'
+import { ENGINE, WAGON, vehiclePose, track, Route, stepZ } from './sim'
 
 const rubber = 0x1e2127,
   frame = 0x373538
@@ -57,7 +57,7 @@ function chassis(m: Model, length: number, engine = false, links?: Model[]) {
   const end = length / 2 - 0.63
   m.box(iron, 0, 1.14, 0, 2.64, 0.34, end * 2)
   m.box(black, 0, 0.86, 0, 1.16, 0.5, end * 1.9)
-  const wheels: T.Object3D[] = []
+  const wheels: { axle: Model; offset: number }[] = []
   const centers = engine ? [-3.8, -2.05, 2.05, 3.8] : [-3.75, 3.75]
   for (const z of centers) {
     const axle = child(m, 0, 0.46, z)
@@ -79,7 +79,7 @@ function chassis(m: Model, length: number, engine = false, links?: Model[]) {
           m.cyl(j % 2 ? iron : 0x5d5550, a * 1.087, 0.788 + j * 0.046, z + sign * 0.41, 0.139, 0.035, 'y', 10)
       }
     }
-    wheels.push(axle.finish())
+    wheels.push({ axle: axle.finish(), offset: z })
     shadow(m, 0, -0.082, z, 4.7, 2, 0.7)
   }
   for (const a of [-1, 1]) {
@@ -134,6 +134,7 @@ function lampUnit(m: Model, x: number, y: number, z: number, a: number) {
   m.add(disc)
   const flare = decal(m, glow, x, y, z + a * 0.128, 0.64, 0.64, disc.rotation.y)
   flare.material.blending = T.AdditiveBlending
+  return flare
 }
 
 export function engine() {
@@ -149,8 +150,11 @@ export function engine() {
     for (const z of [-2.92, 2.92]) m.box(iron, a * 1.08, 0.69, z, 0.21, 0.244, 2.48)
   }
 
+  // Keep both walkways visible past the narrow, low radiator housing.
+  const hood = child(m, 0, 1.5 * (1 - 0.59), 0)
+  hood.scale.set(0.63, 0.59, 1)
   // Long hood with chamfered top, split access panels and louvers.
-  m.profile(
+  hood.profile(
     red,
     [
       [-0.964, 0],
@@ -166,36 +170,36 @@ export function engine() {
     5.84,
     0.018,
   )
-  m.box(0xb2261a, 0, 2.23, -4.575, 1.54, 1.106, 0.037)
-  m.box(0x421b19, 0, 2.24, -4.6, 1.43, 1.014, 0.035)
-  for (let i = 0; i < 12; i++) m.box(0xa82419, 0, 1.76 + 0.085 * i, -4.632, 1.48, 0.034, 0.087, -0.12)
-  m.box(red, 0, 2.236, -4.668, 0.06, 1.06, 0.052)
-  lampUnit(m, 0, 2.997, -4.628, -1)
-  m.box(0xbf231d, 0, 1.928, 4.51, 2.25, 0.92, 1.01)
+  hood.box(0xb2261a, 0, 2.23, -4.575, 1.54, 1.106, 0.037)
+  hood.box(0x421b19, 0, 2.24, -4.6, 1.43, 1.014, 0.035)
+  for (let i = 0; i < 12; i++) hood.box(0xa82419, 0, 1.76 + 0.085 * i, -4.632, 1.48, 0.034, 0.087, -0.12)
+  hood.box(red, 0, 2.236, -4.668, 0.06, 1.06, 0.052)
+  const flares = [lampUnit(m, 0, 2.41, -4.625, -1)]
+  m.box(0xbf231d, 0, 1.764, 4.51, 1.36, 0.55, 1.01)
   for (const a of [-1, 1]) {
-    for (const s of [-1, 1]) lampUnit(m, s * 1.137, 1.67, a * 5.037, a)
+    for (const s of [-1, 1]) flares.push(lampUnit(m, s * 0.568, 1.67, a * 5.037, a))
     for (let j = 0; j < 6; j++) {
       const z = -3.996 + j * 0.954
-      m.box(0x872119, a * 0.984, 2.22, z, 0.03, 1.3, 0.927)
-      m.box(j % 2 ? scarlet : 0xd62c1d, a * 1.002, 2.22, z, 0.03, 1.279, 0.902)
-      for (const h of [1.8, 2.58]) m.box(0x6c211b, a * 1.03, h, z - 0.423, 0.041, 0.128, 0.034)
+      hood.box(0x872119, a * 0.984, 2.22, z, 0.03, 1.3, 0.927)
+      hood.box(j % 2 ? scarlet : 0xd62c1d, a * 1.002, 2.22, z, 0.03, 1.279, 0.902)
+      for (const h of [1.8, 2.58]) hood.box(0x6c211b, a * 1.03, h, z - 0.423, 0.041, 0.128, 0.034)
       for (let k = 0; k < 9; k++) {
         const h = 1.86 + k * 0.098
         if (h > 2.18 && h < 2.53) continue
-        m.box(0x711c16, a * 1.021, h, z, 0.016, 0.054, 0.625)
-        m.box(0xeb4227, a * 1.044, h + 0.025, z, 0.059, 0.034, 0.67, 0, 0, a * 0.26)
+        hood.box(0x711c16, a * 1.021, h, z, 0.016, 0.054, 0.625)
+        hood.box(0xeb4227, a * 1.044, h + 0.025, z, 0.059, 0.034, 0.67, 0, 0, a * 0.26)
       }
-      m.box(0x6f211c, a * 1.039, 2.1, z + 0.377, 0.036, 0.194, 0.026)
-      m.box(0xa02119, 0, 3.105, z, 1.435, 0.016, 0.025)
+      hood.box(0x6f211c, a * 1.039, 2.1, z + 0.377, 0.036, 0.194, 0.026)
+      hood.box(0xa02119, 0, 3.105, z, 1.435, 0.016, 0.025)
     }
-    m.box(ivory, a * 1.022, 2.367, -1.6, 0.023, 0.207, 5.796)
-    m.box(ivory, a * 1.134, 2.29, 4.527, 0.04, 0.166, 0.96)
+    hood.box(ivory, a * 1.022, 2.367, -1.6, 0.023, 0.207, 5.796)
+    m.box(ivory, a * 0.685, 1.866, 4.527, 0.04, 0.123, 0.96)
     for (const z of [-4.37, -3.41, -2.45, -1.49, -0.53, 0.43]) {
-      m.cyl(0x6b211a, a * 1.026, 2.7, z, 0.025, 0.042, 'x', 6)
-      m.cyl(0x6b211a, a * 1.026, 1.7, z, 0.025, 0.042, 'x', 6)
-      m.box(0xf24426, a * 0.736, 3.098, z + 0.21, 0.019, 0.013, 0.91)
+      hood.cyl(0x6b211a, a * 1.026, 2.7, z, 0.025, 0.042, 'x', 6)
+      hood.cyl(0x6b211a, a * 1.026, 1.7, z, 0.025, 0.042, 'x', 6)
+      hood.box(0xf24426, a * 0.736, 3.098, z + 0.21, 0.019, 0.013, 0.91)
     }
-    for (const z of [-3.84, -1.17, 0.525]) m.torus(iron, a * 0.535, 3.114, z, 0.068, 0.019, 'x')
+    for (const z of [-3.84, -1.17, 0.525]) hood.torus(iron, a * 0.535, 3.114, z, 0.068, 0.019, 'x')
     // Walkway and slim vertical ladder with recessed treads.
     for (const z of [-5.04, -3.55, -1.79, 0.015, 1.21, 4.971]) m.cyl(yellow, a * 1.411, 1.972, z, 0.027, 1.051)
     m.line(yellow, v(a * 1.411, 2.49, -5.04), v(a * 1.411, 2.49, 1.21), 0.03)
@@ -210,11 +214,12 @@ export function engine() {
       m.box(yellow, a * 1.498, h + 0.008, stepZ, 0.015, 0.046, 0.566)
     }
   }
-  m.cyl(0xba211b, -0.427, 3.44, -0.815, 0.128, 0.74)
-  m.cyl(0x76271d, -0.427, 3.758, -0.815, 0.135, 0.059)
-  m.cyl(iron, -0.427, 3.927, -0.815, 0.12, 0.234)
-  m.cyl(black, -0.427, 4.063, -0.815, 0.182, 0.048)
-  m.box(0x90271c, 0, 3.167, 0.776, 0.424, 0.174, 0.393)
+  hood.finish()
+  // Stack against the cab, clear of the driver's forward view.
+  m.cyl(0xba211b, -0.385, 3.052, 0.892, 0.109, 1.29)
+  m.cyl(0x76271d, -0.385, 3.65, 0.892, 0.13, 0.059)
+  m.cyl(iron, -0.385, 3.82, 0.892, 0.106, 0.264)
+  m.cyl(black, -0.385, 3.96, 0.892, 0.163, 0.048)
 
   const doors: Model[] = [],
     panes: T.Mesh[] = []
@@ -241,8 +246,8 @@ export function engine() {
         for (const h of [2.645, 3.785]) m.box(rubber, x, h, z, 1.22, 0.045, 0.13)
         for (const d of [-0.601, 0.601]) m.box(rubber, x + d, 3.215, z, 0.039, 1.16, 0.131)
         panel(m, windowMat, x, 3.214, z, 1.195, 1.134, 0.007)
-        m.line(black, v(x + 0.421, 3.796, z + a * 0.082), v(x + 0.084, 3.131, z + a * 0.082), 0.015)
-        m.line(black, v(x + 0.084, 3.483, z + a * 0.089), v(x + 0.084, 2.855, z + a * 0.089), 0.019)
+        m.line(black, v(x + 0.225, 3.796, z + a * 0.082), v(x + 0.481, 3.131, z + a * 0.082), 0.013)
+        m.line(black, v(x + 0.437, 3.483, z + a * 0.089), v(x + 0.514, 2.855, z + a * 0.089), 0.016)
       }
     m.box(red, a * 1.399, 2.055, 2.114, 0.105, 1.09, 1.477)
     const door = child(m)
@@ -289,7 +294,18 @@ export function engine() {
   }
   hose.cyl(0xe5a334, 0, -0.108, 0, 0.055, 0.12, 'z')
   hose.finish()
-  return { m: m.finish(), wheels, link: links[0], hose, doors, panes }
+  return {
+    m: m.finish(),
+    wheels,
+    link: links[0],
+    hose,
+    doors,
+    panes,
+    lights: (on: boolean) => {
+      lamp.color.setHex(on ? 0xfff4c6 : 0x525459)
+      flares.forEach((flare) => (flare.visible = on))
+    },
+  }
 }
 
 const boxPaint = 0x99462a,
@@ -325,6 +341,13 @@ export function boxcar() {
   const m = new Model(),
     wheels = chassis(m, WAGON, false, links)
   m.box(0x865238, 0, 1.334, 0, 2.933, 0.109, 11.17)
+  // Single riding step and vertical grab iron at the T21 end.
+  m.box(iron, 1.68, 0.51, 5.205, 0.554, 0.089, 0.687)
+  m.box(yellow, 1.959, 0.51, 5.205, 0.029, 0.081, 0.685)
+  for (const z of [4.93, 5.48]) m.line(iron, v(1.33, 1.144, z), v(1.79, 0.502, z), 0.047)
+  for (let i = 0; i < 8; i++) m.box(steel, 1.716, 0.565, 4.946 + i * 0.073, 0.421, 0.016, 0.024)
+  m.cyl(yellow, 1.609, 1.949, 4.903, 0.029, 1.278)
+  for (const y of [1.33, 2.561]) m.cyl(yellow, 1.543, y, 4.903, 0.028, 0.163, 'x')
   const door = slider(m, -1)
   slider(m, 1)
   for (const a of [-1, 1]) {
@@ -337,8 +360,8 @@ export function boxcar() {
       for (let j = 0; j < 5; j++) m.box(rust, a * 1.478, 2.536, k * (1.506 + j * 1.013), 0.081, 2.467, 0.092)
     }
     for (const h of [1.36, 3.766]) m.box(0x673223, a * 1.495, h, 0, 0.122, 0.114, 11.186)
-    label(m, 'B17', a * 1.527, 2.965, 4.541, 1.269, 0.514, (a * PI) / 2, '#673125')
-    label(m, '21 55   150  0417-8', a * 1.526, 1.74, 4.541, 1.69, 0.193, (a * PI) / 2, '#673125')
+    label(m, 'B17', a * 1.563, 2.965, 4.541, 1.269, 0.514, (a * PI) / 2, '#673125')
+    label(m, '21 55   150  0417-8', a * 1.559, 1.74, 4.541, 1.69, 0.193, (a * PI) / 2, '#673125')
     const handwheel = child(m, a * 1.55, 1.043, -4.69)
     handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
     for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
@@ -393,4 +416,17 @@ export function place(m: T.Object3D, s: number, branch: Route, base: number) {
   const pose = vehiclePose(s, branch, base)
   m.position.set(pose.x, 0, pose.z)
   m.rotation.y = pose.yaw
+}
+
+// Resolve each axle at its own chainage. The long body takes the chord,
+// but rolling the axles on that same chord would cut across the flangeways.
+export function roll(stock: ReturnType<typeof engine> | ReturnType<typeof boxcar>, s: number, branch: Route) {
+  const yaw = stock.m.rotation.y
+  for (const { axle, offset } of stock.wheels) {
+    const p = track(s + offset, branch),
+      dx = p.x - stock.m.position.x,
+      dz = p.z - stock.m.position.z
+    axle.position.set(dx * Math.cos(yaw) - dz * Math.sin(yaw), 0.46, dz * Math.cos(yaw) + dx * Math.sin(yaw))
+    axle.rotation.set(s / 0.46, p.yaw - yaw, 0, 'YXZ')
+  }
 }

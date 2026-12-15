@@ -18,7 +18,16 @@ import {
 } from './kit'
 import { Sim } from './sim'
 
-export type Lever = 'Power' | 'Brake' | 'Reverser' | 'Radio' | 'Horn' | 'Order'
+export type Lever =
+  | 'Power'
+  | 'Brake'
+  | 'Reverser'
+  | 'Radio'
+  | 'Horn'
+  | 'Order'
+  | 'Handbrake'
+  | 'Battery'
+  | 'Diesel'
 const face = 0x246052,
   top = 0x367768
 function dial(m: Model, x: number, y: number, r: number, speed = false) {
@@ -66,6 +75,16 @@ export function desk(engine: Model) {
     m.add(q)
     keys.set(q, name)
   }
+  // Mechanical parking wheel to the left of the air-brake stand.
+  engine.box(iron, -0.731, 2.511, 1.639, 0.104, 0.625, 0.108)
+  engine.cyl(iron, -0.731, 2.673, 1.765, 0.047, 0.352, 'z')
+  const wheel = child(engine, -0.731, 2.673, 1.949)
+  wheel.torus(0xf6ae1e, 0, 0, 0, 0.233, 0.024)
+  for (let i = 0; i < 3; i++) wheel.box(0xec961a, 0, 0, 0, 0.02, 0.46, 0.019, 0, 0, (i * PI) / 3)
+  wheel.cyl(steelLight, 0, 0, 0, 0.049, 0.058, 'z')
+  wheel.cyl(black, 0, 0.203, 0.051, 0.021, 0.14, 'z')
+  wheel.finish()
+  hit(engine, 'Handbrake', -0.731, 2.673, 1.968, 0.492, 0.49, 0.124)
   const m = child(engine, 0.603, 2.554, 1.958)
   const bounce = new T.PointLight(0xffedce, 1.43, 2.22, 1.65)
   bounce.position.set(0.61, 3.633, 2.692)
@@ -100,6 +119,14 @@ export function desk(engine: Model) {
     gauges.line(steelLight, v(x, 0.046, 0.02), v(x, 0.105, 0.08), 0.013)
     gauges.stone(0xe9b158, x, 0.106, 0.082, 0.022, 0.022, 0.022)
   }
+  hit(gauges, 'Battery', -0.584, -0.071, 0.067, 0.096, 0.105, 0.079)
+  hit(gauges, 'Diesel', -0.479, -0.071, 0.067, 0.096, 0.105, 0.079)
+  const status = [-0.584, -0.479].map((x) => {
+    const lamp = new T.Mesh(new T.CircleGeometry(0.027, 16), new T.MeshBasicMaterial())
+    lamp.position.set(x, -0.071, 0.069)
+    gauges.add(lamp)
+    return lamp.material.color
+  })
   hit(gauges, 'Horn', -0.375, -0.07, 0.064, 0.109, 0.12, 0.08)
   // Receiver and coiled lead.
   gauges.box(black, -0.817, 0.026, 0.042, 0.116, 0.294, 0.083)
@@ -166,7 +193,8 @@ export function desk(engine: Model) {
   m.box(0xb2843f, 0.636, 0.067, -0.132, 0.093, 0.014, 0.028)
   const sheet = label(m, '07   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
   const pickup = label(m, '08   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
-  sheet.rotation.x = pickup.rotation.x = -PI / 2
+  const shed = label(m, '09   B17', 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
+  sheet.rotation.x = pickup.rotation.x = shed.rotation.x = -PI / 2
   hit(m, 'Order', 0.635, 0.055, 0.003, 0.188, 0.042, 0.296)
   label(m, 'D 07', -0.152, -0.117, 0.279, 0.112, 0.037, 0, '#253834', '#f1e6cd')
   m.box(ink, 0, -0.425, 0.204, 0.217, 0.391, 0.093)
@@ -176,13 +204,18 @@ export function desk(engine: Model) {
     targets,
     keys,
     update(s: Sim) {
+      wheel.rotation.z += Math.max(-0.45, Math.min(0.45, (s.parked ? 7.8 : 0) - wheel.rotation.z))
+      status[0].setHex(s.battery ? 0xfff5ae : 0x70634f)
+      status[1].setHex(s.starter ? 0xffaa14 : s.running ? 0x45ea87 : 0x7a2c21)
       sheet.visible = s.job === 'delivery'
-      pickup.visible = !sheet.visible
+      pickup.visible = s.job === 'collection'
+      shed.visible = s.job === 'shed'
+      bounce.intensity = s.battery ? 1.43 : 0
       power.rotation.x = 0.81 - s.power * 0.28
       brake.rotation.y = (s.brake - 0.6) * 1.42
       direction.position.x = -0.032 - 0.081 * s.dir
       speed.rotation.z = (0.5 - Math.abs(s.v) * 0.18) * 1.52 * PI
-      air.rotation.z = (0.5 - (5 - 1.5 * s.pressure) / 8) * 1.52 * PI
+      air.rotation.z = (0.5 - (5 * s.air - 1.5 * s.pressure) / 8) * 1.52 * PI
       cylinder.rotation.z = (0.5 - 0.48 * s.pressure) * 1.52 * PI
     },
   }

@@ -6,6 +6,7 @@ export class Sound {
   private audio?: AudioContext
   private bus?: GainNode
   private motor?: OscillatorNode
+  private tremolo?: GainNode
   private gain?: GainNode
   start() {
     if (this.muted || !window.AudioContext) return
@@ -35,6 +36,7 @@ export class Sound {
     pulse.frequency.value = 8.75
     tremolo.gain.value = 0.03
     pulse.connect(tremolo).connect(gain.gain)
+    this.tremolo = tremolo
     pulse.start()
   }
   update(s: Sim, paused: boolean) {
@@ -42,8 +44,13 @@ export class Sound {
     if (!ctx) return
     const now = ctx.currentTime
     this.bus!.gain.setTargetAtTime(paused || this.muted ? 0 : 0.3, now, 0.04)
-    this.motor!.frequency.setTargetAtTime(31 + s.power * 5 + Math.abs(s.v), now, 0.31)
-    this.gain!.gain.setTargetAtTime(0.09 + s.power * 0.014, now, 0.28)
+    this.tremolo!.gain.setTargetAtTime(s.running || s.starter ? 0.03 : 0, now, 0.04)
+    this.motor!.frequency.setTargetAtTime(
+      s.starter ? 12 + (1.7 - s.starter) * 6 : 31 + s.power * 5 + Math.abs(s.v),
+      now,
+      0.31,
+    )
+    this.gain!.gain.setTargetAtTime(s.running ? 0.09 + s.power * 0.014 : s.starter ? 0.106 : 0, now, 0.28)
   }
   tone(hz: number, duration = 0.085, volume = 0.2) {
     const ctx = this.audio

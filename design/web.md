@@ -1,15 +1,18 @@
 # Browser game plan
 
-The [browser game](https://lukacslacko.github.io/industry/play/) covers B17's delivery, collection and coupling to T21 on the departure track. The [gallery](https://lukacslacko.github.io/industry/) shows the broader plan.
+The [browser game](https://lukacslacko.github.io/industry/play/) covers B17’s delivery, collection, coupling to T21 on the departure track and a separate shed shunt. The [gallery](https://lukacslacko.github.io/industry/) shows the broader plan.
 
 ## Implemented in the prototype
 
-- [Simulation](../src/sim.ts) advances in 1/60 s steps. Track 2, the works lead and track 3 share a reversing neck. The track renderer and vehicle placement use the same route geometry. Clearance for the longer return move is measured past J3. Road traffic waits for the rear of the last vehicle.
-- [Turnouts](../src/points.ts) share their throw progress with the switch indicators. One tapered blade seats against its stock rail while the other opens. Both heels stay fixed. The crossing includes check rails, wing rails and a nose. Cab key **V** shows J during delivery or J3 during collection.
+- [Simulation](../src/sim.ts) advances in 1/60 s steps. Track 2, the works lead and track 3 share a reversing neck. The track renderer and vehicle placement use the same route geometry. Clearance for the longer return move is measured past J3. The road stays closed until a stopped crew member operates the far cabinet after the last vehicle clears.
+- [Turnouts](../src/points.ts) share their throw progress with the switch indicators. One tapered blade seats against its stock rail while the other opens. Both heels stay fixed. Both crossing paths have clearance between a tapered nose and bent wing rails. **V** cycles through the points, crossing and cab for the relevant turnout.
 - [Player](../src/player.ts) uses manual walking, reach checks and a short ladder animation. Facing a marker leaves the player's feet in place. The cab has a desk position, two side positions and two open window views. [Cab instruments](../src/desk.ts) and on-screen controls read the same simulation state.
+- [Signals](../src/signals.ts) use the track tangent and the approach direction to position each head. The game displays [design/rules.md](rules.md) directly. **L** opens it.
+- [Crew](../src/crew.ts) keeps separate driver and flagman positions. On 08’s push the flagman rides B17 and the player can signal the driver. Assigned ground work uses the same reach and coupling checks as manual work.
+- [Shed](../src/shed.ts) has powered doors. Order 09 models battery, starter, air build-up, handbrake and shutdown. Orders 07 and 08 start with a running diesel.
 - [Scene](../src/scene.ts) uses original procedural meshes, instanced geometry and canvas-drawn signs. The browser generates engine and horn sounds.
-- [Browser integration](../src/main.ts) stores each active job separately, including traffic, brakes, route, coupling state and the driver's position. Older Order 07 saves without a ground position resume beside the ladder if the player was on foot. Completing or restarting clears only that job's save.
-- [Simulation tests](../tests/sim.test.ts) cover both jobs, switch alignment, clearance, traffic, missed marks and handover. [Player tests](../tests/player.test.ts) cover manual walking and cab sightlines. The interlocking, speed limits and brake response are gameplay approximations. The matching railway rules and detailed factory work remain design tasks.
+- [Browser integration](../src/main.ts) stores each active job separately, including traffic, brakes, route, coupling state, role and both crew positions. Older Order 07 saves without a ground position resume beside the ladder if the player was on foot. Completing or restarting clears only that job's save.
+- [Simulation tests](../tests/sim.test.ts) cover all three jobs, switch alignment, both flange paths, signal placement, traffic, missed marks and handover. [Player tests](../tests/player.test.ts) cover manual walking, role changes, delegated work and cab sightlines. The interlocking, speed limits and brake response are gameplay approximations. Checking the game against a real operating period and modelling detailed factory work remain design tasks.
 
 The following sections describe the wider plan.
 

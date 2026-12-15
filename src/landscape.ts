@@ -154,7 +154,9 @@ export function landscape(scene: T.Scene) {
           j === 0
             ? -6
             : j * (4 + ring * 1.9 + Math.sin(angle * 5 + ring) * 1.74 + Math.cos(9 * angle) * 1.16) + rand() * 6
-        points.push(v(Math.cos(angle) * dist, h, Math.sin(angle) * dist + 38))
+        points.push(
+          v(Math.cos(angle) * dist, h, Math.sin(angle) * dist + 38 - Math.max(0, -Math.sin(angle)) ** 6 * 46),
+        )
       }
       points.push(points[0])
       rows.push(points)
@@ -179,7 +181,7 @@ export function landscape(scene: T.Scene) {
       choose(leaves),
       r * Math.sin(angle),
       3,
-      r * Math.cos(angle) * 1.46 + 33,
+      r * Math.cos(angle) * 1.72 + 33,
       3 + rand() * 3,
       4 + rand() * 8,
       6,

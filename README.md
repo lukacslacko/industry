@@ -6,12 +6,17 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 ## Playable jobs
 
-Use a desktop browser with WebGL 2. Press **J** to choose a job. Each has a separate save in browser storage.
+Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to open the [yard rulebook](design/rules.md). Each has a separate save in browser storage.
 
 - **07 · Deliver B17.** Couple the boxcar on track 2 and bring eight pallets of packaging to warehouse W. Stop with the sliding side door alongside the high platform, secure the wagon and pull clear. Press **C** to watch the crew unload.
 - **08 · Collect B17.** Start after the crew has loaded six outbound pallets and closed the door. Collect the wagon, protect the crossing from the works side, draw clear of J3 and push B17 onto track 3. Couple it to empty T21, secure the pair, detach the diesel and pull clear. You can start this job directly or choose **Collect B17** on the delivery record.
+- **09 · Shunt from the shed.** Connect the battery, start the diesel and wait for air. Take the engine to track 2, couple B17 and move it to the yellow board. Secure it, detach, return to the shed and shut down at D 07.
 
-**On foot**, press **Q** to face the yellow marker. Walk there with **WASD** or hold the **Walk** button. Press **E** within reach of the ladder or equipment. Climbing down leaves you at the foot of the ladder. Walk to the coupling, handbrake or crossing cabinet, then walk back to board.
+**On foot**, press **Q** to face the gold arrow. Walk there with **WASD** or hold the **Walk** button. Press **E** within reach of the ladder or equipment. Climbing down leaves you at the foot of the ladder. Walk to the coupling, handbrake or crossing cabinet, then walk back to board.
+
+**At the road**, stop traffic on the approach side. Once the last vehicle has cleared and the order calls for release, walk to the far cabinet and press **E**. In 07 this happens at the dock. In 08 there is a separate stop before the neck.
+
+**With the crew**, press **T** on the push to T21 to ride B17’s leading step and signal the driver. To watch the flagman from the cab, look back with **F** and hold **A**. For couplings and wagon brakes, do the work yourself, take the flagman’s role with **T**, or send him with **K**.
 
 | Control | Action |
 | --- | --- |
@@ -19,17 +24,23 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job. Each has a sepa
 | Shift while walking | Walk faster |
 | Q on foot | Face the destination or inspect nearby equipment |
 | E / G | Board or operate equipment / climb down when stopped and braked |
-| A / D in the cab | Step to the left or right window. Hold or tap again to lean out |
+| A / D in the cab | Step left or right relative to the view. Hold or tap again to lean out |
 | Z / F | Return to the desk / switch between forward and rear views |
-| C / V | Toggle the exterior camera / inspect the job’s turnout from the cab |
+| C / V | Toggle the exterior camera / cycle through switch blades, crossing nose and cab |
+| I then F | Toggle buffer view, then change ends |
 | W / S in the cab | Add or reduce power by one notch |
-| Space / X | Brake to a stop / change direction while stopped |
+| [ / ] | Reduce / increase the service brake by 20 percentage points |
+| Space / X | Apply full brake / change direction while stopped |
+| P / Y | Set or release the engine handbrake / operate battery and diesel in 09 |
+| T / K | Switch roles / assign wagon work to the flagman |
+| W / S / Space on the step | Signal approach / slow / stop |
 | R | Call for authority or a route |
 | B / M | Sound the horn / mute audio |
-| J / O / H | Choose a job / open the order and live track diagram / show controls |
+| J / O | Choose a job / open the order and live track diagram |
+| H / L | Show controls / read the yard rulebook |
 | Esc | Pause, resume or restart |
 
-Drag the black handle up or tap **W** to release the brake and add power. The red handle controls braking. Use **Space** when the stop prompt appears. If you pass the door mark, stop, change direction and ease back.
+Drag the black handle up or tap **W** to release the brake and add power. Drag the red handle for variable braking. The percentage shows the command and the red bar shows the brake response. Use **Space** when the stop prompt appears. If you pass the door mark, stop, change direction and ease back.
 
 The prototype uses a fixed layout, assisted approaches, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Delivering T21 to the pump, the office, the main-line departure, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
 
@@ -60,7 +71,7 @@ Collect a written order in the station office. Request routes by radio, drive th
 
 Use Node.js 22.12 or newer and npm. From the repository root run `npm ci`, then `npm run dev`. Open the local address shown by Vite.
 
-- `npm test` checks both jobs, walking and cab movement, switch geometry, clearances, traffic, braking and missed stops.
+- `npm test` checks all three jobs, crew changes, walking and cab movement, switch geometry, signal positions, traffic and braking.
 - `npm run build` checks TypeScript and rebuilds `docs/play/`. Commit that directory with game changes for the current Pages deployment.
 - `npm run preview` serves the production build locally.
 

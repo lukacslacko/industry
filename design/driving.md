@@ -10,9 +10,13 @@ First person is the default from the office to the cab and back to the ground. T
 
 ## Current controls
 
-In the [playable jobs](https://lukacslacko.github.io/industry/play/), **WASD** moves on foot, **Q** faces the next task and **E** operates equipment within reach. The yellow marker shows the walking destination. **E** at the ladder boards the diesel. **G** or **E** in the stopped, braked cab climbs down to the same ladder.
+In the [playable jobs](https://lukacslacko.github.io/industry/play/), **WASD** moves on foot, **Q** faces the next task and **E** operates equipment within reach. The bobbing arrow marks the task in the yard. It gets larger as you approach. **E** at the ladder boards the diesel. **G** or **E** in the stopped, braked cab climbs down to the same ladder.
 
-In the cab, tap **A** or **D** to step sideways. Hold or tap again to lean through the window. The position persists while you look around, operate the engine and turn with **F**. **Z** returns to the desk. **Space** brakes and **X** changes direction at rest. See the [controls table](../README.md#playable-jobs) for all bindings. The storyboard below describes the wider design.
+In the cab, tap **A** or **D** to step sideways relative to the view. Hold or tap again to lean through the window. The position persists while you look around, operate the engine and turn with **F**. **Z** returns to the desk. **I** looks down at the buffers. **F** changes ends in this view, including the far end of B17 when coupled. **V** cycles through the blades, crossing nose and cab.
+
+Drag the red handle or use **[** and **]** for graduated braking. **Space** applies full braking and **X** changes direction at rest. Use **P** for the engine handbrake. In 09, **Y** operates the battery and starter in the shed, then the diesel stop and battery isolator on return.
+
+In 08, face the rear and lean to the left to see the flagman on B17. **T** changes roles and **K** delegates a wagon task. Read the [yard rulebook](rules.md) with **L** for signals and handovers. See the [controls table](../README.md#playable-jobs) for all bindings. The storyboard below describes the wider design.
 
 ## From the path to the seat · 21–24
 

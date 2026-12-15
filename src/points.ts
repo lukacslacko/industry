@@ -33,3 +33,43 @@ export function blade(t: Turnout, curved: boolean, d: number, movement: number) 
   const gap = seat + throwDistance * open * (1 - d / bladeLength) ** 2
   return { x: edge.x - side * gap, z: edge.z, width }
 }
+
+// Work in a single longitudinal coordinate through the crossing, measured
+// from the intersection of the two rail centres. Positive x faces the fork.
+// The two closure rails turn away from one another BEFORE the intersection,
+// then run alongside the opposite route. Never draw two rails over the X.
+export const frogStart = -1.2,
+  frogEnd = 1.45
+export const crossingDistance = (curved: boolean, d: number) =>
+  curved ? radius * Math.asin((frogZ + d) / (radius + gauge)) : frogZ + d
+export const curvedX = (d: number) => radius - Math.sqrt((radius + gauge) ** 2 - (frogZ + d) ** 2)
+export function crossingPlan() {
+  const h = headWidth / 2,
+    separation = 0.144
+  const inverse = (x: number) => Math.sqrt((radius + gauge) ** 2 - (radius - x) ** 2) - frogZ
+  const throat = inverse(gauge - separation)
+  const split = inverse(gauge + headWidth)
+  const ends = [frogStart, throat, 0, 0.48, 0.94, frogEnd]
+  type Pair = [number, number]
+  const wings = [-1, 1].map((side) => {
+    const edge = (delta: number) =>
+      ends.map((d) => {
+        const c = curvedX(d)
+        const center = side === 1 ? Math.max(gauge, c + separation) : Math.min(c, gauge - separation)
+        const flare = Math.max(0, d - 0.94) * 0.22
+        return [center + side * flare + delta, d] as Pair
+      })
+    return [...edge(-h), ...edge(h).reverse()]
+  })
+  // A single solid nose, widening from the blunt tip into two railheads.
+  const tip = inverse(gauge - headWidth + 0.018)
+  const nose: Pair[] = [
+    [gauge - h, tip],
+    [gauge - h, frogEnd],
+    [gauge + h, frogEnd],
+    [gauge + h, split],
+  ]
+  for (const d of [0.75, 1.1, frogEnd]) nose.push([curvedX(d) - h, d])
+  for (const d of [frogEnd, 1.1, 0.75, split, tip]) nose.push([curvedX(d) + h, d])
+  return [...wings, nose]
+}

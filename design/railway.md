@@ -2,6 +2,8 @@
 
 The aim is credible Hungarian shunting in a fictional district. The game needs one consistent period, operator and equipment set. Those choices are open. This is a simulation design, unsuitable for real railway operations.
 
+The [yard rulebook](rules.md) defines what the player sees and does in the current build. Check new signals, markers, crew actions and road controls against it. Revise it when an order needs a new convention. The sections below describe the wider design.
+
 ## Authority and responsibilities
 
 | Area | Player interaction | World response |

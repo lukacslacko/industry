@@ -1,6 +1,10 @@
 import * as T from 'three'
 import {
   stepZ,
+  releaseRoad,
+  atStage,
+  servicing,
+  SHED,
   roadZ,
   cabinetZ,
   Sim,
@@ -19,11 +23,14 @@ import {
   J3,
 } from './sim'
 
+import { frog } from './points'
 const PI = Math.PI
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
-export type Work = 'couple' | 'release' | 'gate' | 'secure' | 'split' | 'join'
+export type Work = 'couple' | 'release' | 'gate' | 'secure' | 'split' | 'join' | 'reopen'
 export type Destination = Work | 'ladder'
 export function work(s: Sim): Work | null {
+  if (releaseRoad(s)) return 'reopen'
+  if (s.phase === 'stage' && atStage(s)) return s.handbrake ? 'split' : 'secure'
   if (s.phase === 'approach' && contact(s)) return s.coupled ? 'release' : 'couple'
   if ((s.phase === 'shove' && atCrossing(s)) || s.phase === 'returnGate') return 'gate'
   if (s.phase === 'assemble' && atTanker(s)) return !s.joined ? 'join' : s.handbrake ? 'split' : 'secure'
@@ -37,7 +44,7 @@ const ease = (t: number) => t * t * (3 - 2 * t)
 const point = (m: T.Object3D, x: number, y: number, z: number) =>
   v(x, y, z).applyQuaternion(m.quaternion).add(m.position)
 const start = v(-8.7, 2.159, 8)
-const eye = 1.5
+export const eye = 1.84
 const worldUp = v(0, 1, 0)
 const facing = (from: T.Vector3, to: T.Vector3) =>
   new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(from, to, worldUp))
@@ -59,6 +66,8 @@ export class Player {
   private inspect = false
   private lift = 0
   points = false
+  crossing = false
+  buffers = false
   private doorTravel = 3
   private boarding = false
   get doorOpen() {
@@ -82,7 +91,11 @@ export class Player {
     readonly tank: T.Group,
     s: Sim,
   ) {
-    if (collecting(s)) {
+    if (servicing(s)) {
+      this.pos.set(-3.53, eye, SHED + 9.06)
+      this.look(this.pos, point(this.engine, -0.5, 2, 2.1))
+      this.fov = 67
+    } else if (collecting(s)) {
       this.pos.set(-14.99, eye, roadZ + 22)
       this.look(this.pos, point(this.engine, 0.45, 2.21, 2.25))
       this.fov = 63
@@ -95,7 +108,7 @@ export class Player {
     return Math.cos(this.yaw) < 0
   }
   get external() {
-    return this.outside || this.points
+    return this.outside || this.points || this.buffers
   }
   private look(from: T.Vector3, to: T.Vector3) {
     const angle = new T.Euler().setFromQuaternion(facing(from, to), 'YXZ')
@@ -123,8 +136,8 @@ export class Player {
   destination(action: Destination, s: Sim) {
     const side = this.side(s)
     if (action === 'ladder') return point(this.engine, side * 2.56, eye, stepZ)
-    if (action === 'gate') {
-      const pickup = collecting(s)
+    if (action === 'gate' || action === 'reopen') {
+      const pickup = collecting(s) !== (action === 'reopen')
       return v(-15.52, eye, cabinetZ(pickup) + (pickup ? 1 : -1) * 1.72)
     }
     const z = action === 'join' ? 6.2 : action === 'couple' || action === 'split' ? -6.2 : -4.69
@@ -142,7 +155,8 @@ export class Player {
     this.inspect = false
     const target = this.destination(action, s)
     if (this.near(action, s)) {
-      if (action === 'gate') target.set(-15.123, 1.238, cabinetZ(collecting(s)))
+      if (action === 'gate' || action === 'reopen')
+        target.set(-15.123, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
       else if (action === 'ladder') target.copy(point(this.engine, this.side(s) * 1.44, 1.63, stepZ))
       else {
         this.inspect = action === 'join' || action === 'split' || action === 'couple'
@@ -156,7 +170,7 @@ export class Player {
         )
       }
     } else target.y -= Math.min(1.16, 0.15 * this.pos.distanceTo(target))
-    this.look(this.inspect ? this.pos.clone().addScaledVector(worldUp, 0.58) : this.pos, target)
+    this.look(this.inspect ? this.pos.clone().addScaledVector(worldUp, 0.32) : this.pos, target)
   }
   operate(s: Sim) {
     const action = work(s)
@@ -175,23 +189,23 @@ export class Player {
     this.headX = deskX
     this.stance = 0
     this.hold = 0
-    this.facingRear = s.phase !== 'request' && direction(s) === 1
+    this.facingRear = !['request', 'cold', 'shutdown'].includes(s.phase) && direction(s) === 1
     if (!instant) {
       this.boarding = true
       this.doorTravel = 0
       this.enqueue(offset(2.55, eye), offset(1.427, 1.695), 69, 0.45)
       this.enqueue(offset(2.02, 2.71), offset(1.221, 2.027), 72, 0.54)
       this.enqueue(offset(1.889, 3.27), offset(0.584, 3.074), 68, 0.24)
-      const p = point(body, deskX, 3.35, 3.087)
+      const p = point(body, deskX, 3.49, 3.087)
       this.enqueue(
         p,
-        point(body, deskX, this.facingRear ? 3.194 : 2.844, this.facingRear ? 4.94 : 0.726),
+        point(body, deskX, this.facingRear ? 3.335 : 2.905, this.facingRear ? 4.94 : 0.726),
         61,
         0.46,
       )
     }
     this.yaw = this.facingRear ? PI : 0
-    this.pitch = this.facingRear ? -0.084 : -0.211
+    this.pitch = this.facingRear ? -0.084 : -0.243
   }
   canLeave(s: Sim) {
     const foot = this.destination('ladder', s)
@@ -207,7 +221,7 @@ export class Player {
     if (!this.seated || this.busy || !this.canLeave(s)) return
     const side = this.side(s),
       body = this.engine
-    this.outside = this.points = false
+    this.outside = this.points = this.buffers = this.crossing = false
     this.update(0, s, new Set())
     this.boarding = false
     this.seated = false
@@ -222,22 +236,39 @@ export class Player {
     this.enqueue(offset(1.932, 3.18), offset(1.423, 1.423), 69, 0.42)
     this.enqueue(this.destination('ladder', s), offset(1.407, 1.26), 65, 0.637)
   }
+  descendStep() {
+    // The flagman starts on the end step. Set one foot down beside the
+    // buffer beam before looking into the joint, without moving the driver.
+    const landing = this.pos.clone()
+    const target = point(this.wagon, 0, 1.04, 6.2)
+    this.enqueue(landing, target, 67, 0.52)
+    this.look(landing.clone().addScaledVector(worldUp, 0.32), target)
+  }
   shift(side: number, full = false) {
-    this.outside = this.points = false
+    this.outside = this.points = this.buffers = this.crossing = false
     this.hold = 0
     this.stance = side === 0 ? 0 : side * (full || this.stance * side > 0 ? 2 : 1)
     if (side === 0) {
       this.yaw = 0
-      this.pitch = -0.211
+      this.pitch = -0.243
     }
   }
+  viewSide(side: number) {
+    return this.rear ? -side : side
+  }
+  toggleBuffers() {
+    this.buffers = !this.buffers
+    this.outside = this.points = this.crossing = false
+  }
   togglePoints() {
-    this.points = !this.points
-    this.outside = false
+    if (this.crossing) this.points = this.crossing = false
+    else if (this.points) this.crossing = true
+    else this.points = true
+    this.outside = this.buffers = false
   }
   toggle() {
-    if (this.points) {
-      this.points = false
+    if (this.points || this.buffers) {
+      this.points = this.crossing = this.buffers = false
       return
     }
     this.outside = !this.outside
@@ -246,11 +277,11 @@ export class Player {
   }
   turn() {
     this.yaw = this.rear ? 0 : PI
-    this.pitch = Math.abs(this.stance) === 2 ? -0.23 : this.rear ? -0.084 : -0.211
-    this.outside = this.points = false
+    this.pitch = Math.abs(this.stance) === 2 ? -0.23 : this.rear ? -0.084 : -0.243
+    this.outside = this.points = this.crossing = false
   }
   drag(x: number, y: number) {
-    if (this.busy || this.points) return
+    if (this.busy || this.points || this.buffers) return
     if (this.outside) {
       this.orbit -= x * 0.006
       this.elevation = clamp(this.elevation + y * 0.005, -1.11, 1.11)
@@ -281,12 +312,31 @@ export class Player {
         this.rot.copy(b.rotation)
         this.previousFov = b.fov
       }
+    } else if (s.signalling && !this.outside) {
+      c.position.copy(point(this.wagon, 1.99, 2.194, 5.397))
+      c.rotation.set(this.pitch, this.wagon.rotation.y + this.yaw, 0, 'YXZ')
+      fov = 73
+    } else if (this.buffers) {
+      const end = this.rear ? 1 : -1
+      const leadingCar = s.coupled && this.rear
+      const model = leadingCar ? this.wagon : this.engine
+      const side = Math.sign(this.headX) || 1
+      const z = end * (leadingCar ? 6.2 : 5.8)
+      c.position.copy(point(model, side * 2.11, 2.38, z - end * 0.59))
+      c.lookAt(point(model, 0.24 * side, 0.94, z + end * 0.32))
+      fov = 69
+    } else if (this.crossing) {
+      const z = (collecting(s) ? J3 : 0) + frog(false)
+      const x = collecting(s) ? 0.752 : -0.752
+      c.position.set(x, 3.42, z - 2.24)
+      c.lookAt(x, 0, z)
+      fov = 46
     } else if (this.points) {
       const z = collecting(s) ? J3 : 0
       c.position.set(collecting(s) ? -1.52 : 1.52, 3.1, z - 3.07)
       c.lookAt(0, 0, z + 1.38)
       fov = 48
-    } else if (this.outside && s.phase === 'done' && !collecting(s)) {
+    } else if (this.outside && s.phase === 'done' && s.job === 'delivery') {
       const z = track(s.car).z
       const d = 6.1 * this.zoom
       c.position.set(
@@ -296,6 +346,15 @@ export class Player {
       )
       c.lookAt(-20.834, 2.545, z)
       fov = 64
+    } else if (this.outside && servicing(s) && this.engine.position.z < -69) {
+      const d = clamp(this.zoom * 12.8, 9.5, 26)
+      c.position.set(
+        -5.9 + Math.sin(this.orbit) * d,
+        4.05 + this.elevation * 3,
+        Math.max(-73, this.engine.position.z + 10) + d * 0.68,
+      )
+      c.lookAt(0, 2.21, Math.max(-77, this.engine.position.z))
+      fov = 57
     } else if (this.outside) {
       const p = (s.phase === 'done' ? this.wagon : this.engine).position.clone()
       if (s.phase === 'done') p.lerp(this.tank.position, 0.5)
@@ -327,7 +386,7 @@ export class Player {
       c.lookAt(p)
       fov = 51
     } else if (this.seated) {
-      const move = pressed('KeyD') - pressed('KeyA')
+      const move = this.viewSide(pressed('KeyD') - pressed('KeyA'))
       this.hold = move ? this.hold + dt : 0
       if (this.hold > 0.42) this.stance = move * 2
       const goal = this.stance === 0 ? deskX : Math.sign(this.stance) * (Math.abs(this.stance) === 1 ? sill : lean)
@@ -338,7 +397,7 @@ export class Player {
         point(
           this.engine,
           this.headX,
-          3.35 - out * 0.18 + Math.sin(s.elapsed * 13) * Math.abs(s.v) * 0.0018,
+          3.49 - out * 0.29 + Math.sin(s.elapsed * 13) * Math.abs(s.v) * 0.0018,
           3.087 + window * 0.29,
         ),
       )
@@ -361,7 +420,7 @@ export class Player {
           for (const axis of ['x', 'z'] as const) {
             const next = this.pos.clone()
             next[axis] += delta[axis] / steps
-            if (this.walkable(next)) this.pos[axis] = next[axis]
+            if (this.walkable(next, s)) this.pos[axis] = next[axis]
           }
         this.pos.y = eye + 0.032 * Math.sin(this.age * 12)
         this.fov = Math.min(65, this.fov + dt * 60)
@@ -370,20 +429,27 @@ export class Player {
       // ground position and reach do not change while inspecting the link.
       this.lift += clamp((this.inspect ? 1 : 0) - this.lift, -dt * 4, dt * 4)
       c.position.copy(this.pos)
-      c.position.y += ease(this.lift) * 0.58
+      c.position.y += ease(this.lift) * 0.32
       c.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
     }
-    const scaled = Math.min(99, fov * Math.max(1, 1.41 / c.aspect))
+    const scaled = Math.min(99, fov * Math.max(1, (fov < 40 ? 1.62 : 1.41) / c.aspect))
     if (Math.abs(scaled - c.fov) > 0.004) {
       c.fov = scaled
       c.updateProjectionMatrix()
     }
   }
 
-  private walkable(p: T.Vector3) {
+  private walkable(p: T.Vector3, s: Sim) {
     if (this.pos.z < roadZ ? p.z >= roadZ - 4.74 : p.z <= roadZ + 4.74) return false
     if (p.x > 9.1 || p.x < -22.42 || p.distanceTo(this.engine.position) > 42) return false
     if (Math.abs(p.z - roadZ - 11.41) < 0.32 && Math.abs(p.x + 18) > 3.05 && p.x < -3.7) return false
+    if (
+      Math.abs(p.z - SHED - 10.63) < 0.36 &&
+      Math.abs(p.x) < 5 &&
+      (Math.abs(p.x) > 2.15 || !servicing(s) || s.phase === 'cold' || s.phase === 'done')
+    )
+      return false
+    if (p.z < -95.4 || (p.z < -73.5 && Math.abs(p.x) > 4.22 && Math.abs(p.x) < 5.12)) return false
     if (p.z < -11.8 && p.x < -10.25) return false
     if ((p.z > 82 && p.x < -19.71) || (p.z > 80 && p.x > -14.36 && p.x < -6.67)) return false
     for (const pickup of [false, true])
