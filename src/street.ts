@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { Model, PI, black, iron, steel, red, ivory, yellow, glass, green, label, child, shadow, rand } from './kit'
+import { worker } from './worker'
 import { crate } from './stock'
-import { collecting, mainHeld, roadZ, cabinetZ, Sim, DOCK, track, clamp } from './sim'
+import { gateZ, mainHeld, railGreen, roadZ, cabinetZ, cabinetX, Sim, DOCK, track, clamp } from './sim'
 
 function vehicle(type: number) {
   const bus = type === 0,
@@ -43,32 +44,6 @@ function vehicle(type: number) {
   shadow(m, 0, 0.009, 0, len * 1.423, d * 1.5)
   return m.finish()
 }
-export function workerBody(m: Model, x: number, y: number, z: number, vest = false) {
-  const p = child(m, x, y, z)
-  const navy = 0x233d64,
-    coat = vest ? 0xff7216 : navy
-  if (vest) for (const a of [-1, 1]) p.box(ivory, 0.145, 1.188, a * 0.136, 0.024, 0.469, 0.048)
-  p.box(coat, 0, 1.097, 0, 0.295, 0.668, 0.421)
-  p.box(vest ? ivory : iron, 0, 0.943, 0, 0.307, 0.068, 0.438)
-  p.cyl(0xc98951, 0, 1.563, 0, 0.147, 0.279, 'y', 8)
-  p.box(0xdea16e, 0.13, 1.543, 0, 0.086, 0.062, 0.054)
-  p.cyl(vest ? navy : yellow, 0, 1.739, 0, 0.178, 0.166, 'y', 10, 0.746)
-  p.cyl(vest ? navy : yellow, 0.027, 1.685, 0, 0.208, 0.039)
-  return p
-}
-export function worker(m: Model, x: number, y: number, z: number, vest = false) {
-  const p = workerBody(m, x, y, z, vest)
-  const navy = 0x233d64
-  for (const a of [-1, 1]) {
-    p.box(black, 0.046, 0.083, a * 0.128, 0.309, 0.169, 0.151)
-    p.box(navy, 0, 0.474, a * 0.122, 0.212, 0.693, 0.182, 0, 0, a * 0.068)
-    p.box(ivory, 0, 0.296, a * 0.121, 0.221, 0.047, 0.191)
-    p.box(navy, -0.024, 1.131, a * 0.258, 0.159, 0.431, 0.145, 0, 0, -0.128)
-    p.box(navy, 0.09, 0.864, a * 0.257, 0.35, 0.15, 0.14, 0, 0, -0.4)
-    p.box(yellow, 0.263, 0.82, a * 0.253, 0.138, 0.143, 0.128)
-  }
-  return p.finish()
-}
 function forklift(scene: T.Scene) {
   const m = child(scene)
   m.box(yellow, 0, 0.5, 0, 1.963, 0.712, 1.03)
@@ -103,7 +78,46 @@ function forklift(scene: T.Scene) {
   m.finish()
   return { m, load }
 }
+const shaftX = -18 + 3.347
+// Rail-facing crossing repeaters are taller than the white shunting heads.
+// Top and bottom positions, the white rim and X identify them at a distance.
+function crossingHead(scene: T.Scene, main: boolean, direction: number) {
+  // A low head behind the closed gate would be invisible from the works.
+  // Mount this one on the inside of the gatepost above its handwheel.
+  const gatePost = !main && direction < 0
+  const x = (main ? 5.45 : -18) - direction * (main ? 2.31 : 3.39)
+  const m = gatePost ? child(scene, shaftX, 0.54, gateZ + 0.71) : child(scene, x, 0, roadZ - direction * 5.78)
+  m.rotation.y = direction > 0 ? PI : 0
+  if (gatePost) {
+    m.box(iron, 0, 2.08, -0.14, 0.1, 1.28, 0.17)
+    m.box(iron, 0, 2.36, -0.4, 0.14, 0.124, 0.64)
+  } else {
+    m.box(0x968d80, 0, 0.029, 0, 0.44, 0.54, 0.4)
+    m.cyl(iron, 0, 1.27, 0, 0.068, 2.48)
+  }
+  m.box(ivory, 0, 2.58, 0, 0.593, 1.095, 0.175)
+  m.box(black, 0, 2.58, 0.082, 0.538, 1.038, 0.112)
+  m.box(iron, 0, 2.58, -0.131, 0.534, 1.027, 0.113)
+  m.box(black, 0, 1.662, 0, 0.452, 0.52, 0.16)
+  for (const sign of [-1, 1]) m.box(ivory, 0, 1.662, 0.09, 0.062, 0.49, 0.024, 0, 0, sign * 0.63)
+  const lenses = [2.81, 2.35].map((y) => {
+    m.cyl(0x414750, 0, y, 0.139, 0.212, 0.142, 'z', 16)
+    m.box(black, 0, y + 0.21, 0.259, 0.434, 0.036, 0.302, 0.083)
+    const lens = new T.Mesh(new T.CircleGeometry(0.17, 20), new T.MeshBasicMaterial())
+    lens.position.set(0, y, 0.215)
+    m.add(lens)
+    return lens.material.color
+  })
+  m.finish()
+  return (s: Sim) => {
+    const clear = railGreen(s, main)
+    lenses[0].setHex(clear ? 0x491b16 : 0xff2316)
+    lenses[1].setHex(clear ? 0x11ff75 : 0x102f23)
+  }
+}
+
 export function street(scene: T.Scene) {
+  const repeaters = [false, true].flatMap((main) => [-1, 1].map((dir) => crossingHead(scene, main, dir)))
   const m = child(scene)
   m.box(0x565558, 0, -0.152, roadZ, 232, 0.275, 8.416)
   for (let i = -25; i <= 25; i++) {
@@ -125,10 +139,23 @@ export function street(scene: T.Scene) {
       }
       m.box(iron, x, 1.537, z, 0.296, 0.506, 0.667)
     }
-    m.box(steel, -18 + 3.347 * a, 1.44, roadZ + 11, 0.31, 3.46, 0.312)
+    m.box(steel, -18 + 3.347 * a, 1.44, gateZ, 0.31, 3.46, 0.312)
     for (let i = 0; i < 6; i++)
-      m.box(i % 2 ? yellow : black, -18 + 3.347 * a, 0.071 + i * 0.244, roadZ + 11, 0.334, 0.236, 0.345)
+      m.box(i % 2 ? yellow : black, -18 + 3.347 * a, 0.071 + i * 0.244, gateZ, 0.334, 0.236, 0.345)
   }
+  // The two drives engage the same ground rack, clear of the moving leaves.
+  for (const dir of [-1, 1]) {
+    m.box(iron, shaftX, 0.594, gateZ + dir * 0.503, 0.118, 1.45, 0.09)
+    m.cyl(iron, shaftX, 1.31, gateZ + dir * 0.514, 0.067, 0.125, 'z')
+  }
+  const cranks = [-1, 1].map((dir) => {
+    const wheel = child(scene, shaftX, 1.31, gateZ + dir * 0.54)
+    wheel.torus(yellow, 0, 0, 0, 0.304, 0.036)
+    for (const r of [0, PI / 3, (2 * PI) / 3]) wheel.box(yellow, 0, 0, 0, 0.56, 0.036, 0.035, 0, 0, r)
+    wheel.cyl(iron, 0, 0, 0, 0.092, 0.17, 'z')
+    wheel.cyl(black, 0, 0.272, dir * 0.107, 0.039, 0.224, 'z')
+    return wheel.finish()
+  })
   const gates = [-1, 1].map((a) => {
     const g = child(scene)
     g.box(green, 0, 1.501, 0, 3.25, 3.127, 0.118)
@@ -137,7 +164,7 @@ export function street(scene: T.Scene) {
     return g.finish()
   })
   for (const side of [-1, 1]) {
-    const cabinet = child(scene, -15.123, 0, cabinetZ(side === 1))
+    const cabinet = child(scene, cabinetX, 0, cabinetZ(side === 1))
     if (side === 1) cabinet.rotation.y = PI
     cabinet.box(0x738782, 0, 0.626, 0, 0.77, 1.873, 0.43)
     cabinet.box(0x283a3a, 0, 1.239, -0.231, 0.535, 0.402, 0.044)
@@ -170,7 +197,7 @@ export function street(scene: T.Scene) {
       const mat = new T.MeshBasicMaterial({ color: 0xaa1811 })
       for (const dir of [-1, 1]) {
         const p = new T.Mesh(new T.SphereGeometry(0.113, 8, 6), mat)
-        p.position.set(centre + a * (centre < 0 ? 4.244 : 2.72), 1.555, roadZ - a * 4.78 + dir * 0.166)
+        p.position.set(centre + a * (centre < 0 ? 4.244 : 2.72) + a * 0.16, 1.555, roadZ - a * 4.78 + dir * 0.166)
         scene.add(p)
       }
       return mat
@@ -178,19 +205,9 @@ export function street(scene: T.Scene) {
   )
   const fork = forklift(scene)
   return (s: Sim) => {
-    const open =
-      s.job === 'shed'
-        ? 0
-        : collecting(s)
-          ? s.phase === 'draw' && !s.heldRoad
-            ? 1 - clamp(s.timer / 2.25, 0, 1)
-            : Number(
-                !['setting', 'assemble', 'stow', 'dispatch', 'departure', 'withdraw', 'done'].includes(s.phase),
-              )
-          : s.phase === 'protect'
-            ? clamp(s.timer / 2.25, 0, 1)
-            : Number(['spot', 'mill', 'line', 'throw', 'pump', 'transfer', 'withdraw', 'done'].includes(s.phase))
-    gates.forEach((g, i) => g.position.set(-18 + (i ? 1 : -1) * (1.644 + open * 3.35), 0, roadZ + 11))
+    for (const update of repeaters) update(s)
+    for (const wheel of cranks) wheel.rotation.z = s.worksGate * PI * 4
+    gates.forEach((g, i) => g.position.set(-18 + (i ? 1 : -1) * (1.644 + s.worksGate * 3.35), 0, gateZ - 0.28))
     cars.forEach((c, i) => {
       c.position.x = s.traffic[i]
     })

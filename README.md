@@ -10,16 +10,18 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 
 - **07 · Deliver B17.** Couple the boxcar on track 2 and bring eight pallets of packaging to warehouse W. Stop with the sliding side door alongside the high platform, secure the wagon and pull clear. Press **C** to watch the crew unload.
 - **08 · Collect B17.** Start after the crew has loaded six outbound pallets and closed the door. Collect the wagon, protect the crossing from the works side, draw clear of J3 and push B17 onto track 3. Couple it to empty T21, secure the pair, detach the diesel and pull clear. You can start this job directly or choose **Collect B17** on the delivery record.
-- **09 · Shunt from the shed.** Connect the battery, start the diesel and wait for air. Take the engine to track 2, couple B17 and stage it clear of the road. Secure it, detach and shut down the diesel inside the shed.
-- **10 · Deliver T21.** Take 24 t of vegetable oil from track 2 to depot L. Release road traffic once the train clears the crossing. Leave T21 coupled, walk to I1 and set the points by hand. Spot the tanker at the pump, secure it and pull clear. Press **C** to watch the crew connect the hose, transfer the oil and stow the hose.
+- **09 · Shunt from the shed.** Press **E** at the yellow chain to open the doors. Board, connect the battery, start the diesel and wait for air. Take the engine to track 2, couple B17 and stage it clear of the road. Secure it, detach and shut down the diesel inside the shed. Climb down and pull the chain again to close up.
+- **10 · Deliver T21.** Take 24 t of vegetable oil from track 2 to depot L. Release road traffic once the train clears the crossing. Close the works gate. Leave T21 coupled, walk to I1 and set the points by hand. Spot the tanker at the pump, secure it and pull clear. Press **C** to watch the crew connect the hose, transfer the oil and stow the hose.
 - **11 · Receive a freight.** Radio for the electric on through track 3. Take both wagons to the works. Leave G32 under the timber crane at F, then draw B17 back to warehouse W.
 - **12 · Make up the return freight.** Collect B17 and the sawn boards on G32. Place the whole cut on track 3, withdraw clear of J3 and call the electric for pickup.
 
 **On foot**, press **Q** to face the gold arrow. Walk there with **WASD** or hold the **Walk** button. Press **E** within reach of the ladder or equipment. Climbing down leaves you at the foot of the ladder. Walk to the coupling, handbrake or crossing cabinet, then walk back to board.
 
-**At the road**, stop traffic on the approach side. Once the last vehicle has cleared and the order calls for release, walk to the far cabinet and press **E**. You can release traffic before reaching W. The station controls the separate crossing on the electric line.
+**At the road**, press **E** on foot at the W cabinet. A red lamp above the white X means stop. Green means road traffic is held and the crossing is clear. Walk to the yellow handwheel and press **E** to open the works gate. In 08 and 12, radio for the neck before pulling out.
 
-**With the crew**, press **T** on the push to T21 or G32 to ride B17’s leading step and signal the driver. Press **F** on the step to look between him and the buffers. To watch the flagman from the cab, look back with **F** and hold **A**. One yellow flag gives all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For couplings and wagon brakes, do the work yourself, take the flagman’s role with **T**, or send him with **K**.
+**After crossing**, stop clear of the road. On the way in, release traffic at the far cabinet, then shut the gate at its wheel once the train is clear. On the way out, walk back across the protected road to close the gate first. Return to the station-side cabinet to release traffic. The station controls the separate crossing on the electric line.
+
+**With the crew**, press **T** on the push to T21 or G32 to ride B17’s leading step and signal the driver. Press **F** on the step to look between him and the buffers. To watch the flagman from the cab, look back with **F** and hold **A**. The flagman looks in the direction of travel and uses one yellow flag for all three signals. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. For couplings and wagon brakes, do the work yourself, take the flagman’s role with **T**, or send him with **K**.
 
 | Control | Action |
 | --- | --- |

@@ -1,5 +1,9 @@
 import {
   Sim,
+  railGreen,
+  gateTask,
+  gateClear,
+  insideWorks,
   oilJob,
   wagonCode,
   transferState,
@@ -110,9 +114,25 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
                 : 'B17 delivered to warehouse W',
   }
   const aimingForDoor = stage === 'spot' && !oil && !s.paired && !stopped(s)
-  const early = !stopped(s) && (stage === 'shove' || aimingForDoor)
+  const entering = stage === 'spot' && (s.heldRoad || insideWorks(s)) && !gateClear(s)
+  const early = !stopped(s) && (stage === 'shove' || aimingForDoor || entering)
   let objective = releaseRoad(s) && !aimingForDoor ? 'Reopen the road' : objectives[stage]
+  if (entering && (!stopped(s) || !s.heldRoad)) objective = 'Move clear of the works gate'
+  const gate = gateTask(s)
+  if (gate && stopped(s))
+    objective = {
+      openWorks: 'Open the works gate',
+      closeWorks: 'Close the works gate',
+      openShed: 'Open the shed doors',
+      closeShed: 'Close the shed doors',
+    }[gate]
   const action = (key: string, hint: string, metres?: number): Guide => ({ objective, key, hint, metres })
+  if (s.gateMotion) {
+    const opening = s.gateMotion > 0
+    objective = (opening ? 'Opening ' : 'Closing ') + (shed ? 'shed doors' : 'works gate')
+    const progress = shed ? s.shedDoors : s.worksGate
+    return action('', Math.round(100 * (opening ? progress : 1 - progress)) + '%')
+  }
   if (electricMove(s)) return action('KeyC', p.outside ? 'Cab view' : 'Watch track 3')
   if (stage === 'throw') return action('', 'Wait for the horizontal bar')
   if (stage === 'transfer') {
@@ -128,8 +148,8 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   if (stage === 'done')
     return action('KeyO', shed ? 'Shed record' : pickup ? 'Departure record' : 'Delivery record')
   if (p.busy) return action('', p.seated ? 'Boarding' : 'Climbing down')
-  if (stage === 'protect' || stage === 'setting')
-    return action('', stage === 'protect' ? 'Wait for the road to clear' : 'Wait for the signal')
+  if ((stage === 'protect' && !railGreen(s)) || stage === 'setting')
+    return action('', stage === 'protect' ? 'Wait for crossing green' : 'Wait for the signal')
   const todo = early ? null : work(s)
   if (crew?.returning && p.seated) return action('', 'Flagman boarding')
   if (crew?.auto) return action('', 'Flagman at work')
@@ -151,11 +171,20 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
   }
   if (!p.seated) {
     if (p.outside) return action('KeyC', 'Return to first person')
-    const dest = todo ?? 'ladder'
+    const dest = p.nextStop(todo ?? 'ladder', s)
+    if (dest === 'path' || dest === 'bend') {
+      objective =
+        dest === 'bend' ? 'Follow the curve' : pickup ? 'Walk to the crossing path' : 'Walk back across the road'
+      return action('KeyQ', 'Face the path', p.distance(dest, s))
+    }
     const names = {
       points: 'I1 lever',
       ladder: 'cab ladder',
-      gate: 'crossing controls',
+      holdRoad: 'crossing cabinet',
+      openWorks: 'gate handwheel',
+      closeWorks: 'gate handwheel',
+      openShed: 'shed door chain',
+      closeShed: 'shed door chain',
       reopen: 'road release',
       couple: 'coupling',
       join: stage === 'fetch' ? 'G32 coupling' : 'T21 coupling',
@@ -174,8 +203,12 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
       points: 'Set I1 for L',
       couple: 'Couple ' + car + ' and connect air',
       release: 'Release handbrake',
-      reopen: pickup ? 'Reopen road and close gate' : 'Reopen road traffic',
-      gate: pickup ? 'Stop road traffic' : 'Stop traffic and open gate',
+      reopen: 'Reopen road traffic',
+      holdRoad: 'Stop road traffic',
+      openWorks: 'Crank gate open',
+      closeWorks: 'Crank gate shut',
+      openShed: 'Pull chain to open doors',
+      closeShed: 'Pull chain to close doors',
       secure: 'Set handbrake',
       split: 'Uncouple the diesel',
       join: stage === 'fetch' ? 'Couple B17 and G32' : 'Couple B17 and T21',
@@ -186,6 +219,7 @@ export function guide(s: Sim, p: Player, crew?: Crew): Guide {
     }
     return action('KeyE', text[dest])
   }
+  if (gate && stopped(s)) return action('KeyE', 'Climb down')
   if (stage === 'cold') {
     if (!s.battery) return action('KeyY', 'Connect battery')
     if (s.starter) return action('', 'Cranking')
@@ -356,8 +390,8 @@ export function order(s: Sim) {
           ['Radio for the electric freight on track 3', ['request', 'arrival']],
           ['Couple to the pair and release B17', ['approach']],
           ['Pull both wagons clear of J3 and call for the works', ['draw', 'setting']],
-          ['Stop short and protect the crossing', ['shove', 'protect']],
-          ['Clear the road and release traffic', s.heldRoad ? ['spot'] : []],
+          ['Stop traffic, wait for green and open the gate', ['shove', 'protect']],
+          ['Release traffic and close the gate', s.heldRoad || insideWorks(s) ? ['spot'] : []],
           ['Keep I1 straight. Secure G32 under the crane and split', ['mill']],
           ['Pull B17 back to the warehouse door, secure and detach', s.heldRoad ? [] : ['spot']],
           ['Pull the diesel clear of W', ['withdraw']],
@@ -366,8 +400,8 @@ export function order(s: Sim) {
         ? [
             ['Collect B17 from warehouse W', ['request', 'approach']],
             ['Push to F, couple G32 and release its handbrake', ['fetch']],
-            ['Protect the crossing and radio for the neck', ['returnGate', 'protect', 'neck']],
-            ['Clear the road and release traffic', s.heldRoad ? ['draw'] : []],
+            ['Stop traffic, open the gate and call for the neck', ['returnGate', 'protect', 'neck']],
+            ['Close the gate, then release traffic', s.heldRoad ? ['draw'] : []],
             ['Pull both wagons clear of J3 and call for track 3', s.heldRoad ? [] : ['draw', 'setting']],
             ['Place both wagons between T3 and the road. Secure and detach', ['stow']],
             ['Withdraw the diesel clear of J3', ['withdraw']],
@@ -377,8 +411,8 @@ export function order(s: Sim) {
           ? [
               ['Request track 2 and couple T21', ['request', 'approach']],
               ['Draw clear and request the works lead', ['draw', 'setting']],
-              ['Protect the road and open the gate', ['shove', 'protect']],
-              ['Clear the road and release traffic on foot', ['spot']],
+              ['Stop traffic, wait for green and open the gate', ['shove', 'protect']],
+              ['Release traffic and close the gate', ['spot']],
               ['Walk to I1 and set the lever for L', ['line', 'throw']],
               ['Align T21 with the pump, secure and detach', ['pump']],
               ['Pull clear and stop the diesel', ['withdraw']],
@@ -386,18 +420,20 @@ export function order(s: Sim) {
             ]
           : servicing(s)
             ? [
-                ['Connect battery, start and charge air', ['cold']],
+                ['Open the shed doors with the chain', s.shedDoors < 1 ? ['cold'] : []],
+                ['Connect battery, start and charge air', s.shedDoors === 1 ? ['cold'] : []],
                 ['Radio for track 2', ['request']],
                 ['Couple B17 and release its handbrake', ['approach']],
                 ['Move B17 along track 2, secure and detach', ['stage']],
                 ['Park the whole diesel inside the shed', ['withdraw']],
-                ['Set handbrake, stop and isolate', ['shutdown']],
+                ['Set handbrake, stop and isolate', s.battery ? ['shutdown'] : []],
+                ['Climb down and close the shed doors', !s.battery ? ['shutdown'] : []],
               ]
             : pickup
               ? [
                   ['Request B17 and couple up', ['request', 'approach']],
-                  ['Stop road traffic at the W cabinet', ['returnGate', 'protect']],
-                  ['Cross and reopen the road on foot', ['neck']],
+                  ['Stop traffic, wait for green and open the gate', ['returnGate', 'protect']],
+                  ['Call for the neck, cross, close gate and release traffic', ['neck']],
                   ['Pull clear of J3', ['draw']],
                   ['Request track 3 and push up to T21', ['setting', 'assemble']],
                   ['Join the wagons, secure B17 and split', []],
@@ -407,8 +443,8 @@ export function order(s: Sim) {
                   ['Request permission for track 2', ['request']],
                   ['Couple B17 and release its handbrake', ['approach']],
                   ['Draw into the neck and request W', ['draw', 'setting']],
-                  ['Stop for the road and open the gate', ['shove', 'protect']],
-                  ['Reopen the road once the train clears', ['spot']],
+                  ['Stop traffic, wait for green and open the gate', ['shove', 'protect']],
+                  ['Release traffic and close the gate', ['spot']],
                   ['Align the door at W, secure B17 and detach', []],
                   ['Withdraw the diesel from the dock', ['withdraw']],
                 ]
@@ -421,7 +457,7 @@ export function order(s: Sim) {
         ? 5
         : returningRoad(s)
           ? 2
-          : s.phase === 'spot' && !s.heldRoad
+          : s.phase === 'spot' && !s.heldRoad && !s.worksGate
             ? 5
             : tasks.findIndex(([, phases]) => phases.includes(s.phase))
   const rows = tasks
@@ -450,7 +486,7 @@ export function order(s: Sim) {
         : oilJob(s)
           ? 'Depot L received 24 t. T21 empty, hose stowed.'
           : servicing(s)
-            ? 'B17 secured on track 2. Diesel shut down.'
+            ? 'B17 secured on track 2. Diesel shut down and shed closed.'
             : pickup
               ? 'B17 and empty T21 coupled on track 3.'
               : 'Warehouse crew accepted B17.'
@@ -470,6 +506,7 @@ export function order(s: Sim) {
 export const help =
   [
     ['Board or work within reach', 'E'],
+    ['Cabinet, gate wheel or shed chain on foot', 'E'],
     ['Face or inspect the next task', 'Q'],
     ['Radio', 'R'],
     ['Power up / down', 'W / S'],

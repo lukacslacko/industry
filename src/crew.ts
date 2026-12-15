@@ -1,9 +1,11 @@
 import { Player, work, eye } from './player'
-import { stopped, Sim, Flag, giveFlag, indication, assembling, track, RECEIVING } from './sim'
+import { stopped, Sim, Flag, giveFlag, indication, assembling, track, RECEIVING, gateTask } from './sim'
 
 export function wagonWork(s: Sim) {
   const task = work(s)
-  return task && task !== 'gate' && task !== 'reopen' && task !== 'points' && stopped(s) ? task : null
+  return task && !gateTask(s) && task !== 'holdRoad' && task !== 'reopen' && task !== 'points' && stopped(s)
+    ? task
+    : null
 }
 export const riding = (s: Sim) => assembling(s) && !s.joined
 export const flagName: Record<Flag, string> = { approach: 'Approach', slow: 'Slow', stop: 'Stop' }
@@ -18,6 +20,14 @@ export class Crew {
   private initialized = false
   returning = false
   climb = 0
+  // Around the vertical axis of the wagon. The handrail and flag stay
+  // on their respective sides of the worker when he changes his stance.
+  facing = 0
+  private watch(s: Sim, dt: number) {
+    const goal = s.signalling ? this.person.yaw : (s.v || s.dir) > 0 ? Math.PI - 0.14 : -0.07
+    const delta = Math.atan2(Math.sin(goal - this.facing), Math.cos(goal - this.facing))
+    this.facing += Math.sign(delta) * Math.min(Math.abs(delta), dt * 6.5)
+  }
   constructor(
     readonly person: Player,
     s?: Sim,
@@ -32,6 +42,7 @@ export class Crew {
     if (this.initialized) return
     const f = this.person
     this.initialized = true
+    this.watch(s, 1)
     if (s.job === 'inbound' && ['request', 'arrival'].includes(s.phase)) {
       f.pos.set(7.93, eye, track(RECEIVING, 'main').z - 5)
     } else if (s.coupled && !s.joined && s.phase !== 'approach') {
@@ -97,7 +108,7 @@ export class Crew {
       // Hand over at the current speed, or hold if the driver was braking.
       s.signalling = true
       this.person.pitch = -0.289
-      this.person.yaw = Math.PI - 0.156
+      this.person.yaw = (s.v || s.dir) < 0 ? -0.156 : Math.PI - 0.156
       this.person.outside = false
       const flag = s.brake || s.dir < 0 || !s.power ? 'stop' : indication({ ...s, signalling: false })
       giveFlag(s, flag)
@@ -138,6 +149,7 @@ export class Crew {
       f = this.person
     this.returning = false
     if (!this.deployed) {
+      this.watch(s, dt)
       f.pos.copy(this.step())
       if (!s.coupled && s.phase === 'withdraw') {
         this.deployed = true
@@ -158,6 +170,7 @@ export class Crew {
         if (this.walkTo(step.clone(), dt)) {
           this.climb = Math.min(1, this.climb + dt * 2)
           if (this.climb >= 1) {
+            this.watch(s, 1)
             this.returning = false
             this.deployed = false
             f.pos.copy(step)
@@ -188,6 +201,7 @@ export class Crew {
       auto: this.auto,
       deployed: this.deployed,
       climb: this.climb,
+      facing: this.facing,
       returning: this.returning,
       pos: f.pos.toArray(),
       yaw: f.yaw,
@@ -199,6 +213,7 @@ export class Crew {
     // Old idle saves had no persistent worker position.
     if (data.climb === undefined && !data.manual && !data.auto) return
     this.initialized = true
+    if (Number.isFinite(data.facing)) this.facing = data.facing
     this.climb = data.climb ?? 0
     this.returning = !!data.returning
     this.person.pos.fromArray(data.pos)

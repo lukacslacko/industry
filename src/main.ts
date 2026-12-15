@@ -4,6 +4,9 @@ import rules from '../design/rules.md?raw'
 import { build } from './scene'
 import {
   oilJob,
+  restoreSim,
+  railGreen,
+  insideWorks,
   wagonCode,
   atLocalPoints,
   inspectJ3,
@@ -131,10 +134,10 @@ function snapshot(job: Job) {
     if (!raw) return
     const data = JSON.parse(raw)
     // Older order 07 saves predate the second job and wagon-to-wagon coupling.
-    const sim = { ...initial(job), ...data.sim }
+    const sim = restoreSim(job, data.sim)
     if (
       sim.job !== job ||
-      !Object.keys(initial()).every((k) => typeof sim[k] === typeof s[k as keyof typeof s]) ||
+      !Object.keys(initial()).every((k) => typeof sim[k as keyof typeof sim] === typeof s[k as keyof typeof s]) ||
       ![
         'arrival',
         'mill',
@@ -408,11 +411,12 @@ function respond(code: string) {
   if (!p.seated || crew.manual) {
     const person = view()
     if (crew.manual && !wagonWork(s)) return
-    const dest = task ?? 'ladder'
+    const dest = person.nextStop(task ?? 'ladder', s)
     if (code === 'KeyQ') return person.face(dest, s)
     if (code !== 'KeyE') return
     if (person.outside) return person.toggle()
-    if (s.phase === 'protect') return note('Wait for the road to clear.')
+    if (s.gateMotion || dest === 'path' || dest === 'bend') return
+    if (s.phase === 'protect' && !railGreen(s)) return note('Wait for crossing green.')
     if (!person.near(dest, s)) return note('Walk closer. Q faces the marker.')
     if (!task) {
       person.board(s)
@@ -421,6 +425,7 @@ function respond(code: string) {
     }
     if (person.operate(s)) {
       if (task === 'reopen') note('Road traffic released.')
+      if (s.gateMotion) person.face(task, s)
       sound.tone(184, 0.18)
       sound.tone(77, 0.32)
       save()
@@ -664,7 +669,13 @@ function hud() {
   const person = view()
   const inCab = p.seated && !p.busy && !done && !crew.manual && s.phase !== 'transfer' && !electricMove(s)
   const driving = inCab && !s.signalling
-  const walking = (!p.seated || crew.manual) && !person.busy && !person.outside && !done
+  const walking =
+    (!p.seated || crew.manual) &&
+    !person.busy &&
+    !person.outside &&
+    !done &&
+    !s.gateMotion &&
+    !(s.phase === 'protect' && !railGreen(s))
   el('crew').hidden = !(!person.busy && !done && crew.available(s, p.seated) && !crew.auto)
   el('assign').hidden = !wagonWork(s)
   fill(el('swap'), crew.manual || s.signalling ? 'T · Driver' : 'T · Flagman')
@@ -680,6 +691,17 @@ function hud() {
   el('buffers').setAttribute('aria-pressed', String(p.buffers))
   fill(el('buffers'), p.buffers ? 'Cab' : 'Buffers')
   fill(el('objective'), objective)
+  const crossing = el('crossing')
+  crossing.hidden = !(s.heldRoad || s.phase === 'returnGate' || s.phase === 'shove' || insideWorks(s))
+  if (!crossing.hidden) {
+    const green = railGreen(s)
+    crossing.classList.toggle('clear', green)
+    const gate = s.gateMotion ? (s.gateMotion > 0 ? 'opening' : 'closing') : s.worksGate ? 'open' : 'closed'
+    fill(
+      crossing,
+      (green ? 'Crossing green' : s.heldRoad ? 'Red · Road clearing' : 'Red · Road open') + ' · Gate ' + gate,
+    )
+  }
   el('distance').hidden = metres === undefined
   if (metres !== undefined) fill(el('distance'), metres.toFixed(metres < 10 ? 1 : 0) + ' m')
   el('drive').hidden = !driving || crew.auto || ['cold', 'shutdown'].includes(s.phase)
@@ -689,7 +711,7 @@ function hud() {
   el('groundhelp').hidden = el('walk').hidden = !walking
   const task = work(s)
   el('inspect').hidden = crew.auto || !walking || !task || !person.near(task, s)
-  const dest = task ?? 'ladder'
+  const dest = person.nextStop(task ?? 'ladder', s)
   world.waypoint(
     walking && s.phase !== 'throw' && !crew.auto && (!crew.manual || !!wagonWork(s)) && !person.near(dest, s)
       ? person.destination(dest, s)
@@ -764,7 +786,7 @@ function frame(time: number) {
         sound.tone(780, 0.18)
       }
       if (s.phase === 'pump') note('I1 set for L. Horizontal bar.')
-      if (s.phase === 'spot' || s.phase === 'neck') note('Road clear. Gate open.')
+      if (phase === 'protect' && (s.phase === 'spot' || s.phase === 'neck')) note('Gate open. Return to the cab.')
       save()
     }
     if (penalty !== s.penalty) {

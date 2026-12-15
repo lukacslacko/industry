@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { child, iron, ivory, black, label, yellow, green, steel, v } from './kit'
-import { SHED, Sim, servicing } from './sim'
+import { SHED, Sim } from './sim'
 
 // Single-road brick shed at the blind end of the reversing neck.
 export function shed(scene: T.Scene) {
@@ -14,6 +14,8 @@ export function shed(scene: T.Scene) {
     m.box(yellow, side * 1.99, -0.031, 0, 0.061, 0.008, 20.6)
     m.box(0x743721, side * 3.5, 2.83, 0, 0.338, 5.99, 20.7)
     m.box(brick, side * 3.05, 2.801, 10.25, 1.31, 5.89, 0.31)
+    // Cover the daylight gap along the outer edge when looking across the doorway.
+    m.box(steel, side * 2.478, 2.62, 10.624, 0.276, 5.29, 0.24)
     m.box(lintel, side * 2.434, 2.592, 10.422, 0.19, 5.415, 0.167)
     for (let i = 0; i < 6; i++) {
       const z = i * 4 - 10
@@ -69,6 +71,16 @@ export function shed(scene: T.Scene) {
       for (let i = 0; i < 4; i++) m.box(steel, 2.39, 0.312 + i * 0.232, z + a * 0.431, 0.092, 0.045, 0.214)
     }
   }
+  // Hand chain on the right when looking out of the shed. A cross shaft moves both leaves.
+  m.cyl(iron, 0, 5.196, 9.895, 0.065, 5.29, 'x')
+  m.cyl(yellow, -2.5, 5.196, 9.895, 0.245, 0.136, 'x')
+  m.box(iron, -2.52, 3.1, 10.116, 0.272, 4.26, 0.09)
+  for (const side of [-1, 1]) m.cyl(steel, -2.51 + 0.085 * side, 3.118, 9.87, 0.018, 4.1)
+  m.torus(yellow, -2.51, 1.04, 9.87, 0.085, 0.023)
+  const pull = child(m, -2.436, 1.54, 9.87)
+  pull.cyl(yellow, 0, 0, 0, 0.056, 0.424)
+  for (const sign of [-1, 1]) pull.cyl(black, 0, sign * 0.19, 0, 0.065, 0.042)
+  pull.finish()
   const lamps = new T.PointLight(0xffe4ae, 32, 13)
   lamps.position.set(-1, 5.11, 2)
   m.add(lamps)
@@ -83,15 +95,8 @@ export function shed(scene: T.Scene) {
     return leaf.finish()
   })
   return (s: Sim) => {
-    const open = servicing(s)
-      ? s.phase === 'cold'
-        ? s.running
-          ? s.air
-          : 0
-        : s.phase === 'done'
-          ? Math.max(0, 1 - s.timer / 2.5)
-          : 1
-      : 0
+    const open = s.shedDoors
+    pull.position.y = 1.54 - 0.29 * Math.sin(open * Math.PI * 6) ** 2
     doors.forEach((leaf, i) => {
       const a = i ? 1 : -1
       leaf.rotation.y = (a * open * Math.PI) / 2

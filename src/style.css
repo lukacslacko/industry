@@ -19,6 +19,9 @@ button:disabled { cursor:default; opacity:.8 }
 small { font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700 }
 #job small { display:block;color:var(--gold);margin-bottom:2px }
 .sep { color:#c69a5e;margin:0 .6em }
+#crossing {display:block;margin-top:3px;color:#ffafa1;font-size:12px;font-weight:600}
+#crossing::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;background:currentColor;border-radius:50%}
+#crossing.clear{color:#88edac}
 #distance { font:600 17px monospace;white-space:nowrap;padding:7px 0 7px 14px;border-left:1px solid #fff3 }
 nav { padding:3px }
 nav button { width:43px;height:40px;display:grid;place-content:center;border-radius:6px }

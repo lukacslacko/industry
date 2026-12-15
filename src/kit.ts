@@ -262,16 +262,18 @@ export function board(
     face.material.polygonOffset = false
   }
 }
-const shade = surface(128, 128, (c) => {
-  const g = c.createRadialGradient(64, 64, 1, 64, 64, 64)
-  g.addColorStop(0, 'rgba(29,20,26,.79)')
-  g.addColorStop(0.55, 'rgba(35,23,33,.5)')
-  g.addColorStop(1, 'rgba(40,23,17,0)')
-  c.fillStyle = g
-  c.fillRect(0, 0, 128, 128)
-})
+let shade: T.CanvasTexture | undefined
+const shadowMap = () =>
+  (shade ??= surface(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 1, 64, 64, 64)
+    g.addColorStop(0, 'rgba(29,20,26,.79)')
+    g.addColorStop(0.55, 'rgba(35,23,33,.5)')
+    g.addColorStop(1, 'rgba(40,23,17,0)')
+    c.fillStyle = g
+    c.fillRect(0, 0, 128, 128)
+  }))
 export function shadow(m: T.Object3D, x: number, y: number, z: number, w: number, d: number, opacity = 1) {
-  const a = decal(m, shade, x, y, z, w, d)
+  const a = decal(m, shadowMap(), x, y, z, w, d)
   a.rotation.x = -PI / 2
   a.material.opacity = opacity
   return a

@@ -18,7 +18,7 @@ import {
 } from './kit'
 import { tree, shrubs, roadZ } from './landscape'
 import { crate } from './stock'
-import { Sim, DOCK, track } from './sim'
+import { Sim, DOCK, track, gateZ } from './sim'
 
 const ochre = 0xf1b664,
   tile = 0xc74b24,
@@ -324,7 +324,7 @@ export function grounds(scene: T.Scene) {
   }
   // Continue the works boundary on both sides of the sliding gates.
   // The leaves run along the road face of the panels.
-  const fenceZ = roadZ + 11.41
+  const fenceZ = gateZ + 0.41
   for (const side of [-1, 1]) {
     for (let i = 0; i < (side < 0 ? 11 : 5); i++) {
       const x = -18 + side * (3.35 + i * 2.16)

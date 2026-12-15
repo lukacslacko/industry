@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { child, v, PI, Model, yellow, ivory, green, steel, iron, black, red, glass, label, board } from './kit'
 import { Sim, track, PUMP, transferState, clamp, OIL_LOAD, TRANSFER_END } from './sim'
-import { worker, workerBody } from './street'
+import { worker, workerBody } from './worker'
 import { shrubs, tree } from './landscape'
 
 // The operator approaches the parked hose, carries the nozzle to T21

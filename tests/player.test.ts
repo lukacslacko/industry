@@ -1,9 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { Group, PerspectiveCamera, Vector3, Scene, Quaternion } from 'three'
+import { flagman } from '../src/flagman'
 import { guide } from '../src/guidance'
 import { Crew, flagPose } from '../src/crew'
 import {
+  railGreen,
+  SHED,
+  tick,
   RETURN_CLEAR,
   MILL,
   tailRoute,
@@ -22,8 +26,32 @@ import {
   SPOT,
   STEP,
 } from '../src/sim'
-import { Player, Destination } from '../src/player'
+import { Player, work, Destination } from '../src/player'
 
+function finishStroke(s: Sim) {
+  assert.ok(s.gateMotion)
+  for (let i = 0; i < 180; i++) tick(s)
+  assert.equal(s.gateMotion, 0)
+}
+function openGate(s: Sim, p: Player, walk: (d: Destination) => void) {
+  assert.ok(s.heldRoad && !s.worksGate && !railGreen(s))
+  for (let i = 0; i < 260; i++) tick(s)
+  assert.equal(work(s), 'openWorks')
+  assert.ok(railGreen(s) && !p.operate(s))
+  walk('openWorks')
+  assert.ok(p.operate(s))
+  finishStroke(s)
+  assert.ok(s.worksGate === 1 && railGreen(s))
+}
+function closeGate(s: Sim, p: Player, walk: (d: Destination) => void) {
+  const before = s.heldRoad
+  assert.equal(work(s), 'closeWorks')
+  walk('closeWorks')
+  assert.ok(p.operate(s))
+  finishStroke(s)
+  assert.equal(s.heldRoad, before)
+  assert.equal(s.worksGate, 0)
+}
 function crew(s: Sim) {
   function model(at: number, path: Route, base: number) {
     const m = new Group(),
@@ -46,6 +74,12 @@ function crew(s: Sim) {
     for (let i = 0; i < frames; i++) p.update(STEP, s, held)
   }
   function walk(to: Destination) {
+    for (let i = 0; i < 3; i++) {
+      const via = p.nextStop(to, s)
+      if (via === to) break
+      walk(via)
+    }
+    assert.equal(p.nextStop(to, s), to)
     const start = p.pos.clone()
     p.face(to, s)
     advance(10)
@@ -104,16 +138,17 @@ test('the crossing is a manual round trip for every stopping position, including
       }
       const { p, climbDown, walk } = crew(s)
       climbDown()
-      assert.ok(!p.near('gate', s))
+      assert.ok(!p.near('holdRoad', s))
       assert.equal(p.operate(s), false)
       assert.ok(!s.heldRoad)
-      walk('gate')
+      walk('holdRoad')
       const here = p.pos.clone()
       assert.ok(p.operate(s))
       assert.ok(s.heldRoad)
       assert.deepEqual(here, p.pos)
       p.board(s)
       assert.ok(!p.seated)
+      openGate(s, p, walk)
       walk('ladder')
       p.board(s)
       assert.ok(p.seated)
@@ -207,14 +242,18 @@ test('road release requires walking from each far-side stop back to the correspo
         car: at + LINK,
         coupled: true,
         heldRoad: true,
+        worksGate: 1,
+        timer: 5,
         handbrake: false,
         phase: pickup ? 'draw' : 'spot',
       }
       const { p, walk, climbDown } = crew(s)
       climbDown()
       assert.ok(!p.operate(s))
+      if (pickup) closeGate(s, p, walk)
       walk('reopen')
       assert.ok(p.operate(s) && !s.heldRoad)
+      if (!pickup) closeGate(s, p, walk)
       walk(pickup ? 'ladder' : 'secure')
       if (!pickup) assert.ok(Math.abs(s.car - DOCK) <= 1.2)
     }
@@ -284,7 +323,7 @@ test('automated wagon work resumes at the saved position, with no access to the 
   assert.ok(!s.heldRoad && !resumed.assign(s))
 })
 
-test('after releasing the road the driver can assign dock work without leaving the cabinet', () => {
+test('dock work can be assigned after the driver has released the road and closed the gate', () => {
   const s: Sim = {
     ...initial(),
     phase: 'spot',
@@ -292,6 +331,8 @@ test('after releasing the road the driver can assign dock work without leaving t
     car: DOCK,
     coupled: true,
     heldRoad: true,
+    worksGate: 1,
+    timer: 5,
     handbrake: false,
   }
   const { p, climbDown, walk } = crew(s)
@@ -300,6 +341,8 @@ test('after releasing the road the driver can assign dock work without leaving t
   walk('reopen')
   assert.ok(!team.available(s, p.seated))
   assert.ok(p.operate(s))
+  assert.ok(!team.assign(s))
+  closeGate(s, p, walk)
   const cabinet = p.pos.clone()
   assert.ok(team.available(s, p.seated) && team.assign(s))
   for (let i = 0; i < 720; i++) team.update(s, STEP)
@@ -333,6 +376,8 @@ test('the driver can walk from the release cabinet to I1 and back, and work T21 
       s: SPOT + d,
       car: DOCK + d,
       heldRoad: true,
+      worksGate: 1,
+      timer: 5,
       handbrake: false,
       coupled: true,
     }
@@ -341,6 +386,7 @@ test('the driver can walk from the release cabinet to I1 and back, and work T21 
     walk('reopen')
     assert.ok(p.operate(s) && !s.heldRoad)
     assert.ok(!new Crew(crew(s).p).assign(s) && !p.operate(s))
+    closeGate(s, p, walk)
     walk('points')
     assert.ok(p.operate(s))
     s.phase = 'pump'
@@ -436,8 +482,9 @@ test('both new jobs are reachable on foot, including early road stops and the fa
     }
     const { p, climbDown, walk } = crew(s)
     climbDown()
-    walk('gate')
+    walk('holdRoad')
     assert.ok(p.operate(s))
+    openGate(s, p, walk)
     walk('ladder')
   }
   for (const job of ['outbound', 'inbound'] as const) {
@@ -457,9 +504,111 @@ test('both new jobs are reachable on foot, including early road stops and the fa
     walk(job === 'inbound' ? 'splitTail' : 'releaseTail')
     assert.ok(p.operate(s))
     if (job === 'outbound') {
-      walk('gate')
+      walk('holdRoad')
       assert.ok(p.operate(s))
+      openGate(s, p, walk)
     }
     walk('ladder')
+  }
+})
+
+test('the shed chain is worked on foot before boarding and after parking, even near the doors', () => {
+  const s = initial('shed')
+  const { p, walk, advance } = crew(s)
+  const team = new Crew(crew(s).p, s)
+  assert.equal(work(s), 'openShed')
+  assert.ok(!p.operate(s) && !team.assign(s))
+  p.board(s)
+  assert.ok(!p.seated)
+  walk('openShed')
+  const before = p.pos.clone()
+  assert.ok(p.operate(s))
+  advance(45, 'KeyW')
+  assert.deepEqual(p.pos, before)
+  assert.ok(!p.operate(s))
+  finishStroke(s)
+  assert.equal(s.shedDoors, 1)
+  walk('ladder')
+  p.board(s)
+  assert.ok(p.seated)
+  for (const at of [SHED - 3.2, SHED, SHED + 4.05]) {
+    const back: Sim = { ...s, s: at, phase: 'shutdown', battery: false, running: false, parked: true }
+    const driver = crew(back)
+    driver.climbDown()
+    assert.equal(work(back), 'closeShed')
+    assert.ok(!driver.p.operate(back) && !team.assign(back))
+    driver.walk('closeShed')
+    assert.ok(driver.p.operate(back))
+    assert.equal(back.phase, 'shutdown')
+    finishStroke(back)
+    assert.equal(back.shedDoors, 0)
+    assert.equal(back.phase, 'done')
+  }
+})
+test('the flagman turns with the moving wagon and keeps the hand signals visible to the driver', () => {
+  const s: Sim = {
+    ...initial('collection'),
+    phase: 'assemble',
+    car: ASSEMBLY + LINK - 2,
+    s: ASSEMBLY - 2,
+    coupled: true,
+    handbrake: false,
+    v: 0.5,
+  }
+  const team = new Crew(crew(s).p, s)
+  const scene = new Scene()
+  const pose = flagman(scene)
+  const head = scene.getObjectByName('Flagman head')!
+  const look = () => {
+    team.update(s, STEP)
+    pose(s, team, true)
+    return new Vector3(0, 0, -1).applyQuaternion(head.getWorldQuaternion(new Quaternion())).z
+  }
+  assert.ok(look() > 0.9, 'looking at the next wagon')
+  s.dir = -1
+  assert.ok(look() > 0.9, 'motion takes priority over the reverser')
+  s.v = -0.5
+  assert.ok(look() > 0.8, 'turn instead of snapping round')
+  for (let i = 0; i < 36; i++) look()
+  assert.ok(look() < -0.9)
+  const restored = new Crew(crew(s).p, s)
+  restored.restore(team.save())
+  assert.equal(team.facing, restored.facing)
+  s.v = 0
+  s.dir = 1
+  for (let i = 0; i < 36; i++) look()
+  assert.ok(look() > 0.9)
+  assert.ok(team.swap(s))
+  team.person.watchDriver()
+  for (let i = 0; i < 36; i++) look()
+  assert.ok(look() < -0.9, 'a player can still look back at the cab')
+})
+
+test('after drawing both wagons into the neck the driver can follow the path to shut the gate and back', () => {
+  for (const at of [-61, -34, -15, 0, 30]) {
+    const s: Sim = {
+      ...initial('outbound'),
+      phase: 'draw',
+      s: at,
+      car: at + LINK,
+      tail: at + LINK + WAGON,
+      coupled: true,
+      paired: true,
+      handbrake: false,
+      tailBrake: false,
+      heldRoad: true,
+      worksGate: 1,
+      timer: 10,
+    }
+    const { p, climbDown, walk } = crew(s)
+    climbDown()
+    closeGate(s, p, walk)
+    assert.ok(railGreen(s))
+    walk('reopen')
+    assert.ok(p.operate(s))
+    assert.ok(!s.heldRoad && !railGreen(s))
+    walk('ladder')
+    p.board(s)
+    assert.ok(p.seated)
   }
 })

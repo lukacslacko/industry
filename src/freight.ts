@@ -2,7 +2,7 @@ import * as T from 'three'
 import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, label, PI } from './kit'
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
 import { chassis, fitHandbrake } from './stock'
-import { worker } from './street'
+import { worker } from './worker'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
 // strip rides the same wire height as the section through the station.

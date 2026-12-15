@@ -3,6 +3,11 @@ import assert from 'node:assert/strict'
 import {
   T3,
   inspectJ3,
+  gateClear,
+  gateTask,
+  railGreen,
+  restoreSim,
+  GATE_CLEAR,
   atStow,
   atMill,
   atMate,
@@ -115,6 +120,21 @@ function drive(s: Sim, condition: () => boolean, power = 4) {
   setBrake(s)
   until(s, () => stopped(s))
 }
+function gate(s: Sim, task: NonNullable<ReturnType<typeof gateTask>>) {
+  if (task === 'openWorks') {
+    assert.ok(!railGreen(s))
+    until(s, () => railGreen(s), 7)
+    assert.equal(s.worksGate, 0)
+    assert.equal(s.phase, 'protect')
+  }
+  assert.equal(gateTask(s), task)
+  const prior = s.heldRoad
+  assert.ok(groundAction(s) && s.gateMotion)
+  assert.ok(!groundAction(s) && !setPower(s, 1) && !radio(s))
+  until(s, () => !s.gateMotion, 3)
+  assert.equal(s.heldRoad, prior)
+  assert.equal(s.job === 'shed' ? s.shedDoors : s.worksGate, task.startsWith('open') ? 1 : 0)
+}
 function couple() {
   const s = initial()
   assert.ok(radio(s))
@@ -192,14 +212,17 @@ test('turnout, crossing, alignment and withdrawal work without an automatic inte
   assert.ok(groundAction(s))
   assert.equal(s.heldRoad, true)
   assert.equal(setPower(s, 1), false)
-  until(s, () => s.phase === 'spot', 8)
-  assert.ok(s.traffic[0] > -8.2 && s.traffic[1] < 0 && s.traffic[1] > -10 && s.traffic[2] < -25)
+  gate(s, 'openWorks')
+  assert.equal(s.phase, 'spot')
+  assert.ok(s.traffic[0] > -8.2 && s.traffic[1] > -10.2 && s.traffic[2] < -25)
   drive(s, () => releaseRoad(s))
   assert.ok(s.s >= ROAD_CLEAR && s.heldRoad)
   assert.ok(!aligned(s))
   assert.ok(groundAction(s))
-  assert.ok(!s.heldRoad && !s.handbrake)
+  assert.ok(!s.heldRoad && !s.handbrake && !railGreen(s) && s.worksGate === 1)
+  assert.ok(!gateClear(s) && !groundAction(s), 'the diesel is still between the gateposts')
   drive(s, () => aligned(s))
+  gate(s, 'closeWorks')
   assert.ok(aligned(s))
   const mark = s.car
   assert.ok(!s.heldRoad && !s.handbrake)
@@ -285,7 +308,8 @@ test('collection protects the return crossing, clears both switches, joins the w
   s.traffic = [-18, 0, -36]
   assert.ok(groundAction(s))
   assert.ok(s.heldRoad)
-  until(s, () => s.phase === 'neck', 6)
+  gate(s, 'openWorks')
+  assert.equal(s.phase, 'neck')
   assert.equal(setPower(s, 1), false)
   assert.ok(radio(s))
   assert.ok(reverse(s))
@@ -297,8 +321,9 @@ test('collection protects the return crossing, clears both switches, joins the w
   setBrake(s)
   until(s, () => stopped(s))
   assert.ok(s.heldRoad)
-  assert.ok(groundAction(s))
-  assert.ok(!s.heldRoad)
+  gate(s, 'closeWorks')
+  assert.ok(railGreen(s) && groundAction(s))
+  assert.ok(!s.heldRoad && !railGreen(s))
   assert.ok(s.car + WAGON / 2 < 70 - 5.5)
   drive(s, () => s.s < CLEAR)
   assert.equal(radio(s), false, 'the first clearance mark is not sufficient for J3')
@@ -374,6 +399,8 @@ test('09 starts cold, parks B17 on 2 and shuts down inside the shed', () => {
   const s = initial('shed')
   assert.ok(s.parked && !s.battery && !s.running && !s.air)
   assert.ok(!canMove(s) && !park(s) && !radio(s))
+  assert.ok(!ignition(s))
+  gate(s, 'openShed')
   assert.ok(ignition(s) && s.battery && !s.running)
   assert.ok(ignition(s) && !ignition(s))
   until(s, () => s.running)
@@ -396,6 +423,8 @@ test('09 starts cold, parks B17 on 2 and shuts down inside the shed', () => {
   assert.ok(park(s) && ignition(s))
   assert.ok(!s.running && s.battery && !canMove(s))
   assert.ok(ignition(s))
+  assert.ok(!ignition(s) && s.shedDoors === 1 && s.phase === 'shutdown')
+  gate(s, 'closeShed')
   assert.equal(s.phase, 'done')
   assert.ok(!s.battery && !s.running && !s.pressure && s.parked)
   assert.equal(s.holds, 0)
@@ -472,6 +501,10 @@ test('each signal faces the approaching driver on the right, including the curve
   s.phase = 'protect'
   assert.deepEqual(lit(s), [])
   s.phase = 'neck'
+  assert.ok(!radio(s))
+  s.heldRoad = true
+  s.timer = 5
+  s.worksGate = 1
   assert.ok(radio(s))
   assert.deepEqual(lit(s), ['W'])
   s.s = -50
@@ -499,10 +532,11 @@ test('10 needs a road release and a full local throw before T21 can reach L', ()
   assert.ok(heads.find((h) => h.code === 'J')!.clear(s))
   drive(s, () => inZone(s))
   assert.ok(groundAction(s))
-  until(s, () => s.phase === 'spot')
-  drive(s, () => releaseRoad(s))
+  gate(s, 'openWorks')
+  drive(s, () => releaseRoad(s) && gateClear(s))
   assert.ok(s.heldRoad && s.coupled)
   assert.ok(groundAction(s) && !s.heldRoad)
+  gate(s, 'closeWorks')
   assert.equal(s.phase, 'line')
   assert.equal(alignment(s, localPoint), 0)
   const at = s.s
@@ -637,9 +671,10 @@ test('11 receives the electric block and delivers logs and packaging on separate
   until(s, () => s.phase === 'shove')
   drive(s, () => Math.abs(target(s) - s.s) < 1)
   assert.ok(ends(s).high < 64.5 && groundAction(s))
-  until(s, () => s.phase === 'spot')
-  drive(s, () => releaseRoad(s))
+  gate(s, 'openWorks')
+  drive(s, () => releaseRoad(s) && gateClear(s))
   assert.ok(groundAction(s) && !s.heldRoad)
+  gate(s, 'closeWorks')
   drive(s, () => atMill(s))
   assert.ok(groundAction(s) && s.tailBrake && !setPower(s, 1))
   assert.ok(groundAction(s) && !s.paired && s.coupled)
@@ -663,9 +698,10 @@ test('12 collects the two loads, clears the crossover and dispatches the whole b
   assert.ok(groundAction(s) && s.paired && !canMove(s))
   assert.ok(groundAction(s) && !s.tailBrake)
   assert.ok(groundAction(s) && s.heldRoad)
-  until(s, () => s.phase === 'neck')
+  gate(s, 'openWorks')
   assert.ok(radio(s))
   drive(s, () => releaseRoad(s))
+  gate(s, 'closeWorks')
   assert.ok(s.tail + WAGON / 2 < 64.5 && groundAction(s))
   drive(s, () => endClear(s))
   assert.ok(radio(s))
@@ -701,4 +737,85 @@ test('track 3 leaves clearance for both locomotives, and the points view follows
   assert.ok(inspectJ3(inbound))
   inbound.phase = 'shove'
   assert.ok(!inspectJ3(inbound))
+})
+
+test('the crossing lamp confirms a clear road independently of either gate position', () => {
+  const s: Sim = { ...initial(), phase: 'shove', s: 38, car: 38 + LINK, coupled: true, handbrake: false }
+  assert.ok(!railGreen(s))
+  assert.ok(groundAction(s))
+  assert.ok(s.heldRoad && !s.worksGate && !railGreen(s))
+  s.timer = 3
+  s.traffic[0] = -18
+  assert.ok(!railGreen(s) && !groundAction(s), 'waiting for the bus to clear')
+  until(s, () => railGreen(s), 4)
+  for (let i = 0; i < 1800; i++) tick(s)
+  assert.ok(railGreen(s) && !railGreen(s, true))
+  assert.equal(s.worksGate, 0)
+  assert.equal(gateTask(s), 'openWorks')
+  assert.ok(!canMove(s) && groundAction(s))
+  for (let i = 0; i < 50; i++) tick(s)
+  assert.ok(s.worksGate > 0 && s.worksGate < 1 && !groundAction(s))
+  const copy = restoreSim(s.job, JSON.parse(JSON.stringify(s)))
+  until(copy, () => !copy.gateMotion, 3)
+  until(s, () => !s.gateMotion, 3)
+  assert.deepEqual(copy, s)
+  assert.ok(canMove(s) && railGreen(s) && s.worksGate === 1)
+  s.s = GATE_CLEAR + 1
+  s.car = s.s + LINK
+  assert.ok(groundAction(s))
+  assert.ok(!s.heldRoad && !railGreen(s) && !s.gateMotion && s.worksGate === 1)
+  assert.equal(gateTask(s), 'closeWorks')
+  assert.ok(groundAction(s))
+  for (let i = 0; i < 40; i++) tick(s)
+  const closing = restoreSim(s.job, JSON.parse(JSON.stringify(s)))
+  until(closing, () => !closing.gateMotion, 3)
+  assert.ok(!closing.worksGate && !closing.heldRoad && !railGreen(closing))
+  const main = initial('inbound')
+  assert.ok(radio(main))
+  until(main, () => railGreen(main, true), 5)
+  assert.ok(!railGreen(main) && !main.worksGate)
+  until(main, () => !mainHeld(main), 20)
+  assert.ok(!railGreen(main, true))
+})
+test('a saved job keeps a train clear of newly manual gates and resumes a partially open shed', () => {
+  const old = restoreSim('delivery', {
+    phase: 'spot',
+    s: ROAD_CLEAR,
+    car: ROAD_CLEAR + LINK,
+    coupled: true,
+    handbrake: false,
+    heldRoad: false,
+  })
+  assert.equal(old.worksGate, 1)
+  assert.ok(!gateClear(old) && canMove(old))
+  const started = restoreSim('shed', { phase: 'cold', battery: true })
+  assert.equal(started.shedDoors, 1)
+  const s = initial('shed')
+  assert.ok(!ignition(s) && groundAction(s))
+  for (let i = 0; i < 60; i++) tick(s)
+  const resumed = restoreSim('shed', JSON.parse(JSON.stringify(s)))
+  assert.ok(resumed.shedDoors > 0 && resumed.shedDoors < 1 && !ignition(resumed))
+  until(resumed, () => !resumed.gateMotion, 3)
+  assert.equal(resumed.shedDoors, 1)
+  assert.ok(ignition(resumed))
+})
+
+test('11 can release traffic as soon as the diesel clears the road and shunt the pair clear of the gate', () => {
+  const s: Sim = {
+    ...initial('inbound'),
+    phase: 'spot',
+    heldRoad: true,
+    worksGate: 1,
+    s: ROAD_CLEAR + 0.1,
+    car: ROAD_CLEAR + 0.1 + LINK,
+    tail: ROAD_CLEAR + 0.1 + LINK + WAGON,
+    coupled: true,
+    handbrake: false,
+  }
+  assert.ok(releaseRoad(s) && !gateClear(s) && groundAction(s))
+  assert.ok(!s.heldRoad && !groundAction(s) && canMove(s))
+  drive(s, () => gateClear(s))
+  assert.ok(s.s >= GATE_CLEAR && !s.holds && s.paired && s.worksGate === 1)
+  gate(s, 'closeWorks')
+  assert.equal(s.phase, 'mill')
 })

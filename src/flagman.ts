@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { child, black, ivory, yellow, iron, v, PI } from './kit'
 import { Sim, indication } from './sim'
-import { worker } from './street'
+import { worker } from './worker'
 import { Player } from './player'
 import { Crew, riding, flagPose } from './crew'
 
@@ -25,11 +25,15 @@ export function flagman(scene: T.Scene) {
   coat.box(ivory, 0, 0.181, 0, 0.461, 0.061, 0.337)
   for (const x of [-0.139, 0.139]) coat.box(ivory, x, 0.389, 0, 0.048, 0.407, 0.337)
   coat.cyl(0xcb8542, 0, 0.645, 0, 0.085, 0.186)
-  coat.cyl(0xe8a664, 0, 0.792, 0, 0.154, 0.273, 'y', 9)
-  coat.box(0xda8d59, 0, 0.771, -0.144, 0.061, 0.067, 0.074)
-  for (const x of [-0.068, 0.068]) coat.box(black, x, 0.82, -0.136, 0.028, 0.032, 0.023)
-  coat.cyl(navy, 0, 0.941, 0, 0.177, 0.154, 'y', 10, 0.78)
-  coat.cyl(navy, 0, 0.896, -0.059, 0.197, 0.031)
+  const head = child(coat, 0, 0.67, 0)
+  head.cyl(0xe8a664, 0, 0.122, 0, 0.154, 0.273, 'y', 9)
+  head.box(0xda8d59, 0, 0.101, -0.144, 0.061, 0.067, 0.074)
+  for (const x of [-0.068, 0.068]) head.box(black, x, 0.15, -0.136, 0.028, 0.032, 0.023)
+  head.cyl(navy, 0, 0.271, 0, 0.177, 0.154, 'y', 10, 0.78)
+  head.cyl(navy, 0, 0.226, -0.059, 0.197, 0.031)
+  head.name = 'Flagman head'
+  head.rotation.order = 'YXZ'
+  head.finish()
   const grip = child(coat, -0.245, 0.476, 0)
   grip.line(navy, v(0, 0, 0), v(-0.056, -0.315, -0.076), 0.087)
   grip.line(navy, v(-0.056, -0.315, -0.076), v(-0.018, -0.214, -0.309), 0.074)
@@ -82,6 +86,11 @@ export function flagman(scene: T.Scene) {
     m.visible = external || !fromWorker
     if (!m.visible) return
     flag.visible = onStep && riding(s)
+    // The jacket is symmetrical. Pivot the boots and head while keeping
+    // the inboard hand on the grab iron and the flag clear of the wagon.
+    head.rotation.y = onStep ? crew.facing : 0
+    head.rotation.x = onStep && riding(s) ? -0.24 : crew.working ? -0.42 : 0
+    for (const leg of legs) leg.rotation.y = onStep ? crew.facing : 0
     if (onStep) {
       m.position.set(1.835, 0.573, 5.205).applyQuaternion(wagon.quaternion).add(wagon.position)
       m.rotation.y = wagon.rotation.y

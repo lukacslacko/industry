@@ -12,6 +12,11 @@ import {
   SHED,
   roadZ,
   cabinetZ,
+  cabinetX,
+  gateZ,
+  gateTask,
+  GateTask,
+  railGreen,
   Sim,
   clamp,
   contact,
@@ -39,7 +44,8 @@ const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
 export type Work =
   | 'couple'
   | 'release'
-  | 'gate'
+  | 'holdRoad'
+  | GateTask
   | 'secure'
   | 'split'
   | 'join'
@@ -48,8 +54,11 @@ export type Work =
   | 'secureTail'
   | 'splitTail'
   | 'releaseTail'
-export type Destination = Work | 'ladder'
+export type Destination = Work | 'ladder' | 'path' | 'bend'
 export function work(s: Sim): Work | null {
+  if (s.gateMotion) return null
+  const gate = gateTask(s)
+  if (gate) return gate
   if (s.phase === 'line') return 'points'
   if (s.phase === 'pump' && atPump(s)) return s.handbrake ? 'split' : 'secure'
   if (releaseRoad(s)) return 'reopen'
@@ -58,9 +67,9 @@ export function work(s: Sim): Work | null {
   if (s.phase === 'stow' && atStow(s)) return s.handbrake ? 'split' : 'secure'
   if (s.phase === 'stage' && atStage(s)) return s.handbrake ? 'split' : 'secure'
   if (s.phase === 'approach' && contact(s)) return s.coupled ? 'release' : 'couple'
-  if ((s.phase === 'shove' && atCrossing(s)) || s.phase === 'returnGate') return 'gate'
+  if ((s.phase === 'shove' && atCrossing(s)) || s.phase === 'returnGate') return 'holdRoad'
   if (s.phase === 'assemble' && atMate(s)) return !s.joined ? 'join' : s.handbrake ? 'split' : 'secure'
-  if (s.phase === 'spot' && !s.heldRoad && aligned(s)) return s.handbrake ? 'split' : 'secure'
+  if (s.phase === 'spot' && !s.heldRoad && !s.worksGate && aligned(s)) return s.handbrake ? 'split' : 'secure'
   return null
 }
 const deskX = 0.738,
@@ -122,8 +131,8 @@ export class Player {
       this.pos.set(2.54, eye, -36)
       this.look(this.pos, point(this.engine, 0, 2.09, 2.22))
     } else if (servicing(s)) {
-      this.pos.set(-3.53, eye, SHED + 9.06)
-      this.look(this.pos, point(this.engine, -0.5, 2, 2.1))
+      this.pos.set(-2.48, eye, SHED + 6.15)
+      this.look(this.pos, v(-1.41, 1.97, SHED + 10.52))
       this.fov = 67
     } else if (collecting(s)) {
       this.pos.set(-14.99, eye, roadZ + 22)
@@ -163,13 +172,44 @@ export class Player {
   }
   // Positions on the ground are only guidance and reach checks. Only the
   // ladder animation can move the driver without a walking input.
+  // The siding curves away from the protected strip through the road.
+  // Guide the player via the station-side path without steering the avatar.
+  nextStop(action: Destination, s: Sim): Destination {
+    if (this.isFlagman) return action
+    const z = this.pos.z
+    // A long pull into the neck puts the wagons across the direct walk
+    // to the cabinet. Follow the outside of the curve in both directions.
+    if (collecting(s) && s.phase === 'draw' && s.s < 6) {
+      if (action === 'closeWorks' && z < 18.8) return 'bend'
+      if (action === 'ladder' && z > 21.2) return 'bend'
+    }
+    if (railGreen(s)) {
+      if (
+        action === 'ladder' &&
+        s.phase === 'spot' &&
+        z > roadZ - 6.8 &&
+        this.destination('ladder', s).z < roadZ - 7
+      )
+        return 'path'
+      if (action === 'closeWorks' && collecting(s) && z < roadZ - 9.2) return 'path'
+    }
+    return action
+  }
   destination(action: Destination, s: Sim) {
+    if (action === 'bend') return v(2.56, eye, 20)
+    if (action === 'path') return v(-15.66, eye, roadZ - 8)
     const side = this.side(s)
     if (action === 'points') return v(-15.41, eye, track(I1).z - 0.42)
     if (action === 'ladder') return point(this.engine, side * 2.56, eye, stepZ)
-    if (action === 'gate' || action === 'reopen') {
+    if (action === 'openShed' || action === 'closeShed') return v(-2.36, eye, SHED + 9.16)
+    if (action === 'openWorks' || action === 'closeWorks') {
+      // Work from the same side of the fence as the train.
+      const inside = collecting(s) === (action === 'openWorks')
+      return v(-15.38, eye, gateZ + (inside ? 1 : -1) * 1.57)
+    }
+    if (action === 'holdRoad' || action === 'reopen') {
       const pickup = collecting(s) !== (action === 'reopen')
-      return v(-15.52, eye, cabinetZ(pickup) + (pickup ? 1 : -1) * 1.72)
+      return v(-15.54, eye, cabinetZ(pickup) + (pickup ? 1 : -1) * 1.72)
     }
     if (action === 'secureTail' || action === 'releaseTail') return point(this.tank, side * 2.48, eye, -4.69)
     const z =
@@ -188,8 +228,11 @@ export class Player {
     this.inspect = false
     const target = this.destination(action, s)
     if (this.near(action, s)) {
-      if (action === 'gate' || action === 'reopen')
-        target.set(-15.123, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
+      if (action === 'path' || action === 'bend') return
+      if (action === 'openShed' || action === 'closeShed') target.set(-2.49, 1.43, SHED + 10)
+      else if (action === 'openWorks' || action === 'closeWorks') target.set(-14.65, 1.32, gateZ)
+      else if (action === 'holdRoad' || action === 'reopen')
+        target.set(cabinetX, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
       else if (action === 'points') target.set(-16.77, 0.85, track(I1).z + 1.13)
       else if (action === 'ladder') target.copy(point(this.engine, this.side(s) * 1.44, 1.63, stepZ))
       else {
@@ -212,10 +255,25 @@ export class Player {
   }
   operate(s: Sim) {
     const action = work(s)
-    return !!action && !this.external && this.near(action, s) && groundAction(s)
+    return (
+      !!action &&
+      !(this.isFlagman && (gateTask(s) || action === 'holdRoad' || action === 'reopen' || action === 'points')) &&
+      !this.external &&
+      this.near(action, s) &&
+      groundAction(s)
+    )
   }
   board(s: Sim, instant = false) {
-    if (!instant && (!this.near('ladder', s) || this.external || !stopped(s))) return
+    if (
+      !instant &&
+      (s.gateMotion ||
+        s.phase === 'protect' ||
+        gateTask(s) ||
+        !this.near('ladder', s) ||
+        this.external ||
+        !stopped(s))
+    )
+      return
     const side = this.side(s),
       body = this.engine
     const offset = (x: number, y: number, z = stepZ) => point(body, x * side, y, z)
@@ -253,7 +311,7 @@ export class Player {
       !electricMove(s) &&
       s.phase !== 'setting' &&
       Math.abs(foot.z - roadZ) > 5.66 &&
-      (Math.abs(foot.x + 15.123) > 0.58 ||
+      (Math.abs(foot.x - cabinetX) > 0.58 ||
         (Math.abs(foot.z - cabinetZ(true)) > 0.48 && Math.abs(foot.z - cabinetZ(false)) > 0.48))
     )
   }
@@ -502,7 +560,7 @@ export class Player {
     } else {
       const fore = pressed('KeyW') - pressed('KeyS'),
         side = pressed('KeyD') - pressed('KeyA')
-      if (fore || side) {
+      if ((fore || side) && !s.gateMotion) {
         this.inspect = false
         this.age += dt
         const speed = pressed('ShiftLeft') || pressed('ShiftRight') ? 5.6 : 3.3
@@ -535,21 +593,19 @@ export class Player {
   }
 
   private walkable(p: T.Vector3, s: Sim) {
-    if (this.pos.z < roadZ ? p.z >= roadZ - 4.74 : p.z <= roadZ + 4.74) return false
+    // The path beside the siding is usable only while road traffic is held.
+    if (Math.abs(p.z - roadZ) < 4.74 && (!railGreen(s) || Math.abs(p.x + 18) > 3.64)) return false
     if (p.x > 9.1 || p.x < (p.z > 122 ? -39.5 : -22.42) || p.distanceTo(this.engine.position) > 138) return false
-    if (Math.abs(p.z - roadZ - 11.41) < 0.32 && Math.abs(p.x + 18) > 3.05 && p.x < -3.7) return false
-    if (
-      Math.abs(p.z - SHED - 10.63) < 0.36 &&
-      Math.abs(p.x) < 5 &&
-      (Math.abs(p.x) > 2.15 || !servicing(s) || s.phase === 'cold' || s.phase === 'done')
-    )
+    if (Math.abs(p.z - gateZ - 0.06) < 0.6 && p.x < -3.7 && (Math.abs(p.x + 18) > 3.05 || s.worksGate < 1))
+      return false
+    if (Math.abs(p.z - SHED - 10.63) < 0.36 && Math.abs(p.x) < 5 && (Math.abs(p.x) > 2.15 || s.shedDoors < 1))
       return false
     if (p.z < -95.4 || (p.z < -73.5 && Math.abs(p.x) > 3.02 && Math.abs(p.x) < 3.91)) return false
     if (p.z < -11.8 && p.x < -10.25) return false
     if ((p.z > 82 && p.z < 122 && p.x < -19.71) || (p.z > 80 && p.x > -14.36 && p.x < -6.67)) return false
     if (p.z > 180 && (p.x < -38.3 || (p.x > -32.67 && p.x < -18.85))) return false
     for (const pickup of [false, true])
-      if (Math.abs(p.x + 15.123) < 0.57 && Math.abs(p.z - cabinetZ(pickup)) < 0.47) return false
+      if (Math.abs(p.x - cabinetX) < 0.57 && Math.abs(p.z - cabinetZ(pickup)) < 0.47) return false
     return ![this.engine, this.wagon, this.tank].some((m) => {
       const q = p.clone().sub(m.position).applyAxisAngle(worldUp, -m.rotation.y)
       return Math.abs(q.x) < 1.82 && Math.abs(q.z) < (m === this.engine ? 6 : 6.46)
