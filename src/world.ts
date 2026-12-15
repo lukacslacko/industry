@@ -1,3 +1,5 @@
+import { platformX } from './gauge'
+import { island } from './passenger'
 import { stepSide } from './gauge'
 import * as T from 'three'
 import {
@@ -36,7 +38,7 @@ function windowAt(m: Model, x: number, y: number, z: number, w: number, h: numbe
 }
 function station(scene: T.Scene) {
   // Local X follows the platform, local Z faces the rails.
-  const m = child(scene, 24.16, 0, 21)
+  const m = child(scene, platformX + 11.36, 0, 21)
   m.rotation.y = -PI / 2
   m.box(0xb1a69a, 0, 0.05, 4, 70, 0.59, 8)
   m.box(ivory, 0, 0.24, 8, 70, 0.27, 0.451)
@@ -130,7 +132,7 @@ function housing(scene: T.Scene) {
         }
       }
     block.finish(false)
-    const house = child(scene, 28, 0, i * 26 + 5 + (i === 2 ? -3 : 0))
+    const house = child(scene, 43, 0, i * 26 + 5 + (i === 2 ? -3 : 0))
     house.rotation.y = -PI / 2
     house.box(choose([0xffdfac, 0xf1b673, 0xe3d0ae]), 1, 2, 0, 14, 4.28, 7)
     for (const x of [-4, -1, 2, 5]) windowAt(house, x, 2.15, 3.54, 1.388, 1.916, 0x80523c)
@@ -299,6 +301,7 @@ function warehouse(scene: T.Scene) {
 }
 export function grounds(scene: T.Scene) {
   station(scene)
+  island(scene)
   housing(scene)
   sawmill(scene, -38, 41, 4)
   sawmill(scene, -10.51, 89, 1)
@@ -322,7 +325,7 @@ export function grounds(scene: T.Scene) {
   for (let j = 0; j < 23; j++) {
     const z = j * 2.92 + 27
     if (z < 39 || (z > 57 && z < 76)) continue
-    if (j % 3 === 0) tree(m, z < 58 ? -25.63 : -4.94, z, 10 + rand() * 6, true)
+    if (j % 3 === 0) tree(m, z < 58 ? -25.63 : -5.77, z, 10 + rand() * 6, true)
   }
   // Continue the works boundary on both sides of the sliding gates.
   // The leaves run along the road face of the panels.

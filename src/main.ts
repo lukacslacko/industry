@@ -1,3 +1,4 @@
+import { inbound } from './track'
 import { Raycaster, Vector2 } from 'three'
 import { Crew, wagonWork, flagName } from './crew'
 import rules from '../design/rules.md?raw'
@@ -86,15 +87,15 @@ function note(text: string, duration = 2.4) {
 }
 
 const jobs: Record<Job, { num: string; name: string; desc: string; next?: Job }> = {
-  delivery: { num: '07', name: 'Deliver B17', desc: 'Track 2 → Warehouse W · 8 pallets', next: 'collection' },
+  delivery: { num: '07', name: 'Deliver B17', desc: 'Track 4 → Warehouse W · 8 pallets', next: 'collection' },
   collection: { num: '08', name: 'Collect B17', desc: 'Warehouse W → Track 3 · Couple to T21', next: 'shed' },
   shed: {
     num: '09',
     name: 'Shunt from the shed',
-    desc: 'Cold start · Stage B17 on track 2 · Shut down',
+    desc: 'Cold start · Stage B17 on track 4 · Shut down',
     next: 'oil',
   },
-  oil: { num: '10', name: 'Deliver T21', desc: 'Track 2 → Oil depot L · 24 t of vegetable oil', next: 'inbound' },
+  oil: { num: '10', name: 'Deliver T21', desc: 'Track 4 → Oil depot L · 24 t of vegetable oil', next: 'inbound' },
   inbound: {
     num: '11',
     name: 'Receive a freight',
@@ -111,6 +112,12 @@ const jobs: Record<Job, { num: string; name: string; desc: string; next?: Job }>
     num: '13',
     name: 'Load the grain hopper',
     desc: 'Storage → Grain elevator M → Track 3 · 32 t of wheat',
+    next: 'roundtrip',
+  },
+  roundtrip: {
+    num: '14',
+    name: 'Turn the freight around',
+    desc: 'Receive on 3 · Serve F and W · Run around via 4 · Return on 2',
   },
 }
 const number = (job: Job) => jobs[job].num
@@ -161,6 +168,10 @@ function snapshot(job: Job) {
       !Object.keys(initial()).every((k) => typeof sim[k as keyof typeof sim] === typeof s[k as keyof typeof s]) ||
       ![
         'arrival',
+        'processing',
+        'bypass',
+        'clearLoop',
+        'runround',
         'mill',
         'fetch',
         'stow',
@@ -592,19 +603,21 @@ function respond(code: string) {
         sound.tone(774, 0.14)
 
         note(
-          loading
-            ? 'Spout lowering. Keep the brake set.'
-            : electricMove(s)
-              ? 'Track 3 reserved for the electric. C for a lineside view.'
-              : s.phase === 'approach'
-                ? collecting(s)
-                  ? wagonCode(s) + ' released. Check the rear window.'
-                  : p.rear
-                    ? 'Track 2 clear.'
-                    : 'Track 2 clear. Press F to look back.'
-                : s.phase === 'draw'
-                  ? 'Reversing neck clear.'
-                  : 'Setting points. Wait for the signal.',
+          s.phase === 'runround'
+            ? 'Track 4 reserved. C to follow the electric.'
+            : loading
+              ? 'Spout lowering. Keep the brake set.'
+              : electricMove(s)
+                ? 'Track 3 reserved for the electric. C for a lineside view.'
+                : s.phase === 'approach'
+                  ? collecting(s)
+                    ? wagonCode(s) + ' released. Check the rear window.'
+                    : p.rear
+                      ? 'Track 4 clear.'
+                      : 'Track 4 clear. Press F to look back.'
+                  : s.phase === 'draw'
+                    ? 'Reversing neck clear.'
+                    : 'Setting points. Wait for the signal.',
         )
         save()
       } else
@@ -761,6 +774,7 @@ function hud() {
     !p.busy &&
     !done &&
     !crew.manual &&
+    s.phase !== 'processing' &&
     s.phase !== 'transfer' &&
     s.phase !== 'filling' &&
     !electricMove(s)
@@ -930,10 +944,12 @@ function frame(time: number) {
           note('C · ' + (collecting(s) ? 'View departure pair' : 'View unloading'), 7)
         sound.tone(780, 0.21)
       }
-      if (s.phase === 'approach' && s.job === 'inbound') note('Electric clear. Collect both wagons on track 3.')
+      if (s.phase === 'approach' && phase === 'processing') note('Loads ready. Collect B17, then G32.')
+      if (s.phase === 'clearLoop') note('Works lead set. Move the diesel clear of track 4.')
+      if (s.phase === 'approach' && inbound(s)) note('Electric clear. Collect both wagons on track 3.')
       if (s.phase === 'shove' || s.phase === 'assemble' || s.phase === 'stow') {
         note(
-          (collecting(s) ? 'Track 3' : oilJob(s) || s.job === 'inbound' ? 'Works lead' : 'Route W') +
+          (collecting(s) ? 'Track 3' : oilJob(s) || inbound(s) ? 'Works lead' : 'Route W') +
             ' set. Check the signal.',
         )
         sound.tone(780, 0.18)

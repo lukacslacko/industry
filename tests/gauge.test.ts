@@ -2,7 +2,7 @@ import { signs, lengthOf, stepAlong, grabX, grabZ, stepY } from '../src/steps'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, InstancedMesh, Matrix4, Mesh, Object3D, Scene, PerspectiveCamera, Group } from 'three'
-import { gauge, mainX } from '../src/gauge'
+import { gauge } from '../src/gauge'
 import {
   initial,
   Route,
@@ -96,6 +96,7 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
       assert.ok(b.min.x >= -gauge.step && b.max.x <= gauge.step && b.max.y < gauge.roof, 'crew ' + describe(b)),
     )
   }
+  const coat = scene.getObjectByName('Flagman head')!.parent!
   const rail = scene.getObjectByName('Grip glove')!
   const shoulder = scene.getObjectByName('Grip shoulder')!
   const elbow = scene.getObjectByName('Grip elbow')!
@@ -121,12 +122,21 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
             const glove = rail.getWorldPosition(rail.position.clone())
             assert.ok(
               Math.abs(glove.x - side * grabX) < 0.0001 &&
-                Math.abs(glove.z - end * (stepAlong(length) - grabZ)) < 0.0001,
+                Math.abs(glove.z - end * stepAlong(length)) <= grabZ + 1e-5,
             )
             assert.ok(Math.abs(glove.y - stepY - 1.14) < 0.0001)
             assert.ok(Math.abs(shoulder.position.distanceTo(elbow.position) - 0.34) < 1e-5)
             assert.ok(Math.abs(elbow.position.distanceTo(rail.position) - 0.34) < 1e-5)
-            assert.ok(elbow.position.z < -0.24 && scene.getObjectByName('Flag elbow')!.position.z > 0.24)
+            const forward = -Math.cos(crew.facing) * end
+            if (Math.abs(forward) > 0.95) {
+              assert.ok(
+                shoulder.position.x < coat.position.x - 0.22 &&
+                  scene.getObjectByName('Flag shoulder')!.position.x > coat.position.x + 0.22,
+              )
+              assert.ok(scene.getObjectByName('Flag glove')!.position.z * forward > 0.16)
+              assert.ok(elbow.position.y < shoulder.position.y)
+              assert.ok((glove.z - end * stepAlong(length)) * forward * end > 0.27)
+            }
           }
       }
 })
@@ -156,8 +166,9 @@ test('I1 and I2 handles move transversely with no fore-and-aft travel', () => {
 function sweep() {
   type Body = { x: number; z: number; cos: number; sin: number; length: number; wire: boolean; id: string }
   const bins = new Map<number, Body[]>()
-  function road(path: Route, from: number, to: number, dx = 0) {
-    for (const [half, base] of path === 'main'
+  function road(path: Route, from: number, to: number) {
+    const wire = ['main', 'one', 'two', 'loop', 'relief'].includes(String(path))
+    for (const [half, base] of wire
       ? [[ELECTRIC / 2, 4.04]]
       : [
           [ENGINE / 2, 2.93],
@@ -166,12 +177,12 @@ function sweep() {
       for (let at = from + half; at <= to - half; at += 0.1) {
         const p = vehiclePose(at, path, base)
         const body = {
-          x: p.x + dx,
+          x: p.x,
           z: p.z,
           cos: Math.cos(p.yaw),
           sin: Math.sin(p.yaw),
           length: half + 0.05,
-          wire: path === 'main',
+          wire,
           id: String(path) + ' ' + at.toFixed(1),
         }
         const bin = Math.floor(p.z / 10)
@@ -182,8 +193,11 @@ function sweep() {
   }
   road(false, SHED - 9.05, 189.5)
   road('three', -67, 150)
-  road('main', -215, 249)
-  road('main', -140, 249, mainX)
+  road('main', -245, 282)
+  road('one', -273, 304)
+  road('two', -273, 304)
+  road('relief', -245, 282)
+  road('loop', -86, 135)
   road(true, -67, STORAGE_END - 0.5)
   road('grain', I2 - 12, GRAIN_END - 0.5)
   road('oil', I1 - 12, PUMP + 14.5)
@@ -215,7 +229,7 @@ function sweep() {
       }
   }
 }
-test('trackside solids clear both turnouts, crossover, curves, sidings, shed and both electrified tracks', () => {
+test('trackside solids clear both turnouts, crossover, curves, sidings, shed and all four electrified tracks', () => {
   const overlap = sweep()
   const s = { ...initial('outbound'), worksGate: 1, shedDoors: 1, traffic: [-74, 55, 82] }
   const hits = new Set<string>()

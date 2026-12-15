@@ -10,6 +10,9 @@ export const gauge = {
 export const stepSide = (halfWidth: number, margin = 0.1) => gauge.step + halfWidth + margin
 export const betweenTracks = stepSide(0.3)
 export const mainX = 2 * betweenTracks
+// From the industries out toward the station, tracks 4, 3, 2, 1.
+// The two through roads straddle the passenger island.
 export const outerX = 2 * mainX
+export const platformX = outerX + 10.4
 // The inboard end of the handle sweeps across the rails.
 export const leverOffset = stepSide(1.04, 0.15)

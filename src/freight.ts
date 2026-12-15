@@ -1,3 +1,4 @@
+import { inbound } from './track'
 import * as T from 'three'
 import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, label, PI } from './kit'
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
@@ -82,6 +83,7 @@ export function electricLoco() {
     m: m.finish(),
     wheels,
     link: links[0],
+    back: m.getObjectByName('Hood coupling')!,
     lights(positive: boolean) {
       lamps.forEach((arr, i) =>
         arr.forEach((mat, j) =>
@@ -137,6 +139,7 @@ export function timberWagon() {
     m: m.finish(),
     wheels,
     link: links[0],
+    back: links[1],
     handwheels,
     logs: timber(m, 0, 1.414, 0, true),
     boards: timber(m, 0, 1.414, 0, false),
@@ -190,8 +193,9 @@ export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>
     for (let j = 0; j < 7; j++) grab.box(j % 2 ? yellow : black, (j - 3) * 0.184, -0.17, z, 0.184, 0.192, 0.216)
   for (const item of [cable, grab, trolley, bridge, m]) item.finish()
   return (s: Sim) => {
-    const inbound = s.job === 'inbound'
-    const t = inbound ? s.millTime : 0
+    const processing = s.phase === 'processing'
+    const receiving = inbound(s)
+    const t = processing ? Math.max(0, 15 - s.timer * 0.6) : receiving ? s.millTime : 0
     const slide = (start: number, duration: number) => {
       const u = clamp((t - start) / duration, 0, 1)
       return u * u * (3 - 2 * u)
@@ -205,8 +209,9 @@ export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>
     grab.position.y = h + 2.26 + 2.08 * (1 - slide(1.8, 1.6) + slide(13, 2))
     cable.scale.y = 7.43 - grab.position.y
     trolley.position.x = 4.31 * across
-    wagon.logs.visible = inbound
-    wagon.boards.visible = !inbound
-    wagon.logs.position.set(trolley.position.x, h, t > 0 ? z + MILL - s.tail : 0)
+    wagon.logs.visible = receiving && !processing
+    wagon.boards.visible = !wagon.logs.visible
+    const load = wagon.logs.visible ? wagon.logs : wagon.boards
+    load.position.set(trolley.position.x, h, t > 0 ? z + MILL - s.tail : 0)
   }
 }

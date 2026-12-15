@@ -1,3 +1,4 @@
+import { exchangeGap } from '../src/service'
 import { signs, stepAlong, lengthOf, type Corner } from '../src/steps'
 import { mainX } from '../src/gauge'
 import { test } from 'node:test'
@@ -1168,7 +1169,7 @@ test('sending a flag works on a pull and T keeps the driver’s last power and b
   const team = new Crew(crew(s).p, s)
   team.swap(s)
   assert.ok(giveFlag(s, 'approach'))
-  for (let i = 0; i < 140; i++) tick(s)
+  for (let i = 0; i < 180; i++) tick(s)
   assert.ok(s.v < -0.4)
   const { power, brake, v } = s
   team.swap(s)
@@ -1215,4 +1216,103 @@ test('an older save on track 3 still has room to walk to the coupling', () => {
   team.restore({ ...old, pos: [5.45 + 2.48, 1.84, 34], manual: true, tailStep: false })
   assert.ok(f.p.walkable(f.p.pos, s))
   assert.ok(f.p.near('secure', s))
+})
+
+test('the flag elbow follows two ground circles without flipping, on either flank', () => {
+  const s: Sim = { ...initial(), phase: 'approach', s: 15, car: 46 }
+  const f = crew(s).p
+  const team = new Crew(f, s)
+  const scene = new Scene()
+  const draw = flagman(scene)
+  const joint = (part: string) => scene.getObjectByName('Flag ' + part)!
+  const elbow = joint('elbow'),
+    shoulder = joint('shoulder'),
+    wrist = joint('glove')
+  for (const side of [-1, 1]) {
+    f.pos.x = 2.48 * side
+    assert.ok(team.showingFlag(s))
+    assert.equal(indication(s), 'approach')
+    for (let i = 0; i <= 390; i++) {
+      s.elapsed = i / 120
+      const prev = elbow.position.clone()
+      draw(s, team, true)
+      if (i) assert.ok(elbow.position.distanceTo(prev) < 0.015)
+      assert.ok(elbow.position.y < shoulder.position.y)
+      assert.ok(wrist.position.z < -0.35 && wrist.getWorldPosition(new Vector3()).x * side > 2.68)
+      for (const bone of [shoulder, wrist])
+        assert.ok(Math.abs(bone.position.distanceTo(elbow.position) - 0.34) < 1e-6)
+    }
+  }
+})
+
+test('14 brings the flagman to the far end of G32 and back to the brake on B17', () => {
+  const s: Sim = {
+    ...initial('roundtrip'),
+    phase: 'departure',
+    returning: true,
+    s: 41,
+    car: 26,
+    tail: 26 + WAGON,
+    handbrake: true,
+    electricCoupled: false,
+    electric: 26 + WAGON + exchangeGap,
+    timer: 19,
+  }
+  const f = crew(s).p
+  const team = new Crew(f, s)
+  f.pos.copy(f.destination('release', s))
+  assert.equal(handover(s), 'couple')
+  assert.ok(!f.operate(s), 'the near end of B17 is not a coupling point')
+  assert.ok(team.assign(s))
+  let linked = false
+  for (let i = 0; i < 2400 && team.auto; i++) {
+    tick(s)
+    if (team.update(s, STEP)) {
+      if (!linked) {
+        assert.ok(f.pos.z > f.tank.position.z + 6 && s.electricCoupled && s.handbrake)
+        linked = true
+      } else assert.ok(f.pos.z < f.wagon.position.z - 4 && !s.handbrake)
+    }
+  }
+  assert.ok(linked && s.exchangeDone && !team.auto && !s.handbrake)
+})
+
+test('both elbows stay outside the jacket through a change of hands on the step', () => {
+  const s: Sim = {
+    ...initial('collection'),
+    phase: 'assemble',
+    s: 23,
+    car: 35,
+    coupled: true,
+    handbrake: false,
+    signalling: true,
+    flagControl: true,
+  }
+  const team = new Crew(crew(s).p, s)
+  const scene = new Scene(),
+    draw = flagman(scene)
+  const coat = scene.getObjectByName('Flagman head')!.parent!
+  const arms = ['Flag', 'Grip'].map((name) => ({
+    elbow: scene.getObjectByName(name + ' elbow')!.position,
+    hand: scene.getObjectByName(name + ' glove')!.position,
+    shoulder: scene.getObjectByName(name + ' shoulder')!.position,
+  }))
+  for (const flag of ['approach', 'slow', 'stop'] as const) {
+    s.flag = flag
+    const last = [new Vector3(), new Vector3()]
+    for (let i = 0; i <= 300; i++) {
+      team.facing = (Math.PI * i) / 300
+      draw(s, team, true)
+      const inverse = coat.quaternion.clone().invert()
+      // Track physical arms as their roles exchange at the crossbar.
+      for (const [index, { elbow, hand, shoulder }] of arms.entries()) {
+        const previous = last[Math.cos(team.facing) < 0 ? 1 - index : index]
+        if (i) assert.ok(previous.distanceTo(elbow) < 0.06)
+        previous.copy(elbow)
+        assert.ok(shoulder.distanceTo(hand) > 0.24)
+        const p = elbow.clone().sub(coat.position).applyQuaternion(inverse)
+        assert.ok(Math.abs(p.x) > 0.24 || Math.abs(p.z) > 0.18 || p.y < 0 || p.y > 0.6)
+      }
+    }
+  }
 })

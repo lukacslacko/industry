@@ -1,3 +1,4 @@
+import { inbound } from './track'
 import { Vector3 } from 'three'
 import { mainX } from './gauge'
 import { footpath } from './footpath'
@@ -69,7 +70,7 @@ export class Crew {
     const f = this.person
     this.initialized = true
     this.watch(s, 1)
-    if (s.job === 'inbound' && ['request', 'arrival'].includes(s.phase)) {
+    if (inbound(s) && ['request', 'arrival'].includes(s.phase)) {
       f.pos.set(mainX + 2.48, eye, track(RECEIVING, 'main').z - 5)
     } else if (s.coupled && !s.joined && s.phase !== 'approach') {
       this.deployed = false
@@ -264,7 +265,8 @@ export class Crew {
       this.watch(s, dt)
       const mustLeave =
         (s.phase === 'withdraw' && f.corner.vehicle !== 'engine') ||
-        (s.job === 'inbound' && s.phase === 'spot' && !s.paired && f.corner.vehicle === 'tank')
+        (s.phase === 'processing' && !this.chosen) ||
+        (inbound(s) && s.phase === 'spot' && !s.paired && f.corner.vehicle === 'tank')
       if (
         s.signalling ||
         !stopped(s) ||
@@ -326,7 +328,9 @@ export class Crew {
       }
     } else if (
       !this.manual &&
-      ((s.phase === 'approach' && !s.coupled) || (s.phase === 'withdraw' && electricPickup(s)))
+      ((s.phase === 'approach' && !s.coupled) ||
+        s.phase === 'processing' ||
+        (s.phase === 'withdraw' && electricPickup(s)))
     ) {
       if (this.walkTo(s, f.destination('couple', s), dt)) f.yaw = f.wagon.rotation.y
     }

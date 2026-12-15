@@ -181,7 +181,7 @@ export function landscape(scene: T.Scene) {
   }
   hills.build(scene, false)
   const ground = child(scene)
-  ground.box(0x91aa3a, 0, -0.522, 30, 479, 0.5, 486)
+  ground.box(0x91aa3a, 0, -0.522, 30, 479, 0.5, 650)
   for (let j = 0; j < 300; j++) {
     const angle = rand() * 2 * PI,
       r = 88 + rand() * 18
@@ -190,10 +190,10 @@ export function landscape(scene: T.Scene) {
     const x = r * Math.sin(angle)
     ground.stone(
       choose(leaves),
-      Math.cos(angle) < 0 && x > -10 && x < 24
+      x > -10 && x < 34
         ? x < 5
           ? -11
-          : 25
+          : 35
         : // The oil spur reaches the far boundary on the west side.
           Math.cos(angle) > 0 && x < -24
           ? Math.min(-48, x)
@@ -218,14 +218,14 @@ export function landscape(scene: T.Scene) {
     for (let i = 0; i < 3; i++) {
       const z = k + i * 8.1 + 2
       if (z < 55) tree(trees, -28 - rand() * 4, z, 10 + rand() * 9, true)
-      if (z < 3 || (z > 49 && Math.abs(z - roadZ) > 7)) tree(trees, 21 + rand() * 7, z, 7 + rand() * 9, true)
+      if (z < 3 || (z > 49 && Math.abs(z - roadZ) > 7)) tree(trees, 31 + rand() * 7, z, 7 + rand() * 9, true)
       if (z > 44 && z < 141 && Math.abs(z - roadZ) > 7 && Math.abs(z - 89) > 10 && Math.abs(z - 119) > 11)
         tree(trees, z < 60 ? -26.55 : -6.55, z, 8 + rand() * 5, true)
       if (z < -6) tree(trees, -23 - rand() * 7, z, 8 + rand() * 8, i % 2 === 0)
     }
     for (let i = 0; i < 13; i++) {
       const z = k + rand() * 25
-      if (z > 38 || z < 0) shrubs(trees, 18.2, z, 0.83 + rand())
+      if (z > 38 || z < 0) shrubs(trees, 29.2, z, 0.83 + rand())
       if (z < 4 || (z > 37 && z < 58)) shrubs(trees, -25, z, 1.05 + rand())
       if (z > 36 && Math.abs(z - roadZ) > 6) shrubs(trees, -4.35, z, 0.65 + rand() * 0.68)
     }
@@ -234,8 +234,8 @@ export function landscape(scene: T.Scene) {
   const boundary = child(scene)
   for (let i = 0; i < 15; i++) {
     const z = 181 + i * 5.2
-    tree(boundary, 22 + rand() * 6, z, 9 + rand() * 8, i % 2 === 0)
-    shrubs(boundary, 18.2, z, 1.2 + rand())
+    tree(boundary, 33 + rand() * 6, z, 9 + rand() * 8, i % 2 === 0)
+    shrubs(boundary, 29.2, z, 1.2 + rand())
   }
   for (let i = 0; i < 6; i++) shrubs(boundary, -8.7, 172 + i * 2.1, 1.26)
   for (let i = 0; i < 4; i++) tree(boundary, -25, 161 + 4.68 * i, 9 + i * 1.81, true)

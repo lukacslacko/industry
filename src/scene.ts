@@ -1,3 +1,6 @@
+import { passengerService } from './passenger'
+import { electricPath, electricForward, electricVisible, serviceWait, passenger } from './service'
+import { farCoupling } from './sim'
 import * as T from 'three'
 import { liquidDepot } from './depot'
 import { flagman } from './flagman'
@@ -16,6 +19,7 @@ import {
   grainJob,
   electricPickup,
   route,
+  track,
   TANKER,
   WAGON,
   carRoute,
@@ -90,6 +94,7 @@ export function build(canvas: HTMLCanvasElement) {
   const depot = shed(scene),
     oil = liquidDepot(scene)
   const switches = railways(scene)
+  const local = passengerService(scene)
   const dock = grounds(scene),
     traffic = street(scene)
   const resize = () => {
@@ -115,7 +120,7 @@ export function build(canvas: HTMLCanvasElement) {
     car.m.visible = !grainJob(s)
     tank.m.visible = !freight(s) && !grainJob(s)
     flat.m.visible = freight(s)
-    electric.m.visible = freight(s) || grainJob(s)
+    electric.m.visible = electricVisible(s)
     if (freight(s)) {
       place(flat.m, s.tail, tailRoute(s), 3.75)
       roll(flat, s.tail, tailRoute(s))
@@ -123,10 +128,13 @@ export function build(canvas: HTMLCanvasElement) {
       flat.link.position.x = s.paired ? 0.14 : 0
     }
     if (electric.m.visible) {
-      place(electric.m, s.electric, 'main', 4.04)
-      roll(electric, s.electric, 'main')
-      electric.lights(s.phase === 'departure' && s.timer < 21)
-      electric.link.rotation.x = freightLinked(s) ? -Math.PI / 2 : 0
+      const path = electricPath(s)
+      place(electric.m, s.electric, path, 4.04)
+      roll(electric, s.electric, path)
+      electric.lights(electricForward(s))
+      electric.link.rotation.x = freightLinked(s) && !farCoupling(s) ? -Math.PI / 2 : 0
+      electric.back.position.x = freightLinked(s) && farCoupling(s) ? 0.14 : 0
+      flat.back.rotation.x = freightLinked(s) && farCoupling(s) ? -Math.PI / 2 : 0
     }
     timber(s)
     elevator(s)
@@ -144,7 +152,7 @@ export function build(canvas: HTMLCanvasElement) {
     car.tail.rotation.x = step(car.tail.rotation.x, s.joined || s.paired ? -Math.PI / 2 : 0, 5)
     parked.link.position.x = s.joined ? 0.14 : 0
     tailHose.visible = s.joined || s.paired
-    active.link.position.x = s.coupled || freightLinked(s) ? 0.14 : 0
+    active.link.position.x = s.coupled || (freightLinked(s) && !farCoupling(s)) ? 0.14 : 0
     parked.handwheels.forEach((w) => (w.rotation.x = 0))
     active.handwheels.forEach((w) => (w.rotation.x = step(w.rotation.x, s.handbrake ? 0 : 7.78, 14)))
     car.door.position.z = -3.13 * s.door
@@ -155,6 +163,13 @@ export function build(canvas: HTMLCanvasElement) {
     oil(s)
     dock(s)
     traffic(s)
+    local(s)
+    if (serviceWait(s)) {
+      const local = passenger(s)!
+      const p = track(local.z, local.path)
+      light(p.x, p.z)
+      return
+    }
     const focus = electricMove(s)
       ? electric.m
       : electricPickup(s) && s.phase === 'done'

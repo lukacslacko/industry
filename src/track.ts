@@ -1,4 +1,4 @@
-import { mainX } from './gauge'
+import { mainX, outerX, platformX } from './gauge'
 import type { Sim } from './sim'
 // Distance in metres along the route increases towards the works.
 // The station routes share a common reversing neck up to J3.
@@ -40,17 +40,55 @@ const grainCurve = bend(0, 10.4)
 export const MILL = 151,
   ELECTRIC = 14.6,
   RECEIVING = 39,
-  T2 = 22,
+  T4 = 22,
   T3 = 18,
   WORKS_HEAD = 26
 export const junctionMid = J3 + departure.arc
 export const farToe = J3 + departure.length
 export const throughOffset = departure.length - 2 * departure.arc
-export type Route = boolean | 'three' | 'oil' | 'main' | 'grain' | 'grainCurve'
+export type StationRoute = 'main' | 'relief' | 'loop' | 'one' | 'two'
+export type Route = boolean | 'three' | 'oil' | StationRoute | 'grain' | 'grainCurve'
+
+// Each end has a ladder from 4 to 3, 3 to 2, then 2 to 1. Distances
+// run outwards from the platform. The survey also drives the 3D turnouts.
+export const throats = {
+  north: { sign: -1, bypass: 28, freight: 104, fast: 160 },
+  south: { sign: 1, bypass: 78, freight: 137, fast: 193 },
+} as const
+export const shortLink = departure.length,
+  longLink = grainCurve.length
+const extra = 2 * departure.arc - shortLink
+
+function stationTrack(s: number, line: StationRoute, side: number) {
+  if (line === 'one' || line === 'two') return { x: (line === 'one' ? platformX : outerX) + side, z: s, yaw: 0 }
+  const z = s + throughOffset
+  const { sign, bypass, freight, fast } = z < 0 ? throats.north : throats.south
+  const d = Math.abs(z)
+  const start = line === 'loop' ? bypass : freight
+  let x = line === 'loop' ? 0 : mainX
+  if (d <= start) return { x: x + side, z, yaw: 0 }
+  const second = line === 'main' && d >= fast + extra
+  const from = second ? fast : start
+  if (second) x = outerX
+  const p = track(d - from - (second ? extra : 0) + (second ? 0 : J3), second ? 'grainCurve' : 'three', side)
+  return { x: x + p.x, z: sign * (from + p.z - (second ? 0 : J3)), yaw: sign * p.yaw }
+}
+// The bypass adds one reverse curve at each end. Change paths only on
+// common tangent track and keep the body and both bogies at the same point.
+export const loopDistance = (at: number) => at + Math.sign(at) * extra
+export const inbound = (s: Sim) => s.job === 'inbound' || (s.job === 'roundtrip' && !s.returning)
+export const outbound = (s: Sim) => s.job === 'outbound' || (s.job === 'roundtrip' && s.returning)
 
 /** One alignment for railheads, sleepers, axles and clearances. */
 export function track(s: number, branch: Route = true, side = 0): { x: number; z: number; yaw: number } {
-  if (branch === 'main') return { x: departure.offset + side, z: s + throughOffset, yaw: 0 }
+  if (
+    typeof branch === 'string' &&
+    branch !== 'oil' &&
+    branch !== 'three' &&
+    branch !== 'grainCurve' &&
+    branch !== 'grain'
+  )
+    return stationTrack(s, branch, side)
   if ((branch === 'oil' && s > I1) || (branch === 'grain' && s > I2)) {
     const start = branch === 'grain' ? I2 : I1
     const origin = track(start)
@@ -100,6 +138,6 @@ export const SHED = -84,
   STAGE = 36,
   STANDING = 34
 
-export const collecting = (s: Sim) => s.job === 'collection' || s.job === 'outbound' || s.job === 'grain'
+export const collecting = (s: Sim) => s.job === 'collection' || outbound(s) || s.job === 'grain'
 export const reach = (s: Sim) => (s.coupled ? LINK + WAGON / 2 + (s.paired ? WAGON : 0) : ENGINE / 2)
 export const ends = (s: Sim) => ({ low: s.s - ENGINE / 2, high: s.s + reach(s) })

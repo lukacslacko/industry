@@ -1,4 +1,6 @@
-import { mainX, outerX } from './gauge'
+import { longLink, shortLink, throats, radius } from './track'
+import { serviceWait } from './service'
+import { mainX, outerX, platformX } from './gauge'
 import * as T from 'three'
 import {
   PI,
@@ -17,9 +19,9 @@ import {
   board,
   Model,
 } from './kit'
-import { betweenTracks, leverOffset, stepSide } from './gauge'
+import { leverOffset, stepSide } from './gauge'
 import { heads, placement } from './signals'
-import { track, Sim, CROSSING, J3, I1, I2, STORAGE_END, GRAIN_END, PUMP, farToe, junctionMid } from './sim'
+import { track, Sim, CROSSING, J3, I1, I2, STORAGE_END, GRAIN_END, PUMP, farToe } from './sim'
 import {
   gauge,
   turnouts,
@@ -63,11 +65,11 @@ function lineOfWay(
   fork?: Turnout,
   main = false,
   local?: Turnout | false,
-  mirrored = false,
+  plain = false,
 ) {
   const branch = fork?.route ?? false
-  const junctions: readonly Turnout[] = local ? [local] : mirrored ? [turnouts[1]] : turnouts
-  const road = local ? -Infinity : mirrored ? farToe + J3 - roadZ : roadZ
+  const junctions: readonly Turnout[] = plain ? [] : local ? [local] : turnouts
+  const road = local ? -Infinity : roadZ
   for (let k = start; k < end; k += 28) {
     const m = child(parent)
     const stop = Math.min(end, k + 28)
@@ -83,7 +85,7 @@ function lineOfWay(
       if (paved) continue
       const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined
       const ext = t ? track(s, t.route).x : 0
-      if (!fork || p.z > fork.start + 16.95) {
+      if (plain || !fork || p.z > fork.start + 16.95) {
         at(0x94806b, ext / 2, -0.287, 3.66 + Math.abs(ext), 0.23, 0.821)
         at(choose(sleepers), ext / 2, -0.169, 2.63 + Math.abs(ext), 0.153, 0.239)
         for (const sign of [-1, 1]) {
@@ -106,7 +108,7 @@ function lineOfWay(
           }
         }
       }
-      if (fork && s - fork.start < 7) continue
+      if (!plain && fork && s - fork.start < 7) continue
       for (let j = 0; j < (main ? 4 : 15); j++) {
         const u = (rand() - 0.5) * 4.1,
           a = track(s + (rand() - 0.5) * 0.612, branch, offset + u)
@@ -128,7 +130,9 @@ function lineOfWay(
     for (const sign of [-1, 1]) {
       const railPoint = (s: number) => track(s, branch, offset + sign * gauge)
       for (let s = k; s < stop; s += 0.5) {
-        const t = fork ?? (!offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined)
+        const t = plain
+          ? undefined
+          : (fork ?? (!offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined))
         if (t && sign === (fork ? -t.side : t.side)) {
           const d = s - t.start
           if (d < bladeLength) continue // Supplied by the moving blade
@@ -169,14 +173,20 @@ function crossing(m: Model, t: Turnout) {
   }
 }
 
-function switchGear(scene: T.Object3D, t: Turnout, far = false) {
+function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) => number) {
   const base = child(scene)
   crossing(base, t)
   // Put both crossover boxes on the outside of the two roads. The
   // second half is a rotated instance, so its outside is on the right.
-  const x = far ? -3.16 : t.name === 'J3' ? -3.76 : -stepSide(0.35, 0.65),
+  const x = far
+      ? t === turnouts[1] && scene.scale.x > 0
+        ? -3.78
+        : -3.2
+      : t.name === 'J3'
+        ? -3.76
+        : -stepSide(0.35, 0.65),
     rodZ = t.start + 1.04,
-    z = far ? t.start - 4.6 : rodZ
+    z = far ? t.start - 8.75 : rodZ
   if (far) {
     // Carry the linkage along the cess to the straight side of the
     // toe. The wagon end swings out over the original mounting site.
@@ -211,7 +221,7 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false) {
   endBars.finish()
   sideBars.finish()
   indicator.finish()
-  const stand = t.name === 'I1' || t.name === 'I2' ? child(scene, leverOffset, 0.45, 1.05) : null
+  const stand = !set && (t.name === 'I1' || t.name === 'I2') ? child(scene, leverOffset, 0.45, 1.05) : null
   if (stand) {
     const mount = child(scene, leverOffset, 0, 1.05)
     mount.box(iron, 0, 0.118, 0, 1.04, 0.57, 0.5)
@@ -236,7 +246,7 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false) {
   const transform = new T.Object3D()
   let previous = -1
   return (s: Sim) => {
-    const progress = alignment(s, t)
+    const progress = set ? set(s) : alignment(s, t)
     if (progress === previous) return
     previous = progress
     if (stand) stand.rotation.z = t.side * (progress - 0.5) * 1.74
@@ -273,7 +283,7 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
     m.cyl(0x3d4343, 0, y, 0.094, 0.147, 0.17, 'z', 16)
     m.box(iron, 0, y + 0.142, 0.169, 0.279, 0.024, 0.301, 0.113)
   }
-  if (code === 'T2' || code === 'T3') {
+  if (code === 'T4' || code === 'T3') {
     // At parallel tracks the arrow points across to the governed rail.
     m.box(iron, 0, 1.385, 0, 0.067, 0.225, 0.064)
     m.box(black, 0, 1.59, 0, 0.483, 0.348, 0.086)
@@ -295,21 +305,134 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
     proceed.setHex(go ? 0xfffce1 : 0x20282c)
   }
 }
+type Setting = (s: Sim) => number
+// A half crossover owns the straight beneath its blades and crossing.
+// Fill only the remaining intervals with plain track to keep flangeways open.
+function stationRoads(scene: T.Scene) {
+  const points: Array<(s: Sim) => void> = []
+  const gaps = new Map<number, [number, number][]>()
+  const wire = child(scene)
+  function link(x: number, z: number, dir: number, length: number, set: Setting, merge = false) {
+    const wide = length === longLink
+    const dx = wide ? platformX - outerX : mainX
+    const t = wide ? grainPoint : turnouts[1]
+    const arc = Math.asin(length / (2 * radius)) * radius
+    for (const reverse of [false, true]) {
+      const a = reverse ? -1 : 1
+      const lane = x + (reverse ? dx : 0),
+        toe = z + (reverse ? length * dir : 0)
+      const g = new T.Group()
+      g.scale.set(a, 1, dir * a)
+      g.position.set(lane, 0, toe - t.start * dir * a)
+      scene.add(g)
+      const plain = merge && !reverse
+      lineOfWay(g, 0, t.start, t.start + arc, t, true, t, plain)
+      if (!plain) {
+        lineOfWay(g, 0, t.start, t.start + 17, undefined, true, t)
+        points.push(switchGear(g, t, true, set))
+        const other = toe + 17 * dir * a
+        if (!gaps.has(lane)) gaps.set(lane, [])
+        gaps.get(lane)!.push([Math.min(toe, other), Math.max(toe, other)])
+      }
+      const at = (i: number) => {
+        const p = track(t.start + (arc * i) / 12, t.route)
+        return v(lane + p.x * a, 5.78, toe + (p.z - t.start) * dir * a)
+      }
+      for (let i = 0; i < 12; i++) wire.line(iron, at(i), at(i + 1), 0.008)
+    }
+  }
+  for (const { sign, bypass, freight, fast } of Object.values(throats)) {
+    link(0, sign * bypass, sign, shortLink, (s) =>
+      s.phase === 'runround' && !serviceWait(s)
+        ? T.MathUtils.smoothstep(s.timer, 0, 1.7) * (1 - T.MathUtils.smoothstep(s.timer, 33, 35))
+        : 0,
+    )
+    // Track 3 terminates in a merge with 2. No additional stub beyond it.
+    const active = (s: Sim) =>
+      !serviceWait(s) &&
+      (sign === 1
+        ? (s.phase === 'arrival' && !s.exchangeDone) || (s.phase === 'departure' && s.job === 'roundtrip')
+        : (s.phase === 'departure' && s.job !== 'roundtrip') ||
+          (s.phase === 'arrival' && s.exchangeDone && s.job !== 'roundtrip'))
+    link(mainX, sign * freight, sign, shortLink, (s) => Number(active(s)), true)
+    link(outerX, sign * fast, sign, longLink, (s) =>
+      Number(active(s) && (sign === 1 ? s.phase === 'arrival' : s.exchangeDone)),
+    )
+  }
+  link(0, J3, 1, farToe - J3, (s) => alignment(s, turnouts[1]))
+  const t = turnouts[0]
+  lineOfWay(scene, 0, 0, 17, undefined, false, t)
+  gaps.get(0)!.push([0, 17])
+  points.push(switchGear(scene, t))
+  for (const [x, from, to] of [
+    [0, -115, 192],
+    [mainX, -throats.north.freight, throats.south.freight],
+    [outerX, -273, 304],
+    [platformX, -273, 304],
+  ]) {
+    let cursor = from
+    for (const [start, end] of gaps.get(x)!.sort((a, b) => a[0] - b[0])) {
+      if (start > cursor) lineOfWay(scene, x, cursor, start, undefined, x !== 0, false, true)
+      cursor = end
+    }
+    lineOfWay(scene, x, cursor, to, undefined, x !== 0, false, true)
+  }
+  wire.finish(false)
+  return points
+}
+
+function overhead(m: Model) {
+  const spans = [-272, -239, -206, -173, -140, -107, -74, -44, -10, 26, 57, 87, 118, 150, 182, 214, 246, 278, 304]
+  const c = 0x386446
+  for (const [i, z] of spans.entries()) {
+    const left = z > 120 ? 3.26 : z === 26 ? -11.8 : z < -69 ? -5.4 : -4.38,
+      right = platformX + 3.7
+    for (const x of [left, right]) {
+      m.box(0x918f81, x, 0.15, z, 0.46, 0.82, 0.5)
+      for (const a of [-1, 1]) m.box(c, x + a * 0.155, 3.85, z, 0.074, 7.28, 0.164)
+      for (let j = 1; j < 14; j++) m.box(c, x, 0.32 + j * 0.51, z, 0.042, 0.62, 0.05, 0, 0, j % 2 ? 0.55 : -0.55)
+    }
+    for (const h of [6.92, 7.46]) m.box(c, (left + right) / 2, h, z, right - left + 0.47, 0.086, 0.15)
+    for (let j = 0; j < 32; j++)
+      m.box(
+        c,
+        left + ((right - left) * (j + 0.5)) / 32,
+        7.19,
+        z,
+        1.127,
+        0.049,
+        0.064,
+        0,
+        0,
+        j % 2 ? 0.501 : -0.501,
+      )
+    for (const [x, from, to] of [
+      [0, -69, 119],
+      [mainX, -throats.north.freight, throats.south.freight],
+      [outerX, -272, 304],
+      [platformX, -272, 304],
+    ]) {
+      if (z >= from && z <= to) {
+        m.cyl(black, x, 6.62, z, 0.083, 0.45)
+        m.cyl(c, x, 6.14, z, 0.03, 0.644)
+        m.box(c, x, 5.946, z, 1.12, 0.048, 0.066)
+      }
+      const start = Math.max(z, from),
+        end = Math.min(spans[i + 1] ?? z, to)
+      if (end <= start) continue
+      m.box(0x524637, x, 5.78, (start + end) / 2, 0.021, 0.019, end - start)
+      for (let k = 0; k < 4; k++) {
+        const wire = (j: number) => v(x, 6.13 + 0.1 * (j - 2) ** 2, start + ((end - start) * j) / 4)
+        const p = wire(k)
+        m.line(iron, p, wire(k + 1), 0.013)
+        m.line(iron, p, v(x, 5.79, p.z), 0.01)
+      }
+    }
+  }
+}
 export function railways(scene: T.Scene) {
-  lineOfWay(scene, 0, -115, 191)
-  lineOfWay(scene, outerX, -146, 261, undefined, true)
+  const points = stationRoads(scene)
   lineOfWay(scene, 0, 0, I1, turnouts[0])
-  // An S crossover consists of the same half turnout twice. The
-  // rotated half also owns the straight wire road, including its frog.
-  lineOfWay(scene, 0, J3, junctionMid, turnouts[1])
-  const far = new T.Group()
-  far.position.set(mainX, 0, farToe + J3)
-  far.rotation.y = PI
-  scene.add(far)
-  lineOfWay(far, 0, J3, junctionMid, turnouts[1], false, false, true)
-  lineOfWay(far, 0, -272, 218, undefined, false, false, true)
-  const points = turnouts.map((t) => switchGear(scene, t))
-  points.push(switchGear(far, turnouts[1], true))
   const origin = track(I1)
   const industry = new T.Group()
   industry.position.set(origin.x, 0, origin.z)
@@ -325,40 +448,21 @@ export function railways(scene: T.Scene) {
   lineOfWay(storage, 0, 0, GRAIN_END + 1 - I2, grainPoint, false, grainPoint)
   points.push(switchGear(storage, grainPoint))
   const m = child(scene)
-  for (const lane of [-18, 0, mainX, outerX])
+  for (const lane of [-18, 0, mainX, outerX, platformX])
     for (const sign of [-1, 1]) {
       const x = lane + sign * 0.754
       m.box(iron, x, -0.061, roadZ, 0.182, 0.09, 8.6)
       m.box(0xc3c6c0, x, 0.002, roadZ, 0.075, 0.011, 8.6)
       m.box(black, x - sign * 0.082, 0.001, roadZ, 0.064, 0.006, 8.62)
     }
-  for (let z = -212; z < 254; z += 26) {
-    for (const x of [betweenTracks, outerX + betweenTracks]) {
-      if (x < 5 && ((z > -28 && z < 23) || (z < -67 && z > -100))) continue
-      const sign = x < 5 ? 1 : -1,
-        c = 0x3d674b
-      m.box(0x918f81, x, 0.148, z, 0.492, 0.772, 0.558)
-      for (const f of [-1, 1]) m.box(c, x + f * 0.136, 4, z, 0.062, 7.5, 0.146)
-      for (let j = 1; j < 14; j++) m.box(c, x, 0.29 + j * 0.52, z, 0.039, 0.608, 0.047, 0, 0, j % 2 ? 0.51 : -0.51)
-      m.box(c, x + sign * 1.34, 6.59, z, 3.116, 0.08, 0.077)
-      m.line(c, v(x, 5.927, z), v(x + (x < 5 ? mainX - x : outerX - x), 6.59, z), 0.046)
-      m.cyl(black, x < 5 ? mainX : outerX, 6.138, z, 0.071, 0.348)
-      m.cyl(c, x < 5 ? mainX : outerX, 6.664, z, 0.041, 1.79)
-    }
-    for (const x of [mainX, outerX]) {
-      m.box(0x524637, x, 5.78, z + 13, 0.021, 0.019, 26)
-      for (let i = 0; i < 4; i++) {
-        const height = (t: number) => 6.63 + 0.79 * ((t - 2) / 2) ** 2
-        m.line(iron, v(x, height(i), z + i * 6.5), v(x, height(i + 1), z + (i + 1) * 6.5), 0.012)
-        m.box(steel, x, 2.89 + height(i) / 2, z + i * 6.5, 0.011, height(i) - 5.78, 0.011)
-      }
-    }
-  }
+  overhead(m)
   for (const end of [track(190, false), track(STORAGE_END), track(PUMP + 15, 'oil'), track(GRAIN_END, 'grain')]) {
     const { x, z } = end
     for (const sign of [-1, 1]) {
       m.box(black, x + sign * 0.73, 0.301, z, 0.151, 1.33, 0.15)
-      m.box(iron, x + sign * 0.73, 0.24, z + 0.6, 0.151, 1.71, 0.142, 0.812)
+      const foot = x + sign * 0.73
+      m.line(iron, v(foot, 0.805, z), v(foot, 0.066, z + 1.18), 0.151, 0.142)
+      m.box(black, foot, 0.038, z + 0.6, 0.182, 0.112, 1.41)
       m.cyl(black, x + sign * 0.73, 0.891, z - 0.23, 0.24, 0.29, 'z')
       m.box(ivory, x + sign * 0.77, 0.784, z - 0.122, 0.548, 0.418, 0.027)
     }

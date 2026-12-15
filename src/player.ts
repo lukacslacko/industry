@@ -1,3 +1,6 @@
+import { farCoupling } from './sim'
+import { electricPath, serviceWait, passenger } from './service'
+import { inbound } from './track'
 import { type Vehicle, type Corner, signs, footX, stepAlong, stepX, lengthOf, stepY } from './steps'
 import { mainX, leverOffset } from './gauge'
 import * as T from 'three'
@@ -161,10 +164,7 @@ export class Player {
     let nearest: Corner | undefined
     for (const vehicle of ['engine', 'wagon', 'tank', 'electric'] as Vehicle[]) {
       if (!this[vehicle]?.visible) continue
-      if (
-        vehicle !== 'engine' &&
-        ((electricMove(s) && !handover(s)) || (s.job === 'inbound' && s.phase === 'request'))
-      )
+      if (vehicle !== 'engine' && ((electricMove(s) && !handover(s)) || (inbound(s) && s.phase === 'request')))
         continue
       for (const side of signs)
         for (const end of signs) {
@@ -218,7 +218,7 @@ export class Player {
     s: Sim,
     readonly electric?: T.Group,
   ) {
-    if (s.job === 'inbound') {
+    if (inbound(s)) {
       this.pos.set(2.54, eye, -36)
       this.look(this.pos, point(this.engine, 0, 2.09, 2.22))
     } else if (servicing(s)) {
@@ -269,7 +269,7 @@ export class Player {
   }
 
   side(s: Sim) {
-    return this.isFlagman ? this.corner.side : s.job === 'inbound' || onBranch(s) || onThree(s) ? 1 : -1
+    return this.isFlagman ? this.corner.side : inbound(s) || onBranch(s) || onThree(s) ? 1 : -1
   }
   // Positions on the ground are only guidance and reach checks. Only the
   // ladder animation can move the driver without a walking input.
@@ -332,6 +332,15 @@ export class Player {
       const pickup = collecting(s) !== (action === 'reopen')
       return v(-15.54, eye, cabinetZ(pickup) + (pickup ? 1 : -1) * 1.72)
     }
+    if (action === 'couple' && farCoupling(s)) {
+      const flank = this.pos.x - this.tank.position.x
+      return point(
+        this.tank,
+        (Math.abs(flank) < 3.25 && Math.abs(flank) > 1.7 ? Math.sign(flank) : side) * 2.48,
+        eye,
+        6.2,
+      )
+    }
     const tail = action === 'secureTail' || action === 'releaseTail'
     const body = tail ? this.tank : this.wagon
     const flank = this.pos.clone().sub(body.position).applyAxisAngle(worldUp, -body.rotation.y).x
@@ -366,10 +375,12 @@ export class Player {
         this.inspect = action === 'splitTail' || action === 'join' || action === 'split' || action === 'couple'
         target.copy(
           point(
-            action === 'secureTail' || action === 'releaseTail' ? this.tank : this.wagon,
+            action === 'secureTail' || action === 'releaseTail' || (action === 'couple' && farCoupling(s))
+              ? this.tank
+              : this.wagon,
             this.side(s) * (this.inspect ? 0 : 1.55),
             1.04,
-            action === 'join' || action === 'splitTail'
+            action === 'join' || action === 'splitTail' || (action === 'couple' && farCoupling(s))
               ? 6.2
               : action === 'couple' || action === 'split'
                 ? -6.2
@@ -583,23 +594,34 @@ export class Player {
       c.position.set(inspectJ3(s) ? -1.52 : 1.52, 3.1, z - 3.07)
       c.lookAt(0, 0, z + 1.38)
       fov = 48
+    } else if (this.outside && serviceWait(s)) {
+      const local = passenger(s)!
+      const { x, z } = track(local.z, local.path)
+      const a = this.orbit - 1.05,
+        distance = 30 * this.zoom
+      c.position.set(x + Math.sin(a) * distance, 13.5 + this.elevation * 6, z + Math.cos(a) * distance)
+      c.lookAt(x, 1.8, z)
+      fov = 48
     } else if (this.outside && electricMove(s)) {
-      const z = track(s.electric, 'main').z
+      const { x, z } = track(s.electric, electricPath(s))
       const d = this.zoom * 25.5
-      const consist =
-        s.job === 'inbound' ? 1 - ease(clamp((s.timer - 21) / 4, 0, 1)) : ease(clamp((s.timer - 16) / 6, 0, 1))
-      const center = clamp(z + consist * 4, -136, 166)
+      const consist = inbound(s)
+        ? 1 - ease(clamp((s.timer - 21) / 4, 0, 1))
+        : ease(clamp((s.timer - 16) / 6, 0, 1))
+      const center = clamp(z + consist * (s.job === 'roundtrip' && s.returning ? -4 : 4), -231, 237)
       // Rise over the lineside trees by the shed and the factory roofs,
       // then descend to window height for the handover at the station.
       const high = ease(clamp(Math.max((center - 51) / 31, (-center - 22) / 26), 0, 1))
       const a = this.orbit + (s.phase === 'departure' ? -0.56 + 0.26 * high : -2.586 - 0.26 * high)
-      c.position.set(mainX + Math.sin(a) * d, 5.34 + high * 8 + this.elevation * 5, center + Math.cos(a) * d)
-      c.lookAt(mainX, 2.5, center)
+      c.position.set(x + Math.sin(a) * d, 7.34 + high * 11 + this.elevation * 5, center + Math.cos(a) * d)
+      c.lookAt(x, 2.5, center)
       fov = 37 + 5 * high
     } else if (
       this.outside &&
-      s.job === 'inbound' &&
-      ((s.phase === 'mill' && s.tail >= MILL - 12) || (s.millTime > 0 && s.millTime < 15))
+      inbound(s) &&
+      ((s.phase === 'processing' && s.timer < 16) ||
+        (s.phase === 'mill' && s.tail >= MILL - 12) ||
+        (s.millTime > 0 && s.millTime < 15))
     ) {
       const a = this.orbit - 0.75,
         d = 16 * this.zoom
@@ -617,7 +639,10 @@ export class Player {
       )
       c.lookAt(o.x + 2.88, 1.87, o.z + 0.29)
       fov = 57
-    } else if (this.outside && s.phase === 'done' && (s.job === 'delivery' || s.job === 'inbound')) {
+    } else if (
+      this.outside &&
+      (s.phase === 'processing' || (s.phase === 'done' && (s.job === 'delivery' || inbound(s))))
+    ) {
       const z = track(s.car).z
       const d = 6.1 * this.zoom
       c.position.set(

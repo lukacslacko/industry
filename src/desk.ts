@@ -199,6 +199,7 @@ export function desk(engine: Model) {
     inbound: '11   B17 + G32',
     outbound: '12   B17 + G32',
     grain: '13   H43',
+    roundtrip: '14   B17 + G32',
   }).map(([job, code]) => {
     const sheet = label(m, code, 0.636, 0.053, -0.095, 0.151, 0.042, 0, '', '#162e32')
     sheet.rotation.x = -PI / 2
@@ -222,7 +223,7 @@ export function desk(engine: Model) {
       brake.rotation.y = (s.brake - 0.6) * 1.42
       direction.position.x = -0.032 - 0.081 * s.dir
       speed.rotation.z = (0.5 - Math.abs(s.v) * 0.18) * 1.52 * PI
-      air.rotation.z = (0.5 - (5 * s.air - 1.5 * s.pressure) / 8) * 1.52 * PI
+      air.rotation.z = (0.5 - Math.max(0, 5 * s.air - 1.5 * s.pressure) / 8) * 1.52 * PI
       cylinder.rotation.z = (0.5 - 0.48 * s.pressure) * 1.52 * PI
     },
   }

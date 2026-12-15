@@ -1,5 +1,4 @@
-import { mainX } from './gauge'
-import { betweenTracks } from './gauge'
+import { mainX, platformX, outerX, betweenTracks } from './gauge'
 import * as T from 'three'
 import { Model, PI, black, iron, steel, red, ivory, yellow, glass, green, label, child, shadow, rand } from './kit'
 import { worker } from './worker'
@@ -83,11 +82,12 @@ function forklift(scene: T.Scene) {
 const shaftX = -18 + 3.347
 // Rail-facing crossing repeaters are taller than the white shunting heads.
 // Top and bottom positions, the white rim and X identify them at a distance.
-function crossingHead(scene: T.Scene, main: boolean, direction: number) {
+function crossingHead(scene: T.Scene, lane: number, direction: number) {
+  const main = lane !== -18
   // A low head behind the closed gate would be invisible from the works.
   // Mount this one on the inside of the gatepost above its handwheel.
   const gatePost = !main && direction < 0
-  const x = main ? (direction > 0 ? 0 : mainX) + betweenTracks : -18 - direction * 3.39
+  const x = lane - direction * (main ? betweenTracks : 3.39)
   const m = gatePost ? child(scene, shaftX, 0.54, gateZ + 0.71) : child(scene, x, 0, roadZ - direction * 5.78)
   m.rotation.y = direction > 0 ? PI : 0
   if (gatePost) {
@@ -119,20 +119,22 @@ function crossingHead(scene: T.Scene, main: boolean, direction: number) {
 }
 
 export function street(scene: T.Scene) {
-  const repeaters = [false, true].flatMap((main) => [-1, 1].map((dir) => crossingHead(scene, main, dir)))
+  const repeaters = [-18, 0, mainX, outerX, platformX].flatMap((lane) =>
+    [-1, 1].map((dir) => crossingHead(scene, lane, dir)),
+  )
   const m = child(scene)
   m.box(0x565558, 0, -0.152, roadZ, 232, 0.275, 8.416)
   for (let i = -25; i <= 25; i++) {
     const x = i * 4.14
-    if (x < -20 || (x > -15 && x < -2) || x > 13) m.box(ivory, x, -0.009, roadZ, 2, 0.009, 0.1)
+    if (x < -20 || (x > -15 && x < -2) || x > platformX + 2) m.box(ivory, x, -0.009, roadZ, 2, 0.009, 0.1)
   }
   for (const a of [-1, 1]) {
-    for (const x of [-62, 60]) {
+    for (const x of [-62, 65]) {
       m.box(0xb6ab91, x, -0.118, roadZ + a * 4.96, 77, 0.39, 1.45)
       m.box(ivory, x, -0.011, roadZ + a * 3.93, 77, 0.018, 0.11)
     }
     for (const centre of [-18, mainX]) {
-      const x = centre < 0 ? centre + a * 4.244 : (a > 0 ? mainX : 0) + betweenTracks,
+      const x = centre < 0 ? centre + a * 4.244 : a > 0 ? platformX + 4.3 : -4.3,
         z = roadZ - a * 4.78
       m.cyl(iron, x, 1.646, z, 0.047, 3.39)
       for (const sign of [-1, 1]) {
@@ -200,7 +202,7 @@ export function street(scene: T.Scene) {
       for (const dir of [-1, 1]) {
         const p = new T.Mesh(new T.SphereGeometry(0.113, 8, 6), mat)
         p.position.set(
-          (centre < 0 ? centre + a * 4.244 : (a > 0 ? mainX : 0) + betweenTracks) + a * 0.16,
+          (centre < 0 ? centre + a * 4.244 : a > 0 ? platformX + 4.3 : -4.3) + a * 0.16,
           1.555,
           roadZ - a * 4.78 + dir * 0.166,
         )
@@ -220,11 +222,21 @@ export function street(scene: T.Scene) {
     lights.forEach((pair, k) =>
       pair.forEach((l, i) =>
         l.color.setHex(
-          (k ? mainHeld(s) : s.heldRoad) && Math.floor(s.elapsed * 2.5) % 2 === i ? 0xff2013 : 0x431b1b,
+          (k ? mainHeld(s) : s.heldRoad || (!i && mainHeld(s))) && Math.floor(s.elapsed * 2.5) % 2 === i
+            ? 0xff2013
+            : 0x431b1b,
         ),
       ),
     )
-    const time = s.phase === 'done' && (s.job === 'delivery' || s.job === 'inbound') ? s.timer : 0
+    const loading = s.phase === 'processing' && s.timer > 15
+    const time =
+      s.phase === 'processing'
+        ? loading
+          ? 6.2 - clamp((s.timer - 16) / 2, 0, 6.2)
+          : clamp((s.timer - 2) / 2, 0, 6.2)
+        : s.phase === 'done' && (s.job === 'delivery' || s.job === 'inbound')
+          ? s.timer
+          : 0
     const f = clamp(time / 3, 0, 1),
       back = clamp((time - 3.2) / 3, 0, 1)
     const bay = s.door ? track(s.car).z : track(DOCK).z

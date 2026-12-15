@@ -113,6 +113,7 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
     screw.cyl(0xe8ad3a, 0, -0.311, 0.082, 0.019, 0.252, 'z')
     screw.finish()
     if (!engine || a === 1) links?.push(screw)
+    else screw.name = 'Hood coupling'
     for (let i = 0; i < 8; i++) {
       const ang = (PI * i) / 8
       m.cyl(
@@ -361,10 +362,14 @@ function runningSteps(m: Model, length: number) {
         m.line(iron, v(side * 1.33, 1.144, foot), v(side * 1.79, 0.502, foot), 0.047)
       }
       for (let i = 0; i < 8; i++) m.box(steel, side * 1.716, 0.565, z - 0.259 + i * 0.073, 0.421, 0.016, 0.024)
-      const rail = z - end * grabZ
-      m.box(iron, side * 1.434, 1.932, rail, 0.09, 1.355, 0.096)
-      m.cyl(yellow, side * grabX, 1.949, rail, 0.029, 1.278)
-      for (const y of [1.33, 2.561]) m.cyl(yellow, side * 1.543, y, rail, 0.028, 0.17, 'x')
+      // The low crossbar gives the rider a continuous grip through a turn.
+      for (const dz of signs) {
+        const rail = z + dz * grabZ
+        m.box(iron, side * 1.434, 1.932, rail, 0.09, 1.355, 0.096)
+        m.cyl(yellow, side * grabX, 1.949, rail, 0.029, 1.278)
+        for (const y of [1.33, 2.561]) m.cyl(yellow, side * 1.543, y, rail, 0.028, 0.17, 'x')
+      }
+      m.cyl(yellow, side * grabX, 1.713, z, 0.029, 2 * grabZ, 'z')
     }
 }
 export function boxcar() {

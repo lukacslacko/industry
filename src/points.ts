@@ -1,3 +1,4 @@
+import { inbound } from './track'
 import {
   clamp,
   collecting,
@@ -35,11 +36,19 @@ export function alignment(s: Sim, t: Turnout) {
     return grainJob(s) && s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(grainLined(s))
   if (t.name === 'I1')
     return s.job === 'oil' && s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(toPump(s))
+  if (s.phase === 'bypass') {
+    const p = clamp((s.timer - 0.38) / 1.42, 0, 1)
+    return t.route === 'three' ? 1 - p : p
+  }
+  // The diesel has cleared J onto the works lead. Restore the
+  // straight road before the electric comes off the north crossover.
+  if (s.job === 'roundtrip' && s.returning && ['runround', 'departure', 'done'].includes(s.phase))
+    return Number(t.route === true && s.phase === 'runround') * (1 - clamp(s.timer / 1.6, 0, 1))
   const setting = s.phase === 'setting'
   const progress = clamp((s.timer - 0.38) / 1.42, 0, 1)
   if (t.route === 'three') {
     if (s.phase === 'dispatch' || s.phase === 'departure' || (electricPickup(s) && s.phase === 'done')) return 0
-    return setting ? (collecting(s) ? progress : s.job === 'inbound' ? 1 - progress : 0) : Number(onThree(s))
+    return setting ? (collecting(s) ? progress : inbound(s) ? 1 - progress : 0) : Number(onThree(s))
   }
   return setting ? (collecting(s) ? 1 - progress : progress) : Number(onBranch(s))
 }
