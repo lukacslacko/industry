@@ -55,7 +55,9 @@ export const dialog = (title: string, body: string, yes = 'Close', onYes?: () =>
   }
   panel.onclose = () => panel.remove()
   document.body.append(panel)
+  panel.setAttribute('aria-label', title)
   panel.showModal()
+  return panel
 }
 export const logo =
   '<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M5 3v22M11 3v22M11 15C12 9 22 9 22 3M11 24C14 14 27 14 27 3M2 6h12M2 12h10M2 19h10M2 24h10M16 8l5 8M21 5l5 5"/></svg>'

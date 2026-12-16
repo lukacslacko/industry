@@ -26,8 +26,9 @@ import {
 } from './layout'
 import { readLayout, output, storageKey, saveId } from './files'
 import { bounds, diagram, esc, way, curve, paint, pathLine } from './drawing'
-import { by, btn, field, pair, format, dialog, select, logo } from './ui'
+import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
+import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
   track: ['Track', 'M2 8h20M2 16h20M5 5v14M12 5v14M19 5v14'],
@@ -103,7 +104,7 @@ export function editor() {
     btn('example', 'Example') +
     btn('import', 'Open JSON') +
     btn('export', 'Save JSON') +
-    btn('help', '?', 'mini', 'Editor help') +
+    btn('help', '?', 'mini', 'Editor help (H)') +
     '<input id="upload" type="file" accept="application/json,.json" hidden></div>' +
     '<div class="workbench"><section id="drawing"><div id="toolbar">' +
     Object.entries(tools)
@@ -561,10 +562,7 @@ export function editor() {
         location.search = ''
         return
       case 'help':
-        dialog(
-          'Yard editor',
-          '<h3>Layout</h3><p>Draw straight tracks with two clicks. Select Switch and click a track to branch onto the next row. Choose Above or Below and the direction first. Snap a second connection to make a loop. Select an object to change dimensions, rename it or delete it. Drag a vehicle or site with Select to move it along a track or onto another one.</p><p>Choose Industry or Platform and click a loading point. Draw roads with two clicks. Crossing a track adds road controls. Choose Gate and click a straight to add a separate manual gate.</p><h3>Tasks</h3><p>Place one diesel and any wagons. Touching vehicles start coupled. Select a vehicle to set its load, industry work and destination. Give vehicles a shared group ID if they must finish coupled. With no goals, drive freely.</p><p>Drag to pan, scroll to zoom, Esc to cancel. Changes save in this browser. Save JSON includes all tasks and their initial positions. Shifts resume separately.</p>',
-        )
+        editorHelp()
         return
       case 'new':
         replace(blank())
@@ -712,6 +710,7 @@ export function editor() {
       /INPUT|SELECT/.test((e.target as Element)?.tagName)
     )
       return
+    if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) act('help')
     if (e.code === 'Escape') act('cancel')
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
       e.preventDefault()

@@ -12,7 +12,7 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 **Working R3.** Press **T** to take the flagman and **E** to climb down at a stop. Press **Q** to face the yellow cabinet, walk there with **W** and press **E** to hold road traffic. When the lamp turns green, **T** returns you to the driver. You can also select **R3 · Hold road** while aboard.
 
-Either crew member can walk with **WASD**, use **E** at a switch, crossing, gate or coupling and **B** at a handbrake. Board at the cab ladder or a wagon step with **E** or **G**. On board, use **J** to couple and the scissors to split. See [Open shifts](design/rules.md#open-shifts) for details.
+Press **H** for the key list. On foot, face a wheel, coupling, lever or cabinet and press **E**. Set a handbrake on each group staying behind, uncouple at the buffers and release the brake by hand after recoupling. Board with **E** or **G**. Press **V** to follow the flagman, scroll to zoom and press **V** again to return. When a switch would send the train the wrong way, the flagman calls a stop before it. See [Open shifts](design/rules.md#open-shifts).
 
 **Save JSON** exports the layout and all starting tasks. The game keeps your current shift separately in this browser. See the [editor guide and file format](design/yards.md) for controls, limits and a worked example.
 

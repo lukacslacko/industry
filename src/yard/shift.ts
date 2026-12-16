@@ -17,7 +17,12 @@ import {
   type Position,
 } from './layout'
 export const tolerance = 1.25
-export type Instruction = { car: string; target: 'site' | 'track' | 'couple' | 'clear'; id: string; x?: number }
+export type Instruction = {
+  car: string
+  target: 'site' | 'track' | 'couple' | 'clear'
+  id: string
+  x?: number
+}
 type Service = Work & { car: string }
 type State = {
   stock: Unit[]
@@ -195,9 +200,9 @@ export class Shift {
     this.s.handbrakes.push(id)
     return id + ' · Handbrake applied'
   }
-  // The crew shortcut secures a cut automatically. At the joint, check
-  // each resulting group independently, including cuts without a diesel.
-  split(index: number, train = this.train, manual = false) {
+  // Couplers never operate a handbrake. Check both resulting cuts, even
+  // when the crew are splitting two parked groups away from the diesel.
+  split(index: number, train = this.train) {
     if (this.free) return this.free
     if (index <= 0 || index >= train.length) return 'Select a joint.'
     const a = train[index - 1],
@@ -205,26 +210,24 @@ export class Shift {
     for (const part of [train.slice(0, index), train.slice(index)]) {
       if (part.includes(this.engine.id) || this.held(part)) continue
       const id = part.includes(b) ? b : a
-      if (manual) return 'Apply a handbrake on ' + id + ' first.'
-      this.s.handbrakes.push(id)
+      return 'Apply a handbrake on ' + id + ' first.'
     }
     this.s.cuts.push(train.splice(index))
     if (!this.train.includes(this.s.command.car))
       this.s.command = { car: this.engine.id, target: 'couple', id: '' }
-    return 'Secured and split ' + a + ' / ' + b
+    return 'Uncoupled ' + a + ' / ' + b
   }
-  join(dir = this.s.dir, train = this.train, manual = false): string {
+  join(dir = this.s.dir, train = this.train): string {
     if (this.free) return this.free
     const s = this.s
     const { contact, distance } = this.net.limit(s.stock, train, s.points, s.closed, dir, s.openGates)
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
     const other = this.cut(contact)
-    if (other === this.train) return this.join(dir === 1 ? -1 : 1, other, manual)
+    if (other === this.train) return this.join(dir === 1 ? -1 : 1, other)
     if (distance > 0 && train === this.train) this.move(dir * distance)
     s.cuts = s.cuts.filter((c) => c !== other)
     if (dir === 1) train.push(...other)
     else train.unshift(...other)
-    if (!manual) s.handbrakes = s.handbrakes.filter((h) => !other.includes(h))
     const held = this.held(train)
     return 'Coupled ' + contact + (held ? ' · Handbrake on ' + held : ' · Handbrake off')
   }
@@ -289,23 +292,45 @@ export class Shift {
       u = this.unit(a.car),
       dir = s.dir
     const ahead = this.limit()
+    let point: string | undefined
+    let limit = ahead.distance,
+      reason = ahead.stop
     let delta = Infinity,
       label = a.id
     if (a.target === 'couple') {
       delta = ahead.contact ? ahead.distance * dir : Infinity
-      label = 'Couple · ' + (ahead.contact || 'No wagon')
+      label = ahead.contact ? 'Couple · ' + ahead.contact : 'Buffer contact'
+      if (!ahead.contact && ahead.stop.startsWith('Buffers · ')) {
+        reason = 'No wagon ahead'
+        limit = 0
+      }
     } else if (a.target === 'clear') {
       const tail = this.unit(dir === 1 ? this.train[0] : this.train.at(-1)!)
       delta = this.net.clearance(tail, a.id, dir, s.points)
       label = 'Clear ' + a.id
+      if (!Number.isFinite(delta)) {
+        reason = 'Check route'
+        limit = 0
+      }
     } else {
       const target: Position = a.target === 'site' ? get(this.map.sites, a.id) : { rail: a.id, x: a.x! }
       delta = this.net.pathDistance(u, target, s.points)
       label = u.id + ' → ' + a.id + (a.target === 'track' ? ' · ' + a.x + ' m' : '')
+      if (!Number.isFinite(delta)) {
+        const change = this.net.nextChange(ahead.lead, target, dir, s.points)
+        if (!change) {
+          reason = 'Check route'
+          limit = 0
+        } else if (change.distance <= limit + 0.001) {
+          point = change.id
+          reason = 'Set ' + change.id + (change.diverging ? ' diverging' : ' straight')
+          limit = Math.min(limit, change.distance)
+        }
+      }
     }
     const gap = Number.isFinite(delta) ? delta * dir : Infinity
-    const blocked = gap > ahead.distance + 0.04
-    const d = blocked ? ahead.distance : gap
+    const blocked = gap > limit + 0.04
+    const d = blocked ? limit : gap
     const speed = Math.abs(s.v)
     const n = this.train.length - 1
     const stop =
@@ -320,7 +345,8 @@ export class Shift {
       delta,
       blocked,
       distance: d,
-      reason: blocked ? ahead.stop : gap < -tolerance ? 'Reverse' : '',
+      point,
+      reason: blocked ? reason : gap < -tolerance ? 'Reverse' : '',
       ahead,
     }
   }

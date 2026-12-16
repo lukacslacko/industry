@@ -88,6 +88,7 @@ test('the four hoppers can be worked in two cuts, saved mid-shift and made up in
   assert.match(g.points('P1'), /clear/)
   assert.match(g.road('R3'), /Clear/)
   drive(g, 'H3', 'A', 218)
+  g.handbrake('H3')
   g.split(3)
   assert.deepEqual(g.train, ['D07', 'H1', 'H2'])
   drive(g, 'H2', 'A', 148)
@@ -101,6 +102,7 @@ test('the four hoppers can be worked in two cuts, saved mid-shift and made up in
   g.points('P2')
   g.points('P1')
   drive(g, 'H2', 'B', 244)
+  g.handbrake('H1')
   g.split(1)
   drive(g, 'D07', 'A', 59)
   g.points('P1')
@@ -110,6 +112,8 @@ test('the four hoppers can be worked in two cuts, saved mid-shift and made up in
   drive(g, 'D07', 'A', 206)
   assert.equal(g.limit().contact, 'H3')
   g.join()
+  assert.match(g.throttle(1), /handbrake on H3/)
+  g.handbrake('H3')
   drive(g, 'H4', 'A', 150)
   g.points('P2')
   drive(g, 'H4', 'M', 234)
@@ -121,9 +125,11 @@ test('the four hoppers can be worked in two cuts, saved mid-shift and made up in
   g.points('P1')
   drive(g, 'H4', 'B', 219.2)
   g.join()
+  g.handbrake('H1')
   assert.deepEqual(g.train, ['D07', 'H3', 'H4', 'H1', 'H2'])
   g.road('R3')
   assert.ok(!g.complete)
+  g.handbrake('H3')
   g.split(1)
   assert.ok(g.complete)
   assert.equal(g.s.penalty, 0)
@@ -137,6 +143,7 @@ test('warehouse accepts a parked wagon, remembers a partial unload and requires 
   drive(g, 'B17', 'B', 239.6)
   assert.match(g.start(), /Align/)
   drive(g, 'B17', 'B', 241)
+  g.handbrake('B17')
   g.split(1)
   assert.match(g.start(), /unload/)
   for (let i = 0; i < 120; i++) g.tick()
@@ -164,6 +171,7 @@ test('timber and oil work may be interleaved, with both wagons returning as one 
   drive(g, 'G32', 'B', 184)
   g.road('R3')
   assert.equal(g.complete, false)
+  g.handbrake(g.train[1])
   g.split(1)
   assert.equal(g.complete, true)
   assert.deepEqual(
@@ -259,4 +267,78 @@ test('a curve joining two dead ends is a continuous path with no hidden switch',
   assert.match(g.points('P1'), /No switch/)
   drive(g, 'B17', 'B', 241)
   drive(g, 'B17', 'A', 26)
+})
+
+test('H4 to the elevator calls the road, then slow and stop short of P2, then the spout', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[0])
+  g.s.command = { car: 'H4', target: 'site', id: 'G' }
+  assert.equal(g.guidance().reason, 'Road R3')
+  g.road('R3')
+  assert.equal(g.guidance().reason, 'Set P2 diverging')
+  assert.equal(g.guidance().flag, 'approach')
+  assert.ok(Math.abs(g.guidance().distance - 94.8) < 0.001)
+  // A different wagon on the same train must still stop its leading buffers here.
+  g.s.command.car = 'H1'
+  assert.ok(Math.abs(g.guidance().distance - 94.8) < 0.001)
+  g.s.command.car = 'H4'
+  drive(g, 'H4', 'A', 153)
+  assert.equal(g.guidance().flag, 'slow')
+  g.s.v = 4
+  assert.equal(g.guidance().flag, 'stop')
+  g.s.v = 0
+  drive(g, 'H4', 'A', 157.95)
+  const h = g.guidance()
+  assert.equal(h.flag, 'stop')
+  assert.equal(h.point, 'P2')
+  assert.ok(h.distance < 0.1)
+  assert.equal(h.ahead.stop, 'Buffers · A')
+  assert.ok(h.ahead.distance > 100)
+  assert.deepEqual(g.s.points, [])
+  assert.match(g.points('P2'), /Diverging/)
+  assert.equal(g.guidance().flag, 'approach')
+  assert.equal(g.guidance().blocked, false)
+  drive(g, 'H4', 'M', 234)
+  assert.equal(g.guidance().flag, 'stop')
+  assert.ok(Math.abs(g.guidance().delta) < 0.02)
+})
+test('flag advice distinguishes facing, trailing, reverse and unreachable routes', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[0])
+  g.road('R3')
+  g.points('P1')
+  g.s.command = { car: 'H4', target: 'track', id: 'M', x: 234 }
+  assert.equal(g.guidance().reason, 'Set P1 straight')
+  g.points('P1')
+  assert.equal(g.guidance().reason, 'Set P2 diverging')
+  drive(g, 'H4', 'A', 171)
+  assert.equal(g.guidance().flag, 'stop')
+  assert.equal(g.guidance().reason, 'Check route')
+  g.s.command = { car: 'D07', target: 'track', id: 'A', x: 14 }
+  assert.equal(g.guidance().reason, 'Reverse')
+  g.reverse()
+  g.points('P1')
+  const h = g.guidance()
+  assert.equal(h.reason, 'Set P1 straight')
+  assert.ok(Math.abs(h.distance - (g.engine.x - 5.8 - 86 - 22.2)) < 0.001)
+  g.s.command.x = 96
+  assert.equal(g.guidance().reason, 'Set P1 straight')
+  const branch = { ...g.unit('H4'), rail: 'M', x: 245 }
+  const change = g.net.nextChange(branch, { rail: 'A', x: 120 }, -1, [])
+  assert.equal(change?.id, 'P2')
+  assert.ok(change?.diverging)
+  assert.ok(Math.abs(change.distance - 14) < 0.001)
+})
+
+test('no approach signal towards an empty buffer stop or an unreachable clearance point', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[0])
+  g.road('R3')
+  g.s.command = { car: 'D07', target: 'couple', id: '' }
+  assert.equal(g.guidance().flag, 'stop')
+  assert.equal(g.guidance().reason, 'No wagon ahead')
+  g.points('P1')
+  g.s.command = { car: 'H4', target: 'clear', id: 'P2' }
+  assert.equal(g.guidance().flag, 'stop')
+  assert.equal(g.guidance().reason, 'Check route')
 })

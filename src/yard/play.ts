@@ -1,4 +1,4 @@
-import rules from '../../design/rules.md?raw'
+import { shiftHelp, shiftKeys } from './help'
 import { Sound } from '../audio'
 import { clamp, STEP } from '../track'
 import { Ground, assignment } from './ground'
@@ -9,13 +9,6 @@ import { diagram, esc, fit, paint, railFrame } from './drawing'
 import { get, sites, vehicles, accepts, project, type Layout } from './layout'
 import { buildYard } from './view'
 
-const instructions =
-  '<h3>Crew</h3><p>T switches between driver and flagman. Stop, then press E to climb down. Walk with WASD. Hold Shift to hurry. Drag or use the arrow keys to look. Q faces the marked target. Press E at the cab ladder as driver or at any corner step as flagman to board.</p>' +
-  '<h3>Ground work</h3><p>On foot, select a route control on the plan or panel to mark it. Walk to the lever, gate post or yellow crossing cabinet and press E. Hold road turns the rail lamp green. Reopen the road once clear.</p>' +
-  '<p>Use B beside a yellow wheel to apply or release a handbrake. Secure the wagons you will leave behind. At touching buffers use E or J to split or couple. Release the brake after coupling. On board, J couples and the scissors split with automatic handbrakes. B operates the diesel handbrake in the cab.</p>' +
-  '<h3>Driving</h3><p>W adds power and releases the air brake. S reduces power. [ and ] select 20% steps. Space requests full brake. Stop with power off and at least 50% brake to reverse with X or work equipment. Use the plan or Route buttons for shortcuts while aboard.</p>' +
-  '<p>C changes view. F looks back. In the cab use A and D to lean, Z to centre. U sends the flagman to the other side when aboard. Select a wagon and a destination, then Send flagman. Circles mean approach, low sweeps mean slow, raised means stop. R starts a six-second transfer.</p>' +
-  '<p>O shows the order. Tab toggles the crew panel. M toggles the plan. Esc pauses. Positions save in this browser.</p>'
 const cameras = ['External', 'Driver', 'Flagman', 'Wagon']
 export function play(map: Layout, index: number, saved: string, back: () => void) {
   const t = map.tasks[index],
@@ -52,11 +45,12 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     btn('map', 'Plan · M') +
     btn('crew', 'Crew') +
     btn('mute', 'Sound') +
-    btn('help', '?', 'mini', 'Controls') +
+    btn('help', '?', 'mini', 'Controls (H)') +
     btn('pause', 'Ⅱ', 'mini', 'Pause') +
     '</div>' +
     '<div class="workbench"><section id="driving"><div id="stage"><canvas aria-label="Open shift. Drag to look around." id="custom"></canvas><div id="cameraButtons">' +
     cameras.map((a, i) => btn('cam:' + i, a)).join('') +
+    btn('zoom', 'Flagman zoom · V', '', 'Watch the flagman (V)') +
     '</div><div id="status" role="status" hidden></div><div id="readout"></div><div id="throttle">' +
     btn('reverse', 'X · →') +
     btn('down', '−', 'mini', 'Reduce power') +
@@ -198,7 +192,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         '</svg>' +
         (rows
           ? '<p>Finish stopped with the road open. Work in any order across wagons.</p>' + rows
-          : '<p>No fixed goals. Use the crew panel to split and assemble trains.</p>') +
+          : '<p>No fixed goals. Use E at the handwheels and couplings on foot.</p>') +
         (s.history.length
           ? '<h3>Completed work</h3>' +
             s.history.map((h) => '<div>' + h.car + ' · ' + h.action + ' · ' + h.site + '</div>').join('')
@@ -208,7 +202,16 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   function camera(mode: number) {
     heldKeys.clear()
     yard.camera(mode)
-    cameras.forEach((_, i) => control('cam:' + i).classList.toggle('active', i === mode))
+    cameraButtons()
+  }
+  function cameraButtons() {
+    const zoom = control('zoom')
+    root.classList.toggle('watchFlag', yard.watching)
+    zoom.classList.toggle('active', yard.watching)
+    zoom.setAttribute('aria-pressed', String(yard.watching))
+    cameras.forEach((_, i) =>
+      control('cam:' + i).classList.toggle('active', !yard.watching && i === yard.mode),
+    )
   }
   function plan() {
     by('live').innerHTML = diagram(map, t, '', s.command.car, g)
@@ -271,18 +274,23 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     return 'Flagman · ' + g.guidance().label
   }
   function crewActions(limit: ReturnType<Shift['limit']>, options: ReturnType<Ground['choices']>) {
-    const { primary, joint, brake, board, target } = options,
+    const { primary, board, target } = options,
       w = ground.walker
     root.classList.toggle('onFoot', !!w)
+    root.classList.toggle(
+      'aiming',
+      !!options.multiple && !yard.watching && (yard.mode === 1 || yard.mode === 2),
+    )
     const toggle = btn('swap', 'T · ' + (ground.driver ? 'Flagman' : 'Driver'), 'swap')
     const who = '<strong>' + ground.role + '</strong>'
     if (w) {
+      const fitting = target && (target.kind === 'joint' || target.kind === 'brake') ? ' ' + target.kind : ''
       const mark = target
         ? btn(
             'face',
-            'Q · Face ' + target.id + ' · ' + Math.ceil(target.distance) + ' m',
+            'Q · Face ' + target.id + fitting + ' · ' + Math.ceil(target.distance) + ' m',
             'face',
-            'Face ' + target.id,
+            'Face ' + target.id + fitting,
           )
         : btn('return', 'Find train', 'face')
       fill(
@@ -295,8 +303,6 @@ export function play(map: Layout, index: number, saved: string, back: () => void
             : target
               ? '<span class="toward">' + esc(target.label) + '</span>'
               : '') +
-          (brake && brake !== primary ? btn('hand', 'B · ' + brake.label) : '') +
-          (joint && joint !== primary ? btn('join', 'J · ' + joint.label) : '') +
           (board && board !== primary ? btn('board', 'G · ' + board.label) : '') +
           '</div>' +
           mark,
@@ -306,9 +312,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       const brake = g.held(g.train)
       const barrier = kind === 'Road' || kind === 'Gate'
       const quick = brake
-        ? brake === g.engine.id
-          ? btn('hand', 'B · Release diesel brake', 'gold')
-          : 'Handbrake on ' + brake
+        ? 'Handbrake on ' + brake
         : s.crew.driver
           ? 'Driver on foot'
           : !s.v && barrier
@@ -318,7 +322,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
                 'gold',
               )
             : !s.v && limit.contact && limit.distance <= 0.02
-              ? btn('join', 'J · Couple ' + limit.contact, 'gold')
+              ? 'Climb down to couple ' + limit.contact
               : ''
       fill(
         'actions',
@@ -345,17 +349,12 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     const label = service
       ? service.car + ' · ' + service.action + ' · ' + Math.ceil(6 - service.time) + ' s'
       : h.label
-    const gap = Number.isFinite(h.delta)
-      ? (h.delta < -0.05 ? '← ' : h.delta > 0.05 ? '→ ' : '') + format(Math.abs(h.delta))
-      : s.command.target === 'couple'
-        ? 'No contact ahead'
-        : 'Check route'
-    const reason =
-      h.reason === 'Reverse'
-        ? 'Reverse'
-        : h.reason
-          ? 'Limit · ' + h.reason + ' · ' + format(limit.distance)
-          : 'Limit · ' + limit.stop + ' · ' + format(limit.distance)
+    const gap = h.blocked
+      ? format(h.distance)
+      : (h.delta < -0.05 ? '← ' : h.delta > 0.05 ? '→ ' : '') + format(Math.abs(h.delta))
+    const reason = h.point
+      ? 'Stop short · ' + h.reason
+      : h.reason || 'Limit · ' + limit.stop + ' · ' + format(limit.distance)
     fill(
       'flag',
       '<div class="reading"><b>⚑ ' +
@@ -422,12 +421,14 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           .join('') +
         '</div>',
     )
-    const line = (cut: string[], live: boolean) =>
+    const line = (cut: string[]) =>
       '<div class="cut">' +
       cut
         .map(
           (id, i) =>
-            (i > 0 && live ? btn('cut:' + i, '✂', 'joint', 'Secure and split ' + cut[i - 1] + ' / ' + id) : '') +
+            (i > 0 && ground.walker
+              ? btn('markJoint:' + cut[i - 1], '↔', 'joint', 'Mark joint ' + cut[i - 1] + ' / ' + id)
+              : '') +
             '<button data-act="watch:' +
             id +
             '" title="' +
@@ -438,32 +439,33 @@ export function play(map: Layout, index: number, saved: string, back: () => void
             '">' +
             id +
             (g.unit(id).loaded ? ' •' : '') +
-            (s.handbrakes.includes(id) ? ' ⓑ' : '') +
+            (s.handbrakes.includes(id) ? ' · Brake' : '') +
             '</button>',
         )
         .join('') +
       '</div>'
     const loose = s.cuts.filter((c) => c !== g.train)
-    const canJoin = [1, -1] as const
+    const canJoin = ground.walker ? ([1, -1] as const) : []
     fill(
       'stock',
       (ground.walker
-        ? '<h3>Mark a brake or joint</h3>' + btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
-        : '<h3>Consist · cut at a joint</h3>') +
-        line(g.train, true) +
+        ? '<h3>Mark a brake or joint</h3>' +
+          btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
+        : '<h3>Consist</h3>') +
+        line(g.train) +
         canJoin
           .map((d) => {
             const edge = g.limit(d)
             return edge.contact && edge.distance <= 0.02
               ? btn(
-                  'join:' + d,
-                  (ground.walker ? 'Find joint · ' : 'Couple ') + edge.contact + (ground.walker ? '' : ' · J'),
+                  'markJoint:' + (d === 1 ? g.train.at(-1)! : edge.contact),
+                  'Find joint · ' + edge.contact,
                   'gold',
                 )
               : ''
           })
           .join('') +
-        (loose.length ? '<h3>Secured</h3>' + loose.map((c) => line(c, false)).join('') : ''),
+        (loose.length ? '<h3>Secured</h3>' + loose.map(line).join('') : ''),
     )
     fill(
       'ops',
@@ -492,14 +494,14 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           ) + (count && count === t.goals.length && s.closed.length ? '<p>Reopen the road to finish.</p>' : ''),
     )
   }
-  function interact(key: 'primary' | 'brake' | 'joint' | 'board') {
+  function interact(key: 'primary' | 'board') {
     const before = s.cuts.length
     const flag = s.crew.active === 'flagman'
     const result = ground.walker ? ground.use(key) : yard.dismount()
-    if (!s.v && (ground.walker || key === 'board' || key === 'primary')) {
+    if (!s.v) {
       if (!ground.walker) heldKeys.clear()
       const view = flag ? 2 : 1
-      if (yard.mode !== view) camera(view)
+      if (yard.watching || yard.mode !== view) camera(view)
     }
     if (s.cuts.length !== before) crewForm()
     return result
@@ -523,18 +525,13 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         order()
         return
       case 'help':
-        dialog('Open shift controls', instructions + '<p>L opens the yard rules.</p>')
+      case 'rules':
+        shiftHelp(a === 'rules', !!ground.walker)
         return
-      case 'rules': {
-        const text = rules
-          .slice(rules.indexOf('## Yard editor'))
-          .trim()
-          .split(/\n\n+/)
-          .map((p) => (p.startsWith('## ') ? '<h2>' + esc(p.slice(3)) + '</h2>' : '<p>' + esc(p) + '</p>'))
-          .join('')
-        dialog('Yard rulebook', text)
-        return
-      }
+      case 'zoom':
+        yard.watchFlag()
+        cameraButtons()
+        break
       case 'crew':
         root.classList.toggle('noCrew')
         break
@@ -552,7 +549,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         msg = interact(a === 'board' ? 'board' : 'primary')
         break
       case 'hand':
-        msg = ground.walker ? interact('brake') : g.handbrake(g.engine.id)
+        if (!ground.walker && ground.driver) msg = g.handbrake(g.engine.id)
         break
       case 'return': {
         const dest = ground.returnTo()
@@ -561,7 +558,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       }
       case 'face':
         if (ground.walker) {
-          if (yard.mode !== 1 && yard.mode !== 2) camera(ground.driver ? 1 : 2)
+          if (yard.watching || (yard.mode !== 1 && yard.mode !== 2)) camera(ground.driver ? 1 : 2)
           ground.face()
         }
         break
@@ -614,30 +611,8 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         })
         break
       }
-      case 'cut':
-        if (ground.walker) {
-          msg = ground.aim('joint', g.train[Number(id) - 1])
-          break
-        }
-        msg = g.split(Number(id))
-        crewForm()
-        break
-      case 'join':
-        if (ground.walker) {
-          if (id) msg = ground.aim('joint', Number(id) === 1 ? g.train.at(-1)! : g.limit(-1).contact)
-          else msg = interact('joint')
-          break
-        }
-        msg = g.join(
-          id
-            ? (Number(id) as 1 | -1)
-            : g.limit().distance <= 0.02 && g.limit().contact
-              ? s.dir
-              : s.dir === 1
-                ? -1
-                : 1,
-        )
-        crewForm()
+      case 'markJoint':
+        if (ground.walker) msg = ground.aim('joint', id)
         break
       case 'service':
         msg = g.start(g.available()[Number(id || 0)])
@@ -749,34 +724,6 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       }
     }
   }
-  const keys: Record<string, string> = {
-    Space: 'stop',
-    KeyX: 'reverse',
-    KeyW: 'up',
-    KeyS: 'down',
-    KeyU: 'side',
-    KeyO: 'order',
-    KeyR: 'service',
-    KeyE: 'use',
-    KeyG: 'board',
-    KeyB: 'hand',
-    KeyJ: 'join',
-    KeyQ: 'face',
-    KeyC: 'view',
-    KeyT: 'swap',
-    KeyF: 'turn',
-    KeyM: 'map',
-    KeyK: 'send',
-    KeyA: 'window:-1',
-    KeyD: 'window:1',
-    KeyZ: 'window:0',
-    BracketLeft: 'less',
-    BracketRight: 'more',
-    Escape: 'pause',
-    KeyL: 'rules',
-    KeyH: 'help',
-    Tab: 'crew',
-  }
   window.addEventListener(
     'keydown',
     (ev) => {
@@ -793,9 +740,9 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         if (!ev.repeat) heldKeys.add(ev.code)
         return
       }
-      if (keys[ev.code]) {
+      if (shiftKeys[ev.code]) {
         ev.preventDefault()
-        if (!ev.repeat) action(keys[ev.code])
+        if (!ev.repeat) action(shiftKeys[ev.code])
       }
     },
     { signal },

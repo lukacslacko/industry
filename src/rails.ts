@@ -1,6 +1,6 @@
 import { longLink, shortLink, throats, radius } from './track'
 import { serviceWait } from './service'
-import { mainX, outerX, platformX } from './gauge'
+import { mainX, outerX, platformX, leverAlong, leverOffset, stepSide } from './gauge'
 import * as T from 'three'
 import {
   PI,
@@ -19,7 +19,6 @@ import {
   board,
   Model,
 } from './kit'
-import { leverOffset, stepSide } from './gauge'
 import { heads, placement } from './signals'
 import { track, Sim, CROSSING, J3, I1, I2, STORAGE_END, GRAIN_END, PUMP, farToe } from './sim'
 import {
@@ -173,7 +172,11 @@ function crossing(m: Model, t: Turnout) {
   }
 }
 
-function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) => number) {
+function switchGear(
+  scene: T.Object3D,
+  t: Turnout,
+  { far = false, set, lever }: { far?: boolean; set?: (s: Sim) => number; lever?: string } = {},
+) {
   const base = child(scene)
   crossing(base, t)
   // Put both crossover boxes on the outside of the two roads. The
@@ -206,7 +209,6 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) =
     rods.box(black, (x + 0.75) / 2, -0.07, d, 0.75 - x, 0.044, 0.075)
     for (const sign of [-1, 1]) rods.cyl(0xac8f6c, sign * 0.54, -0.046, d, 0.054, 0.028)
   }
-  rods.finish()
   const indicator = child(scene, x, 0.572, z)
   indicator.cyl(iron, 0, -0.216, 0, 0.037, 0.519)
   // All four faces must agree. The operator at I1 sees the side while
@@ -221,22 +223,38 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) =
   endBars.finish()
   sideBars.finish()
   indicator.finish()
-  const stand = !set && (t.name === 'I1' || t.name === 'I2') ? child(scene, leverOffset, 0.45, 1.05) : null
-  if (stand) {
-    const mount = child(scene, leverOffset, 0, 1.05)
+  const stand = lever ? child(scene, leverOffset, 0.45, leverAlong) : null
+  if (lever && stand) {
+    const mount = child(scene, leverOffset, 0, leverAlong)
+    mount.name = lever + ' stand'
+    mount.box(0x928877, 0, -0.19, 0, 1.22, 0.26, 0.8)
     mount.box(iron, 0, 0.118, 0, 1.04, 0.57, 0.5)
-    mount.cyl(black, 0, 0.45, 0, 0.172, 0.37, 'z')
+    mount.cyl(black, 0, 0.45, 0, 0.172, 0.51, 'z')
+    mount.cyl(steel, 0, 0.45, 0, 0.088, 0.54, 'z')
+    mount.cyl(black, 0, 0.45, 0, 0.054, 0.57, 'z', 6)
+    for (const d of [-1, 1])
+      for (const a of [-1, 1]) mount.cyl(steel, a * 0.39, 0.413, d * 0.163, 0.043, 0.044, 'y', 6)
     for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 1.052, 0.074, 0.527)
-    mount.box(iron, 0.52, 0.55, 1.48, 0.071, 1.49, 0.071)
-    board(mount, t.name, 0.52, 1.384, 1.48, 0.657, 0.423)
-    mount.box(black, -leverOffset / 2, -0.068, 0, leverOffset, 0.05, 0.094)
+    mount.box(iron, 0.52, 0.55, 1.48, 0.071, 1.68, 0.071)
+    mount.box(0x928877, 0.52, -0.12, 1.48, 0.26, 0.31, 0.26)
+    // Yard links can reflect either axis. Restore both before painting the two faces.
+    const plate = child(mount, 0.52, 1.384, 1.48)
+    plate.scale.set(scene.scale.x, 1, scene.scale.z)
+    board(plate, lever, 0, 0, 0, 0.657, 0.423)
+    plate.finish()
+    mount.box(0x584032, -leverOffset / 2, -0.183, 0, leverOffset, 0.122, 0.248)
+    mount.box(iron, -0.55, -0.051, 0, 0.24, 0.13, 0.21)
     mount.finish()
+    // Tie the handle side to the same stretcher as the indicator and blades.
+    rods.box(black, leverOffset / 2, -0.068, 0, leverOffset, 0.05, 0.094)
+    rods.box(iron, 0.52, -0.065, -0.05, 0.115, 0.05, 0.93)
     stand.cyl(yellow, 0, 0.507, 0, 0.042, 1.081)
     stand.cyl(black, 0, 1.06, 0, 0.059, 0.293)
     stand.cyl(red, 0, 0.311, 0, 0.162, 0.16, 'z')
-    stand.name = t.name + ' lever'
+    stand.name = lever + ' lever'
     stand.finish()
   }
+  rods.finish()
   // Tapered steel blades. Only rebuild the instance transforms when the
   // throw changes. Both heel positions stay fixed throughout the throw.
   const n = 32
@@ -275,11 +293,11 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) =
 }
 // The editor mirrors the same two half-curves used by the fixed yard.
 // Suppress the second frog where the branch continues as a stub.
-export function yardJunction(parent: T.Object3D, arc: number, stub: boolean) {
-  lineOfWay(parent, 0, 0, arc, localPoint, true, localPoint, stub)
+export function yardJunction(parent: T.Object3D, arc: number, stub: boolean, id: string) {
+  lineOfWay(parent, 0, 0, arc, localPoint, false, localPoint, stub)
   if (stub) return
-  lineOfWay(parent, 0, 0, 17, undefined, true, localPoint)
-  return switchGear(parent, localPoint, false, () => 0)
+  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint)
+  return switchGear(parent, localPoint, { lever: id })
 }
 export function yardStraight(parent: T.Object3D, x: number, a: number, b: number) {
   lineOfWay(parent, x, a, b, undefined, true, localPoint, true)
@@ -340,7 +358,7 @@ function stationRoads(scene: T.Scene) {
       lineOfWay(g, 0, t.start, t.start + arc, t, true, t, plain)
       if (!plain) {
         lineOfWay(g, 0, t.start, t.start + 17, undefined, true, t)
-        points.push(switchGear(g, t, true, set))
+        points.push(switchGear(g, t, { far: true, set }))
         const other = toe + 17 * dir * a
         if (!gaps.has(lane)) gaps.set(lane, [])
         gaps.get(lane)!.push([Math.min(toe, other), Math.max(toe, other)])
@@ -450,14 +468,14 @@ export function railways(scene: T.Scene) {
   scene.add(industry)
   lineOfWay(industry, 0, 0, I2 - I1, undefined, false, localPoint)
   lineOfWay(industry, 0, 0, PUMP - I1 + 16, localPoint, false, localPoint)
-  points.push(switchGear(industry, localPoint))
+  points.push(switchGear(industry, localPoint, { lever: localPoint.name }))
   const second = track(I2)
   const storage = new T.Group()
   storage.position.set(second.x, 0, second.z)
   scene.add(storage)
   lineOfWay(storage, 0, 0, STORAGE_END + 1 - I2, undefined, false, grainPoint)
   lineOfWay(storage, 0, 0, GRAIN_END + 1 - I2, grainPoint, false, grainPoint)
-  points.push(switchGear(storage, grainPoint))
+  points.push(switchGear(storage, grainPoint, { lever: grainPoint.name }))
   const m = child(scene)
   for (const lane of [-18, 0, mainX, outerX, platformX])
     for (const sign of [-1, 1]) {

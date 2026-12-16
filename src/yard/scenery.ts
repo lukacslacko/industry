@@ -19,11 +19,14 @@ import {
 import { worker } from '../worker'
 import { tree, shrubs, Triangles, grass } from '../landscape'
 import { vehicle } from '../street'
+import { railRepeater, roadSignal, crossingCabinet } from '../crossing'
+import { signs } from '../steps'
+import { gauge } from '../points'
 import { yardJunction, yardStraight } from '../rails'
 import { curveEnd } from '../track'
 import { sites, world, ends, footprint, type Site } from './layout'
 import { bounds } from './drawing'
-import { equipment, leverX, leverZ } from './ground'
+import { crossingPlaces, equipment } from './ground'
 import type { Shift } from './shift'
 
 function stop(m: Model, x: number, z: number, dir: number) {
@@ -187,6 +190,7 @@ export function scenery(scene: T.Scene, g: Shift) {
   const ground = child(scene),
     plants = child(scene)
   ground.box(0x91aa3a, -b.y, -0.45, b.x, b.h + 950, 0.54, b.w + 950)
+  ground.finish(false)
   // Keep decorative trees and housing outside the editable rectangle.
   for (const a of [-1, 1])
     for (let i = 0; i < b.w + 140; i += 6) {
@@ -213,9 +217,11 @@ export function scenery(scene: T.Scene, g: Shift) {
     h: Math.abs(r.y - r.y2) + 8,
   }))
   reserved.push(...m.sites.map((s) => footprint(m, s)))
+  for (const c of g.net.crossings)
+    reserved.push({ x: c.x, y: -world(m, c).x, w: 13.6, h: 12 })
   for (const p of m.switches) {
     const [a, b] = ends(m, p)
-    reserved.push({ x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: 66, h: 25 })
+    reserved.push({ x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: 66, h: 29 })
   }
   const clear = (x: number, y: number, margin: number) =>
     !reserved.some((f) => Math.abs(f.x - x) < f.w / 2 + margin && Math.abs(f.y - y) < f.h / 2 + margin)
@@ -273,17 +279,16 @@ export function scenery(scene: T.Scene, g: Shift) {
       const base = child(scene, -q.rail.y, 0, q.x)
       const other = nodes.find((k) => k !== q)!
       base.scale.set(Math.sign(other.rail.y - q.rail.y), 1, q.dir)
-      const toggle = yardJunction(base, curveEnd / 2, q.stub)
+      const toggle = yardJunction(base, curveEnd / 2, q.stub, p.id)
       if (toggle) {
-        pole(base, p.id, 3.92, 1.78)
-        const arm = child(base, leverX, 0.18, leverZ)
-        arm.cyl(yellow, 0, 0.676, 0, 0.051, 1.37)
-        arm.cyl(black, 0, 1.29, 0, 0.078, 0.338)
-        arm.finish()
+        let throwAt = +g.s.points.includes(p.id)
+        let last = g.s.elapsed
         updates.push(() => {
-          const a = +g.s.points.includes(p.id)
-          toggle(a)
-          arm.rotation.z = (a - 0.5) * 1.62
+          const travel = (g.s.elapsed - last) / 0.55
+          const delta = +g.s.points.includes(p.id) - throwAt
+          throwAt += Math.max(-travel, Math.min(travel, delta))
+          toggle(throwAt)
+          last = g.s.elapsed
         })
       }
       base.finish()
@@ -341,31 +346,30 @@ export function scenery(scene: T.Scene, g: Shift) {
   }
   for (const c of g.net.crossings) {
     const x = world(m, c).x
-    ground.box(0x686a68, x, -0.045, c.x, 5.9, 0.056, 7.7)
-  }
-  for (const c of controls) {
-    if (c.kind !== 'road') continue
-    const post = child(scene, c.x, 0, c.z)
-    post.box(black, 0, 1.23, 0, 0.12, 2.63, 0.12)
-    post.box(iron, 0, 0.87, 0, 0.765, 1.07, 0.41)
-    post.box(yellow, 0, 0.87, 0, 0.7, 0.974, 0.427)
-    for (const d of [-1, 1]) {
-      post.box(0x203538, 0, 0.925, d * 0.22, 0.57, 0.31, 0.037)
-      post.cyl(green, -0.14, 0.925, d * 0.26, 0.088, 0.099, 'z')
-      post.cyl(red, 0.14, 0.925, d * 0.26, 0.088, 0.099, 'z')
-      for (const y of [0.55, 0.61, 0.67]) post.box(black, 0, y, d * 0.22, 0.43, 0.021, 0.031)
+    // Keep the running surfaces exposed with a dark flangeway inside each rail.
+    ground.box(0x535353, x, -0.073, c.x, 5.9, 0.108, 7.7)
+    for (let i = -3; i <= 3; i++) {
+      const z = c.x + i * 1.1
+      ground.box(0x706f69, x, -0.034, z, 2 * (gauge - 0.115), 0.056, 1.085)
+      for (const d of signs) {
+        ground.box(0x716e69, x + d * (gauge + 1.111), -0.034, z, 2.12, 0.056, 1.085)
+        ground.box(black, x + d * (gauge - 0.08), -0.031, z, 0.07, 0.032, 1.1)
+      }
     }
-    board(post, c.id, 0, 1.492, 0, 0.82, 0.369)
-    for (const k of [-1, 1]) post.box(ivory, 0, 2.58, 0, 0.136, 1.36, 0.14, 0, 0, k * 0.85)
-    const lens = child(post, 0, 1.921, 0)
-    const mat = new T.MeshBasicMaterial()
-    lens.add(new T.Mesh(new T.SphereGeometry(0.213, 10, 7), mat))
-    updates.push(() => {
-      mat.color.set(g.s.closed.includes(c.id) ? 0x25ff71 : 0xff2811)
-    })
-    post.finish()
+    for (const side of signs) {
+      const { rail, road, cabinet } = crossingPlaces(g, c, side)
+      const train = railRepeater(scene, rail.x, rail.z, -side)
+      const traffic = roadSignal(scene, road.x, road.z, -side)
+      crossingCabinet(scene, cabinet.x, cabinet.z, c.id)
+      ground.box(ivory, road.x - side * 0.58, -0.056, c.x + side * 1.76, 0.3, 0.013, 3.26)
+      updates.push(() => {
+        const held = g.s.closed.includes(c.id)
+        train(held)
+        traffic(held, g.s.elapsed)
+      })
+    }
   }
-  ground.finish(false)
+  ground.finish()
   plants.finish()
   return () => updates.forEach((f) => f())
 }

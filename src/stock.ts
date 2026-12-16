@@ -1,4 +1,4 @@
-import { stepAlong, signs, grabX, grabZ } from './steps'
+import { stepAlong, signs, grabX, grabZ, wagonBrakeZ } from './steps'
 import * as T from 'three'
 import {
   Model,
@@ -342,13 +342,13 @@ export function crate(m: Model, x: number, y: number, z: number) {
   }
   for (const side of [-1, 0, 1]) m.box(0x91512d, x + side * 0.429, y + 0.048, z, 0.112, 0.096, 1)
 }
-export function fitHandbrake(m: Model, a: number, handwheels: Model[]) {
-  const handwheel = child(m, a * 1.55, 1.043, -4.69)
+export function fitHandbrake(m: Model, a: number, handwheels: Model[], z = wagonBrakeZ) {
+  const handwheel = child(m, a * 1.55, 1.043, z)
   handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
   for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
   handwheel.cyl(steel, 0, 0, 0, 0.04, 0.064, 'x')
   handwheel.cyl(black, a * 0.044, 0.192, 0, 0.022, 0.098, 'x')
-  m.cyl(iron, a * 1.433, 1.043, -4.69, 0.061, 0.202, 'x')
+  m.cyl(iron, a * 1.433, 1.043, z, 0.061, 0.202, 'x')
   handwheels.push(handwheel.finish())
 }
 function runningSteps(m: Model, length: number) {

@@ -16,14 +16,16 @@ The elevator at G is 20 m from the buffer stop. With one hopper under the spout 
 
 The first limit is **R3**. To work it on foot, press **T** to take the flagman, then **E** to climb down. Press **Q** and walk along the hoppers with **W**. Hold **Shift** to run. At the yellow cabinet press **E** to hold the road. Check for the green lamp. Walk back to a step and press **E** or **G** to board. Or leave the flagman clear of the line and press **T** to return to the driver. The driver can also do the walk. With either person aboard, **R3 · Hold road** is a shortcut.
 
-On foot, click a vehicle to mark its handbrake, the scissors to mark a joint or a route control to mark a lever, gate or cabinet. **Q** faces the marker. At a handwheel, **B** applies or releases the brake. Set one on the part you are leaving before uncoupling. Use **E** at the buffers, or **J** to pick the joint beside a step. Release the brakes on the moving part after coupling. **T** returns to the other crew member without moving either one.
+On foot, face a fitting and press **E**. Check the action below the view. To mark a handwheel, click its wagon. Click **↔** between wagons to mark the joint, or a route control to mark a lever, gate or cabinet. Use **Q** to face the mark. Each group you leave behind needs a handbrake set before you uncouple it. After coupling, release the brakes on the moving part by hand.
+
+**V** follows the flagman without switching roles. Scroll to zoom and press **V** to return. If you send H4 to G with P2 straight, the distance shown after protecting R3 is to a stop short of P2, measured from the leading buffers. Brake when the flag rises. Once P2 is set towards M, the distance is to the spout. **H** lists the keys.
 
 One solution, using the centres on the plan, is as follows.
 
-1. **Hold R3**. Leave P1 and P2 straight. Select H3 and click A near 218 m, or set **Spot on A** to 218 and **Send flagman**. Use W for power and brake with Space. Keep speed down for the last few metres. Cut between H2 and H3. Leave H3 and H4 on A.
+1. **Hold R3**. Leave P1 and P2 straight. Select H3 and click A near 218 m, or set **Spot on A** to 218 and **Send flagman**. Use W for power and brake with Space. Keep speed down for the last few metres. Climb down and press E at the H3 wheel, then E between H2 and H3. Leave H3 and H4 on A.
 2. Pull back until H2 clears P2. Set P2 towards M. Guide H2 to G and press R, then do the same with H1. Both can stay coupled. Leave the spout with both hoppers loaded.
-3. Clear P1 with the last buffers. Restore P2 and set P1 towards B. Put H2 near 244 m on B. Detach the diesel, pull back clear of P1 and straighten it. Keep R3 held for moves over the crossing.
-4. Approach H3 at up to 3 km/h and press J aboard to couple. Work H4 and H3 at G. Bring them onto B and couple to the waiting pair. Detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
+3. Clear P1 with the last buffers. Restore P2 and set P1 towards B. Put H2 near 244 m on B. Set the H1 brake and detach the diesel. Pull back clear of P1 and straighten it. Keep R3 held for moves over the crossing.
+4. Approach H3 at up to 3 km/h. Stop at contact. On foot, press E at the joint, then E at the H3 wheel to release its brake. Work H4 and H3 at G. Bring them onto B, couple to the waiting pair and release the H1 brake. Set the H3 brake, detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
 
 This solution is exercised in the [simulation tests](../tests/yard.test.ts). The other two tasks are **Warehouse delivery** and **Timber and oil exchange**. For controls see [Open shifts](rules.md#open-shifts).
 
@@ -69,4 +71,4 @@ The game counts completed work in list order per car. Other moves and operations
 - Files are limited to 1 MB, 40 tracks, 48 links, 64 roads, 40 gates, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
-- Custom layouts use straight rows with paired circular arcs. The crew can work on foot or use shortcuts aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor currently builds independent yards.
+- Custom layouts use straight rows with paired circular arcs. Couplings and wagon brakes require ground work. Route controls also work aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor currently builds independent yards.

@@ -12,6 +12,7 @@ import {
 } from './layout'
 
 type Span = { rail: string; start: number; offset: number; length: number }
+type Change = { id: string; diverging: boolean; distance: number }
 export type Route = { spans: Span[]; distance: number; stop: string; dir: Side }
 const eps = 1e-7
 export const findDistance = (route: Route, point: Position) => {
@@ -120,6 +121,58 @@ export class Network {
       if (isFinite(d)) return d * dir
     }
     return Infinity
+  }
+  // Search only moves in the requested direction. At each facing turnout
+  // prefer the current setting if its continuation can still reach the goal.
+  // Distances count from the leading buffers, irrespective of the car being spotted.
+  nextChange(lead: Unit, target: Position, dir: Side, points: string[]) {
+    type Node = (typeof this.nodes)[number]
+    // null = reachable without changes, undefined = no path in this direction.
+    type Result = Change | null | undefined
+    const visited = new Map<Node, Result>()
+    const advance = (result: Result, d: number) =>
+      result ? { ...result, distance: result.distance + d } : result
+    const other = (id: string) => this.nodes.find((n) => n.id === id && n.dir !== dir)!
+    const visit = (rail: string, x: number, after?: Node): Result => {
+      let next: Node | undefined
+      let distance = Infinity
+      for (const n of this.nodes) {
+        if (n === after || n.rail.id !== rail) continue
+        const d = (n.x - x) * dir
+        if (d < -eps || (d <= eps && n.dir !== dir) || d >= distance) continue
+        next = n
+        distance = d
+      }
+      const goal = (target.x - x) * dir
+      if (rail === target.rail && goal >= -eps && goal <= distance + eps) {
+        // A wrong trailing setting blocks the straight well before the toe.
+        if (next && next.dir !== dir && !next.stub && points.includes(next.id) && goal > distance - 22.2)
+          return { id: next.id, diverging: false, distance: distance - 22.2 }
+        return null
+      }
+      if (!next) return
+      if (visited.has(next)) return advance(visited.get(next), distance)
+      const lined = points.includes(next.id)
+      let result: Result
+      for (const diverging of [lined, !lined]) {
+        if (diverging ? next.dir !== dir : next.stub) continue
+        const exit = diverging ? other(next.id) : next
+        const rest = visit(exit.rail.id, exit.x, exit)
+        if (rest === undefined) continue
+        result =
+          diverging === lined
+            ? advance(rest, diverging ? curveEnd : 0)
+            : { id: next.id, diverging, distance: next.dir === dir ? -0.8 : -22.2 }
+        break
+      }
+      visited.set(next, result)
+      return advance(result, distance)
+    }
+    const exit = this.nodes.find((n) => n.id === lead.rail && n.dir !== dir)
+    const result = exit
+      ? advance(visit(exit.rail.id, exit.x, exit), dir === 1 ? curveEnd - lead.x : lead.x)
+      : visit(lead.rail, lead.x)
+    if (result) return { ...result, distance: Math.max(0, result.distance - size(lead) / 2) }
   }
   // Determine the first obstruction by distance along the selected track,
   // not by projected distance or a mission waypoint.

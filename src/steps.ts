@@ -9,6 +9,8 @@ export const signs = [-1, 1] as const
 export const lengthOf = (vehicle: Vehicle) =>
   vehicle === 'engine' ? ENGINE : vehicle === 'electric' ? ELECTRIC : WAGON
 export const stepAlong = (length: number) => length / 2 - 0.995
+export const wagonBrakeZ = -4.69,
+  dieselBrakeZ = 2.3
 export const stepX = 1.862,
   stepY = 0.573,
   footX = 2.39,

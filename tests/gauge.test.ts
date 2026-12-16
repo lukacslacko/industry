@@ -259,3 +259,78 @@ test('trackside solids clear both turnouts, crossover, curves, sidings, shed and
   }
   assert.equal(hits.size, 0, 'Intrusions\n' + [...hits].slice(0, 150).join('\n'))
 })
+
+test('editor crossings face both roads and rails, with separate cabinets and alternating lights', async () => {
+  const { Vector3 } = await import('three')
+  const { readFileSync } = await import('node:fs')
+  const { readLayout } = await import('../src/yard/files')
+  const { Shift } = await import('../src/yard/shift')
+  const { equipment } = await import('../src/yard/ground')
+  const { scenery } = await import('../src/yard/scenery')
+  const m = readLayout(readFileSync(new URL('../yards/sajo.json', import.meta.url), 'utf8'))
+  const g = new Shift(m, m.tasks[0])
+  const scene = new Scene()
+  const update = scenery(scene, g)
+  update()
+  scene.updateMatrixWorld(true)
+  const posts = (name: string) => scene.getObjectsByProperty('name', name)
+  const colour = (p: Object3D, name: string) => {
+    const lens = p.getObjectByName(name)
+    assert.ok(lens instanceof Mesh)
+    return lens.material.color.getHex()
+  }
+  const roads = posts('Road signal'),
+    rails = posts('Rail repeater')
+  assert.equal(roads.length, 2)
+  assert.equal(rails.length, 2)
+  assert.equal(posts('R3 cabinet').length, 2)
+  for (const road of roads) {
+    assert.ok(road.getWorldDirection(new Vector3()).x * Math.sign(road.position.x) > 0.99)
+    assert.equal(colour(road, 'Road left'), colour(road, 'Road right'))
+  }
+  for (const rail of rails) {
+    assert.ok(rail.getWorldDirection(new Vector3()).z * Math.sign(rail.position.z - 76) > 0.99)
+    assert.equal(colour(rail, 'Rail red'), 0xff2316)
+    assert.equal(colour(rail, 'Rail green'), 0x102f23)
+  }
+  for (const device of equipment(g)) {
+    if (device.kind === 'road') {
+      assert.ok(posts('R3 cabinet').some((c) => c.position.x === device.x && c.position.z === device.z))
+    } else if (device.kind === 'point') {
+      const lever = scene.getObjectByName(device.id + ' lever')!
+      const base = scene.getObjectByName(device.id + ' stand')!
+      const pivot = lever.getWorldPosition(new Vector3())
+      assert.ok(pivot.distanceTo(new Vector3(device.x, 0.45, device.z)) < 0.001)
+      assert.ok(new Box3().setFromObject(base).containsPoint(pivot))
+      let faces = 0
+      base.traverse((o) => {
+        if (!(o instanceof Mesh) || o.geometry.type !== 'PlaneGeometry') return
+        assert.ok(o.castShadow && !o.material.transparent)
+        faces++
+      })
+      assert.equal(faces, 2)
+      const angle = lever.rotation.z
+      g.points(device.id)
+      g.s.elapsed += 0.6
+      update()
+      assert.ok(angle * lever.rotation.z < 0)
+    }
+  }
+  g.road('R3')
+  g.s.elapsed = 2.4
+  update()
+  for (const rail of rails) {
+    assert.equal(colour(rail, 'Rail red'), 0x491b16)
+    assert.equal(colour(rail, 'Rail green'), 0x11ff75)
+  }
+  for (const road of roads) {
+    assert.equal(colour(road, 'Road left'), 0xff2013)
+    assert.equal(colour(road, 'Road right'), 0x431b1b)
+  }
+  g.s.elapsed += 0.45
+  update()
+  for (const road of roads) {
+    assert.equal(colour(road, 'Road left'), 0x431b1b)
+    assert.equal(colour(road, 'Road right'), 0xff2013)
+  }
+})

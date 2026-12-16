@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 10 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
+Edition 11 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
 
 ## Station and timetable
 
@@ -118,7 +118,7 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 
 ## Yard editor
 
-Choose Editor or press J and choose Yard editor. Example opens Sajó industrial sidings with three tasks. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
+Choose Editor or press J and choose Yard editor. H lists the editor controls. Example opens Sajó industrial sidings with three tasks. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
 Track takes two clicks on one row. Draw from an existing end to extend it. Rows are 18 m apart. Choose Switch, direction and side, then click a track. The curve runs 59 m to the adjacent row. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
@@ -126,22 +126,32 @@ Choose Industry or Platform and click the track at the loading point. Use Select
 
 ## Open shifts
 
-O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. Stop with power off and at least 50% brake before changing direction with X or working equipment. The arrow beside X shows travel on the plan.
+Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. Stop with power off and at least 50% brake before changing direction with X or working equipment. The arrow beside X shows travel on the plan.
 
-In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, E to climb down and Q to face the yellow R3 cabinet. Hold W to walk past the hoppers, then press E at the cabinet. Check for a green lamp. T returns you to the driver. The flagman stays where you left them. You can also choose R3 · Hold road while aboard.
+T switches crew members at any time. Each keeps their own location. At rest, E climbs down and sets full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
 
-T switches crew members at any time. Each keeps their own location. At rest, E climbs down and sets full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow. Route buttons and plan symbols mark controls while on foot. Q faces the marker. E operates the nearby fitting shown in the action bar.
+On foot, face a fitting and press E for the action shown below the view. To find a handwheel, select its vehicle. Select ↔ between two vehicles to mark their joint. Route buttons mark a lever, gate or cabinet. Use Q to face the mark. Walk there and press Q again to line up the view.
 
-As driver, board at either cab ladder. As flagman, board any corner step. Use E, or G if there is another action nearby. Power requires a driver aboard, handbrakes released on the diesel consist and the other person clear of its path.
+As driver, board at either cab ladder. As flagman, board any corner step. Use E, or G if there is another action nearby. Power requires a driver aboard, handbrakes released on the moving vehicles and the other person clear of the line.
 
-While aboard, use the crew panel or click the plan to set points, change gates and hold road traffic. A bar means straight. A diagonal arrow and green curve mean diverging. An occupied switch stays locked. One control sets both ends of a crossover. A red crossing lamp means stop. Hold road turns it green. Open road restores road traffic after the last vehicle clears. Use either gate post to open or close a gate. Clear the gate before closing it. A road control never moves a gate.
+In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, E to climb down and Q to face the yellow R3 cabinet. Walk past H4 and press E at the cabinet. The red-edged crosses face the road. Their two red lamps flash alternately when the road is held. Check for the lower green light above the small white X facing the train. The upper red light means stop.
 
-Select a vehicle and a loading point or track position, then Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. Wait for the flagman to board. Circles mean approach, a low sweep means slow and a raised flag means stop. Check route means the target cannot be reached on the current alignment. Check the nearer limit too. You drive and brake.
+Reopen the road after the last vehicle clears. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
 
-C changes view. F looks back. U sends the flagman to the opposite step at rest. A flagman on foot needs to board a step before receiving a new assignment. M toggles the plan. Tab toggles the crew panel. Esc pauses.
+On a switch indicator, a vertical bar means straight and a horizontal bar means diverging. The plan shows the curved route in green when selected. An occupied switch stays locked. One control sets both ends of a crossover.
 
-Bring buffers together at up to 3 km/h. On foot, press B at a yellow handwheel to apply or release a wagon brake. B at the ladder or in the cab operates the diesel handbrake. Secure at least one wagon in each cut you leave behind. Press E at the joint to uncouple or couple. J selects the joint when a step is also in reach. After coupling, release any handbrakes on the moving cut.
+Select a vehicle and a loading point or track position, then press K or Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. A flagman on foot must board a step before taking a new assignment. Wait for the flagman to reach the chosen wagon.
 
-Aboard, click the scissors at a joint to split or press J to couple. These shortcuts secure a detached cut or release the brakes of the cut you collect. Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
+V centres the view on the flagman. Scroll to zoom. Press V again to return to your previous view. A circle means approach, a low sweep means slow and a raised flag means stop. You control power and braking.
+
+For a site or spot, the flagman first calls the nearest obstruction or switch that would send you the wrong way. The distance then runs from the leading buffers to the stopping point. For H4 to G, hold R3, keep P1 straight and stop short of P2 if it is straight. Set P2 diverging towards M. The distance now refers to H4 under the spout. Check route means there is no direct move to the target in this direction. Plan a reversal or choose an intermediate spot.
+
+C changes view. F looks back. A and D lean in the cab. Z centres the view. U sends the flagman to the opposite step at rest. M toggles the plan. Tab toggles the crew panel. Esc pauses. L opens these rules.
+
+Uncouple by hand. On foot, press E at a yellow wheel to set a handbrake on each group you plan to leave behind. Face the touching buffers and press E to uncouple. The diesel has a yellow handwheel beside each ladder and a wheel you can click in the cab.
+
+Couple by hand. Bring buffers together at up to 3 km/h. Stop and climb down. Face the joint and press E. Coupling leaves the brakes as you set them. Use E at each applied handwheel on the moving train before driving away.
+
+Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
 
 Stop within 1.25 m of a loading point and press R. The elevator fills hoppers. The warehouse handles boxcars, the crane handles timber wagons and the oil depot handles tank wagons. Each transfer takes six seconds. Finish stopped with every required load, destination and group in place, goal wagons detached from the diesel and roads open.

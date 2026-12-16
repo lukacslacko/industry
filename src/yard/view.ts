@@ -2,18 +2,19 @@ import * as T from 'three'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
 import { lighting } from '../landscape'
-import { engine, boxcar, tanker } from '../stock'
+import { engine, boxcar, tanker, fitHandbrake } from '../stock'
 import { timberWagon } from '../freight'
 import { grainHopper } from '../grain'
 import { worker } from '../worker'
-import { stepAlong, stepX } from '../steps'
+import { dieselBrakeZ, signs, stepAlong, stepX } from '../steps'
 import { clamp } from '../track'
-import { v, PI } from '../kit'
+import { v, PI, type Model } from '../kit'
 import { world, size, get, type Unit } from './layout'
 import { scenery } from './scenery'
 import { makeWaypoint } from '../waypoint'
 import { bodyPose, assignment, type Ground } from './ground'
 import type { Shift } from './shift'
+const up = v(0, 1, 0)
 
 export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const s = g.s,
@@ -24,6 +25,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const decor = scenery(scene, g)
   const loco = engine(g.engine.id),
     controls = desk(loco.m)
+  const parkingWheels: Model[] = []
+  for (const side of signs) fitHandbrake(loco.m, side, parkingWheels, dieselBrakeZ)
+  loco.m.finish()
   const driver = worker(loco.m, 0, 1.74, 3.17, false)
   const drawWorker = signaller(scene),
     drawDriver = signaller(scene, false)
@@ -37,7 +41,12 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const m = obj.m
     vehicles.set(u.id, m)
     scene.add(m)
-    return () => {
+    // Lift only one screw per joint, from the negative-Z end towards the
+    // preceding vehicle. The diesel's usual link is on its opposite end.
+    const link = u.kind === 'diesel' ? m.getObjectByName('Hood coupling')! : obj.link
+    const wheels = 'handwheels' in obj ? obj.handwheels : parkingWheels
+    let first = true
+    return (dt: number) => {
       const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
       const { x, z, yaw } = bodyPose(g, u)
       m.position.set(x, 0, z)
@@ -50,9 +59,13 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         axle.rotation.set((g.train.includes(u.id) ? s.travel : 0) / 0.46, a.yaw - yaw, 0, 'YXZ')
       }
       const cut = g.cut(u.id)
-      obj.link.rotation.x = cut.indexOf(u.id) > 0 ? -PI / 2 : 0
-      if ('handwheels' in obj)
-        for (const w of obj.handwheels) w.rotation.x = s.handbrakes.includes(u.id) ? 0 : 7.78
+      const turn = (part: T.Object3D, goal: number, rate: number) => {
+        const x = part.rotation.x
+        part.rotation.x = first ? goal : x + clamp(goal - x, -dt * rate, dt * rate)
+      }
+      turn(link, cut.indexOf(u.id) > 0 ? PI / 2 : 0, 5)
+      for (const wheel of wheels) turn(wheel, s.handbrakes.includes(u.id) ? 0 : 7.78, 10)
+      first = false
       const service = s.service?.car === u.id ? s.service : null
       const motion = service ? Math.min(1, service.time, 6 - service.time) : 0
       if (box) {
@@ -85,6 +98,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     return v(x, y, z).applyQuaternion(body.quaternion).add(body.position)
   }
   let style = 0,
+    watching = false,
+    flagZoom = 1,
     zoom = 30,
     pitch = 0.34,
     yaw = -2.33,
@@ -145,7 +160,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         pos,
         side: s.side,
         end,
-        visible: style !== 2,
+        visible: watching || style !== 2,
         elapsed: s.elapsed,
         yaw: w.yaw,
         walking: !ground.driver && ground.moving,
@@ -184,7 +199,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       pos,
       side: s.side,
       end,
-      visible: style !== 2,
+      visible: watching || style !== 2,
       elapsed: s.elapsed,
       yaw: lift ? body.rotation.y : view,
       walking,
@@ -196,16 +211,16 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     return u
   }
   function view(dt: number, flag: ReturnType<Shift['guidance']>['flag'], aim?: import('./ground').Choice) {
-    for (const update of trackers) update()
+    for (const update of trackers) update(dt)
     decor()
     const w = ground.walker,
       d = s.crew.driver
-    driver.visible = style !== 1 && !d
+    driver.visible = (watching || style !== 1) && !d
     drawDriver({
       pos: d ? v(d.x, 0, d.z) : pos,
       side: -1,
       end: 1,
-      visible: !!d && style !== 1,
+      visible: !!d && (watching || style !== 1),
       elapsed: s.elapsed,
       yaw: d?.yaw ?? 0,
       walking: ground.driver && ground.moving,
@@ -225,7 +240,19 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     loco.hose.visible = g.train.at(-1) !== g.engine.id
     const u = rider(dt, flag)
     let centre = loco.m.position
-    if (style === 0 || style === 3) {
+    if (watching) {
+      // Sight along the outside of the wagon so intervening cars on a curve
+      // cannot hide the flag. Follow the person even while changing steps.
+      const { end } = assignment(g)
+      const angle = s.crew.flagman?.yaw ?? vehicles.get(u.id)!.rotation.y
+      const side = s.crew.flagman ? 0 : s.side
+      const along = s.crew.flagman ? 1 : -end
+      centre = pos
+      const offset = v(side * 0.82, 1.04, along * 4.95).applyAxisAngle(up, angle)
+      const target = pos.clone().setY(1.04 + lift * 0.89)
+      camera.position.copy(target).add(offset)
+      camera.lookAt(target)
+    } else if (style === 0 || style === 3) {
       if (style === 0 && w) centre = v(w.x, 0, w.z)
       else if (style === 3) centre = vehicles.get(u.id)!.position
       else
@@ -258,11 +285,15 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       camera.position.copy(pos).setY(1.69 + 0.573 * lift)
       camera.rotation.set(tilt, vehicles.get(u.id)!.rotation.y + look, 0, 'YXZ')
     }
-    camera.fov = style === 1 || style === 2 ? 68 : 48
+    camera.fov = watching
+      ? (38 * flagZoom) / clamp(camera.aspect, 0.65, 1)
+      : style === 1 || style === 2
+        ? 68
+        : 48
     camera.updateProjectionMatrix()
     waypoint(
-      aim && aim.distance > 2.1 ? v(aim.x, 0, aim.z) : undefined,
-      aim?.kind === 'road' ? 2.83 : aim?.kind === 'gate' || aim?.kind === 'point' ? 2.04 : 1.32,
+      !watching && aim && aim.distance > 2.1 ? v(aim.x, 0, aim.z) : undefined,
+      aim?.kind === 'gate' ? 2.04 : aim?.kind === 'road' || aim?.kind === 'point' ? 1.62 : 1.32,
     )
     illuminate(centre.x, centre.z)
     renderer.render(scene, camera)
@@ -274,7 +305,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     drag = { x: e.clientX, y: e.clientY, moved: false }
   }
   canvas.onpointermove = (e) => {
-    if (!drag) return
+    if (!drag || watching) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
     if (!drag.moved && Math.hypot(dx, dy) < 3) return
@@ -289,7 +320,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     }
   }
   canvas.onpointerup = (e) => {
-    if (style === 1 && !ground.walker && drag && !drag.moved) {
+    if (!watching && style === 1 && !ground.walker && drag && !drag.moved) {
       const ray = new T.Raycaster(),
         b = canvas.getBoundingClientRect()
       ray.setFromCamera(
@@ -304,6 +335,10 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
+    if (watching) {
+      flagZoom = clamp(flagZoom * Math.exp(e.deltaY * 0.0015), 0.61, 1.92)
+      return
+    }
     zoom = clamp(zoom * Math.exp(e.deltaY * 0.0015), 5, 135)
   }
   return {
@@ -312,6 +347,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       lever = fn
     },
     camera(i: number) {
+      watching = false
       if (i === 1 || i === 2) ground.select(i === 1 ? 'driver' : 'flagman')
       style = i
       look = s.dir > 0 ? PI : 0
@@ -329,6 +365,14 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     },
     get mode() {
       return style
+    },
+    get watching() {
+      return watching
+    },
+    watchFlag() {
+      watching = !watching
+      flagZoom = 1
+      return watching
     },
     dismount() {
       // During an automated change of step, take over at the current

@@ -260,6 +260,8 @@ export function board(
     face.material.transparent = false
     face.material.depthWrite = true
     face.material.polygonOffset = false
+    // The painted faces are the solid part of the sign, not overlays.
+    face.castShadow = true
   }
 }
 let shade: T.CanvasTexture | undefined

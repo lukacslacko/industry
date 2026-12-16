@@ -16,3 +16,4 @@ export const outerX = 2 * mainX
 export const platformX = outerX + 10.4
 // The inboard end of the handle sweeps across the rails.
 export const leverOffset = stepSide(1.04, 0.15)
+export const leverAlong = 1.05

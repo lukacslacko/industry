@@ -23,6 +23,15 @@ function approach(feet: Ground, margin = 1.25) {
   assert.ok(feet.choices().target!.distance <= margin + 0.15)
 }
 
+function work(feet: Ground, kind: 'brake' | 'joint', id: string) {
+  feet.aim(kind, id)
+  feet.face()
+  const p = feet.choices().primary
+  assert.equal(p?.kind, kind)
+  assert.equal(p.id, id)
+  return feet.use()
+}
+
 for (const role of ['driver', 'flagman'] as const) {
   test(role + ' can walk from the default train to R3, protect it and return', () => {
     const { g, feet } = yard(role)
@@ -47,15 +56,16 @@ for (const role of ['driver', 'flagman'] as const) {
     feet.dismount()
     feet.aim('joint', 'D07')
     approach(feet, 0.57)
+    feet.face()
     assert.match(feet.use(), /handbrake on H1/)
     assert.equal(g.train.length, 5)
-    assert.match(feet.use('brake'), /H1 · Handbrake applied/)
-    assert.match(feet.use('joint'), /split D07/)
+    assert.match(work(feet, 'brake', 'H1'), /H1 · Handbrake applied/)
+    assert.match(work(feet, 'joint', 'D07'), /Uncoupled D07/)
     assert.deepEqual(g.train, ['D07'])
-    assert.match(feet.use('brake'), /Keep a handbrake/)
-    assert.match(feet.use('joint'), /Coupled H1/)
+    assert.match(work(feet, 'brake', 'H1'), /Keep a handbrake/)
+    assert.match(work(feet, 'joint', 'D07'), /Coupled H1/)
     assert.deepEqual(g.s.handbrakes, ['H1'])
-    assert.match(feet.use('brake'), /released/)
+    assert.match(work(feet, 'brake', 'H1'), /released/)
     assert.deepEqual(g.s.handbrakes, [])
     assert.equal(g.train.length, 5)
   })
@@ -94,7 +104,7 @@ test('both positions, facing, chosen corner and handbrakes survive switching and
   feet.dismount()
   feet.steer(0.1, 0.17)
   feet.walk(0.24, 1, 0)
-  const pos = structuredClone(feet.walker)
+  let pos = structuredClone(feet.walker)
   feet.select('flagman')
   feet.dismount()
   approach(feet)
@@ -102,7 +112,8 @@ test('both positions, facing, chosen corner and handbrakes survive switching and
   const flag = structuredClone(feet.walker)
   feet.select('driver')
   assert.deepEqual(feet.walker, pos)
-  feet.use('brake')
+  work(feet, 'brake', 'D07')
+  pos = structuredClone(feet.walker)
   const copy = new Shift(g.map, g.task, JSON.stringify(g.s)),
     crew = new Ground(copy)
   assert.equal(crew.driver, true)
@@ -132,13 +143,14 @@ test('stopped crew can step down with power selected or during work, never at sp
   feet.dismount()
   assert.equal(g.s.power, 0)
   assert.equal(g.s.brake, 1)
-  assert.match(feet.use('brake'), /50%/)
+  assert.match(work(feet, 'brake', 'D07'), /50%/)
   g.s.service = { car: 'H1', site: 'G', action: 'load', time: 2 }
   feet.select('flagman')
   assert.match(feet.dismount(), /On foot/)
 })
 test('parked vehicles retain a brake in old saves and can be split and rejoined separately', () => {
   const { g } = yard()
+  g.handbrake('H1')
   g.split(1)
   const { handbrakes, crew, openGates, ...old } = g.s
   const copy = new Shift(g.map, g.task, JSON.stringify(old))
@@ -148,13 +160,17 @@ test('parked vehicles retain a brake in old saves and can be split and rejoined 
   feet.dismount()
   feet.aim('joint', 'H2')
   approach(feet, 0.6)
-  assert.match(feet.use('joint'), /H3 first/)
-  assert.match(feet.use('brake'), /H3 · Handbrake applied/)
-  assert.match(feet.use('joint'), /split H2/)
+  assert.match(work(feet, 'joint', 'H2'), /H3 first/)
+  assert.match(work(feet, 'brake', 'H3'), /H3 · Handbrake applied/)
+  assert.match(work(feet, 'joint', 'H2'), /Uncoupled H2/)
   assert.equal(copy.s.cuts.length, 3)
-  assert.match(feet.use('joint'), /Coupled H3/)
+  assert.match(work(feet, 'joint', 'H2'), /Coupled H3/)
   assert.deepEqual(copy.train, ['D07'])
   copy.join()
+  assert.deepEqual(copy.s.handbrakes, ['H1', 'H3'])
+  copy.handbrake('H1')
+  assert.match(copy.throttle(1), /Board/)
+  copy.handbrake('H3')
   assert.deepEqual(copy.s.handbrakes, [])
 })
 test('a driver can move past the flagman at R3 but must stop if the flagman steps into the path', () => {
@@ -211,4 +227,28 @@ test('gates round-trip without changing the save key on old layouts and require 
   }
   m.gates[0].rail = 'Missing'
   assert.throws(() => readLayout(output(m)))
+})
+
+test('looking between a brake wheel, step and buffers selects E without marking or changing roles', () => {
+  for (const role of ['driver', 'flagman'] as const) {
+    const { g, feet } = yard(role)
+    feet.dismount()
+    const w = feet.walker!
+    Object.assign(w, { x: -2.75, z: 20.5 })
+    function look(x: number, y: number, z: number) {
+      w.yaw = Math.atan2(w.x - x, w.z - z)
+      w.pitch = Math.atan2(y - 1.69, Math.hypot(w.x - x, w.z - z))
+    }
+    look(-1.55, 1.04, 21.31)
+    assert.match(feet.use(), /H1 · Handbrake applied/)
+    look(-0.88, 1.04, 19.8)
+    assert.match(feet.use(), /Uncoupled D07/)
+    assert.deepEqual(g.s.handbrakes, ['H1'])
+    assert.match(feet.use(), /Coupled H1/)
+    assert.deepEqual(g.s.handbrakes, ['H1'])
+    look(-1.55, 1.04, 21.31)
+    assert.match(feet.use(), /H1 · Handbrake released/)
+    assert.deepEqual(g.s.handbrakes, [])
+    assert.equal(g.s.crew.active, role)
+  }
 })

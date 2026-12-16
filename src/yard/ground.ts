@@ -1,6 +1,7 @@
 import { clamp, stepZ } from '../track'
-import { footX, signs, stepAlong, stepX } from '../steps'
-import { footprint, size, world, type Side, type Unit } from './layout'
+import { leverAlong, leverOffset } from '../gauge'
+import { dieselBrakeZ, footX, signs, stepAlong, stepX, wagonBrakeZ } from '../steps'
+import { footprint, size, world, type Position, type Side, type Unit } from './layout'
 import type { Shift } from './shift'
 
 export type Role = 'driver' | 'flagman'
@@ -11,9 +12,20 @@ type Kind = 'point' | 'gate' | 'road' | 'cab' | 'step' | 'brake' | 'joint'
 type Aim = { kind: Kind; id: string }
 export type Walker = Pose & { pitch: number; aim?: Aim }
 export type CrewState = { active: Role; driver?: Walker; flagman?: Walker; perch?: Perch }
-type Place = Aim & Point & { label: string; side?: Side; end?: Side }
+type Place = Aim & Point & { label: string; side?: Side; end?: Side; sight?: Point }
 export type Choice = Place & { distance: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// Measure reach from the path, but aim at the visible fitting. In particular
+// the face of a buffer lies well inboard of where the worker stands.
+function lookAt(w: Walker, p: Place) {
+  const t = p.sight ?? p
+  const height = p.kind === 'step' ? 0.57 : p.kind === 'point' ? 0.9 : p.kind === 'road' ? 1.24 : 1.04
+  return {
+    yaw: Math.atan2(w.x - t.x, w.z - t.z),
+    pitch: Math.atan2(height - 1.69, distance(w, t)),
+  }
+}
 
 // Use the same two axle centres for the body, the steps and the walkable
 // envelope. The centre of a chord is inside the rail curve.
@@ -55,8 +67,16 @@ export function assignment(g: Shift): Perch {
     id === g.engine.id ? (rear ? -dir : dir) : g.train.indexOf(id) < g.train.indexOf(g.engine.id) ? -1 : 1
   return { id, end: end > 0 ? 1 : -1 }
 }
-export const leverX = 4,
-  leverZ = 0.65
+// A positive side is the +Z approach for trains. Motorists approach the
+// same side of the road from -X. Both see their signal on their right.
+export function crossingPlaces(g: Shift, c: Position, side: Side) {
+  const { x, z } = world(g.map, c)
+  return {
+    cabinet: { x: x + side * 3.94, z: z + side * 5.58 },
+    rail: { x: x + side * 3.36, z: z + side * 4.7 },
+    road: { x: x - side * 4.92, z: z + side * 4.54 },
+  }
+}
 export function equipment(g: Shift) {
   const list: Place[] = []
   for (const node of g.net.nodes) {
@@ -65,8 +85,8 @@ export function equipment(g: Shift) {
     list.push({
       kind: 'point',
       id: node.id,
-      x: -node.rail.y + leverX * Math.sign(other.rail.y - node.rail.y),
-      z: node.x + leverZ * node.dir,
+      x: -node.rail.y + leverOffset * Math.sign(other.rail.y - node.rail.y),
+      z: node.x + leverAlong * node.dir,
       label: node.id + (g.s.points.includes(node.id) ? ' · Set straight' : ' · Set diverging'),
     })
   }
@@ -75,8 +95,7 @@ export function equipment(g: Shift) {
       list.push({
         kind: 'road',
         id: c.id,
-        x: world(g.map, c).x + d * 3.72,
-        z: c.x + d * 5,
+        ...crossingPlaces(g, c, d).cabinet,
         label: c.id + (g.s.closed.includes(c.id) ? ' · Open road' : ' · Hold road'),
       })
     for (const gate of g.map.gates ?? [])
@@ -99,7 +118,12 @@ export class Ground {
   private readonly limits
   constructor(readonly g: Shift) {
     this.lots = g.map.sites.map((s) => footprint(g.map, s))
-    this.posts = equipment(g)
+    this.posts = equipment(g).map((a) => ({ x: a.x, z: a.z, radius: a.kind === 'road' ? 0.76 : 0.57 }))
+    for (const c of g.net.crossings)
+      for (const side of signs) {
+        const { rail, road } = crossingPlaces(g, c, side)
+        this.posts.push({ ...rail, radius: 0.49 }, { ...road, radius: 0.49 })
+      }
     const xs = g.map.tracks.map((t) => -t.y)
     this.limits = {
       left: Math.min(...xs) - 25,
@@ -138,17 +162,21 @@ export class Ground {
     const p = bodyPose(g, u)
     const x = footX * (this.driver ? side : s.side)
     const at = (!this.driver && walking) || beside(p, x, this.driver ? stepZ : end * stepAlong(size(u)))
-    const limit = g.limit().stop,
-      [obstacle, key] = limit.split(' ')
+    const guidance = g.guidance(),
+      [obstacle, key] = guidance.ahead.stop.split(' ')
     const held = g.held(g.train)
-    const aim: Aim = held
-      ? { kind: 'brake', id: held }
-      : obstacle === 'Road'
-        ? { kind: 'road', id: key }
-        : obstacle === 'Gate'
-          ? { kind: 'gate', id: key }
-          : this.returnTo()
-    this.crew[this.crew.active] = { x: at.x, z: at.z, yaw: p.yaw + (s.dir === 1 ? Math.PI : 0), pitch: -0.14, aim }
+    let aim = this.returnTo()
+    if (held) aim = { kind: 'brake', id: held }
+    else if (guidance.point) aim = { kind: 'point', id: guidance.point }
+    else if (obstacle === 'Road') aim = { kind: 'road', id: key }
+    else if (obstacle === 'Gate') aim = { kind: 'gate', id: key }
+    this.crew[this.crew.active] = {
+      x: at.x,
+      z: at.z,
+      yaw: p.yaw + (s.dir === 1 ? Math.PI : 0),
+      pitch: -0.14,
+      aim,
+    }
     return this.role + ' · On foot'
   }
   steer(dx: number, dy: number) {
@@ -177,7 +205,8 @@ export class Ground {
       p.x > l.right ||
       p.z < l.low ||
       p.z > l.high ||
-      this.posts.some((a) => distance(a, p) < (a.kind === 'road' ? 0.76 : 0.57)) ||
+      // Allow walking back out if a saved position overlaps a new post.
+      this.posts.some((a) => distance(a, p) < a.radius && distance(a, p) <= distance(a, w)) ||
       bodies.some((a) => inside(p, a.p, a.len)) ||
       this.lots.some((l) => Math.abs(p.x + l.y) < l.h / 2 + 0.24 && Math.abs(p.z - l.x) < l.w / 2 + 0.24) ||
       gates.some((a) => Math.abs(p.x - a.x) < 3.55 && Math.abs(p.z - a.z) < 0.34)
@@ -219,7 +248,7 @@ export class Ground {
             id,
             side,
             label: (s.handbrakes.includes(id) ? 'Release ' : 'Apply ') + id + ' brake',
-            ...beside(p, side * 1.55, u === g.engine ? stepZ : -4.69),
+            ...beside(p, side * 1.55, u === g.engine ? dieselBrakeZ : wagonBrakeZ),
           })
           if (next)
             places.push({
@@ -228,6 +257,7 @@ export class Ground {
               side,
               label: (cut[i + 1] ? 'Uncouple ' : 'Couple ') + id + ' / ' + next,
               ...beside(p, side * 1.98, size(u) / 2),
+              sight: beside(p, side * 0.88, size(u) / 2),
             })
         }
       }
@@ -242,27 +272,33 @@ export class Ground {
       .sort((a, b) => a.distance - b.distance)
     const aim = w.aim ?? this.returnTo()
     const target = list.find((a) => a.kind === aim.kind && a.id === aim.id)
-    const nearby = list.filter((p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1))
-    const joint = nearby.find((a) => a.kind === 'joint')
-    const brake =
-      nearby.find((a) => a.kind === 'brake' && a === target) ??
-      (joint && nearby.find((a) => a.kind === 'brake' && a.id !== this.g.engine.id)) ??
-      nearby.find((a) => a.kind === 'brake')
+    const nearby = list.filter(
+      (p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1),
+    )
     const board = nearby.find((a) => a.kind === 'step' || a.kind === 'cab')
-    // Honour an explicitly marked fitting. The diesel ladder is close
-    // enough to the buffer joint that both can be within reach.
-    const primary =
-      target && nearby.includes(target) && target.kind !== 'step'
-        ? target
-        : (nearby.find((a) => a.kind !== 'brake') ?? brake)
-    return { primary, brake, joint, board, target }
+    // Prefer the fitting under the centre of the view. If looking away,
+    // fall back to the closest fitting. A marked joint wins a close tie.
+    let primary = nearby.find((p) => p === target) ?? nearby.at(0),
+      best = 0.67
+    for (const p of nearby) {
+      const { yaw, pitch } = lookAt(w, p)
+      const dot =
+        Math.cos(w.yaw - yaw) * Math.cos(w.pitch) * Math.cos(pitch) + Math.sin(w.pitch) * Math.sin(pitch)
+      const score = dot + (p === target ? 0.014 : 0) - 0.008 * p.distance
+      if (score > best) {
+        best = score
+        primary = p
+      }
+    }
+    return { primary, board, target, multiple: nearby.length > 1 }
   }
   face() {
     const w = this.walker,
       t = this.choices().target
     if (!w || !t) return
-    w.yaw = Math.atan2(w.x - t.x, w.z - t.z)
-    w.pitch = -Math.atan2(0.55, Math.max(0.5, t.distance))
+    // Approach along the clear walking strip. Once within reach, sight
+    // the actual joint inside the buffer beam.
+    Object.assign(w, lookAt(w, t.distance > 1.85 ? { ...t, sight: undefined } : t))
   }
   aim(kind: Kind, id: string) {
     const w = this.walker
@@ -273,19 +309,15 @@ export class Ground {
       w.aim = this.returnTo()
       return 'No nearby connection.'
     }
-    return 'Walk to ' + id + ' · Q to face'
+    if (t.distance <= 2.1) this.face()
+    return t.label + ' · Q to face'
   }
-  use(key: 'primary' | 'brake' | 'joint' | 'board' = 'primary') {
+  use(key: 'primary' | 'board' = 'primary') {
     const w = this.walker,
       g = this.g
     if (!w) return ''
     const p = this.choices()[key]
-    if (!p)
-      return key === 'brake'
-        ? 'Stand by a yellow handwheel or cab ladder.'
-        : key === 'joint'
-          ? 'Stand beside touching buffers.'
-          : 'Move closer to the equipment or a step.'
+    if (!p) return 'Move closer to the equipment or a step.'
     if (g.s.v) return 'Stop the train first.'
     if (p.kind === 'cab' || p.kind === 'step') {
       if (p.kind === 'step') {
@@ -318,7 +350,7 @@ export class Ground {
     if (kind === 'joint') {
       const cut = g.cut(id),
         i = cut.indexOf(id) + 1
-      result = i < cut.length ? g.split(i, cut, true) : g.join(1, cut, true)
+      result = i < cut.length ? g.split(i, cut) : g.join(1, cut)
     } else if (kind === 'brake') result = g.handbrake(id)
     else if (kind === 'road') result = g.road(id)
     else if (kind === 'point') result = g.points(id)
