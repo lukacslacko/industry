@@ -552,10 +552,9 @@ function updatePressure(s: Sim) {
 export function brakingDistance(s: Sim) {
   // Integrate the rising force until standstill or full application.
   // Ignoring drag gives the driver a small margin.
-  const v = Math.abs(s.v),
-    a = brakeForce(s),
-    p = s.pressure,
-    t = brakeTime(s)
+  return stoppingDistance(Math.abs(s.v), brakeForce(s), s.pressure, brakeTime(s))
+}
+export function stoppingDistance(v: number, a: number, p: number, t: number) {
   const ramp = Math.min((1 - p) * t, Math.sqrt((p * t) ** 2 + (2 * t * v) / a) - p * t)
   const residual = Math.max(0, v - a * (p * ramp + (0.5 * ramp * ramp) / t))
   return v * ramp - a * ((p * ramp * ramp) / 2 + ramp ** 3 / (6 * t)) + residual ** 2 / (2 * a)

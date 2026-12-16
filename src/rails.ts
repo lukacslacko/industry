@@ -245,8 +245,8 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) =
   scene.add(steelwork)
   const transform = new T.Object3D()
   let previous = -1
-  return (s: Sim) => {
-    const progress = set ? set(s) : alignment(s, t)
+  return (s: Sim | number) => {
+    const progress = typeof s === 'number' ? s : set ? set(s) : alignment(s, t)
     if (progress === previous) return
     previous = progress
     if (stand) stand.rotation.z = t.side * (progress - 0.5) * 1.74
@@ -272,6 +272,17 @@ function switchGear(scene: T.Object3D, t: Turnout, far = false, set?: (s: Sim) =
     steelwork.instanceMatrix.needsUpdate = true
     steelwork.computeBoundingSphere()
   }
+}
+// The editor mirrors the same two half-curves used by the fixed yard.
+// Suppress the second frog where the branch continues as a stub.
+export function yardJunction(parent: T.Object3D, arc: number, stub: boolean) {
+  lineOfWay(parent, 0, 0, arc, localPoint, true, localPoint, stub)
+  if (stub) return
+  lineOfWay(parent, 0, 0, 17, undefined, true, localPoint)
+  return switchGear(parent, localPoint, false, () => 0)
+}
+export function yardStraight(parent: T.Object3D, x: number, a: number, b: number) {
+  lineOfWay(parent, x, a, b, undefined, true, localPoint, true)
 }
 function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: string) {
   const m = child(parent, x, 0, z)

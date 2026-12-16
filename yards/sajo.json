@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "name": "Sajó industrial sidings",
+  "tracks": [
+    {
+      "id": "A",
+      "start": 0,
+      "end": 282,
+      "y": 0
+    },
+    {
+      "id": "B",
+      "start": 145,
+      "end": 269,
+      "y": -18
+    },
+    {
+      "id": "M",
+      "start": 224,
+      "end": 254,
+      "y": 18
+    }
+  ],
+  "switches": [
+    {
+      "id": "P1",
+      "from": "A",
+      "to": "B",
+      "at": 86,
+      "dir": 1
+    },
+    {
+      "id": "P2",
+      "from": "A",
+      "to": "M",
+      "at": 165,
+      "dir": 1
+    }
+  ],
+  "roads": [
+    {
+      "id": "R1",
+      "x": 12,
+      "y": -42,
+      "x2": 284,
+      "y2": -42
+    },
+    {
+      "id": "R2",
+      "x": 13,
+      "y": 42,
+      "x2": 281,
+      "y2": 42
+    },
+    {
+      "id": "R3",
+      "x": 76,
+      "y": -42,
+      "x2": 76,
+      "y2": 42
+    }
+  ],
+  "sites": [
+    {
+      "id": "1",
+      "kind": "platform",
+      "rail": "A",
+      "x": 36,
+      "side": -1
+    },
+    {
+      "id": "W",
+      "kind": "warehouse",
+      "rail": "B",
+      "x": 241,
+      "side": -1
+    },
+    {
+      "id": "L",
+      "kind": "oil",
+      "rail": "A",
+      "x": 209,
+      "side": -1
+    },
+    {
+      "id": "F",
+      "kind": "timber",
+      "rail": "A",
+      "x": 254,
+      "side": -1
+    },
+    {
+      "id": "G",
+      "kind": "grain",
+      "rail": "M",
+      "x": 234,
+      "side": 1
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Four hoppers, two spaces",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 14,
+          "loaded": false
+        },
+        {
+          "id": "H1",
+          "kind": "hopper",
+          "rail": "A",
+          "x": 26,
+          "loaded": false
+        },
+        {
+          "id": "H2",
+          "kind": "hopper",
+          "rail": "A",
+          "x": 38.4,
+          "loaded": false
+        },
+        {
+          "id": "H3",
+          "kind": "hopper",
+          "rail": "A",
+          "x": 50.8,
+          "loaded": false
+        },
+        {
+          "id": "H4",
+          "kind": "hopper",
+          "rail": "A",
+          "x": 63.2,
+          "loaded": false
+        }
+      ],
+      "goals": [
+        {
+          "car": "H1",
+          "work": [
+            {
+              "site": "G",
+              "action": "load"
+            }
+          ],
+          "rail": "B",
+          "loaded": true,
+          "group": "Freight"
+        },
+        {
+          "car": "H2",
+          "work": [
+            {
+              "site": "G",
+              "action": "load"
+            }
+          ],
+          "rail": "B",
+          "loaded": true,
+          "group": "Freight"
+        },
+        {
+          "car": "H3",
+          "work": [
+            {
+              "site": "G",
+              "action": "load"
+            }
+          ],
+          "rail": "B",
+          "loaded": true,
+          "group": "Freight"
+        },
+        {
+          "car": "H4",
+          "work": [
+            {
+              "site": "G",
+              "action": "load"
+            }
+          ],
+          "rail": "B",
+          "loaded": true,
+          "group": "Freight"
+        }
+      ]
+    },
+    {
+      "name": "Warehouse delivery",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 14,
+          "loaded": false
+        },
+        {
+          "id": "B17",
+          "kind": "box",
+          "rail": "A",
+          "x": 26,
+          "loaded": true
+        }
+      ],
+      "goals": [
+        {
+          "car": "B17",
+          "work": [
+            {
+              "site": "W",
+              "action": "unload"
+            }
+          ],
+          "rail": "B",
+          "x": 241,
+          "loaded": false
+        }
+      ]
+    },
+    {
+      "name": "Timber and oil exchange",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 14,
+          "loaded": false
+        },
+        {
+          "id": "T21",
+          "kind": "tank",
+          "rail": "A",
+          "x": 26,
+          "loaded": true
+        },
+        {
+          "id": "G32",
+          "kind": "flat",
+          "rail": "A",
+          "x": 38.4,
+          "loaded": true
+        }
+      ],
+      "goals": [
+        {
+          "car": "G32",
+          "work": [
+            {
+              "site": "F",
+              "action": "unload"
+            },
+            {
+              "site": "F",
+              "action": "load"
+            }
+          ],
+          "rail": "B",
+          "loaded": true,
+          "group": "Out"
+        },
+        {
+          "car": "T21",
+          "work": [
+            {
+              "site": "L",
+              "action": "unload"
+            }
+          ],
+          "rail": "B",
+          "loaded": false,
+          "group": "Out"
+        }
+      ]
+    }
+  ]
+}

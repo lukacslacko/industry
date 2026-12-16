@@ -1,0 +1,336 @@
+import * as T from 'three'
+import {
+  board,
+  label,
+  child,
+  iron,
+  black,
+  steel,
+  yellow,
+  ivory,
+  red,
+  glass,
+  green,
+  v,
+  PI,
+  rand,
+  Model,
+} from '../kit'
+import { worker } from '../worker'
+import { tree, shrubs, Triangles, grass } from '../landscape'
+import { vehicle } from '../street'
+import { yardJunction, yardStraight } from '../rails'
+import { curveEnd } from '../track'
+import { sites, world, ends, footprint, type Site } from './layout'
+import { bounds } from './drawing'
+import type { Shift } from './shift'
+
+function stop(m: Model, x: number, z: number, dir: number) {
+  z += dir * 0.38
+  for (const d of [-1, 1]) {
+    const a = x + d * 0.73
+    m.box(black, a, 0.3, z, 0.15, 1.33, 0.15)
+    m.line(iron, v(a, 0.805, z), v(a, 0.066, z + dir * 1.18), 0.151, 0.142)
+    m.box(black, a, 0.038, z + dir * 0.6, 0.182, 0.112, 1.41)
+    m.cyl(black, a, 0.891, z - dir * 0.23, 0.24, 0.29, 'z')
+    m.box(ivory, a, 0.784, z - dir * 0.122, 0.548, 0.418, 0.027)
+  }
+  m.box(red, x, 0.784, z, 2.622, 0.419, 0.218)
+}
+function pole(m: Model, id: string, x: number, z: number, color = '#fff1d1', fg = '#172f34') {
+  m.box(iron, x, 0.86, z, 0.076, 2.08, 0.076)
+  const sign = child(m, x, 2.06, z)
+  sign.scale.set(m.scale.x, 1, m.scale.z)
+  board(sign, id, 0, 0, 0, 1.05, 0.61, color, fg)
+  sign.finish()
+}
+function factory(parent: T.Object3D, s: Site, g: Shift) {
+  const p = world(g.map, s)
+  const m = child(parent, p.x, 0, p.z)
+  // Model the equipment along the positive side, then mirror the entire lot.
+  m.scale.x = -s.side
+  const blue = 0x235580,
+    orange = 0xf5a22a
+  const deck = s.kind === 'warehouse' || s.kind === 'platform'
+  const lamp = s.kind === 'platform' ? '#126987' : '#ffcc3c'
+  pole(m, s.id, 3.65, s.kind === 'platform' ? 14 : -8.9, lamp, s.kind === 'platform' ? '#ffffff' : '#21241d')
+  const work = child(m)
+  const panel = (title: string, x: number, y: number, w: number, h: number, bg: string) => {
+    const face = label(m, title, x, y, 0, w, h, -PI / 2, bg)
+    face.scale.x *= m.scale.x
+  }
+  if (deck) {
+    const platform = s.kind === 'platform',
+      h = platform ? 0.65 : 1.366,
+      w = platform ? 6 : 10,
+      l = platform ? 34 : 20
+    m.box(0xb6ab97, 3 + w / 2, h / 2 - 0.15, 0, w, h + 0.3, l)
+    m.box(0xdac9ac, 3 + w / 2, h, 0, w + 0.04, 0.13, l)
+    m.box(yellow, 3.35, h + 0.071, 0, 0.14, 0.01, l)
+    m.box(blue, 5.8, 5.48, 0, 5.77, 0.27, l - 0.3)
+    for (let z = -l / 2 + 2; z < l / 2; z += 5.4) {
+      m.box(blue, 6.87, 2.87, z, 0.168, 5.22, 0.165)
+      m.box(blue, 5.52, 5.17, z, 4.51, 0.24, 0.165)
+      m.line(blue, v(6.86, 3.71, z), v(4.21, 5.14, z), 0.152, 0.152)
+      m.box(0xfff3bd, 4.59, 5.084, z, 1.63, 0.126, 0.29)
+    }
+    if (platform) {
+      for (const z of [-10, -4, 7]) {
+        m.box(green, 5, 1.09, z, 0.72, 0.152, 2.91)
+        m.box(green, 5.36, 1.411, z, 0.108, 0.61, 2.91)
+        for (const a of [-1, 1]) m.box(iron, 5, 0.86, z + a, 0.26, 0.59, 0.1)
+        worker(m, 4.45, h + 0.067, z + 2.28).rotation.y = PI
+      }
+      panel(s.id, 2.866, 5.486, 2.47, 0.77, '#135d7b')
+    } else {
+      m.box(0xac5031, 11.85, 3.37, 0, 6.11, 7.02, 19.7)
+      m.box(iron, 11.84, 6.98, 0, 6.45, 0.235, 20)
+      m.box(black, 8.75, 3.11, 0, 0.13, 3.44, 4.58)
+      for (const a of [-1, 1]) {
+        m.box(blue, 8.71, 3.115, a * 4.465, 0.14, 3.49, 4.25)
+        for (let i = 0; i < 7; i++) m.box(glass, 8.73, 5.934, a * (i * 1.337 + 0.76), 0.2, 0.82, 1.198)
+        for (let i = 0; i < 8; i++)
+          m.box(
+            i % 2 ? 0xdb934b : 0xc38847,
+            5.37,
+            h + 0.459 + Math.floor(i / 4) * 0.8,
+            a * (4 + (i % 4) * 1.15),
+            1.03,
+            0.774,
+            1.09,
+          )
+      }
+      work.box(orange, 0, 1.83, 0, 1.3, 0.77, 1)
+      for (const d of [-1, 1]) work.box(iron, 0, 1.44, d * 0.332, 1.62, 0.117, 0.105)
+      work.box(orange, 1.58, 1.861, 0, 1.21, 0.954, 1.36)
+      work.box(iron, 0.9, 2.5, 0, 0.177, 2.3, 1.1)
+      work.box(iron, 1.51, 3.63, 0, 1.36, 0.13, 1.36)
+      for (const d of [-1, 1]) for (const x of [1.27, 1.86]) work.cyl(black, x, 1.62, d * 0.66, 0.27, 0.24, 'z')
+    }
+  } else {
+    m.box(0xbfb49b, 9, -0.24, 0, 12, 0.35, 19.9)
+    if (s.kind === 'grain') {
+      for (const z of [-4.05, 4.05]) {
+        m.cyl(ivory, 10.1, 7.24, z, 3.71, 14.52, 'y', 18)
+        m.cyl(orange, 10.1, 11, z, 3.747, 2.24, 'y', 18)
+        m.cyl(steel, 10.1, 15.23, z, 3.813, 1.51, 'y', 18, 0.164)
+        for (const h of [1.65, 6, 9.58, 14.5]) m.torus(iron, 10.1, h, z, 3.741, 0.059, 'y')
+        for (const d of [-1, 1]) m.box(steel, 6.21, 7.51, z + d * 0.39, 0.086, 15, 0.075)
+        for (let j = 0; j < 36; j++) m.box(steel, 6.19, 0.3 + j * 0.41, z, 0.08, 0.078, 0.8)
+        m.line(steel, v(10, 15.7, z), v(0, 9.21, 0), 0.31)
+      }
+      m.box(blue, 4.21, 5.15, 0, 1.33, 10.53, 2.77)
+      m.box(blue, 2.37, 9.91, 0, 7.75, 0.382, 3.3)
+      m.box(orange, 0, 8.36, 0, 2.2, 2.95, 2.27)
+      m.cyl(orange, 0, 6.42, 0, 0.48, 1.2, 'y', 12, 2.18)
+      work.cyl(iron, 0, 5.45, 0, 0.35, 1.02)
+      for (let i = 0; i < 5; i++) work.cyl(steel, 0, 5.04 + 0.156 * i, 0, 0.41, 0.06)
+      work.cyl(yellow, 0, 4.96, 0, 0.43, 0.094)
+    } else if (s.kind === 'oil') {
+      for (const z of [-4.41, 4.41]) {
+        m.cyl(ivory, 10, 4.31, z, 3.8, 8.87, 'y', 24)
+        for (const h of [2.14, 6.61]) m.cyl(green, 10, h, z, 3.83, 0.94, 'y', 24)
+        m.torus(steel, 10, 9.38, z, 3.72, 0.044, 'y')
+        for (let j = 0; j < 18; j++)
+          m.cyl(iron, 10 + 3.72 * Math.cos((j * PI) / 9), 8.97, z + 3.72 * Math.sin((j * PI) / 9), 0.037, 0.89)
+        m.line(steel, v(6.85, 0.58, z), v(4.38, 0.58, 0), 0.135)
+      }
+      m.box(green, 4.38, 0.68, 0, 2.61, 1.41, 1.78)
+      m.torus(red, 3.03, 1.1, 0, 0.36, 0.046, 'x')
+      work.line(black, v(3.3, 0.78, 0), v(1.22, 1.4, 0), 0.08)
+    } else {
+      for (const x of [-3.46, 4.41]) {
+        for (const z of [-7.45, 7.45]) m.box(orange, x, 4, z, 0.43, 8.33, 0.446)
+        m.box(orange, x, 8.09, 0, 0.652, 0.74, 16.07)
+      }
+      m.box(blue, 1, 8.65, 0, 10.94, 0.917, 1.531)
+      for (const z of [-2.5, 2.5]) work.box(black, 0, 5.83, z, 0.057, 4.88, 0.055)
+      work.box(orange, 0, 3.791, 0, 0.843, 0.309, 6.78)
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < 6; i++)
+          m.box(i % 2 ? 0xe79343 : 0xf9ba67, 7.36 + 0.47 * i, 0.13 + j * 0.364, 0, 0.451, 0.349, 11.12)
+    }
+  }
+  if (s.kind !== 'platform') {
+    const z = s.kind === 'warehouse' ? 5.49 : 6.91
+    worker(m, 4.13, s.kind === 'warehouse' ? 1.434 : -0.063, z, true).rotation.y = PI
+    for (const d of [-1, 1]) m.box(yellow, 2.18, -0.109, d * 1.25, 1.39, 0.053, 0.14)
+    if (s.kind !== 'oil')
+      panel(
+        s.id + ' · ' + sites[s.kind],
+        s.kind === 'warehouse' ? 2.86 : s.kind === 'timber' ? -4.53 : -1.527,
+        s.kind === 'warehouse' ? 5.49 : s.kind === 'timber' ? 8.62 : 8.87,
+        4.96,
+        0.76,
+        '#145556',
+      )
+  }
+  work.finish()
+  m.finish()
+  return () => {
+    const a = g.s.service,
+      active = a?.site === s.id
+    const p = active ? a.time / 6 : 0,
+      h = Math.sin(PI * p)
+    work.visible = s.kind === 'grain' || s.kind === 'timber' || !!active
+    if (s.kind === 'warehouse') work.position.x = 2.02 + 3.85 * (a?.action === 'load' ? 1 - p : p)
+    if (s.kind === 'grain') work.position.y = -0.855 * h
+    if (s.kind === 'timber') work.position.y = 0.65 * h
+    if (active) work.position.z = g.unit(a.car).x - s.x
+  }
+}
+
+export function scenery(scene: T.Scene, g: Shift) {
+  const m = g.map,
+    b = bounds(m)
+  const ground = child(scene),
+    plants = child(scene)
+  ground.box(0x91aa3a, -b.y, -0.45, b.x, b.h + 950, 0.54, b.w + 950)
+  // Keep decorative trees and housing outside the editable rectangle.
+  for (const a of [-1, 1])
+    for (let i = 0; i < b.w + 140; i += 6) {
+      const x = -b.y + a * (b.h / 2 + rand() * 10),
+        z = b.x - b.w / 2 - 70 + i
+      if (rand() < 0.78) tree(plants, x, z, 7 + rand() * 8, rand() < 0.59)
+      shrubs(plants, x - a * 2, z, 1.1 + rand())
+      if (i % 36 === 0) {
+        const h = 8 + rand() * 13
+        plants.box(i % 72 ? 0xe4b274 : 0xf0d8ae, x + a * 23, h / 2, z, 13, h, 27)
+        plants.box(0xb85431, x + a * 23, h, z, 13.6, 0.75, 27.6)
+        for (let j = 2; j < h - 1; j += 3.1)
+          for (let k = -4; k <= 4; k++) plants.box(glass, x + a * 16.46, j, z + k * 2.794, 0.11, 1.58, 1.283)
+      }
+    }
+  for (const a of [-1, 1])
+    for (let i = 0; i < b.h + 90; i += 4)
+      tree(plants, -b.y - b.h / 2 - 45 + i, b.x + a * (b.w / 2 + rand() * 12), 6 + rand() * 11, rand() < 0.38)
+  // Reserve rail, curve, road and work-site clearances before planting the verges.
+  const reserved = m.roads.map((r) => ({
+    x: (r.x + r.x2) / 2,
+    y: (r.y + r.y2) / 2,
+    w: Math.abs(r.x - r.x2) + 8,
+    h: Math.abs(r.y - r.y2) + 8,
+  }))
+  reserved.push(...m.sites.map((s) => footprint(m, s)))
+  for (const p of m.switches) {
+    const [a, b] = ends(m, p)
+    reserved.push({ x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: 66, h: 25 })
+  }
+  const clear = (x: number, y: number, margin: number) =>
+    !reserved.some((f) => Math.abs(f.x - x) < f.w / 2 + margin && Math.abs(f.y - y) < f.h / 2 + margin)
+  const space = (x: number, y: number, margin: number) =>
+    clear(x, y, margin) &&
+    !m.tracks.some((t) => Math.abs(t.y - y) < 3 + margin && x >= t.start - 3 - margin && x <= t.end + 3 + margin)
+  for (const t of m.tracks)
+    for (const d of [-1, 1]) {
+      for (let z = t.start + 6; z < t.end; z += 7) {
+        const x = -(t.y + d * (10 + rand() * 3))
+        if (space(z, -x, 3.4)) {
+          if (d === -1 && rand() < 0.65) tree(plants, x, z, 7 + rand() * 9, true)
+          if (rand() < 0.65) shrubs(plants, x + d, z, 1 + rand() * 1.2)
+        }
+      }
+    }
+  // Lanes have no timetable in open shifts. Add a parking bay on an
+  // unobstructed stretch, leaving crossings and nearby sidings clear.
+  for (const r of m.roads)
+    if (r.y === r.y2) {
+      let bay = false
+      for (let z = Math.min(r.x, r.x2) + 12; z < Math.max(r.x, r.x2) - 7; z += 27) {
+        const side = r.y <= b.y ? 1 : -1,
+          x = -r.y + side * 5
+        if (!space(z, -x, 0.55)) continue
+        plants.cyl(iron, x, 3.27, z, 0.085, 6.87)
+        plants.box(iron, x - side * 0.9, 6.67, z, 1.94, 0.11, 0.12)
+        plants.box(ivory, x - side * 1.81, 6.57, z, 0.95, 0.18, 0.35)
+        if (bay || !space(z + 8, r.y - side * 11, 6.6)) continue
+        bay = true
+        plants.box(0x969487, x + side * 3, -0.24, z + 8, 8, 0.31, 14)
+        const bus = vehicle(r.y <= b.y ? 0 : 1)
+        bus.position.set(x + side * 2, -0.08, z + 8)
+        bus.rotation.y = PI / 2
+        scene.add(bus)
+      }
+    }
+  const cover = new Triangles()
+  const density = Math.min(72, Math.round(39000 / m.tracks.reduce((sum, t) => sum + t.end - t.start, 0)))
+  for (const t of m.tracks) {
+    for (let j = 0; j < (t.end - t.start) * density; j++) {
+      const z = t.start + rand() * (t.end - t.start),
+        dx = (j % 2 ? 1 : -1) * (1.85 + rand() ** 1.6 * 5.7),
+        x = -t.y + dx
+      if (!clear(z, -x, 0.27)) continue
+      const h = (0.22 + 0.37 * rand() ** 2) * Math.min(1, Math.abs(dx) - 1.15)
+      grass(cover, x, z, h, j % 14 === 0)
+    }
+  }
+  cover.build(scene, true)
+  const updates = m.sites.map((s) => factory(scene, s, g))
+  for (const p of m.switches) {
+    const nodes = g.net.nodes.filter((k) => k.id === p.id)
+    for (const q of nodes) {
+      const base = child(scene, -q.rail.y, 0, q.x)
+      const other = nodes.find((k) => k !== q)!
+      base.scale.set(Math.sign(other.rail.y - q.rail.y), 1, q.dir)
+      const toggle = yardJunction(base, curveEnd / 2, q.stub)
+      if (toggle) {
+        pole(base, p.id, 3.92, 1.78)
+        const arm = child(base, 4, 0.18, 0.65)
+        arm.cyl(yellow, 0, 0.676, 0, 0.051, 1.37)
+        arm.cyl(black, 0, 1.29, 0, 0.078, 0.338)
+        arm.finish()
+        updates.push(() => {
+          const a = +g.s.points.includes(p.id)
+          toggle(a)
+          arm.rotation.z = (a - 0.5) * 1.62
+        })
+      }
+      base.finish()
+    }
+  }
+  for (const t of m.tracks) {
+    const nodes = g.net.nodes.filter((q) => q.rail === t)
+    let x = t.start
+    for (const n of nodes.filter((q) => !q.stub).sort((a, b) => a.x - b.x)) {
+      yardStraight(scene, -t.y, x, n.x - (n.dir === 1 ? 0 : 17))
+      x = n.x + (n.dir === 1 ? 17 : 0)
+    }
+    yardStraight(scene, -t.y, x, t.end)
+    for (const d of [-1, 1]) {
+      const at = d === 1 ? t.end : t.start
+      if (nodes.some((c) => c.stub && c.x === at)) continue
+      stop(ground, -t.y, at, d)
+      pole(ground, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
+    }
+  }
+  for (const r of m.roads) {
+    const along = r.x !== r.x2,
+      d = Math.hypot(r.x - r.x2, r.y - r.y2)
+    const strip = child(scene, -(r.y + r.y2) / 2, along ? -0.071 : -0.064, (r.x + r.x2) / 2)
+    if (!along) strip.rotation.y = PI / 2
+    strip.box(0x767a79, 0, -0.16, 0, 7.4, 0.32, d)
+    for (let j = -d / 2 + 2; j < d / 2 - 1; j += 5) strip.box(ivory, 0, 0.008, j, 0.109, 0.01, 2.26)
+    for (const a of [-1, 1]) strip.box(0xbfb9ac, 3.58 * a, 0.011, 0, 0.22, 0.088, d)
+    strip.finish()
+  }
+  for (const c of g.net.crossings) {
+    const x = world(m, c).x
+    ground.box(0x686a68, x, -0.045, c.x, 5.9, 0.056, 7.7)
+    for (const a of [-1, 1]) {
+      const post = child(scene, x + a * 3.72, 0, c.x + a * 5)
+      post.box(black, 0, 1.23, 0, 0.12, 2.63, 0.12)
+      board(post, c.id, 0, 1.23, 0, 1, 0.5)
+      for (const k of [-1, 1]) post.box(ivory, 0, 2.58, 0, 0.136, 1.36, 0.14, 0, 0, k * 0.85)
+      const lens = child(post, 0, 1.921, 0)
+      const mat = new T.MeshBasicMaterial()
+      lens.add(new T.Mesh(new T.SphereGeometry(0.213, 10, 7), mat))
+      updates.push(() => {
+        mat.color.set(g.s.closed.includes(c.id) ? 0x25ff71 : 0xff2811)
+      })
+      post.finish()
+    }
+  }
+  ground.finish(false)
+  plants.finish()
+  return () => updates.forEach((f) => f())
+}

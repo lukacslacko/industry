@@ -1,0 +1,262 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { readLayout, output, saveId } from '../src/yard/files'
+import { problems, project, siding, type Layout } from '../src/yard/layout'
+import { Shift } from '../src/yard/shift'
+import { Network } from '../src/yard/network'
+import { curveEnd } from '../src/track'
+const json = readFileSync(new URL('../yards/sajo.json', import.meta.url), 'utf8')
+const yard = () => readLayout(json)
+test('yard file round trip includes every order, rejects broken references and isolates shifts', () => {
+  const m = yard()
+  assert.deepEqual(readLayout(output(m)), m)
+  assert.notEqual(saveId(m, 0), saveId(m, 1))
+  for (const t of m.tasks) assert.deepEqual(problems(m, t), [])
+  const bad = (fn: (m: Layout) => void) => {
+    const m = yard()
+    fn(m)
+    assert.throws(() => readLayout(output(m)))
+  }
+  bad((m) => (m.tasks[1].goals[0].work[0].site = 'Missing'))
+  bad((m) => (m.tasks[0].stock[0].id = 'H2'))
+  bad((m) => (m.switches[0].from = 'C'))
+  bad((m) => (m.sites[0].kind = 'constructor' as never))
+  bad((m) => (m.tracks[0].end = 1e9))
+  m.tasks[0].stock[1].x++
+  assert.ok(problems(m, m.tasks[0]).some((p) => p.includes('overlaps')))
+  m.tasks[0].goals[0].work[0].site = 'L'
+  assert.ok(problems(m, m.tasks[0]).some((p) => p.includes('cannot load')))
+})
+test('drawing a turnout creates a usable branch and snapping a second one closes a loop', () => {
+  const m = yard()
+  m.tasks[0].goals = []
+  m.sites = []
+  m.roads = []
+  m.tracks.splice(1)
+  m.switches = []
+  const p = siding(m, m.tracks[0], 90, 1, 1, 76)
+  const q = siding(m, m.tracks[0], 282, -1, 1, 56)
+  assert.equal(m.tracks.length, 2)
+  m.tracks[0].end = 305
+  m.tracks[1].end = 282 - 59
+  assert.deepEqual(problems(m, m.tasks[0]), [])
+  const net = new Network(m)
+  const start = { rail: 'A', x: 14 }
+  const a = net.offset(start, 76 + curveEnd + 12, [p, q])
+  assert.equal(a.rail, m.tracks[1].id)
+  const b = net.offset(a, 62 + curveEnd + 4, [p, q])
+  assert.equal(b.rail, 'A')
+  assert.ok(Math.abs(b.x - 286) < 1e-6)
+  assert.ok(Math.abs(net.offset(b, -(76 + curveEnd * 2 + 74 + 4), [p, q]).x - start.x) < 1e-6)
+  assert.equal(net.trace(start, 1, [p]).stop, q)
+  for (const id of [p, q])
+    for (const x of [0, curveEnd]) assert.ok(Math.abs(project(m, { rail: id, x }).yaw) < 1e-6)
+})
+function drive(g: Shift, to: string, rail: string, x: number) {
+  const p = g.unit(to)
+  const d = g.net.pathDistance(p, { rail, x }, g.s.points)
+  assert.ok(isFinite(d), 'Route to ' + rail + ' from ' + JSON.stringify(p))
+  if (g.s.dir * d < 0) assert.equal(g.reverse(), '')
+  for (let i = 0; i < 20000; i++) {
+    const delta = g.net.pathDistance(p, { rail, x }, g.s.points) * g.s.dir
+    if (delta < 0.01) break
+    assert.ok(g.limit().distance > 0.001, 'Stopped at ' + JSON.stringify(g.limit()))
+    g.s.v = g.s.dir * Math.min(delta < 0.2 ? 0.45 : 3, delta * 60)
+    g.tick()
+  }
+  g.s.v = 0
+  assert.equal(p.rail, rail)
+  assert.ok(Math.abs(p.x - x) < 0.015, to + ' reached ' + p.x + ' instead of ' + x)
+}
+function processCar(g: Shift, id: string) {
+  const op = g.available().find((a) => a.car === id)
+  assert.ok(op)
+  g.start(op)
+  assert.ok(g.throttle(1))
+  for (let i = 0; i < 370; i++) g.tick()
+  assert.ok(!g.s.service)
+}
+test('the four hoppers can be worked in two cuts, saved mid-shift and made up in a different order', () => {
+  const m = yard(),
+    t = m.tasks[0]
+  let g = new Shift(m, t)
+  assert.equal(g.train.length, 5)
+  assert.equal(g.limit().stop, 'Road R3')
+  g.road('R3')
+  drive(g, 'H4', 'A', 91)
+  assert.match(g.points('P1'), /clear/)
+  assert.match(g.road('R3'), /Clear/)
+  drive(g, 'H3', 'A', 218)
+  g.split(3)
+  assert.deepEqual(g.train, ['D07', 'H1', 'H2'])
+  drive(g, 'H2', 'A', 148)
+  g.points('P2')
+  drive(g, 'H2', 'M', 234)
+  processCar(g, 'H2')
+  drive(g, 'H1', 'M', 234)
+  processCar(g, 'H1')
+  assert.ok(g.limit().distance < 2)
+  drive(g, 'H2', 'A', 77)
+  g.points('P2')
+  g.points('P1')
+  drive(g, 'H2', 'B', 244)
+  g.split(1)
+  drive(g, 'D07', 'A', 59)
+  g.points('P1')
+  g = new Shift(m, t, JSON.stringify(g.s))
+  assert.equal(g.s.history.length, 2)
+  assert.ok(!g.complete)
+  drive(g, 'D07', 'A', 206)
+  assert.equal(g.limit().contact, 'H3')
+  g.join()
+  drive(g, 'H4', 'A', 150)
+  g.points('P2')
+  drive(g, 'H4', 'M', 234)
+  processCar(g, 'H4')
+  drive(g, 'H3', 'M', 234)
+  processCar(g, 'H3')
+  drive(g, 'H4', 'A', 77)
+  g.points('P2')
+  g.points('P1')
+  drive(g, 'H4', 'B', 219.2)
+  g.join()
+  assert.deepEqual(g.train, ['D07', 'H3', 'H4', 'H1', 'H2'])
+  g.road('R3')
+  assert.ok(!g.complete)
+  g.split(1)
+  assert.ok(g.complete)
+  assert.equal(g.s.penalty, 0)
+})
+
+test('warehouse accepts a parked wagon, remembers a partial unload and requires the road open', () => {
+  const m = yard()
+  let g = new Shift(m, m.tasks[1])
+  g.points('P1')
+  g.road('R3')
+  drive(g, 'B17', 'B', 239.6)
+  assert.match(g.start(), /Align/)
+  drive(g, 'B17', 'B', 241)
+  g.split(1)
+  assert.match(g.start(), /unload/)
+  for (let i = 0; i < 120; i++) g.tick()
+  g = new Shift(m, m.tasks[1], JSON.stringify(g.s))
+  assert.equal(g.s.history.length, 0)
+  for (let i = 0; i < 250; i++) g.tick()
+  assert.equal(g.unit('B17').loaded, false)
+  assert.equal(g.s.history.length, 1)
+  assert.equal(g.complete, false)
+  g.road('R3')
+  assert.equal(g.complete, true)
+})
+test('timber and oil work may be interleaved, with both wagons returning as one group', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[2])
+  g.road('R3')
+  drive(g, 'T21', 'A', 209)
+  processCar(g, 'T21')
+  drive(g, 'G32', 'A', 254)
+  processCar(g, 'G32')
+  assert.equal(g.progress(g.task.goals[0]).count, 1)
+  processCar(g, 'G32')
+  drive(g, 'G32', 'A', 78)
+  g.points('P1')
+  drive(g, 'G32', 'B', 184)
+  g.road('R3')
+  assert.equal(g.complete, false)
+  g.split(1)
+  assert.equal(g.complete, true)
+  assert.deepEqual(
+    g.s.history.map((h) => h.action),
+    ['unload', 'unload', 'load'],
+  )
+})
+test('clearance follows the rear buffer across the curve. A different instruction never moves a vehicle', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[1])
+  g.road('R3')
+  const before = structuredClone(g.s.stock)
+  assert.equal(g.guidance().delta, Infinity)
+  g.points('P1')
+  const original = g.guidance().delta
+  assert.ok(original > 215)
+  g.s.command = { car: 'B17', target: 'track', id: 'B', x: 231 }
+  assert.ok(Math.abs(g.guidance().delta - original + 10) < 1e-6)
+  assert.deepEqual(g.s.stock, before)
+  g.s.command = { car: 'D07', target: 'clear', id: 'P1' }
+  assert.ok(Math.abs(g.guidance().delta - (86 - 14 + curveEnd + 6.6)) < 1e-6)
+  drive(g, 'B17', 'B', 160)
+  assert.match(g.points('P1'), /clear/)
+  drive(g, 'D07', 'B', 152)
+  assert.equal(g.guidance().flag, 'stop')
+  g.reverse()
+  assert.ok(g.guidance().delta < -75)
+  drive(g, 'B17', 'A', 79)
+  assert.equal(g.guidance().flag, 'stop')
+  assert.match(g.points('P1'), /Straight/)
+})
+test('a diesel can collect at the other end, cut behind it and run without goals', () => {
+  const m = yard(),
+    t = m.tasks[1]
+  t.goals = []
+  t.stock[0].x = 50
+  const g = new Shift(m, t)
+  assert.deepEqual(g.train, ['D07'])
+  g.reverse()
+  g.s.command = { car: 'D07', target: 'couple', id: '' }
+  assert.equal(g.guidance().delta, -12)
+  drive(g, 'D07', 'A', 38)
+  assert.match(g.join(), /Coupled/)
+  assert.deepEqual(g.train, ['B17', 'D07'])
+  g.split(1)
+  assert.deepEqual(g.train, ['D07'])
+  assert.equal(g.complete, false)
+})
+test('driver commands apply gradual brakes and the first closed crossing stops a movement', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[0])
+  g.throttle(5)
+  g.tick()
+  assert.ok(g.s.pressure > 0.9 && g.s.pressure < 1)
+  assert.equal(g.s.v, 0)
+  for (let i = 0; i < 620; i++) g.tick()
+  assert.equal(g.s.v, 0)
+  assert.equal(g.s.penalty, 40)
+  assert.equal(g.s.brake, 1)
+  assert.ok(g.limit().distance < 1e-7)
+  g.road('R3')
+  g.throttle(5)
+  for (let i = 0; i < 620; i++) g.tick()
+  assert.ok(g.s.v > 1)
+  assert.match(g.split(1), /Stop/)
+  assert.match(g.points('P1'), /Stop/)
+  g.brake(0.6)
+  for (let i = 0; i < 900; i++) g.tick()
+  assert.ok(g.stopped)
+  assert.equal(g.s.pressure, 0.6)
+})
+
+test('a final load can be requested without prescribing a site. Parked groups must fit', () => {
+  const m = yard(),
+    t = m.tasks[0]
+  for (const g of t.goals) g.work = []
+  assert.deepEqual(problems(m, t), [])
+  for (const g of t.goals) g.rail = 'M'
+  assert.ok(problems(m, t).some((e) => e.includes('49.6 m on M')))
+  m.sites = m.sites.filter((s) => s.kind !== 'grain')
+  assert.ok(problems(m, t).some((e) => e.includes('final load')))
+})
+test('a curve joining two dead ends is a continuous path with no hidden switch', () => {
+  const m = yard(),
+    t = m.tasks[1]
+  m.switches.splice(1)
+  m.tracks.splice(2)
+  m.tracks[0].end = 86
+  m.sites = m.sites.filter((s) => s.id === 'W')
+  m.roads = []
+  assert.deepEqual(problems(m, t), [])
+  const g = new Shift(m, t)
+  assert.match(g.points('P1'), /No switch/)
+  drive(g, 'B17', 'B', 241)
+  drive(g, 'B17', 'A', 26)
+})

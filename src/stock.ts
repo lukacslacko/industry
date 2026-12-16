@@ -144,7 +144,7 @@ function lampUnit(m: Model, x: number, y: number, z: number, a: number) {
   return flare
 }
 
-export function engine() {
+export function engine(id = 'D  07') {
   const links: Model[] = []
   const m = new Model(),
     wheels = chassis(m, ENGINE, true, links)
@@ -272,7 +272,7 @@ export function engine() {
     door.box(scarlet, a * 1.484, 2.065, 3.35, 0.025, 1.014, 0.893)
     door.box(iron, a * 1.509, 2.423, 3.702, 0.062, 0.047, 0.203)
     doors.push(door.finish())
-    label(m, 'D  07', a * 1.458, 2.245, 2.112, 0.696, 0.214, (a * PI) / 2, '#351e18')
+    label(m, id, a * 1.458, 2.245, 2.112, 0.696, 0.214, (a * PI) / 2, '#351e18')
   }
   m.profile(
     ivory,
@@ -372,14 +372,15 @@ function runningSteps(m: Model, length: number) {
       m.cyl(yellow, side * grabX, 1.713, z, 0.029, 2 * grabZ, 'z')
     }
 }
-export function boxcar() {
+export function boxcar(id = 'B17') {
   const links: Model[] = [],
     handwheels: Model[] = []
   const m = new Model(),
     wheels = chassis(m, WAGON, false, links)
   m.box(0x865238, 0, 1.334, 0, 2.933, 0.109, 11.17)
   const door = slider(m, -1)
-  slider(m, 1)
+  const otherDoor = slider(m, 1)
+  const crates = child(m)
   for (const a of [-1, 1]) {
     m.box(boxPaint, 0, 2.543, a * 5.543, 2.876, 2.438, 0.102)
     m.box(rust, 0, 3.83, a * 5.55, 2.42, 0.222, 0.11)
@@ -390,11 +391,12 @@ export function boxcar() {
       for (let j = 0; j < 5; j++) m.box(rust, a * 1.478, 2.536, k * (1.506 + j * 1.013), 0.081, 2.467, 0.092)
     }
     for (const h of [1.36, 3.766]) m.box(0x673223, a * 1.495, h, 0, 0.122, 0.114, 11.186)
-    label(m, 'B17', a * 1.563, 2.965, 4.541, 1.269, 0.514, (a * PI) / 2, '#673125')
+    label(m, id, a * 1.563, 2.965, 4.541, 1.269, 0.514, (a * PI) / 2, '#673125')
     label(m, '21 55   150  0417-8', a * 1.559, 1.74, 4.541, 1.69, 0.193, (a * PI) / 2, '#673125')
     fitHandbrake(m, a, handwheels)
     for (const j of [-1, 1])
-      for (let k = 0; k < 2; k++) if (a < 0 || j < 0 || k > 0) crate(m, a * 0.649, 1.394, j * (2.281 + k * 1.234))
+      for (let k = 0; k < 2; k++)
+        if (a < 0 || j < 0 || k > 0) crate(crates, a * 0.649, 1.394, j * (2.281 + k * 1.234))
   }
   const arch = [
     [-1.54, 0],
@@ -408,9 +410,18 @@ export function boxcar() {
   ]
   m.profile(0x999ea4, arch, 0, 3.783, 0, 11.357)
   for (let i = -5; i <= 5; i++) m.profile(0x727982, arch, 0, 3.801, i * 1.125, 0.045)
-  return { m: m.finish(), wheels, door, handwheels, link: links[0], tail: links[1] }
+  return {
+    m: m.finish(),
+    wheels,
+    door,
+    otherDoor,
+    crates: crates.finish(),
+    handwheels,
+    link: links[0],
+    tail: links[1],
+  }
 }
-export function tanker() {
+export function tanker(id = 'T21') {
   const m = new Model()
   const links: Model[] = []
   const wheels = chassis(m, WAGON, false, links),
@@ -436,7 +447,7 @@ export function tanker() {
     m.cyl(steel, a * 1.34, 1.415, 1, 0.105, 0.562, 'x')
     m.cyl(iron, a * 1.615, 1.415, 1, 0.158, 0.091, 'x')
     m.cyl(yellow, a * 1.667, 1.415, 1, 0.108, 0.038, 'x')
-    label(m, 'T21', a * 1.325, 2.63, 1.882, 0.87, 0.373, (a * PI) / 2, '#4a4841')
+    label(m, id, a * 1.325, 2.63, 1.882, 0.87, 0.373, (a * PI) / 2, '#4a4841')
   }
   m.box(iron, 0, 3.973, 0, 1.389, 0.091, 2.049)
   m.cyl(0xa88e6c, 0, 4.088, 0, 0.392, 0.177)

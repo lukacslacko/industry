@@ -10,7 +10,7 @@ const blue = 0x087ea4,
   navy = 0x154767,
   ochre = 0xf29319
 
-export function grainHopper() {
+export function grainHopper(id = 'H43') {
   const m = new Model(),
     links: Model[] = [],
     handwheels: Model[] = []
@@ -38,7 +38,7 @@ export function grainHopper() {
       m.cyl(yellow, a * 1.29, 1.911, dz * 5.45, 0.034, 1.25)
     }
     m.cyl(yellow, 0, 2.49, a * 5.45, 0.034, 2.58, 'x')
-    label(m, 'H43', a * 1.409, 2.724, -1.815, 0.98, 0.46, (a * PI) / 2, '#124360')
+    label(m, id, a * 1.409, 2.724, -1.815, 0.98, 0.46, (a * PI) / 2, '#124360')
     for (let i = 0; i < 3; i++) m.box(ivory, a * 1.399, 2.71 - i * 0.102, -4.225, 0.021, 0.045, 0.712 - i * 0.145)
     fitHandbrake(m, a, handwheels)
     m.cyl(steel, a * 0.345, 2.9, -5.209, 0.033, 3.17)

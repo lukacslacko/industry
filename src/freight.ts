@@ -118,7 +118,7 @@ function timber(m: Model, x: number, y: number, z: number, logs: boolean) {
   return pile.finish()
 }
 
-export function timberWagon() {
+export function timberWagon(id = 'G32') {
   const m = new Model(),
     links: Model[] = [],
     handwheels: Model[] = []
@@ -132,7 +132,7 @@ export function timberWagon() {
       m.box(green, a * 1.303, 2.041, z, 0.137, 2.313, 0.159)
       m.box(yellow, a * 1.303, 3.185, z, 0.143, 0.11, 0.165)
     }
-    label(m, 'G32', a * 1.456, 1.29, 3.052, 1.272, 0.412, (a * PI) / 2, '#123e35')
+    label(m, id, a * 1.456, 1.29, 3.052, 1.272, 0.412, (a * PI) / 2, '#123e35')
     fitHandbrake(m, a, handwheels)
   }
   return {

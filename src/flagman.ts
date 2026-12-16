@@ -43,10 +43,8 @@ function sleeve(parent: T.Group, name: string) {
   }
 }
 
-export function flagman(scene: T.Scene) {
+export function signaller(scene: T.Scene) {
   const m = child(scene)
-  const driver = child(scene)
-  const figure = worker(driver, 0, -0.84, 0, false)
   const navy = 0x243954
   const legs = [-1, 1].map((a) => {
     const leg = child(m, a * 0.102, 0.819, 0)
@@ -83,6 +81,100 @@ export function flagman(scene: T.Scene) {
   coat.rotation.order = 'YXZ'
   coat.finish()
   m.finish()
+  return (poseState: {
+    pos: T.Vector3
+    visible: boolean
+    sign?: import('./sim').Flag
+    elapsed: number
+    side: number
+    end: number
+    climb: number
+    yaw: number
+    facing: number
+    walking?: boolean
+    working?: number
+    watch?: boolean
+  }) => {
+    const { pos, visible, sign, elapsed, side, end, climb, yaw, facing: look, walking, working, watch } = poseState
+    m.visible = visible
+    if (!visible) return
+    flag.visible = !!sign
+    coat.position.x = climb * 0.08
+    const stride = walking ? Math.sin(elapsed * 9) : 0
+    m.position.copy(pos).setY(-0.128 + (stepY + 0.128) * climb)
+    const shoulder = (x: number) => v(x, 0.49, 0).applyQuaternion(coat.quaternion).add(coat.position)
+    head.rotation.x = watch ? -0.2 : working ? -0.42 : 0
+    if (climb || flag.visible) {
+      // +X is the clear side. Turn the whole stance toward the work.
+      // At the midpoint the hands exchange roles at the crossbar.
+      const turn = climb ? -Math.cos(look) * end : -end
+      const facing = turn < 0 ? -1 : 1
+      const amount = T.MathUtils.smoothstep(Math.abs(turn), 0, 0.98)
+      const twist = facing * amount
+      m.scale.set(side, 1, end)
+      m.rotation.y = yaw
+      coat.rotation.set(0, PI / 2 + 1.42 * twist, 0)
+      head.rotation.y = 0.155 * twist
+      legs.forEach((leg, i) => {
+        leg.position.set((i ? 1 : -1) * 0.079 * twist, 0.819, (i ? -1 : 1) * (0.112 - amount * 0.039))
+        leg.rotation.set(climb < 1 && i === 1 ? -0.45 * Math.sin(climb * PI) : 0, PI / 2 + 1.19 * twist, 0, 'YXZ')
+      })
+      // Work in the turning torso's lateral and forward directions.
+      // Both gloves meet in front of the jacket at the middle of the turn.
+      const angle = 1.42 * amount
+      const out = v(Math.sin(angle), 0, facing * Math.cos(angle))
+      const front = v(-Math.cos(angle), 0, facing * Math.sin(angle))
+      const hold = climb
+        ? v(grabX - stepX - (1 - climb) * 0.52, 1.14 + (1 - climb) * 0.41, grabZ * twist)
+        : v(-0.3, 0.693, 0.09 * facing)
+      const inside = shoulder(facing * 0.246)
+      const bend = (side: number) => v(-0.36, -1, side * facing * 0.8)
+      grip(inside, hold, bend(-1))
+      const pose = sign ? flagPose(sign, elapsed) : { x: 0.15, y: -0.625, tilt: 0 }
+      const outside = shoulder(-facing * 0.246)
+      // Solve the gesture in front of the free shoulder. A positive
+      // forward reach keeps the elbow plane stable over a whole circle.
+      const free = T.MathUtils.smoothstep(amount, 0, 0.87)
+      const forward = flag.visible ? 0.37 : 0.14
+      const height = pose.y
+      const wrist = v(0, 1.316 + height, 0)
+        .addScaledVector(out, 0.319 + pose.x * 0.49)
+        .addScaledVector(front, forward)
+      const pole = out.clone().multiplyScalar(0.19).addScaledVector(up, -forward).addScaledVector(front, height)
+      if (free < 1) {
+        wrist.lerp(v(0, hold.y, 0).addScaledVector(front, stepX - grabX + (1 - climb) * 0.52), 1 - free)
+        pole.lerp(bend(1), 1 - free)
+      }
+      flag.position.copy(signal(outside, wrist, pole))
+      flag.scale.x = 0.78 * (0.06 + 0.94 * free)
+      flag.rotation.set(0, -0.54 * twist, pose.tilt * 0.32 * amount, 'YXZ')
+    } else {
+      m.scale.set(1, 1, 1)
+      m.rotation.y = yaw
+      head.rotation.y = 0
+      coat.rotation.set(working ? -0.41 : 0, 0, 0)
+      legs.forEach((leg, i) => {
+        leg.position.set(i ? 0.102 : -0.102, 0.819, 0)
+        leg.rotation.set((i ? -1 : 1) * stride * 0.49, 0, 0)
+      })
+      const reachDown = working ? 0.57 + Math.sin(working * 11) * 0.043 : 0
+      for (const sign of [-1, 1]) {
+        const joint = shoulder(sign * 0.248)
+        const wrist = v(
+          sign * 0.306,
+          0.692 + 0.05 * stride ** 2 + reachDown * 0.53,
+          -0.06 - sign * stride * 0.235 - reachDown,
+        )
+        ;(sign > 0 ? grip : signal)(joint, wrist, v(sign * 0.43, -0.5, 1))
+      }
+    }
+  }
+}
+
+export function flagman(scene: T.Scene) {
+  const body = signaller(scene)
+  const driver = child(scene)
+  const figure = worker(driver, 0, -0.84, 0, false)
   return (s: Sim, crew: Crew, external: boolean, p?: Player) => {
     const wagon = crew.person.stepCar,
       fromWorker = s.signalling || crew.manual
@@ -107,85 +199,26 @@ export function flagman(scene: T.Scene) {
         figure.rotation.y = PI / 2
       }
     }
-    const onStep = !crew.deployed
-    m.visible = external || !fromWorker
-    if (!m.visible) return
-    flag.visible = crew.showingFlag(s)
-    const f = crew.person
-    const { end } = f.corner
-    const climb = onStep ? 1 : crew.climb
-    coat.position.x = climb * 0.08
-    // On foot either flank is reachable, independent of the last step.
+    const onStep = !crew.deployed,
+      f = crew.person,
+      climb = onStep ? 1 : crew.climb
     const side = climb
       ? f.corner.side
       : Math.sign(f.pos.clone().sub(f.wagon.position).applyAxisAngle(up, -f.wagon.rotation.y).x) || f.corner.side
-    const stride = crew.walking ? Math.sin(s.elapsed * 9) : 0
-    m.position.copy(onStep ? f.stepPoint() : f.pos).setY(-0.128 + (stepY + 0.128) * climb)
-    const shoulder = (x: number) => v(x, 0.49, 0).applyQuaternion(coat.quaternion).add(coat.position)
-    head.rotation.x = onStep && riding(s) ? -0.2 : crew.working ? -0.42 : 0
-    if (climb || flag.visible) {
-      // +X is the clear side. Turn the whole stance toward the work.
-      // At the midpoint the hands exchange roles at the crossbar.
-      const turn = climb ? -Math.cos(crew.facing) * end : -end
-      const facing = turn < 0 ? -1 : 1
-      const amount = T.MathUtils.smoothstep(Math.abs(turn), 0, 0.98)
-      const twist = facing * amount
-      m.scale.set(side, 1, end)
-      m.rotation.y = climb ? wagon.rotation.y : f.wagon.rotation.y
-      coat.rotation.set(0, PI / 2 + 1.42 * twist, 0)
-      head.rotation.y = 0.155 * twist
-      legs.forEach((leg, i) => {
-        leg.position.set((i ? 1 : -1) * 0.079 * twist, 0.819, (i ? -1 : 1) * (0.112 - amount * 0.039))
-        leg.rotation.set(climb < 1 && i === 1 ? -0.45 * Math.sin(climb * PI) : 0, PI / 2 + 1.19 * twist, 0, 'YXZ')
-      })
-      // Work in the turning torso's lateral and forward directions.
-      // Both gloves meet in front of the jacket at the middle of the turn.
-      const angle = 1.42 * amount
-      const out = v(Math.sin(angle), 0, facing * Math.cos(angle))
-      const front = v(-Math.cos(angle), 0, facing * Math.sin(angle))
-      const hold = climb
-        ? v(grabX - stepX - (1 - climb) * 0.52, 1.14 + (1 - climb) * 0.41, grabZ * twist)
-        : v(-0.3, 0.693, 0.09 * facing)
-      const inside = shoulder(facing * 0.246)
-      const bend = (side: number) => v(-0.36, -1, side * facing * 0.8)
-      grip(inside, hold, bend(-1))
-      const pose = flag.visible ? flagPose(indication(s), s.elapsed) : { x: 0.15, y: -0.625, tilt: 0 }
-      const outside = shoulder(-facing * 0.246)
-      // Solve the gesture in front of the free shoulder. A positive
-      // forward reach keeps the elbow plane stable over a whole circle.
-      const free = T.MathUtils.smoothstep(amount, 0, 0.87)
-      const forward = flag.visible ? 0.37 : 0.14
-      const height = pose.y
-      const wrist = v(0, 1.316 + height, 0)
-        .addScaledVector(out, 0.319 + pose.x * 0.49)
-        .addScaledVector(front, forward)
-      const pole = out.clone().multiplyScalar(0.19).addScaledVector(up, -forward).addScaledVector(front, height)
-      if (free < 1) {
-        wrist.lerp(v(0, hold.y, 0).addScaledVector(front, stepX - grabX + (1 - climb) * 0.52), 1 - free)
-        pole.lerp(bend(1), 1 - free)
-      }
-      flag.position.copy(signal(outside, wrist, pole))
-      flag.scale.x = 0.78 * (0.06 + 0.94 * free)
-      flag.rotation.set(0, -0.54 * twist, pose.tilt * 0.32 * amount, 'YXZ')
-    } else {
-      m.scale.set(1, 1, 1)
-      m.rotation.y = f.yaw
-      head.rotation.y = 0
-      coat.rotation.set(crew.working ? -0.41 : 0, 0, 0)
-      legs.forEach((leg, i) => {
-        leg.position.set(i ? 0.102 : -0.102, 0.819, 0)
-        leg.rotation.set((i ? -1 : 1) * stride * 0.49, 0, 0)
-      })
-      const reachDown = crew.working ? 0.57 + Math.sin(crew.working * 11) * 0.043 : 0
-      for (const sign of [-1, 1]) {
-        const joint = shoulder(sign * 0.248)
-        const wrist = v(
-          sign * 0.306,
-          0.692 + 0.05 * stride ** 2 + reachDown * 0.53,
-          -0.06 - sign * stride * 0.235 - reachDown,
-        )
-        ;(sign > 0 ? grip : signal)(joint, wrist, v(sign * 0.43, -0.5, 1))
-      }
-    }
+    const sign = crew.showingFlag(s) ? indication(s) : undefined
+    body({
+      pos: onStep ? f.stepPoint() : f.pos,
+      visible: external || !fromWorker,
+      sign,
+      elapsed: s.elapsed,
+      side,
+      end: f.corner.end,
+      climb,
+      yaw: climb ? wagon.rotation.y : sign ? f.wagon.rotation.y : f.yaw,
+      facing: crew.facing,
+      walking: crew.walking,
+      working: crew.working,
+      watch: onStep && riding(s),
+    })
   }
 }

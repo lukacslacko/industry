@@ -5,7 +5,7 @@ import { worker } from './worker'
 import { crate } from './stock'
 import { gateZ, mainHeld, railGreen, roadZ, cabinetZ, cabinetX, Sim, DOCK, track, clamp } from './sim'
 
-function vehicle(type: number) {
+export function vehicle(type: number) {
   const bus = type === 0,
     truck = type === 1
   const body = bus ? 0x1479b5 : truck ? 0x228477 : 0xd74b22

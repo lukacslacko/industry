@@ -1,0 +1,106 @@
+import { sites, vehicles, get, allParts, type Layout } from './layout'
+
+// Validate the whole document before replacing an open yard. Geometry and
+// incomplete orders are editable drafts. Bad references aren't.
+function check(ok: unknown, message: string): asserts ok {
+  if (!ok) throw Error(message)
+}
+function name(x: unknown) {
+  return typeof x === 'string' && x.trim().length > 0 && x.length <= 60
+}
+function id(x: unknown) {
+  return typeof x === 'string' && /^[\p{L}\d][\p{L}\d_-]{0,9}$/u.test(x)
+}
+function number(x: number) {
+  return Number.isFinite(x) && Math.abs(x) <= 1000
+}
+function list(a: unknown, n: number) {
+  check(
+    Array.isArray(a) &&
+      a.length <= n &&
+      a.every((item) => item && typeof item === 'object' && !Array.isArray(item)),
+    'Invalid list. Maximum ' + n + ' entries.',
+  )
+}
+function unique(ids: string[]) {
+  check(
+    ids.every(id) && new Set(ids).size === ids.length,
+    'Use distinct IDs of 1–10 letters or digits. Dashes and underscores are allowed after the first character.',
+  )
+}
+export function readLayout(data: string): Layout {
+  check(data.length < 1_000_000, 'Choose a yard JSON under 1 MB.')
+  const m: Layout = JSON.parse(data)
+  check(m?.version === 1 && name(m.name), 'Expected a version 1 yard with a name.')
+  list(m.tracks, 40)
+  list(m.switches, 48)
+  list(m.roads, 64)
+  list(m.sites, 40)
+  list(m.tasks, 32)
+  check(m.tasks.length, 'Include at least one task.')
+  unique(allParts(m).map((t) => t.id))
+  let total = 0
+  for (const r of m.tracks) {
+    check(
+      [r.start, r.end, r.y].every(number) && r.end > r.start,
+      'Invalid track ' + r.id + '. Use metres between −1000 and 1000.',
+    )
+    total += r.end - r.start
+  }
+  check(total < 6000, 'Keep the total straight track under 6 km.')
+  for (const p of m.switches) {
+    get(m.tracks, p.from)
+    get(m.tracks, p.to)
+    check(p.from !== p.to && number(p.at) && [1, -1].includes(p.dir), 'Invalid switch ' + p.id + '.')
+  }
+  for (const r of m.roads) check([r.x, r.y, r.x2, r.y2].every(number), 'Invalid road ' + r.id + '.')
+  for (const s of m.sites) {
+    get(m.tracks, s.rail)
+    check(
+      number(s.x) && [1, -1].includes(s.side) && typeof s.kind === 'string' && Object.hasOwn(sites, s.kind),
+      'Invalid site ' + s.id + '.',
+    )
+  }
+  for (const t of m.tasks) {
+    check(name(t.name), 'Give the task a name of up to 60 characters.')
+    list(t.stock, 32)
+    list(t.goals, 32)
+    unique(t.stock.map((c) => c.id))
+    unique(t.goals.map((c) => c.car))
+    for (const c of t.stock) {
+      get(m.tracks, c.rail)
+      check(
+        number(c.x) &&
+          typeof c.loaded === 'boolean' &&
+          typeof c.kind === 'string' &&
+          Object.hasOwn(vehicles, c.kind) &&
+          !(c.kind === 'diesel' && c.loaded),
+        'Invalid vehicle ' + c.id + '.',
+      )
+    }
+    for (const g of t.goals) {
+      get(t.stock, g.car)
+      if (g.rail !== undefined) get(m.tracks, g.rail)
+      check(
+        (g.x === undefined || (g.rail && number(g.x))) &&
+          (g.group === undefined || id(g.group)) &&
+          (g.loaded === undefined || typeof g.loaded === 'boolean'),
+        'Invalid final state for ' + g.car + '.',
+      )
+      list(g.work, 32)
+      for (const op of g.work) {
+        get(m.sites, op.site)
+        check(['load', 'unload'].includes(op.action), 'Expected load or unload at ' + op.site + '.')
+      }
+    }
+  }
+  return m
+}
+export const output = (m: Layout) => JSON.stringify(m, null, 2) + '\n'
+export const storageKey = 'industry/yard/v1'
+export const saveId = (m: Layout, n: number) => {
+  const source = JSON.stringify([m.tracks, m.switches, m.roads, m.sites, m.tasks[n]])
+  let hash = 2166136261
+  for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
+  return storageKey + '/shift/' + (hash >>> 0).toString(36)
+}

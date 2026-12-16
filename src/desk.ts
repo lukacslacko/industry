@@ -213,7 +213,12 @@ export function desk(engine: Model) {
   return {
     targets,
     keys,
-    update(s: Sim) {
+    update(
+      s: Pick<
+        Sim,
+        'parked' | 'battery' | 'starter' | 'running' | 'power' | 'brake' | 'dir' | 'v' | 'air' | 'pressure'
+      > & { job?: string },
+    ) {
       wheel.rotation.z += Math.max(-0.45, Math.min(0.45, (s.parked ? 7.8 : 0) - wheel.rotation.z))
       status[0].setHex(s.battery ? 0xfff5ae : 0x70634f)
       status[1].setHex(s.starter ? 0xffaa14 : s.running ? 0x45ea87 : 0x7a2c21)

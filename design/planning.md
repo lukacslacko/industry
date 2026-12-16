@@ -2,6 +2,8 @@
 
 [Station expansion](https://github.com/lukacslacko/industry/issues/29) · [Preset yards](https://github.com/lukacslacko/industry/issues/30) · [Yard designer](https://github.com/lukacslacko/industry/issues/31) · [Free-form plots](https://github.com/lukacslacko/industry/issues/32)
 
+The [playable editor](yards.md) supports independent yards, task sets and free shunting. The following storyboards describe expansion of the numbered station, reusable yard templates and free-form plots as future work.
+
 The first shift uses the [prepared station and two customers](shift.md). The proposed planner opens a copy of that district between shifts. Start with station extensions and complete yards on a grid. Keep the two more flexible options for later. All three should produce districts that the same driver, dispatcher and local crews can work.
 
 ## Extend the station · 29–32

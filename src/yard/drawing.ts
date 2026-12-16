@@ -1,0 +1,246 @@
+import { curveEnd } from '../track'
+import {
+  project,
+  footprint,
+  ends,
+  get,
+  size,
+  intersections,
+  type Unit,
+  type Layout,
+  type Point,
+  type Task,
+  type Facility,
+} from './layout'
+import type { Shift } from './shift'
+export const esc = (v: unknown) =>
+  String(v)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+export const paint = { diesel: '#ce4129', hopper: '#18779c', box: '#a6472e', flat: '#207563', tank: '#cc8922' }
+export const siteColor = {
+  grain: '#d58b24',
+  warehouse: '#ac5238',
+  timber: '#33785f',
+  oil: '#28728a',
+  platform: '#5c6d6a',
+}
+export function bounds(m: Layout) {
+  const xs = m.tracks.flatMap((t) => [t.start, t.end]).concat(m.roads.flatMap((r) => [r.x, r.x2]))
+  const ys = m.tracks.map((t) => t.y).concat(m.roads.flatMap((r) => [r.y, r.y2]))
+  if (!xs.length) return { x: 120, y: 0, w: 280, h: 126 }
+  const a = Math.min(...xs),
+    b = Math.max(...xs),
+    c = Math.min(...ys),
+    d = Math.max(...ys)
+  return { x: (a + b) / 2, y: (c + d) / 2, w: Math.max(105, b - a + 37), h: Math.max(70, d - c + 46) }
+}
+export function fit(m: Layout) {
+  const { x, y, w, h } = bounds(m)
+  return [x - w / 2, y - h / 2, w, h].join(' ')
+}
+// The live panel follows rail extents, so long access roads do not shrink the train.
+export function railFrame(m: Layout) {
+  const lo = Math.min(...m.tracks.map((t) => t.start)) - 18,
+    hi = Math.max(...m.tracks.map((t) => t.end)) + 12
+  const top = Math.min(...m.tracks.map((t) => t.y)) - 17,
+    bottom = Math.max(...m.tracks.map((t) => t.y)) + 17
+  return [lo, top, hi - lo, bottom - top].join(' ')
+}
+function tag(text: string, x: number, y: number, color = '#183c40', h = 6.1) {
+  const w = Math.max(8, text.length * h * 0.42 + 3)
+  return (
+    '<g transform="translate(' +
+    x +
+    ' ' +
+    y +
+    ')"><rect x="' +
+    -w / 2 +
+    '" y="' +
+    -h / 2 +
+    '" width="' +
+    w +
+    '" height="' +
+    h +
+    '" rx="1.3" fill="' +
+    color +
+    '"/><text font-size="' +
+    h * 0.6 +
+    '" fill="white" y=".34em">' +
+    esc(text) +
+    '</text></g>'
+  )
+}
+export function vehicle(m: Layout, u: Unit, selected = false) {
+  const p = project(m, u),
+    w = size(u)
+  const cargo =
+    u.kind === 'diesel'
+      ? '<rect x=".8" y="-1.78" width="3" height="3.56" rx=".3" fill="#fff6d8"/><path d="M-4 -1.5v3m1-3v3" stroke="#fef8e5" stroke-width=".5"/>'
+      : u.loaded
+        ? '<path d="M-4 -1h8v2h-8z" fill="#ffce65"/>'
+        : '<path d="M-4 0h8" stroke="white" stroke-width=".4" stroke-dasharray="1 .5"/>'
+  return (
+    '<g data-unit="' +
+    u.id +
+    '" transform="translate(' +
+    p.x +
+    ' ' +
+    p.y +
+    ') rotate(' +
+    (-p.yaw * 180) / Math.PI +
+    ')">' +
+    (selected ? '<rect x="-6.6" y="-3.1" width="13.2" height="6.2" rx="1.2" fill="#ffca37"/>' : '') +
+    '<rect x="' +
+    (-w / 2 + 0.2) +
+    '" y="-2.1" width="' +
+    (w - 0.4) +
+    '" height="4.2" rx=".78" fill="' +
+    paint[u.kind] +
+    '" stroke="#172f34" stroke-width=".36"/>' +
+    cargo +
+    tag(u.id, 0, 5.65, selected ? '#a83d1f' : '#28464a', 5.1) +
+    '</g>'
+  )
+}
+export function way(path: string, active = false) {
+  return (
+    '<path d="' +
+    path +
+    '" fill="none" stroke="' +
+    (active ? '#71cb99' : '#d1c9b4') +
+    '" stroke-width="4.25"/><path d="' +
+    path +
+    '" fill="none" stroke="#98856f" stroke-dasharray=".48 .96" stroke-width="3.3"/><path d="' +
+    path +
+    '" stroke="' +
+    (active ? '#076b49' : '#3b4c51') +
+    '" fill="none" stroke-width="2.17"/><path d="' +
+    path +
+    '" stroke="' +
+    (active ? '#9ae3a4' : '#dad4bf') +
+    '" fill="none" stroke-width="1.07"/><path d="' +
+    path +
+    '" fill="none" stroke="transparent" stroke-width="6"/>'
+  )
+}
+export function curve(x: number, y: number, dx: number, dy: number) {
+  return 'M' + x + ' ' + y + 'c' + [dx * 0.42, 0, dx * 0.58, dy, dx, dy].join(' ')
+}
+function sign(kind: Facility) {
+  switch (kind) {
+    case 'grain':
+      return '<g fill="#fbf0c7" stroke="#77462d" stroke-width=".3"><circle cx="-5" cy="0" r="2.3"/><circle cx="0" cy="0" r="2.3"/><circle cx="5" cy="0" r="2.3"/></g>'
+    case 'oil':
+      return '<g fill="#e1f1ef"><circle cx="-4.3" r="3.5"/><circle cx="4.3" r="3.5"/></g>'
+    case 'platform':
+      return '<path stroke="#fff3c9" stroke-width=".6" d="M-16 1.8h32M-16 -1.8h32"/>'
+    case 'warehouse':
+      return '<path fill="none" stroke="#f1b283" stroke-width=".8" d="M-8 4v-8m3 8v-8m3 8v-8m3 8v-8m3 8v-8m3 8v-8"/>'
+    case 'timber':
+      return '<path stroke="#fbbb66" stroke-width="1.5" d="M-8 0h16m-16 2.5h16M-8 -2.5h16"/>'
+  }
+}
+export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift) {
+  let rails = '',
+    top = '',
+    yards = '',
+    roads = '',
+    stock = ''
+  const group = (id: string, inner: string) =>
+    '<g data-piece="' + id + '" ' + (chosen === id ? 'class="picked"' : '') + '>' + inner + '</g>'
+  for (const r of m.roads) {
+    const d = 'M' + r.x + ' ' + r.y + 'L' + r.x2 + ' ' + r.y2
+    roads += group(
+      r.id,
+      '<path d="' +
+        d +
+        '" stroke="#858e89" stroke-width="7"/><path d="' +
+        d +
+        '" stroke="#fff4cc" stroke-width=".47" stroke-dasharray="3.4 2"/>',
+    )
+  }
+  for (const r of m.tracks) {
+    rails += group(r.id, way('M' + r.start + ' ' + r.y + 'H' + r.end))
+    top += group(r.id, tag(r.id, r.start - 6, r.y))
+    for (const x of [r.start, r.end]) {
+      if (!m.switches.some((p) => ends(m, p).some((n) => n.rail === r && x === n.x && n.stub)))
+        rails += group(r.id, '<path d="M' + x + ' ' + (r.y - 2.3) + 'v4.6" stroke="#bc432d" stroke-width="1.4"/>')
+    }
+  }
+  for (const p of m.switches) {
+    const [a, b] = ends(m, p)
+    const path = Array.from({ length: 31 }, (_, i) => {
+      const pt = project(m, { rail: p.id, x: (i * curveEnd) / 30 })
+      return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
+    }).join('')
+    const set = g?.s.points.includes(p.id)
+    rails += group(p.id, way(path, set))
+    for (const n of [a, b])
+      if (!n.stub) {
+        const side = n.rail.y < (n === a ? b : a).rail.y ? -1 : 1
+        top += group(
+          p.id,
+          '<circle cx="' +
+            n.x +
+            '" cy="' +
+            n.rail.y +
+            '" r="1.36" stroke="#ffda6a" stroke-width=".59" fill="' +
+            (set ? '#087950' : '#213e41') +
+            '"/>' +
+            tag(p.id + (g ? (set ? ' ↗' : ' ┃') : ''), n.x, n.rail.y + side * 6, set ? '#12714e' : '#805529'),
+        )
+      }
+  }
+  for (const s of m.sites) {
+    const p = footprint(m, s)
+    yards += group(
+      s.id,
+      '<g transform="translate(' +
+        p.x +
+        ' ' +
+        p.y +
+        ')"><rect x="' +
+        -p.w / 2 +
+        '" y="' +
+        -p.h / 2 +
+        '" width="' +
+        p.w +
+        '" height="' +
+        p.h +
+        '" rx="1" stroke="white" stroke-width=".5" fill="' +
+        siteColor[s.kind] +
+        '"/>' +
+        sign(s.kind) +
+        tag(s.id, 0, 0, '#213d3f', 5.3) +
+        '</g><path stroke="#db8521" stroke-width=".83" d="M' +
+        s.x +
+        ' ' +
+        (get(m.tracks, s.rail).y - 2.7) +
+        'v5.4"/>',
+    )
+  }
+  for (const p of intersections(m))
+    top += group(
+      p.id,
+      tag(p.id, p.x, get(m.tracks, p.rail).y - 6, g?.s.closed.includes(p.id) ? '#167e4b' : '#b33d27', 5.6),
+    )
+  for (const c of g?.s.stock ?? task.stock) stock += vehicle(m, c, c.id === unit)
+  let target = ''
+  if (g) {
+    const a = g.s.command
+    const t = a.target === 'site' ? get(m.sites, a.id) : a.target === 'track' ? { rail: a.id, x: a.x! } : undefined
+    if (t)
+      target =
+        '<path pointer-events="none" fill="#ffcc3e" stroke="#294044" stroke-width=".58" d="M' +
+        t.x +
+        ' ' +
+        (get(m.tracks, t.rail).y - 2.9) +
+        'l-3 -4h1.65v-3h2.7v3h1.65z"/>'
+  }
+  return roads + yards + rails + top + stock + target
+}
+export const pathLine = (a: Point, b: Point) => 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y

@@ -1,0 +1,707 @@
+.yards {
+  --paper: #fbf8e9;
+  --line: #d9d8c7;
+  --ink: #173537;
+  --sea: #176757;
+  --pale: #e0ebe0;
+  --pad: 18px;
+  font:
+    14px/1.4 'Helvetica Neue',
+    Arial,
+    sans-serif;
+  color: var(--ink);
+  background: #e9eddb;
+}
+#editor,
+#openShift,
+#drawing,
+#driving,
+.yards aside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+#editor,
+#openShift {
+  height: 100dvh;
+  overflow: hidden;
+}
+.yards button {
+  font-weight: 630;
+  padding: 8px 11px;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: background-color 0.12s;
+}
+.yards button:not(:disabled):hover {
+  background: #dfe6d9;
+  color: var(--ink);
+}
+.yards button:disabled {
+  opacity: 0.46;
+}
+.yards button:focus-visible {
+  outline-color: #b28332;
+  outline-offset: 0;
+}
+.yards input,
+.yards select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #b9c4b8;
+  border-radius: 5px;
+  padding: 8px;
+  color: var(--ink);
+  background: #fffef7;
+  font:
+    500 14px/1.32 'Helvetica Neue',
+    Arial,
+    sans-serif;
+  margin-top: 4px;
+  min-height: 36px;
+}
+.yards input:focus,
+.yards select:focus {
+  outline: 2px solid var(--sea);
+  outline-offset: -1px;
+}
+.yards input {
+  user-select: text;
+}
+.yards label {
+  display: block;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 12px;
+  color: #48605b;
+  margin: 0 0 12px;
+}
+.yardTop,
+#toolbar,
+.mapTools,
+#strip,
+.controls,
+.op,
+.pair,
+.item,
+.tabs,
+#cameraButtons,
+#readout,
+#throttle,
+.reading,
+.cut,
+.routes {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.yardTop {
+  min-height: 62px;
+  flex: none;
+  background: #112e31;
+  color: var(--paper);
+  padding: 9px 16px;
+  box-shadow: 0 1px 6px #2d392732;
+  position: relative;
+  z-index: 2;
+}
+.yardTop button {
+  background: #ffffff10;
+}
+.yardTop .name {
+  margin-left: 8px;
+  min-width: 0;
+}
+.yardTop .name strong,
+.yardTop .name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yardTop .name strong {
+  font-size: 16px;
+}
+.yardTop small,
+.brand svg {
+  color: #ffcf60;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  white-space: nowrap;
+  font-size: 17px;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+  margin: 0 12px;
+}
+#yardName {
+  width: min(29vw, 365px);
+  background: #ffffff0c;
+  color: var(--paper);
+  margin: 0;
+  border: 1px solid #ffffff30;
+  font-weight: 550;
+}
+#yardName:focus {
+  outline-color: var(--gold);
+}
+.stretch {
+  flex: 1;
+}
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(306px, 24vw, 380px);
+  flex: 1;
+  min-height: 0;
+}
+.yards aside {
+  background: var(--paper);
+  border-left: 1px solid #bbbda9;
+}
+#toolbar,
+.tabs {
+  background: var(--paper);
+  padding: 10px 13px;
+  min-height: 63px;
+  overflow-x: auto;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+#toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#toolbar svg {
+  width: 20px;
+  height: 20px;
+}
+#toolbar button.active,
+.tabs button.active,
+#cameraButtons button.active {
+  background: #1a534b;
+  color: #fffdf2;
+}
+#toolbar .active svg {
+  color: var(--gold);
+}
+.tabs button {
+  flex: 1;
+}
+#inspector,
+#crewPanel {
+  padding: var(--pad);
+  overflow: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  flex: 1;
+}
+#launch {
+  border-top: 1px solid var(--line);
+  padding: 15px var(--pad);
+  box-shadow: 0 -6px 15px #3b4f3d09;
+}
+#launch small {
+  display: block;
+  letter-spacing: 0.025em;
+  text-transform: none;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.yards button.gold {
+  background: var(--gold);
+  color: #132d30;
+  padding: 12px 17px;
+  font-weight: 700;
+}
+.yards button.gold:not(:disabled):hover {
+  background: #edb638;
+}
+#launch button,
+#record button,
+#ops button,
+#stock button.gold {
+  width: 100%;
+}
+.yards h2 {
+  margin: 2px 0 14px;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.yards h3 {
+  color: #405d56;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  margin: 18px 0 8px;
+}
+.yards p {
+  color: #475e57;
+  margin: 9px 0 16px;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.yards p.error {
+  color: #97311d;
+  padding: 0;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.yards hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+}
+.yards .pale,
+.controls button {
+  background: var(--pale);
+}
+.yards button.remove {
+  color: #a13725;
+  margin-top: 7px;
+}
+.yards button.back {
+  padding: 6px 0;
+  margin-bottom: 7px;
+  color: var(--sea);
+}
+.yards .controls button {
+  flex: 1;
+  margin: 0;
+  padding: 8px;
+  font-size: 13px;
+}
+.yards .controls {
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+}
+.yards .mini {
+  min-width: 32px;
+  font-size: 19px;
+  padding: 4px 7px;
+}
+.yards .item {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  width: 100%;
+  padding: 9px 2px;
+}
+.yards .item span {
+  white-space: normal;
+  font-size: 13px;
+  text-align: right;
+  font-weight: 500;
+  color: #405650;
+  overflow-wrap: anywhere;
+}
+.yards .item i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 7px;
+}
+.op,
+.pair {
+  gap: 10px;
+  align-items: flex-end;
+}
+.op label,
+.pair label {
+  flex: 1;
+}
+.op button {
+  margin-bottom: 14px;
+}
+#sheet {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #eff0e0;
+}
+#map,
+#live,
+.orderPlan {
+  width: 100%;
+  height: 100%;
+  fill: #21393d;
+  stroke: none;
+  font-weight: 700;
+  text-anchor: middle;
+  touch-action: none;
+}
+.yards [data-piece],
+.yards [data-unit] {
+  cursor: pointer;
+}
+.yards .picked,
+.yards [data-piece]:hover,
+.yards [data-unit]:hover {
+  filter: drop-shadow(0 0 0.7px #b78010) drop-shadow(0 0 0.7px #ffcd3a);
+}
+.mapTools,
+#ruler,
+#mapNote {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+}
+.mapTools {
+  background: var(--paper);
+  border: 1px solid #abb6a9;
+  box-shadow: 0 2px 5px #192d2717;
+  padding: 3px;
+  border-radius: 8px;
+}
+#ruler {
+  left: auto;
+  right: 20px;
+  bottom: 18px;
+  border: 2px solid #384c46;
+  border-top: 0;
+  text-align: center;
+  font-weight: bold;
+  font-size: 11px;
+  height: 9px;
+  line-height: 0;
+  padding-bottom: 13px;
+  pointer-events: none;
+}
+#mapNote {
+  top: 14px;
+  bottom: auto;
+  right: 16px;
+  text-align: center;
+  max-width: max-content;
+  margin: 0 auto;
+  background: #8e3720;
+  color: white;
+  padding: 9px 14px;
+  border-radius: 6px;
+}
+#strip {
+  padding: 11px 17px;
+  background: #dce4d5;
+  justify-content: space-between;
+  border-top: 1px solid #bdc9b4;
+  font-size: 13px;
+  min-height: 47px;
+}
+#coords {
+  font: 12px monospace;
+  white-space: nowrap;
+}
+#stage {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: #183c40;
+}
+#custom {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+}
+#custom:active {
+  cursor: grabbing;
+}
+#readout,
+#throttle,
+#cameraButtons,
+#status {
+  position: absolute;
+  border: 1px solid #fff3;
+  border-radius: 8px;
+  background: #112b2ef2;
+  box-shadow: 0 3px 16px #10222121;
+  color: white;
+  gap: 0;
+}
+#cameraButtons {
+  top: 15px;
+  left: 15px;
+  padding: 3px;
+}
+#cameraButtons button {
+  font-size: 13px;
+}
+#cameraButtons button.active {
+  color: var(--gold);
+}
+#status {
+  top: 14%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 11px 17px;
+  text-align: center;
+  pointer-events: none;
+}
+#readout {
+  padding: 10px 14px;
+  gap: 14px;
+  bottom: 16px;
+  left: 16px;
+}
+.speed {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.speed span {
+  font-size: 13px;
+}
+#readout small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+#readout i {
+  margin-top: 4px;
+  width: 100%;
+}
+#throttle {
+  bottom: 16px;
+  right: 16px;
+  padding: 4px;
+}
+#throttle button {
+  height: 40px;
+}
+#throttle button.stopKey {
+  background: #b83a24;
+  color: #fff5e9;
+}
+#plan {
+  height: clamp(144px, 26vh, 300px);
+  background: #ebefdf;
+  border-top: 3px solid #254849;
+}
+#openShift.noMap #plan,
+#openShift.noCrew aside {
+  display: none;
+}
+#openShift.noCrew .workbench {
+  grid-template-columns: 1fr;
+}
+#crewPanel {
+  display: block;
+}
+#live {
+  overflow: hidden;
+}
+#live [data-piece]:hover {
+  filter: drop-shadow(0 0 1.5px #af7010);
+}
+#plan {
+  position: relative;
+}
+#planNote {
+  position: absolute;
+  bottom: 4px;
+  right: 9px;
+  font-size: 12px;
+  background: #fbf8e9e8;
+  padding: 3px 7px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+#planNote:empty {
+  display: none;
+}
+#flag {
+  background: #193c3d;
+  border-radius: 8px;
+  padding: 12px 14px;
+  color: #fcfaf2;
+  font-size: 13px;
+}
+#flag strong {
+  font-size: 16px;
+  display: block;
+  margin: 6px 0;
+}
+.reading {
+  color: var(--gold);
+  font-size: 15px;
+  font-weight: 650;
+  justify-content: space-between;
+}
+#team .pair label:first-child {
+  flex: 0.72;
+}
+#team .pair label:last-child {
+  flex: 1.35;
+}
+.routes,
+.cut {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.routes button {
+  background: #e9e4ce;
+  font-size: 13px;
+}
+.routes button.lined,
+.yards .lined {
+  background: #c9e6cc;
+  color: #164f3c;
+}
+.cut {
+  margin: 8px 0;
+}
+.cut .chip {
+  padding: 6px 5px;
+  color: white;
+  font-size: 13px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cut .joint {
+  padding: 3px 2px;
+  font-size: 17px;
+}
+#record,
+#ops:not(:empty),
+#stock button.gold {
+  margin-top: 14px;
+}
+.yardDialog {
+  width: min(92vw, 555px);
+  user-select: text;
+}
+.yardDialog .orderPlan {
+  display: block;
+  height: auto;
+  margin: 16px 0;
+  background: #e9eddb;
+  border-radius: 5px;
+}
+.criterion {
+  padding: 4px 0;
+}
+.criterion.met {
+  color: #0d6c52;
+  font-weight: 650;
+}
+@media (max-width: 1160px) {
+  #toolbar button:not(.mini) {
+    font-size: 12px;
+    padding: 6px;
+    gap: 3px;
+    flex-direction: column;
+  }
+  #toolbar,
+  .tabs {
+    padding: 6px 9px;
+  }
+  .yards #throttle {
+    bottom: 12px;
+  }
+  #readout {
+    bottom: 12px;
+  }
+  .yards .brand {
+    margin: 0 6px;
+  }
+}
+@media (max-width: 940px) {
+  .yards {
+    --pad: 13px;
+  }
+  .workbench {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  #toolbar {
+    gap: 0;
+  }
+  .yards .brand {
+    display: none;
+  }
+  #readout {
+    left: 10px;
+    bottom: 72px;
+    padding: 5px 9px;
+  }
+  #throttle {
+    right: auto;
+    left: 10px;
+    bottom: 12px;
+  }
+  .yardTop {
+    padding: 8px;
+    overflow-x: auto;
+  }
+  .yardTop button {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .yardTop .name {
+    display: none;
+  }
+  #strip {
+    font-size: 12px;
+  }
+  #coords {
+    display: none;
+  }
+  #yardName {
+    min-width: 160px;
+  }
+}
+@media (max-width: 690px) {
+  .workbench {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 54%) minmax(0, 46%);
+  }
+  #openShift.noCrew .workbench {
+    grid-template-rows: 1fr;
+  }
+  #plan {
+    height: 25%;
+    min-height: 74px;
+  }
+  #toolbar {
+    min-height: 52px;
+  }
+  #strip {
+    min-height: 34px;
+    padding: 6px;
+    line-height: 1.2;
+  }
+  .tabs {
+    min-height: 36px;
+  }
+  .tabs button {
+    padding: 4px;
+  }
+  #launch {
+    padding: 5px 10px;
+  }
+  #launch small {
+    display: none;
+  }
+  #readout {
+    bottom: 60px;
+  }
+  #throttle {
+    bottom: 5px;
+  }
+  #cameraButtons {
+    top: 6px;
+    left: 6px;
+  }
+  #throttle button {
+    height: 33px;
+  }
+}

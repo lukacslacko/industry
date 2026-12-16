@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 8 · Orders 07–14. These rules apply only to this fictional game yard.
+Edition 9 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
 
 ## Station and timetable
 
@@ -115,3 +115,25 @@ Couple the electric to G32 at the road end, then walk back to release B17’s br
 Use the same clearance for every vehicle and the signaller’s full flag sweep. Measure from the vehicle centreline above rail level. Allow 2.80 m on each side for the step, handrail, rider and flag. Keep 4.85 m clear overhead. On wired tracks reserve another passage up to 5.78 m for the collector, 1.30 m either side of centre.
 
 Reversing leaves the rider on the same side. Sweep this outline along the line between the bogies, including both overhanging ends, on every route through curves and points. Keep signs, levers, posts, structures and open gates outside the full sweep.
+
+## Yard editor
+
+Choose Editor or press J and choose Yard editor. Example opens Sajó industrial sidings with three tasks. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
+
+Track takes two clicks on one row. Draw from an existing end to extend it. Rows are 18 m apart. Choose Switch, direction and side, then click a track. The curve runs 59 m to the adjacent row. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control.
+
+Choose Industry or Platform and click the track at the loading point. Use Select to drag a site or vehicle. In Tasks, place one diesel and any wagons. Touching buffers start coupled. Select a vehicle to set its load, work and destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
+
+## Open shifts
+
+O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. Stop with power off and at least 50% brake before changing direction with X or working equipment. The arrow beside X shows travel on the plan.
+
+Use the crew panel or click the plan to set points and hold road traffic. A bar means straight. A diagonal arrow and green curve mean diverging. An occupied switch stays locked. One control sets both ends of a crossover. A red crossing lamp means stop. Hold road turns it green. Open road restores road traffic after the last vehicle clears.
+
+Select a vehicle and a loading point or track position, then Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. Wait for the flagman to board. Circles mean approach, a low sweep means slow and a raised flag means stop. Check route means the target cannot be reached on the current alignment. Check the nearer limit too. You drive and brake.
+
+C cycles views. T shows the flagman’s view. F looks back. U changes side at rest. M hides or shows the plan. Tab toggles the crew panel. Esc pauses. Open shifts use panel commands for ground work. In the numbered orders, T still changes the person you control.
+
+Bring buffers together at up to 3 km/h and press E to couple. Click the scissors at a joint to split. The crew secures each detached cut and releases its brake when you couple. Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
+
+Stop within 1.25 m of a loading point and press R. The elevator fills hoppers. The warehouse handles boxcars, the crane handles timber wagons and the oil depot handles tank wagons. Each transfer takes six seconds. Finish stopped with every required load, destination and group in place, goal wagons detached from the diesel and roads open.

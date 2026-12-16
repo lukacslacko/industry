@@ -8,6 +8,9 @@ export class Sound {
   private motor?: OscillatorNode
   private tremolo?: GainNode
   private gain?: GainNode
+  close() {
+    void this.audio?.close()
+  }
   start() {
     if (this.muted || !window.AudioContext) return
     if (this.audio) {
@@ -39,7 +42,7 @@ export class Sound {
     this.tremolo = tremolo
     pulse.start()
   }
-  update(s: Sim, paused: boolean) {
+  update(s: Pick<Sim, 'running' | 'starter' | 'power' | 'v'>, paused: boolean) {
     const ctx = this.audio
     if (!ctx) return
     const now = ctx.currentTime

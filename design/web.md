@@ -4,6 +4,8 @@ The [browser game](https://lukacslacko.github.io/industry/play/) covers B17’s 
 
 ## Implemented in the prototype
 
+- The [editor and open shifts](yards.md) use one versioned file per yard. The [bundled example](../yards/sajo.json) uses the same loader as imported files. Straight tracks and switch links feed a shared diagram, 3D layout and distance model. The [open shift simulation](../src/yard/shift.ts) checks individual wagon work and end conditions at 60 Hz. A crew instruction only picks a guide target. Numbered orders retain their existing station, walking and timetable simulation.
+
 - [Simulation](../src/sim.ts) advances in 1/60 s steps. Track 4, the works lead and track 3 share a reversing neck. The track renderer and vehicle placement use the same [route geometry](../src/track.ts). The leading buffer triggers a violation at a red signal, unprotected crossing or shut gate. Recovery requires reversing clear. Clearance for the longer return move is measured past J3. The road stays closed until a stopped crew member operates the far cabinet after the last vehicle clears.
 - [Station traffic](../src/service.ts) shares the shift clock, road traffic and crossing protection. A [two-car passenger train](../src/passenger.ts) alternates between tracks 2 and 1. Its doors and steps open on the island side. A reserved freight movement waits for any active service to clear.
 - Order 14 keeps the same electric and wagon positions through unloading, reloading, the run-around on 4 and departure via 2. The electric changes paths on common stretches of track. The final coupling is at the far end of G32. B17 carries the handbrake.

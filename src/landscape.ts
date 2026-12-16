@@ -66,7 +66,7 @@ export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
   }
 }
 
-class Triangles {
+export class Triangles {
   p: number[] = []
   colors: number[] = []
   add(a: T.Vector3, b: T.Vector3, c: T.Vector3, color: number, lighten = 1) {
@@ -272,31 +272,35 @@ export function landscape(scene: T.Scene) {
         continue
       if (!branch && s > 0 && Math.abs(x - track(s + (s / 65) * 3).x) < 1.86) continue
       const h = (0.102 + rand() ** 2 * 0.389) * Math.min(1, Math.abs(dx) - 1.25)
-      const c = choose([0x79852b, 0x768126, 0x7c9a2d, 0x9a9c2d, 0x70892b, 0x638128, 0xad962f, 0x5d7924])
-      for (let j = 0; j < 4; j++) {
-        const a = rand() * PI * 2,
-          l = h * (0.58 + rand() * 0.73),
-          u = x + j * 0.067 - 0.115,
-          w = z + rand() * 0.12
-        patch.add(
-          v(u - 0.044, -0.278, w),
-          v(u + 0.051, -0.274, w - 0.033),
-          v(u + 0.134 * Math.sin(a), l - 0.273, w + 0.13 * Math.cos(a)),
-          c,
-          1.68,
-        )
-      }
-      if (i % 15 === 0) {
-        const y = h - 0.28
-        patch.add(v(x - 0.016, -0.27, z), v(x + 0.016, -0.27, z), v(x, y, z), 0x5c7324)
-        patch.add(
-          v(x - 0.082, y + 0.036, z),
-          v(x + 0.075, y + 0.063, z),
-          v(x, y - 0.024, z + 0.051),
-          choose([0xffb51a, 0xffda43, 0xffe590, 0xe14f20]),
-        )
-      }
+      grass(patch, x, z, h, i % 15 === 0)
     }
     patch.build(scene, true)
+  }
+}
+
+export function grass(patch: Triangles, x: number, z: number, h: number, flower: boolean) {
+  const c = choose([0x79852b, 0x768126, 0x7c9a2d, 0x9a9c2d, 0x70892b, 0x638128, 0xad962f, 0x5d7924])
+  for (let j = 0; j < 4; j++) {
+    const a = rand() * PI * 2,
+      l = h * (0.58 + rand() * 0.73),
+      u = x + j * 0.067 - 0.115,
+      w = z + rand() * 0.12
+    patch.add(
+      v(u - 0.044, -0.278, w),
+      v(u + 0.051, -0.274, w - 0.033),
+      v(u + 0.134 * Math.sin(a), l - 0.273, w + 0.13 * Math.cos(a)),
+      c,
+      1.68,
+    )
+  }
+  if (flower) {
+    const y = h - 0.28
+    patch.add(v(x - 0.016, -0.27, z), v(x + 0.016, -0.27, z), v(x, y, z), 0x5c7324)
+    patch.add(
+      v(x - 0.082, y + 0.036, z),
+      v(x + 0.075, y + 0.063, z),
+      v(x, y - 0.024, z + 0.051),
+      choose([0xffb51a, 0xffda43, 0xffe590, 0xe14f20]),
+    )
   }
 }
