@@ -123,7 +123,7 @@ export class Network {
   }
   // Determine the first obstruction by distance along the selected track,
   // not by projected distance or a mission waypoint.
-  limit(stock: Unit[], train: string[], points: string[], closed: string[], dir: Side) {
+  limit(stock: Unit[], train: string[], points: string[], closed: string[], dir: Side, openGates: string[] = []) {
     const lead = get(stock, dir === 1 ? train.at(-1)! : train[0])
     const route = this.trace(lead, dir, points)
     let distance = route.distance,
@@ -146,6 +146,15 @@ export class Network {
           contact = ''
         }
       }
+    for (const gate of this.map.gates ?? []) {
+      if (openGates.includes(gate.id)) continue
+      const gap = findDistance(route, gate) - 1
+      if (gap < distance) {
+        stop = 'Gate ' + gate.id
+        distance = gap
+        contact = ''
+      }
+    }
     return { distance: Math.max(0, distance - size(lead) / 2), stop, contact, lead }
   }
 }

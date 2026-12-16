@@ -36,6 +36,13 @@ export function readLayout(data: string): Layout {
   list(m.switches, 48)
   list(m.roads, 64)
   list(m.sites, 40)
+  if (m.gates !== undefined) {
+    list(m.gates, 40)
+    for (const gate of m.gates) {
+      get(m.tracks, gate.rail)
+      check(number(gate.x), 'Invalid gate ' + gate.id + '.')
+    }
+  }
   list(m.tasks, 32)
   check(m.tasks.length, 'Include at least one task.')
   unique(allParts(m).map((t) => t.id))
@@ -99,7 +106,14 @@ export function readLayout(data: string): Layout {
 export const output = (m: Layout) => JSON.stringify(m, null, 2) + '\n'
 export const storageKey = 'industry/yard/v1'
 export const saveId = (m: Layout, n: number) => {
-  const source = JSON.stringify([m.tracks, m.switches, m.roads, m.sites, m.tasks[n]])
+  const source = JSON.stringify([
+    m.tracks,
+    m.switches,
+    m.roads,
+    m.sites,
+    m.tasks[n],
+    ...(m.gates?.length ? [m.gates] : []),
+  ])
   let hash = 2166136261
   for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
   return storageKey + '/shift/' + (hash >>> 0).toString(36)

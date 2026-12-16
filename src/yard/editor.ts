@@ -14,6 +14,7 @@ import {
   siding,
   size,
   run,
+  type Gate,
   type Point,
   type Side,
   type Unit,
@@ -32,16 +33,18 @@ const tools = {
   track: ['Track', 'M2 8h20M2 16h20M5 5v14M12 5v14M19 5v14'],
   switch: ['Switch', 'M2 17h20M2 17C14 17 12 6 22 6M5 14v6M16 14v6M15 5l4 6'],
   road: ['Road', 'M2 6h20M2 18h20M2 12h4m4 0h4m4 0h4'],
+  gate: ['Gate', 'M3 5v15M21 5v15M3 8h18v9H3M3 17l9-9 9 9'],
   platform: ['Platform', 'M3 6h18v3H3zM6 9v8m12-8v8M2 17h20v3H2z'],
   industry: ['Industry', 'M2 20V9l6 4V9l6 4V9l3 2V4h3l2 16zM6 16h2m3 0h2m3 0h2'],
   car: ['Vehicle', 'M2 5h20v11H2zM8 6v10M16 6v10M4 16v3h3v-3m10 0v3h3v-3'],
 } as const
 type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
-  select: 'Click to edit. Drag a site or vehicle to move it. Drag empty space to pan.',
+  select: 'Click to edit. Drag a site, gate or vehicle to move it. Drag empty space to pan.',
   track: 'Pick two ends on one row. Extend a track by drawing from its end.',
   switch: 'Click a track to branch off. A second track one row away connects automatically.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
+  gate: 'Click a straight track to add a manual gate. It starts closed.',
   platform: 'Click a track to attach a 34 m platform.',
   industry: 'Choose a function, then click its loading point on a track.',
   car: 'Click a track for the vehicle centre. Click near a buffer to snap onto that cut.',
@@ -278,6 +281,7 @@ export function editor() {
         select('kind', 'Function', options(sites), p.kind) +
         locationFields(p) +
         select('side', 'Side', sideOptions, String(p.side))
+    else if ('rail' in p) text += locationFields(p)
     else
       text +=
         pair(num('x', 'From X', p.x), num('y', 'From Y', p.y)) +
@@ -410,6 +414,9 @@ export function editor() {
       (!m.tracks.length ? btn('tool:track', '+ Draw track', 'pale') : '') +
       '<h3>Switches</h3>' +
       m.switches.map((p) => row('piece:' + p.id, p.id, p.from + ' → ' + p.to)).join('') +
+      (m.gates?.length
+        ? '<h3>Gates</h3>' + m.gates.map((g) => row('piece:' + g.id, g.id, g.rail + ' · ' + format(g.x))).join('')
+        : '') +
       '<h3>Sites</h3>' +
       m.sites.map((s) => row('piece:' + s.id, s.id, sites[s.kind] + ' · ' + s.rail)).join('') +
       '<h3>Roads</h3>' +
@@ -459,7 +466,7 @@ export function editor() {
       if (p.from === old) p.from = id
       if (p.to === old) p.to = id
     }
-    for (const site of m.sites) if (site.rail === old) site.rail = id
+    for (const site of [...m.sites, ...(m.gates ?? [])]) if (site.rail === old) site.rail = id
     for (const t of m.tasks) {
       for (const c of t.stock) if (c.rail === old) c.rail = id
       for (const g of t.goals) {
@@ -556,7 +563,7 @@ export function editor() {
       case 'help':
         dialog(
           'Yard editor',
-          '<h3>Layout</h3><p>Draw straight tracks with two clicks. Select Switch and click a track to branch onto the next row. Choose Above or Below and the direction first. Snap a second connection to make a loop. Select an object to change dimensions, rename it or delete it. Drag a vehicle or site with Select to move it along a track or onto another one.</p><p>Choose Industry or Platform and click a loading point. Draw roads with two clicks. Crossing a track adds road controls.</p><h3>Tasks</h3><p>Place one diesel and any wagons. Touching vehicles start coupled. Select a vehicle to set its load, industry work and destination. Give vehicles a shared group ID if they must finish coupled. With no goals, drive freely.</p><p>Drag to pan, scroll to zoom, Esc to cancel. Changes save in this browser. Save JSON includes all tasks and their initial positions. Shifts resume separately.</p>',
+          '<h3>Layout</h3><p>Draw straight tracks with two clicks. Select Switch and click a track to branch onto the next row. Choose Above or Below and the direction first. Snap a second connection to make a loop. Select an object to change dimensions, rename it or delete it. Drag a vehicle or site with Select to move it along a track or onto another one.</p><p>Choose Industry or Platform and click a loading point. Draw roads with two clicks. Crossing a track adds road controls. Choose Gate and click a straight to add a separate manual gate.</p><h3>Tasks</h3><p>Place one diesel and any wagons. Touching vehicles start coupled. Select a vehicle to set its load, industry work and destination. Give vehicles a shared group ID if they must finish coupled. With no goals, drive freely.</p><p>Drag to pan, scroll to zoom, Esc to cancel. Changes save in this browser. Save JSON includes all tasks and their initial positions. Shifts resume separately.</p>',
         )
         return
       case 'new':
@@ -621,13 +628,14 @@ export function editor() {
           if (
             m.tracks.some((r) => r.id === part) &&
             (m.switches.some((q) => q.from === part || q.to === part) ||
+              m.gates?.some((s) => s.rail === part) ||
               m.sites.some((s) => s.rail === part) ||
               m.tasks.some((t) => t.stock.some((u) => u.rail === part) || t.goals.some((g) => g.rail === part)))
           )
-            throw Error('Move or delete connections, sites and vehicle references to ' + part + ' first.')
+            throw Error('Move or delete connections, gates, sites and vehicle references to ' + part + ' first.')
           if (m.tasks.some((t) => t.goals.some((g) => g.work.some((op) => op.site === part))))
             throw Error('Remove the operations at ' + part + ' from Tasks first.')
-          for (const list of [m.tracks, m.sites, m.switches, m.roads]) {
+          for (const list of [m.tracks, m.sites, m.switches, m.roads, m.gates ?? []]) {
             const i = list.findIndex((p) => p.id === part)
             if (i >= 0) list.splice(i, 1)
           }
@@ -798,6 +806,11 @@ export function editor() {
       if (tool === 'switch') {
         const id = siding(m, rail, x, dir, side, length)
         choose(id)
+      } else if (tool === 'gate') {
+        const id = nextName(allParts(m), 'K')
+        m.gates ??= []
+        m.gates.push({ id, rail: rail.id, x })
+        choose(id)
       } else if (tool === 'car') {
         const id = nextName(task().stock, { diesel: 'D', box: 'B', tank: 'T', flat: 'G', hopper: 'H' }[kind])
         task().stock.push({ id, rail: rail.id, x, kind, loaded: false })
@@ -832,6 +845,8 @@ export function editor() {
         h = way(curve(x, y, dir * run, side * spacing), true)
         if (!m.tracks.some((t) => t.y === yy && xx >= t.start && xx <= t.end))
           h += way('M' + xx + ' ' + yy + 'h' + dir * length, true)
+      } else if (tool === 'gate') {
+        h = '<path stroke="#11745d" stroke-width="1.7" d="M' + x + ' ' + (y - 4) + 'v8"/>'
       } else {
         const w = tool === 'car' ? 12 : tool === 'platform' ? 34 : 20,
           deep = tool === 'car' ? 4 : tool === 'platform' ? 6 : 13
@@ -850,7 +865,7 @@ export function editor() {
     }
     by('ghost').innerHTML = h
   }
-  type Move = { piece: Unit | Layout['sites'][number]; dx: number; dy: number }
+  type Move = { piece: Unit | Layout['sites'][number] | Gate; dx: number; dy: number }
   let down:
     | { x: number; y: number; cx: number; cy: number; drag: boolean; hit?: string; unit?: string; move?: Move }
     | undefined
@@ -874,9 +889,9 @@ export function editor() {
         else choose(c.id)
       })
     } else {
-      const w = isCar ? size(c) : c.kind === 'platform' ? 34 : 20,
-        deep = isCar ? 4 : c.kind === 'platform' ? 6 : 13
-      const y = rail.y + (isCar ? 0 : c.side * (3 + deep / 2))
+      const w = isCar ? size(c) : !('side' in c) ? 1.7 : c.kind === 'platform' ? 34 : 20,
+        deep = isCar ? 4 : !('side' in c) ? 8 : c.kind === 'platform' ? 6 : 13
+      const y = rail.y + ('side' in c ? c.side * (3 + deep / 2) : 0)
       by('coords').textContent = c.id + ' → ' + rail.id + ' · ' + format(x)
       ghost.innerHTML =
         '<rect x="' +
@@ -899,7 +914,7 @@ export function editor() {
       tool === 'select'
         ? unit
           ? task().stock.find((c) => c.id === unit)
-          : m.sites.find((c) => c.id === hit)
+          : (m.sites.find((c) => c.id === hit) ?? m.gates?.find((c) => c.id === hit))
         : undefined
     const move = piece ? { piece, dx: p.x - piece.x, dy: p.y - get(m.tracks, piece.rail).y } : undefined
     down = { x: e.clientX, y: e.clientY, cx: focus.x, cy: focus.y, drag: false, hit, unit, move }

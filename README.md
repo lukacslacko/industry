@@ -6,9 +6,13 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 ## Yard editor and open shifts
 
-[Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Add roads, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
+[Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Add roads, gates, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
 
 **Example** opens [Sajó industrial sidings](yards/sajo.json). Try **Warehouse delivery** for one move, **Timber and oil exchange** for mixed loads or **Four hoppers, two spaces** for a short elevator siding. Press **O** to check the order. Select a wagon and a destination to send the flagman. You decide where to split, park and reassemble the train.
+
+**Working R3.** Press **T** to take the flagman and **E** to climb down at a stop. Press **Q** to face the yellow cabinet, walk there with **W** and press **E** to hold road traffic. When the lamp turns green, **T** returns you to the driver. You can also select **R3 · Hold road** while aboard.
+
+Either crew member can walk with **WASD**, use **E** at a switch, crossing, gate or coupling and **B** at a handbrake. Board at the cab ladder or a wagon step with **E** or **G**. On board, use **J** to couple and the scissors to split. See [Open shifts](design/rules.md#open-shifts) for details.
 
 **Save JSON** exports the layout and all starting tasks. The game keeps your current shift separately in this browser. See the [editor guide and file format](design/yards.md) for controls, limits and a worked example.
 
@@ -65,7 +69,7 @@ Drag the black handle up or tap **W** to release the brake and add power. Drag t
 
 **Speed and score.** The speed guide is advisory. Brake early and use notch 1 for the final approach. Buffer contact or an enforced stop at a movement boundary above 3 km/h deducts two points per excess km/h, rounded up. Passing a red signal costs 30 points, entering an unprotected crossing costs 40 and hitting the shut works gate costs 50. After a violation press **X**, ease back clear and brake. Open **O** after completion for the score.
 
-The prototype uses a fixed layout, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 4 and uses a timed transfer. Orders 11 and 12 are independent shifts either side of the timber processing and warehouse turnaround. Order 13 starts with an empty hopper on the storage track and uses two timed fills. The office, map editing and detailed factory processes remain in the [full shift plan](design/shift.md).
+The numbered orders use a fixed layout, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 4 and uses a timed transfer. Orders 11 and 12 are independent shifts either side of the timber processing and warehouse turnaround. Order 13 starts with an empty hopper on the storage track and uses two timed fills. The office, station expansion and detailed factory processes remain in the [full shift plan](design/shift.md).
 
 [![A red shunter, tank wagon and boxcar in the station, with an industrial branch crossing the road toward a warehouse](docs/images/district.webp)](https://lukacslacko.github.io/industry/)
 

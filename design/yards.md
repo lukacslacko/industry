@@ -6,7 +6,7 @@
 
 1. Save the existing draft with **Save JSON**, then choose **New**. Click the two ends of a straight track about 220 m long. The strip below the plan reports metres. Drag blank paper to pan and use the wheel to zoom.
 2. Select **Switch**, choose a side and direction, then click about 75 m along the track. Allow 59 m for the curve. A new 74 m siding continues from its far end. If the curve meets an existing parallel track, the editor connects it. Use two such links to build a run-around loop.
-3. Use **Industry** to place a warehouse near the far end of the siding. Choose a point with 10 m clear on both sides. Attach a platform to the first track if desired. Draw a road across a clear straight with two clicks. Roads join at intersections and a road crossing rails gains a crew control.
+3. Use **Industry** to place a warehouse near the far end of the siding. Choose a point with 10 m clear on both sides. Attach a platform to the first track if desired. Draw a road across a clear straight with two clicks. Roads join at intersections and a road crossing rails gains a crew control. Use **Gate** to place a separate manual gate on a clear straight. Click or drag it to change its position.
 4. Place a diesel near the left end. Add a boxcar about 12 m farther right to snap the buffers together. Select the car, set **Start load** to **Loaded**, add **unload** at the warehouse and set the siding as **Destination**. For an exact delivery, specify the warehouse centre. Use **Tasks** to duplicate or add another task on this map.
 5. Select and drag sites and vehicles to move them. Edit numbers in the inspector for fine adjustments. Drawing from the end of a track extends it. Use Undo and Redo for changes, including replacing a layout. **Start shift** uses the selected task. An empty goal list offers **Free shunt**.
 
@@ -14,12 +14,16 @@
 
 The elevator at G is 20 m from the buffer stop. With one hopper under the spout there is room for one more ahead of it. The order requires four loaded hoppers coupled together on B. It specifies no cuts, staging positions, route or order between wagons.
 
+The first limit is **R3**. To work it on foot, press **T** to take the flagman, then **E** to climb down. Press **Q** and walk along the hoppers with **W**. Hold **Shift** to run. At the yellow cabinet press **E** to hold the road. Check for the green lamp. Walk back to a step and press **E** or **G** to board. Or leave the flagman clear of the line and press **T** to return to the driver. The driver can also do the walk. With either person aboard, **R3 · Hold road** is a shortcut.
+
+On foot, click a vehicle to mark its handbrake, the scissors to mark a joint or a route control to mark a lever, gate or cabinet. **Q** faces the marker. At a handwheel, **B** applies or releases the brake. Set one on the part you are leaving before uncoupling. Use **E** at the buffers, or **J** to pick the joint beside a step. Release the brakes on the moving part after coupling. **T** returns to the other crew member without moving either one.
+
 One solution, using the centres on the plan, is as follows.
 
 1. **Hold R3**. Leave P1 and P2 straight. Select H3 and click A near 218 m, or set **Spot on A** to 218 and **Send flagman**. Use W for power and brake with Space. Keep speed down for the last few metres. Cut between H2 and H3. Leave H3 and H4 on A.
 2. Pull back until H2 clears P2. Set P2 towards M. Guide H2 to G and press R, then do the same with H1. Both can stay coupled. Leave the spout with both hoppers loaded.
 3. Clear P1 with the last buffers. Restore P2 and set P1 towards B. Put H2 near 244 m on B. Detach the diesel, pull back clear of P1 and straighten it. Keep R3 held for moves over the crossing.
-4. Approach H3 at up to 3 km/h and couple with E. Work H4 and H3 at G. Bring them onto B and couple to the waiting pair. Detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
+4. Approach H3 at up to 3 km/h and press J aboard to couple. Work H4 and H3 at G. Bring them onto B and couple to the waiting pair. Detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
 
 This solution is exercised in the [simulation tests](../tests/yard.test.ts). The other two tasks are **Warehouse delivery** and **Timber and oil exchange**. For controls see [Open shifts](rules.md#open-shifts).
 
@@ -31,10 +35,11 @@ Coordinates are metres. X increases to the right on the plan and Y increases dow
 
 | Collection | Fields and meaning |
 | --- | --- |
-| Document | `version` equal to 1, `name`, `tracks`, `switches`, `roads`, `sites`, `tasks` |
+| Document | `version` equal to 1, `name`, `tracks`, `switches`, `roads`, `gates?`, `sites`, `tasks` |
 | Track | `id`, `start`, `end`, `y`. Adjacent rows are 18 m apart. |
 | Switch | `id`, `from`, `to`, `at`, `dir`. A link runs from X = at to X = at + 59 × dir. Use 1 for right and −1 for left. A link to a through track controls both ends. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. A crossing control holds the whole segment. |
+| Gate | `id`, `rail`, `x`. A gate starts closed. Use either post. For example, place K1 on A at 120 m in the Sajó layout. |
 | Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 above and 1 below. Choose grain, warehouse, timber, oil or platform. |
 | Task | `name`, `stock`, `goals`. Tasks share geometry. Each has its own vehicles. |
 | Vehicle | `id`, `kind`, `rail`, `x`, `loaded`. One diesel, 11.6 m long. Wagons are 12.4 m long. Choose hopper, box, flat or tank. Loaded is a boolean. |
@@ -61,7 +66,7 @@ The game counts completed work in list order per car. Other moves and operations
 ## Limits and storage
 
 - IDs allow 1–10 letters or digits, with hyphens and underscores after the first character. Infrastructure IDs are unique across the layout. Vehicle IDs are unique per task. Names allow up to 60 characters.
-- Files are limited to 1 MB, 40 tracks, 48 links, 64 roads, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
+- Files are limited to 1 MB, 40 tracks, 48 links, 64 roads, 40 gates, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
-- Custom layouts use straight rows with paired circular arcs. The panel calls the crew for ground work. The numbered jobs retain the walkable station, gates, timetable, traffic and detailed loading sequences. The editor currently builds independent yards.
+- Custom layouts use straight rows with paired circular arcs. The crew can work on foot or use shortcuts aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor currently builds independent yards.

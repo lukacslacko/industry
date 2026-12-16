@@ -1,5 +1,6 @@
 import { clamp, STEP } from '../track'
 import { stoppingDistance, type Flag } from '../sim'
+import { crewInPath, type CrewState } from './ground'
 import { Network } from './network'
 import {
   get,
@@ -23,6 +24,9 @@ type State = {
   cuts: string[][]
   points: string[]
   closed: string[]
+  openGates: string[]
+  handbrakes: string[]
+  crew: CrewState
   elapsed: number
   power: number
   brake: number
@@ -59,6 +63,9 @@ function initial(t: Task): State {
     cuts,
     points: [],
     closed: [],
+    openGates: [],
+    handbrakes: cuts.filter((c) => c !== train).map((c) => c[0]),
+    crew: { active: 'driver' },
     elapsed: 0,
     power: 0,
     brake: 1,
@@ -98,6 +105,11 @@ export class Shift {
         project(map, this.unit(u.id))
         this.cut(u.id)
       }
+      // Earlier saves represented each detached cut as implicitly secured.
+      this.s.crew ??= { active: 'driver' }
+      this.s.openGates ??= []
+      this.s.handbrakes ??= this.s.cuts.filter((c) => c !== this.train).map((c) => c[0])
+      if (this.s.crew.perch) this.unit(this.s.crew.perch.id)
       this.guidance()
     }
   }
@@ -124,7 +136,7 @@ export class Shift {
   }
   limit(dir = this.s.dir) {
     const s = this.s
-    return this.net.limit(s.stock, this.train, s.points, s.closed, dir)
+    return this.net.limit(s.stock, this.train, s.points, s.closed, dir, s.openGates)
   }
   points(id: string) {
     if (this.free) return this.free
@@ -150,28 +162,71 @@ export class Shift {
     s.closed.push(id)
     return id + ' · Road held'
   }
-  split(index: number) {
+  gate(id: string) {
     if (this.free) return this.free
-    const train = this.train
-    if (index <= 0 || index >= train.length) return 'Select a joint on the diesel consist.'
+    const s = this.s,
+      gate = get(this.map.gates ?? [], id)
+    if (s.openGates.includes(id)) {
+      if (s.stock.some((u) => u.rail === gate.rail && Math.abs(u.x - gate.x) < size(u) / 2 + 0.95))
+        return 'Clear the gate first.'
+      const x = -get(this.map.tracks, gate.rail).y
+      if (
+        [s.crew.flagman, s.crew.driver].some((w) => w && Math.abs(w.x - x) < 3.25 && Math.abs(w.z - gate.x) < 0.45)
+      )
+        return 'Step clear of the gate.'
+      s.openGates = s.openGates.filter((g) => g !== id)
+      return id + ' · Gate closed'
+    }
+    s.openGates.push(id)
+    return id + ' · Gate open'
+  }
+  held(cut: string[]) {
+    return cut.find((id) => this.s.handbrakes.includes(id))
+  }
+  handbrake(id: string) {
+    if (this.free) return this.free
+    const cut = this.cut(id)
+    if (this.s.handbrakes.includes(id)) {
+      if (cut !== this.train && !this.held(cut.filter((a) => a !== id)))
+        return 'Keep a handbrake on until coupled to the diesel.'
+      this.s.handbrakes = this.s.handbrakes.filter((h) => h !== id)
+      return id + ' · Handbrake released'
+    }
+    this.s.handbrakes.push(id)
+    return id + ' · Handbrake applied'
+  }
+  // The crew shortcut secures a cut automatically. At the joint, check
+  // each resulting group independently, including cuts without a diesel.
+  split(index: number, train = this.train, manual = false) {
+    if (this.free) return this.free
+    if (index <= 0 || index >= train.length) return 'Select a joint.'
     const a = train[index - 1],
       b = train[index]
+    for (const part of [train.slice(0, index), train.slice(index)]) {
+      if (part.includes(this.engine.id) || this.held(part)) continue
+      const id = part.includes(b) ? b : a
+      if (manual) return 'Apply a handbrake on ' + id + ' first.'
+      this.s.handbrakes.push(id)
+    }
     this.s.cuts.push(train.splice(index))
     if (!this.train.includes(this.s.command.car))
       this.s.command = { car: this.engine.id, target: 'couple', id: '' }
     return 'Secured and split ' + a + ' / ' + b
   }
-  join(dir = this.s.dir) {
+  join(dir = this.s.dir, train = this.train, manual = false): string {
     if (this.free) return this.free
-    const { contact, distance } = this.limit(dir)
+    const s = this.s
+    const { contact, distance } = this.net.limit(s.stock, train, s.points, s.closed, dir, s.openGates)
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
-    const other = this.cut(contact),
-      train = this.train
-    if (distance > 0) this.move(dir * distance)
-    this.s.cuts = this.s.cuts.filter((c) => c !== other)
+    const other = this.cut(contact)
+    if (other === this.train) return this.join(dir === 1 ? -1 : 1, other, manual)
+    if (distance > 0 && train === this.train) this.move(dir * distance)
+    s.cuts = s.cuts.filter((c) => c !== other)
     if (dir === 1) train.push(...other)
     else train.unshift(...other)
-    return 'Coupled ' + contact + ' · Handbrake off'
+    if (!manual) s.handbrakes = s.handbrakes.filter((h) => !other.includes(h))
+    const held = this.held(train)
+    return 'Coupled ' + contact + (held ? ' · Handbrake on ' + held : ' · Handbrake off')
   }
   available() {
     const result: Service[] = []
@@ -271,7 +326,13 @@ export class Shift {
   }
   throttle(by: number) {
     if (this.s.service) return 'Wait for the crew to finish.'
-    if (by > 0) this.s.brake = 0
+    if (by > 0) {
+      if (this.s.crew.driver) return 'Board the diesel at the cab ladder.'
+      const held = this.held(this.train)
+      if (held) return 'Release the handbrake on ' + held + '.'
+      if (crewInPath(this)) return 'Move the flagman clear of the train.'
+      this.s.brake = 0
+    }
     this.s.power = clamp(this.s.power + by, 0, 5)
     return ''
   }
@@ -317,6 +378,12 @@ export class Shift {
     const speed = Math.max(0, v + (traction - drag) * STEP)
     const limit = this.limit()
     const d = Math.min(speed * STEP, limit.distance)
+    if (d && crewInPath(this, d * s.dir)) {
+      this.brake()
+      s.v = 0
+      this.message = 'Move the flagman clear of the train.'
+      return
+    }
     if (d) this.move(d * s.dir)
     s.v = speed * s.dir
     if (speed && speed * STEP >= limit.distance) {

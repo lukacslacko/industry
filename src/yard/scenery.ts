@@ -23,6 +23,7 @@ import { yardJunction, yardStraight } from '../rails'
 import { curveEnd } from '../track'
 import { sites, world, ends, footprint, type Site } from './layout'
 import { bounds } from './drawing'
+import { equipment, leverX, leverZ } from './ground'
 import type { Shift } from './shift'
 
 function stop(m: Model, x: number, z: number, dir: number) {
@@ -275,7 +276,7 @@ export function scenery(scene: T.Scene, g: Shift) {
       const toggle = yardJunction(base, curveEnd / 2, q.stub)
       if (toggle) {
         pole(base, p.id, 3.92, 1.78)
-        const arm = child(base, 4, 0.18, 0.65)
+        const arm = child(base, leverX, 0.18, leverZ)
         arm.cyl(yellow, 0, 0.676, 0, 0.051, 1.37)
         arm.cyl(black, 0, 1.29, 0, 0.078, 0.338)
         arm.finish()
@@ -313,22 +314,56 @@ export function scenery(scene: T.Scene, g: Shift) {
     for (const a of [-1, 1]) strip.box(0xbfb9ac, 3.58 * a, 0.011, 0, 0.22, 0.088, d)
     strip.finish()
   }
+  const controls = equipment(g)
+  for (const p of controls) {
+    if (p.kind !== 'gate') continue
+    const side = p.side!
+    const post = child(scene, p.x, 0, p.z)
+    post.box(iron, 0, 0.93, 0, 0.16, 2.04, 0.16)
+    post.box(yellow, 0, 1.12, 0, 0.32, 0.53, 0.35)
+    for (const d of [-1, 1]) post.cyl(black, 0, 1.12, d * 0.2, 0.098, 0.1, 'z')
+    board(post, p.id, 0, 2.16, 0, 0.91, 0.43)
+    const leaf = child(post)
+    const h = -side * 1.78
+    for (const y of [0.42, 1.42]) {
+      leaf.box(red, h, y, 0, 3.54, 0.16, 0.12)
+      for (let j = 0; j < 4; j++) leaf.box(ivory, -side * (0.38 + 0.87 * j), y, 0, 0.39, 0.162, 0.125)
+    }
+    for (const x of [-side * 0.18, -side * 3.45]) leaf.box(iron, x, 0.9, 0, 0.099, 1.08, 0.098)
+    leaf.line(iron, v(-side * 0.18, 0.5, 0), v(-side * 3.45, 1.34, 0), 0.082)
+    leaf.finish()
+    post.finish()
+    const angle = () => (g.s.openGates.includes(p.id) ? (side * PI) / 2 : 0)
+    leaf.rotation.y = angle()
+    updates.push(() => {
+      leaf.rotation.y += Math.max(-0.103, Math.min(0.103, angle() - leaf.rotation.y))
+    })
+  }
   for (const c of g.net.crossings) {
     const x = world(m, c).x
     ground.box(0x686a68, x, -0.045, c.x, 5.9, 0.056, 7.7)
-    for (const a of [-1, 1]) {
-      const post = child(scene, x + a * 3.72, 0, c.x + a * 5)
-      post.box(black, 0, 1.23, 0, 0.12, 2.63, 0.12)
-      board(post, c.id, 0, 1.23, 0, 1, 0.5)
-      for (const k of [-1, 1]) post.box(ivory, 0, 2.58, 0, 0.136, 1.36, 0.14, 0, 0, k * 0.85)
-      const lens = child(post, 0, 1.921, 0)
-      const mat = new T.MeshBasicMaterial()
-      lens.add(new T.Mesh(new T.SphereGeometry(0.213, 10, 7), mat))
-      updates.push(() => {
-        mat.color.set(g.s.closed.includes(c.id) ? 0x25ff71 : 0xff2811)
-      })
-      post.finish()
+  }
+  for (const c of controls) {
+    if (c.kind !== 'road') continue
+    const post = child(scene, c.x, 0, c.z)
+    post.box(black, 0, 1.23, 0, 0.12, 2.63, 0.12)
+    post.box(iron, 0, 0.87, 0, 0.765, 1.07, 0.41)
+    post.box(yellow, 0, 0.87, 0, 0.7, 0.974, 0.427)
+    for (const d of [-1, 1]) {
+      post.box(0x203538, 0, 0.925, d * 0.22, 0.57, 0.31, 0.037)
+      post.cyl(green, -0.14, 0.925, d * 0.26, 0.088, 0.099, 'z')
+      post.cyl(red, 0.14, 0.925, d * 0.26, 0.088, 0.099, 'z')
+      for (const y of [0.55, 0.61, 0.67]) post.box(black, 0, y, d * 0.22, 0.43, 0.021, 0.031)
     }
+    board(post, c.id, 0, 1.492, 0, 0.82, 0.369)
+    for (const k of [-1, 1]) post.box(ivory, 0, 2.58, 0, 0.136, 1.36, 0.14, 0, 0, k * 0.85)
+    const lens = child(post, 0, 1.921, 0)
+    const mat = new T.MeshBasicMaterial()
+    lens.add(new T.Mesh(new T.SphereGeometry(0.213, 10, 7), mat))
+    updates.push(() => {
+      mat.color.set(g.s.closed.includes(c.id) ? 0x25ff71 : 0xff2811)
+    })
+    post.finish()
   }
   ground.finish(false)
   plants.finish()

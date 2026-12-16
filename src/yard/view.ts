@@ -11,9 +11,11 @@ import { clamp } from '../track'
 import { v, PI } from '../kit'
 import { world, size, get, type Unit } from './layout'
 import { scenery } from './scenery'
+import { makeWaypoint } from '../waypoint'
+import { bodyPose, assignment, type Ground } from './ground'
 import type { Shift } from './shift'
 
-export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
+export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const s = g.s,
     scene = new T.Scene(),
     camera = new T.PerspectiveCamera(51, 1, 0.075, 410)
@@ -23,7 +25,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
   const loco = engine(g.engine.id),
     controls = desk(loco.m)
   const driver = worker(loco.m, 0, 1.74, 3.17, false)
-  const drawWorker = signaller(scene)
+  const drawWorker = signaller(scene),
+    drawDriver = signaller(scene, false)
+  const waypoint = makeWaypoint(scene, camera)
   const vehicles = new Map<string, T.Group>()
   const trackers = s.stock.map((u) => {
     const box = u.kind === 'box' ? boxcar(u.id) : null,
@@ -35,11 +39,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
     scene.add(m)
     return () => {
       const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
-      const base = u.kind === 'diesel' ? 2.93 : 3.75,
-        p = at(-base),
-        q = at(base)
-      m.position.set((p.x + q.x) / 2, 0, (p.z + q.z) / 2)
-      const yaw = (m.rotation.y = Math.atan2(q.x - p.x, q.z - p.z))
+      const { x, z, yaw } = bodyPose(g, u)
+      m.position.set(x, 0, z)
+      m.rotation.y = yaw
       for (const { axle, offset } of obj.wheels) {
         const a = at(offset),
           dx = a.x - m.position.x,
@@ -49,7 +51,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
       }
       const cut = g.cut(u.id)
       obj.link.rotation.x = cut.indexOf(u.id) > 0 ? -PI / 2 : 0
-      if ('handwheels' in obj) for (const w of obj.handwheels) w.rotation.x = cut === g.train ? 7.78 : 0
+      if ('handwheels' in obj)
+        for (const w of obj.handwheels) w.rotation.x = s.handbrakes.includes(u.id) ? 0 : 7.78
       const service = s.service?.car === u.id ? s.service : null
       const motion = service ? Math.min(1, service.time, 6 - service.time) : 0
       if (box) {
@@ -80,13 +83,6 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
   const local = (u: Unit, x: number, y: number, z: number) => {
     const body = vehicles.get(u.id)!
     return v(x, y, z).applyQuaternion(body.quaternion).add(body.position)
-  }
-  const target = () => {
-    const a = s.command,
-      train = g.train
-    if (a.target === 'couple') return g.unit(s.dir > 0 ? train.at(-1)! : train[0])
-    if (a.target === 'clear') return g.unit(s.dir > 0 ? train[0] : train.at(-1)!)
-    return g.unit(a.car)
   }
   let style = 0,
     zoom = 30,
@@ -136,21 +132,34 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
     alongside({ car, end, side: to.side }, to)
   }
   const rider = (dt: number, flag: ReturnType<Shift['guidance']>['flag']) => {
-    const u = target(),
-      body = vehicles.get(u.id)!
-    const end =
-      u === g.engine
-        ? s.command.target === 'clear'
-          ? -s.dir
-          : s.dir
-        : g.train.indexOf(u.id) < g.train.indexOf(g.engine.id)
-          ? -1
-          : 1
+    const { id, end } = assignment(g)
+    const u = g.unit(id),
+      body = vehicles.get(id)!
+    const w = s.crew.flagman
+    if (w) {
+      walk.length = 0
+      current = undefined
+      lift = 0
+      pos.set(w.x, 0, w.z)
+      drawWorker({
+        pos,
+        side: s.side,
+        end,
+        visible: style !== 2,
+        elapsed: s.elapsed,
+        yaw: w.yaw,
+        walking: !ground.driver && ground.moving,
+        climb: 0,
+        facing: 0,
+      })
+      return u
+    }
     const z = end * stepAlong(size(u))
     const goal = local(u, s.side * stepX, 0, z)
     if (current?.car !== u || current.end !== end || current.side !== s.side) {
       const next: Corner = { car: u, side: s.side, end: end === 1 ? 1 : -1 }
       if (current) route(current, next)
+      else if (lift === 0) pos.copy(local(u, s.side * 2.39, 0, z))
       current = next
     }
     const dest = walk[0]
@@ -181,23 +190,44 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
       walking,
       climb: lift,
       facing: face,
-      sign: lift === 1 ? flag : undefined,
+      sign: lift === 1 && g.train.includes(id) ? flag : undefined,
       watch: true,
     })
     return u
   }
-  function view(dt: number, flag: ReturnType<Shift['guidance']>['flag']) {
+  function view(dt: number, flag: ReturnType<Shift['guidance']>['flag'], aim?: import('./ground').Choice) {
     for (const update of trackers) update()
     decor()
-    driver.visible = style !== 1
+    const w = ground.walker,
+      d = s.crew.driver
+    driver.visible = style !== 1 && !d
+    drawDriver({
+      pos: d ? v(d.x, 0, d.z) : pos,
+      side: -1,
+      end: 1,
+      visible: !!d && style !== 1,
+      elapsed: s.elapsed,
+      yaw: d?.yaw ?? 0,
+      walking: ground.driver && ground.moving,
+      climb: 0,
+      facing: 0,
+    })
     driver.rotation.y = s.dir === 1 ? -PI / 2 : PI / 2
-    controls.update({ ...s, running: true, air: 1, starter: 0, battery: true, parked: false })
+    controls.update({
+      ...s,
+      running: true,
+      air: 1,
+      starter: 0,
+      battery: true,
+      parked: s.handbrakes.includes(g.engine.id),
+    })
     loco.lights(true)
     loco.hose.visible = g.train.at(-1) !== g.engine.id
     const u = rider(dt, flag)
     let centre = loco.m.position
     if (style === 0 || style === 3) {
-      if (style === 3) centre = vehicles.get(u.id)!.position
+      if (style === 0 && w) centre = v(w.x, 0, w.z)
+      else if (style === 3) centre = vehicles.get(u.id)!.position
       else
         centre = local(
           g.engine,
@@ -213,6 +243,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
         )
         .add(centre)
       camera.lookAt(centre.x, 1.48, centre.z)
+    } else if (w) {
+      centre = camera.position.set(w.x, 1.69, w.z)
+      camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ')
     } else if (style === 1) {
       eye += (lean - eye) * (1 - Math.exp(-10 * dt))
       const out = clamp((Math.abs(eye) - 0.77) / 1.24, 0, 1)
@@ -227,6 +260,10 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
     }
     camera.fov = style === 1 || style === 2 ? 68 : 48
     camera.updateProjectionMatrix()
+    waypoint(
+      aim && aim.distance > 2.1 ? v(aim.x, 0, aim.z) : undefined,
+      aim?.kind === 'road' ? 2.83 : aim?.kind === 'gate' || aim?.kind === 'point' ? 2.04 : 1.32,
+    )
     illuminate(centre.x, centre.z)
     renderer.render(scene, camera)
   }
@@ -243,6 +280,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
     if (!drag.moved && Math.hypot(dx, dy) < 3) return
     drag = { x: e.clientX, y: e.clientY, moved: true }
     if (style === 1 || style === 2) {
+      if (ground.walker) return ground.steer(-dx * 0.005, -dy * 0.005)
       look -= dx * 0.005
       tilt = clamp(tilt - dy * 0.005, -1.38, 1.2)
     } else {
@@ -251,7 +289,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
     }
   }
   canvas.onpointerup = (e) => {
-    if (style === 1 && drag && !drag.moved) {
+    if (style === 1 && !ground.walker && drag && !drag.moved) {
       const ray = new T.Raycaster(),
         b = canvas.getBoundingClientRect()
       ray.setFromCamera(
@@ -274,6 +312,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
       lever = fn
     },
     camera(i: number) {
+      if (i === 1 || i === 2) ground.select(i === 1 ? 'driver' : 'flagman')
       style = i
       look = s.dir > 0 ? PI : 0
       tilt = -0.18
@@ -283,7 +322,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
         yaw = s.side * 1.31
       }
       if (i === 0) {
-        zoom = 30
+        zoom = ground.walker ? 8 : 30
         pitch = 0.34
         yaw = -2.33
       }
@@ -291,8 +330,14 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
     get mode() {
       return style
     },
+    dismount() {
+      // During an automated change of step, take over at the current
+      // position, even if the assigned wagon is several cars away.
+      const onRoute = walk.length ? (lift && pos.distanceTo(walk[0]) < 1.5 ? walk[0] : pos) : undefined
+      return ground.dismount(Math.abs(lean) > 1 && lean > 0 ? 1 : -1, onRoute)
+    },
     get walking() {
-      return !!walk.length || lift < 1
+      return !s.crew.flagman && (!!walk.length || lift < 1)
     },
     window(dir: number) {
       if (style !== 1) return
@@ -300,6 +345,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift) {
       lean = dir === 0 || lean * side < -1 ? 0.69 : side * 2.02
     },
     flip() {
+      if (ground.walker) return ground.steer(PI, 0)
       look += PI
       tilt = -0.18
     },

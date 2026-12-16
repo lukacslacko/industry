@@ -705,3 +705,108 @@
     height: 33px;
   }
 }
+
+#actions,
+#actions .options,
+#footPad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#actions {
+  background: #133335;
+  color: #fcfaf2;
+  padding: 7px 14px;
+  border-top: 1px solid #ffffff27;
+  overflow-x: auto;
+  min-height: 49px;
+  flex: none;
+  white-space: nowrap;
+}
+#actions strong {
+  margin-right: 6px;
+  color: var(--gold);
+}
+#actions .options {
+  flex: 1;
+  justify-content: center;
+}
+#actions button:not(.gold):not(:hover),
+#footPad button:not(:hover) {
+  background: #ffffff15;
+}
+#actions button.face:not(:hover) {
+  color: var(--gold);
+}
+#footPad {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: #112b2ef2;
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px;
+  touch-action: none;
+}
+#footPad span {
+  font-size: 12px;
+  margin: 0 8px;
+}
+#footPad button {
+  width: 40px;
+  height: 40px;
+}
+#openShift.onFoot #throttle,
+#openShift.onFoot #readout,
+#openShift:not(.onFoot) #footPad {
+  display: none;
+}
+@media (max-width: 1050px) {
+  #actions {
+    padding: 5px 7px;
+    gap: 4px;
+    min-height: 43px;
+  }
+  #actions button {
+    padding: 7px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 870px) {
+  #actions strong {
+    display: none;
+  }
+  #actions,
+  #actions .options {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #actions .stretch {
+    display: none;
+  }
+  #actions .options:empty {
+    display: none;
+  }
+  #actions .options {
+    flex: auto;
+  }
+  #status {
+    top: 58px;
+    width: max-content;
+    max-width: 95%;
+    padding: 6px 10px;
+  }
+}
+
+#actions button.gold {
+  padding: 8px 11px;
+}
+#actions .toward {
+  font-weight: 600;
+  color: var(--gold);
+}
+@media (max-width: 1100px) {
+  #actions .toward {
+    display: none;
+  }
+}

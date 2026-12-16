@@ -228,6 +228,24 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
       p.id,
       tag(p.id, p.x, get(m.tracks, p.rail).y - 6, g?.s.closed.includes(p.id) ? '#167e4b' : '#b33d27', 5.6),
     )
+  for (const gate of m.gates ?? []) {
+    const y = get(m.tracks, gate.rail).y,
+      open = g?.s.openGates.includes(gate.id)
+    top += group(
+      gate.id,
+      '<g transform="translate(' +
+        gate.x +
+        ' ' +
+        y +
+        ')"><path stroke="#233638" stroke-width="2" d="' +
+        (open ? 'M0 -4h4M0 4h4' : 'M0 -4v8') +
+        '"/><path stroke="#ffebac" stroke-width="1.3" stroke-dasharray="1 1" d="' +
+        (open ? 'M0 -4h4M0 4h4' : 'M0 -4v8') +
+        '"/>' +
+        tag(gate.id, 0, -7, open ? '#167e4b' : '#b33d27', 5.6) +
+        '</g>',
+    )
+  }
   for (const c of g?.s.stock ?? task.stock) stock += vehicle(m, c, c.id === unit)
   let target = ''
   if (g) {
@@ -241,6 +259,22 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         (get(m.tracks, t.rail).y - 2.9) +
         'l-3 -4h1.65v-3h2.7v3h1.65z"/>'
   }
+  if (g)
+    for (const role of ['driver', 'flagman'] as const) {
+      const w = g.s.crew[role]
+      if (!w) continue
+      const fill = role === g.s.crew.active ? '#ffca31' : '#fff'
+      target +=
+        '<g pointer-events="none" transform="translate(' +
+        w.z +
+        ' ' +
+        -w.x +
+        ') rotate(' +
+        (180 - (w.yaw * 180) / Math.PI) +
+        ')" stroke="#102f33" stroke-width=".52" fill="' +
+        fill +
+        '"><path d="M0 -1.4L4.8 0 0 1.4Z"/><circle r="1.8"/></g>'
+    }
   return roads + yards + rails + top + stock + target
 }
 export const pathLine = (a: Point, b: Point) => 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y

@@ -43,7 +43,7 @@ function sleeve(parent: T.Group, name: string) {
   }
 }
 
-export function signaller(scene: T.Scene) {
+export function signaller(scene: T.Scene, vest = true) {
   const m = child(scene)
   const navy = 0x243954
   const legs = [-1, 1].map((a) => {
@@ -55,16 +55,16 @@ export function signaller(scene: T.Scene) {
   })
   const coat = child(m, 0, 0.826, 0)
   coat.box(navy, 0, 0.112, 0, 0.427, 0.364, 0.298)
-  coat.box(0xff6811, 0, 0.309, 0, 0.455, 0.553, 0.326)
+  coat.box(vest ? 0xff6811 : navy, 0, 0.309, 0, 0.455, 0.553, 0.326)
   coat.box(ivory, 0, 0.181, 0, 0.461, 0.061, 0.337)
-  for (const x of [-0.139, 0.139]) coat.box(ivory, x, 0.389, 0, 0.048, 0.407, 0.337)
+  if (vest) for (const x of [-0.139, 0.139]) coat.box(ivory, x, 0.389, 0, 0.048, 0.407, 0.337)
   coat.cyl(0xcb8542, 0, 0.645, 0, 0.085, 0.186)
   const head = child(coat, 0, 0.67, 0)
   head.cyl(0xe8a664, 0, 0.122, 0, 0.154, 0.273, 'y', 9)
   head.box(0xda8d59, 0, 0.101, -0.144, 0.061, 0.067, 0.074)
   for (const x of [-0.068, 0.068]) head.box(black, x, 0.15, -0.136, 0.028, 0.032, 0.023)
-  head.cyl(navy, 0, 0.271, 0, 0.177, 0.154, 'y', 10, 0.78)
-  head.cyl(navy, 0, 0.226, -0.059, 0.197, 0.031)
+  head.cyl(vest ? navy : yellow, 0, 0.271, 0, 0.177, 0.154, 'y', 10, 0.78)
+  head.cyl(vest ? navy : yellow, 0, 0.226, -0.059, 0.197, 0.031)
   head.name = 'Flagman head'
   head.rotation.order = 'YXZ'
   head.finish()

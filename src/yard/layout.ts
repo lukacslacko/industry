@@ -25,6 +25,7 @@ export const vehicles = {
 }
 export type Vehicle = keyof typeof vehicles
 export type Facility = keyof typeof sites
+export type Gate = Position & { id: string }
 export type Site = Position & { id: string; kind: Facility; side: Side }
 export const accepts: Record<Facility, Vehicle | null> = {
   grain: 'hopper',
@@ -44,6 +45,7 @@ export type Layout = {
   switches: Switch[]
   roads: Road[]
   sites: Site[]
+  gates?: Gate[]
   tasks: Task[]
 }
 export type Point = { x: number; y: number }
@@ -89,7 +91,13 @@ export function nextName(items: { id: string }[], prefix: string) {
   while (items.some((t) => t.id === prefix + i)) i++
   return prefix + i
 }
-export const allParts = (m: Layout) => [...m.tracks, ...m.switches, ...m.sites, ...m.roads]
+export const allParts = (m: Layout): (Rail | Switch | Site | Gate | Road)[] => [
+  ...m.tracks,
+  ...m.switches,
+  ...m.sites,
+  ...m.roads,
+  ...(m.gates ?? []),
+]
 export function blank(): Layout {
   return {
     version: 1,
@@ -222,6 +230,21 @@ export function problems(m: Layout, task: Task) {
         Math.max(r.y, r.y2) > f.y - f.h / 2 - 3
       )
         reject(s.id + ' overlaps road ' + r.id + '.')
+  }
+  for (const gate of m.gates ?? []) {
+    const t = get(m.tracks, gate.rail)
+    const close = (p: Position, d: number) => p.rail === gate.rail && Math.abs(p.x - gate.x) < d
+    if (
+      gate.x < t.start + 4 ||
+      gate.x > t.end - 4 ||
+      band(gate, 4) ||
+      crossings.some((c) => close(c, 8)) ||
+      m.sites.some((s) => close(s, footprint(m, s).w / 2 + 4)) ||
+      m.gates!.some((a) => a !== gate && close(a, 8))
+    )
+      reject(gate.id + ' needs clear straight track away from points, roads, gates and sites.')
+    for (const c of task.stock)
+      if (close(c, size(c) / 2 + 1)) reject('Move ' + c.id + ' clear of gate ' + gate.id + '.')
   }
   const diesel = task.stock.filter((c) => c.kind === 'diesel')
   if (diesel.length !== 1) reject('Place one diesel for this task.')
