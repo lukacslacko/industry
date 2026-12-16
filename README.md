@@ -14,6 +14,8 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 Press **H** for the key list. On foot, face a wheel, coupling, lever or cabinet and press **E**. Set a handbrake on each group staying behind, uncouple at the buffers and release the brake by hand after recoupling. Board with **E** or **G**. Press **V** to follow the flagman, scroll to zoom and press **V** again to return. When a switch would send the train the wrong way, the flagman calls a stop before it. See [Open shifts](design/rules.md#open-shifts).
 
+**Loading at G.** Leave the driver in the cab. Stand at the white mark opposite the silos as flagman. Press **U** to change the driver’s window if needed. Signal **2** to creep and **3** to stop with an empty hatch gauge between the yellow marks. Press **R** once stopped and braked. The gauge fills yellow. Move 5.5 m to the other hatch and repeat. If the driver loses sight, the train brakes. Move into view and signal again.
+
 **Save JSON** exports the layout and all starting tasks. The game keeps your current shift separately in this browser. See the [editor guide and file format](design/yards.md) for controls, limits and a worked example.
 
 ## Playable jobs
@@ -57,7 +59,8 @@ On the step, press **F** to look between the driver and the track. The flagman n
 | P / Y | Set or release the engine handbrake / operate battery and diesel in 09 |
 | T / K | Switch crew members at any time / assign wagon work, points, return crossing or electric handover |
 | G as flagman | Board the nearest corner step or climb down at a stop |
-| U | Walk around the stopped train to the same end on the opposite side |
+| U as driver / flagman | Send the rider around the stopped train / move the driver to the other window |
+| 1 / 2 / 3 as flagman | Signal approach / slow / stop from the ground or a step |
 | W / S / Space on the step | Signal approach / slow / stop |
 | R | Call for authority, a route or the next hopper fill |
 | B / M | Sound the horn / mute audio |

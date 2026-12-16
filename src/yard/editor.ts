@@ -24,7 +24,7 @@ import {
   type Goal,
   type Task,
 } from './layout'
-import { readLayout, output, storageKey, saveId } from './files'
+import { readLayout, restoreDraft, output, storageKey, saveId } from './files'
 import { bounds, diagram, esc, way, curve, paint, pathLine } from './drawing'
 import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
@@ -60,7 +60,7 @@ const starter = () => readLayout(JSON.stringify(example))
 function remember() {
   try {
     const value = localStorage.getItem(storageKey)
-    if (value) return readLayout(value)
+    if (value) return restoreDraft(value, starter(), localStorage)
   } catch {}
   return starter()
 }

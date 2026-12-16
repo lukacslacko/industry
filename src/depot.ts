@@ -1,4 +1,5 @@
 import { stepSide } from './gauge'
+import { loadingMarks } from './loading'
 import * as T from 'three'
 import { child, v, PI, Model, yellow, ivory, green, steel, iron, black, red, glass, label, board } from './kit'
 import { Sim, track, PUMP, transferState, clamp, OIL_LOAD, TRANSFER_END } from './sim'
@@ -111,7 +112,7 @@ export function liquidDepot(scene: T.Scene) {
   meter.finish()
   m.box(iron, -stepSide(0.52), 0.682, 0, 0.099, 1.84, 0.105)
   board(m, 'L', -stepSide(0.52), 1.67, 0, 1.027, 0.511, '#ffbc1c', '#2f2420')
-  for (const dz of [-1.2, 1.2]) m.box(yellow, 2.567, -0.09, dz, 1.611, 0.036, 0.144)
+  loadingMarks(m)
   // Low brick annex, poplars and service yard beyond the buffer stop.
   m.box(0xab532f, -8, 3.65, 29, 37, 7.83, 12)
   m.box(0x456575, -8, 7.79, 29, 38, 0.351, 13.54)

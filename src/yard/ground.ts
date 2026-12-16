@@ -1,8 +1,11 @@
+import { beside, cabSight } from '../sight'
+export { beside } from '../sight'
 import { clamp, stepZ } from '../track'
 import { leverAlong, leverOffset } from '../gauge'
 import { dieselBrakeZ, footX, signs, stepAlong, stepX, wagonBrakeZ } from '../steps'
 import { footprint, size, world, type Position, type Side, type Unit } from './layout'
 import type { Shift } from './shift'
+import type { Flag } from '../sim'
 
 export type Role = 'driver' | 'flagman'
 type Point = { x: number; z: number }
@@ -11,7 +14,14 @@ type Perch = { id: string; end: Side }
 type Kind = 'point' | 'gate' | 'road' | 'cab' | 'step' | 'brake' | 'joint'
 type Aim = { kind: Kind; id: string }
 export type Walker = Pose & { pitch: number; aim?: Aim }
-export type CrewState = { active: Role; driver?: Walker; flagman?: Walker; perch?: Perch }
+export type CrewState = {
+  active: Role
+  driver?: Walker
+  flagman?: Walker
+  perch?: Perch
+  window?: Side
+  signal?: Flag
+}
 type Place = Aim & Point & { label: string; side?: Side; end?: Side; sight?: Point }
 export type Choice = Place & { distance: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -35,11 +45,6 @@ export function bodyPose(g: Shift, u: Unit, d = 0) {
   const a = at(-base),
     b = at(base)
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z) }
-}
-export function beside(p: Pose, x: number, z: number) {
-  const c = Math.cos(p.yaw),
-    s = Math.sin(p.yaw)
-  return { x: p.x + x * c + z * s, z: p.z + z * c - x * s }
 }
 function inside(p: Point, body: Pose, len: number) {
   const dx = p.x - body.x,
@@ -66,6 +71,38 @@ export function assignment(g: Shift): Perch {
   const end =
     id === g.engine.id ? (rear ? -dir : dir) : g.train.indexOf(id) < g.train.indexOf(g.engine.id) ? -1 : 1
   return { id, end: end > 0 ? 1 : -1 }
+}
+export function driverWindow(g: Shift) {
+  return g.s.crew.window ?? g.s.side
+}
+export function flagPosition(g: Shift) {
+  const crew = g.s.crew
+  if (crew.flagman) return crew.flagman
+  const { id, end } = assignment(g)
+  const car = g.unit(id)
+  return beside(bodyPose(g, car), g.s.side * stepX, end * stepAlong(size(car)))
+}
+
+export function driverSight(g: Shift, side = driverWindow(g)) {
+  const { crew, stock, openGates } = g.s
+  if (crew.driver) return 'Driver on foot'
+  const { blocked, intersects } = cabSight(bodyPose(g, g.engine), side, flagPosition(g), !!crew.flagman)
+  if (blocked) return blocked
+  for (const u of stock) {
+    if (u === g.engine) continue
+    const h = u.kind === 'flat' ? (u.loaded ? 3.4 : 1.38) : 4.1
+    if (intersects(bodyPose(g, u), 1.46, size(u) / 2 - 0.96, h)) return u.id + ' blocks view'
+  }
+  for (const gate of g.map.gates ?? []) {
+    if (!openGates.includes(gate.id) && intersects(world(g.map, gate), 3.3, 0.12, 2.45))
+      return gate.id + ' blocks view'
+  }
+  for (const site of g.map.sites) {
+    const lot = footprint(g.map, site)
+    if (site.kind !== 'platform' && intersects({ x: -lot.y, z: lot.x, yaw: 0 }, lot.h / 2, lot.w / 2, 6))
+      return site.id + ' blocks view'
+  }
+  return ''
 }
 // A positive side is the +Z approach for trains. Motorists approach the
 // same side of the road from -X. Both see their signal on their right.
@@ -146,6 +183,7 @@ export class Ground {
   }
   select(role: Role) {
     this.moving = false
+    if (role === 'driver') delete this.crew.signal
     this.crew.active = role
   }
   returnTo(): Aim {
@@ -272,9 +310,7 @@ export class Ground {
       .sort((a, b) => a.distance - b.distance)
     const aim = w.aim ?? this.returnTo()
     const target = list.find((a) => a.kind === aim.kind && a.id === aim.id)
-    const nearby = list.filter(
-      (p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1),
-    )
+    const nearby = list.filter((p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1))
     const board = nearby.find((a) => a.kind === 'step' || a.kind === 'cab')
     // Prefer the fitting under the centre of the view. If looking away,
     // fall back to the closest fitting. A marked joint wins a close tie.
@@ -282,8 +318,7 @@ export class Ground {
       best = 0.67
     for (const p of nearby) {
       const { yaw, pitch } = lookAt(w, p)
-      const dot =
-        Math.cos(w.yaw - yaw) * Math.cos(w.pitch) * Math.cos(pitch) + Math.sin(w.pitch) * Math.sin(pitch)
+      const dot = Math.cos(w.yaw - yaw) * Math.cos(w.pitch) * Math.cos(pitch) + Math.sin(w.pitch) * Math.sin(pitch)
       const score = dot + (p === target ? 0.014 : 0) - 0.008 * p.distance
       if (score > best) {
         best = score
@@ -320,6 +355,7 @@ export class Ground {
     if (!p) return 'Move closer to the equipment or a step.'
     if (g.s.v) return 'Stop the train first.'
     if (p.kind === 'cab' || p.kind === 'step') {
+      g.brake()
       if (p.kind === 'step') {
         this.crew.perch = { id: p.id, end: p.end! }
         g.s.side = p.side!

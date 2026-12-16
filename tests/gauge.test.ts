@@ -16,6 +16,7 @@ import {
   WAGON,
   ENGINE,
   ELECTRIC,
+  hatchOffset,
   Flag,
   Sim,
 } from '../src/sim'
@@ -65,6 +66,24 @@ function solids(group: Object3D, visit: (b: Box3) => void) {
 function describe(b: Box3) {
   return [...b.min.toArray(), ...b.max.toArray()].map((x) => x.toFixed(2)).join(' ')
 }
+test('both sides of each hopper show the current fill directly below the matching lid', () => {
+  const hopper = grainHopper()
+  for (const i of [0, 1]) {
+    const bar = hopper.m.getObjectByName('Hatch ' + (i + 1) + ' fill')!
+    assert.equal(bar.visible, false)
+    for (const fraction of [0.5, 1]) {
+      hopper.showFill(i, fraction)
+      const sides: number[] = []
+      solids(bar, (b) => {
+        assert.ok(Math.abs(b.min.y - 2.252) < 0.001)
+        assert.ok(Math.abs(b.max.y - b.min.y - 1.18 * fraction) < 0.001)
+        assert.ok(Math.abs((b.min.z + b.max.z) / 2 - hatchOffset(i)) < 0.001)
+        sides.push(Math.sign(b.min.x))
+      })
+      assert.deepEqual(sides.sort(), [-1, 1])
+    }
+  }
+})
 test('diesel, electric, loaded wagons and the entire moving flag fit the gauge', () => {
   const stock = [engine(), boxcar(), tanker(), timberWagon(), electricLoco(), grainHopper()]
   for (const [i, model] of stock.entries()) {

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { child, Model, v, label, board, steel, steelLight, yellow, iron, ivory, black, glass, PI } from './kit'
-import { chassis, fitHandbrake } from './stock'
-import { Sim, WAGON, grainState, hatchOffset, SILO, track } from './sim'
+import { chassis, fitHandbrake, loadingStripe } from './stock'
+import { Sim, WAGON, grainState, hatchOffset, SILO, track, BAY_LOAD, HATCH_TOLERANCE } from './sim'
+import { loadingMarks } from './loading'
 import { tree, shrubs } from './landscape'
 import { worker } from './worker'
 
@@ -45,37 +46,58 @@ export function grainHopper(id = 'H43') {
     m.line(steel, v(a * 0.345, 4.475, -5.209), v(a * 0.345, 4.087, -4.88), 0.034)
   }
   for (let i = 0; i < 10; i++) m.cyl(steel, 0, 1.56 + i * 0.3, -5.209, 0.03, 0.7, 'x')
+  const gauges: Model[] = []
   const lids = [0, 1].map((i) => {
     const z = hatchOffset(i)
+    loadingStripe(m, z)
     m.box(navy, 0, 4.105, z, 1.48, 0.103, 1.916)
     m.box(black, 0, 4.161, z, 1.25, 0.024, 1.74)
     for (const a of [-1, 1]) m.box(iron, a * 0.708, 4.123, z - Math.sign(z) * 1.01, 0.05, 0.064, 4.032)
     const lid = child(m, 0, 4.24, z)
     lid.box(ochre, 0, 0, 0, 1.535, 0.108, 1.973)
     for (const dz of [-0.826, 0, 0.826]) lid.box(yellow, 0, 0.066, dz, 1.472, 0.057, 0.068)
-    for (const a of [-1, 1])
+    // One moving bar spans both faces. The white line below it is on
+    // the hatch centreline and can be sighted from ground level.
+    const gauge = child(m, 0, 2.252, z)
+    gauge.name = 'Hatch ' + (i + 1) + ' fill'
+    gauges.push(gauge)
+    for (const a of [-1, 1]) {
+      m.box(ivory, a * 1.419, 2.843, z, 0.069, 1.351, 0.349)
+      m.box(navy, a * 1.464, 2.843, z, 0.032, 1.245, 0.278)
+      gauge.box(yellow, a * 1.489, 0.59, 0, 0.025, 1.18, 0.206)
+      for (let n = 1; n < 4; n++) m.box(ivory, a * 1.507, 2.252 + 0.295 * n, z, 0.02, 0.026, 0.291)
+      m.box(ivory, a * 1.454, 2.047, z, 0.042, 0.18, 0.105)
       label(
         m,
         String(i + 1),
         a * 1.401,
         2.855,
-        Math.sign(z) * 3.025,
+        Math.sign(z) * 3.256,
         0.433,
         0.433,
         (a * PI) / 2,
         '#ffbf25',
         '#14364c',
       )
+    }
+    gauge.finish()
+    gauge.visible = false
     const number = label(lid, String(i + 1), 0, 0.062, Math.sign(z) * 0.427, 0.49, 0.51, 0, '#ffca30', '#1a3644')
     number.rotation.set(-PI / 2, 0, PI / 2, 'XYZ')
     return lid.finish()
   })
-  return { m: m.finish(), wheels, handwheels, link: links[0], lids }
+  function showFill(index: number, fraction: number) {
+    const gauge = gauges[index]
+    gauge.visible = fraction > 0
+    gauge.scale.y = Math.max(0.001, fraction)
+  }
+  return { m: m.finish(), wheels, handwheels, link: links[0], lids, showFill }
 }
 
 export function grainElevator(scene: T.Scene, hopper: ReturnType<typeof grainHopper>) {
   const origin = track(SILO, 'grain')
   const m = child(scene, origin.x, 0, origin.z)
+  loadingMarks(m, HATCH_TOLERANCE)
   m.box(0xb8ae97, -8.3, -0.248, 0, 13.09, 0.379, 32)
   for (let i = -1; i <= 1; i++) {
     const z = i * 8.14,
@@ -183,6 +205,7 @@ export function grainElevator(scene: T.Scene, hopper: ReturnType<typeof grainHop
     wheat.visible = fill.flow
     wheat.rotation.y = s.timer * 9
     hopper.lids.forEach((lid, i) => {
+      hopper.showFill(i, T.MathUtils.clamp(fill.tonnes / BAY_LOAD - i, 0, 1))
       const z = hatchOffset(i)
       lid.position.z = z - (i === s.bays ? Math.sign(z) * 2.011 * fill.lid : 0)
     })

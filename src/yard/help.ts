@@ -28,10 +28,10 @@ function section(title: string, rows: Row[], keycaps = true) {
 export const shiftKeys: Record<string, string> = {}
 function key(code: string, action: string, description: string): Row {
   shiftKeys[code] = action
-  const name = { BracketLeft: '[', BracketRight: ']', Escape: 'Esc' }[code] ?? code.replace(/^Key/, '')
+  const name = { BracketLeft: '[', BracketRight: ']', Escape: 'Esc' }[code] ?? code.replace(/^(Key|Digit)/, '')
   return [name, description]
 }
-const drive = section('Aboard', [
+const drive = section('Driver', [
   key('KeyE', 'use', 'Climb down at a stop'),
   key('KeyW', 'up', 'Release brake and add power'),
   key('KeyS', 'down', 'Reduce power'),
@@ -39,7 +39,17 @@ const drive = section('Aboard', [
   key('BracketRight', 'more', 'Increase brake by 20%'),
   key('Space', 'stop', 'Cut power and brake fully'),
   key('KeyX', 'reverse', 'Reverse at a stop'),
-  key('KeyR', 'service', 'Load or unload at a site'),
+  key('KeyR', 'service', 'Transfer a load or fill one hatch'),
+])
+const flag = section('Flagman · on foot or riding', [
+  key('Digit1', 'signal:approach', 'Approach · circle the flag'),
+  key('Digit2', 'signal:slow', 'Creep · sweep the flag low'),
+  key('Digit3', 'signal:stop', 'Stop · raise the flag'),
+  ['Space', 'Stop'],
+  ['X', 'Reverse at a stop'],
+  ['U', 'Send driver to other window'],
+  ['W S', 'On step only · approach or slow'],
+  ['R', 'Load or unload when aligned'],
 ])
 const foot = section('On foot', [
   ['W A S D', 'Walk'],
@@ -55,7 +65,7 @@ const foot = section('On foot', [
 const crew = section('Crew and view', [
   key('KeyT', 'swap', 'Switch driver and flagman'),
   key('KeyK', 'send', 'Send flagman to selected move'),
-  key('KeyU', 'side', 'Change riding side at a stop'),
+  key('KeyU', 'side', 'As driver, move rider across at rest'),
   key('KeyV', 'zoom', 'Zoom to flagman or return'),
   key('KeyC', 'view', 'Change camera'),
   key('KeyF', 'turn', 'Look the other way'),
@@ -89,7 +99,8 @@ const mouse = section(
     ['Scroll', 'Zoom outside or in flag view.'],
     ['On foot', 'Mark a wheel, joint or control. Use Q to face it.'],
     ['Aboard', 'Pick a wagon and destination. Use Route to set points and crossings.'],
-    ['Flag', 'Circle means approach, low sweep means slow, raised means stop.'],
+    ['Sight', 'If the driver brakes, move into view or use U. Signal again.'],
+    ['Hopper', 'Align one numbered gauge with the white line. Stop and press R. Repeat for the other hatch.'],
   ],
   false,
 )
@@ -102,7 +113,7 @@ export function shiftHelp(showRules: boolean, walking: boolean) {
         .map((p) => (p.startsWith('## ') ? '<h2>' + esc(p.slice(3)) + '</h2>' : '<p>' + esc(p) + '</p>'))
         .join('')
     : '<div class="keyGuide">' +
-      (walking ? foot + drive : drive + foot) +
+      (walking ? foot + flag + drive : drive + flag + foot) +
       crew +
       work +
       mouse +

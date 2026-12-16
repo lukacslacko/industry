@@ -46,6 +46,51 @@ import {
 } from '../src/sim'
 import { Player, work, Destination, cabHeave } from '../src/player'
 
+test('order 13 allows ground flags, interlocks sight and offers the hatch radio call at the mark', () => {
+  const car = SILO - hatchOffset(0)
+  const s: Sim = {
+    ...initial('grain'),
+    phase: 'hatch',
+    s: car - LINK,
+    car,
+    dir: 1,
+    coupled: true,
+    handbrake: false,
+    worksGate: 1,
+  }
+  const { p, advance } = crew(s)
+  const team = new Crew(p, s)
+  assert.ok(team.swap(s) && team.stepDown(s))
+  advance(60)
+  const spot = track(SILO, 'grain')
+  p.pos.set(spot.x + 2.39, 1.69, spot.z)
+  if (team.window !== 1) team.otherWindow()
+  assert.equal(team.sight(s), '')
+  assert.equal(guide(s, p, team, true).key, 'KeyR')
+  assert.equal(team.signal(s, 'slow'), '')
+  assert.equal(s.signalling, false)
+  assert.equal(indication(s, true), 'slow')
+  team.otherWindow()
+  assert.match(team.checkSignal(s), /Driver braking/)
+  assert.equal(s.flag, 'stop')
+  assert.equal(s.brake, 1)
+  assert.equal(team.checkSignal(s), '')
+  team.otherWindow()
+  assert.equal(team.sight(s), '')
+  assert.equal(s.flag, 'stop')
+  assert.ok(radio(s))
+  for (let i = 0; i < 1500 && s.phase === 'filling'; i++) tick(s)
+  assert.equal(s.bays, 1)
+  assert.equal(guide(s, p, team, true).key, 'Digit2')
+  assert.equal(team.signal(s, 'slow'), '')
+  assert.equal(guide(s, p, team, true).hint, 'Watch gauge 2')
+  for (let i = 0; i < 1800 && guide(s, p, team, true).key !== 'Space'; i++) tick(s)
+  assert.equal(guide(s, p, team, true).key, 'Space')
+  assert.equal(team.signal(s, 'stop'), '')
+  for (let i = 0; i < 180; i++) tick(s)
+  assert.equal(guide(s, p, team, true).key, 'KeyR')
+})
+
 function finishStroke(s: Sim) {
   assert.ok(s.gateMotion)
   for (let i = 0; i < 180; i++) tick(s)

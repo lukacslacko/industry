@@ -31,6 +31,7 @@ import {
   LIMIT,
   SPOT,
   TOLERANCE,
+  MILL_TOLERANCE,
   STEP,
   ROAD_CLEAR,
   ASSEMBLY,
@@ -246,7 +247,7 @@ export const carRoute = (s: Sim): Route =>
 export const tailRoute = (s: Sim): Route => (s.paired ? carRoute(s) : true)
 export const assembling = (s: Sim) => s.phase === 'assemble' || (s.phase === 'fetch' && !s.paired)
 export const atMate = (s: Sim) => (s.phase === 'fetch' ? Math.abs(s.car + WAGON - s.tail) < 0.0001 : atTanker(s))
-export const atMill = (s: Sim) => Math.abs(s.tail - MILL) <= 2.4
+export const atMill = (s: Sim) => Math.abs(s.tail - MILL) <= MILL_TOLERANCE
 export const millWork = (s: Sim) => s.phase === 'mill' && atMill(s)
 // Leave enough room for the longer electric to couple behind T3.
 export const atStow = (s: Sim) =>
@@ -392,7 +393,8 @@ export function direction(s: Sim) {
   if (s.phase === 'clearLoop') return s.s > target(s) ? -1 : 1
   if (s.phase === 'hatch') return s.s > target(s) + HATCH_TOLERANCE ? -1 : 1
   if (servicing(s) && s.phase === 'withdraw') return s.s < SHED ? 1 : -1
-  if (['stage', 'stow', 'pump', 'spot', 'mill'].includes(s.phase)) return s.s > target(s) + TOLERANCE ? -1 : 1
+  if (s.phase === 'mill') return s.s > target(s) + MILL_TOLERANCE ? -1 : 1
+  if (['stage', 'stow', 'pump', 'spot'].includes(s.phase)) return s.s > target(s) + TOLERANCE ? -1 : 1
   return ['draw', 'withdraw', 'neck', 'returnGate'].includes(s.phase) || (s.phase === 'protect' && collecting(s))
     ? -1
     : 1
@@ -532,7 +534,7 @@ export function groundAction(s: Sim, atWheel = false) {
 export function speedLimit(s: Sim) {
   const d = Math.abs(s.s - target(s))
   if (assembling(s) || s.phase === 'approach')
-    return s.signalling && s.flag === 'slow' ? 2.5 : clamp(3 + (d - 6) * 0.61, 3, LIMIT)
+    return (s.signalling || s.flagControl) && s.flag === 'slow' ? 2.5 : clamp(3 + (d - 6) * 0.61, 3, LIMIT)
   if (!canMove(s)) return 0
   if (s.phase === 'withdraw' && !collecting(s) && !servicing(s)) return 6
   return clamp(2.5 + (d - 4) * 0.55, 2.5, LIMIT)
@@ -607,7 +609,7 @@ export function sighting(s: Sim) {
   if (s.phase === 'clearI2') return { name: 'I2', gap: Math.max(0, rear - I2 + 4) }
   if (s.phase === 'hatch')
     return { name: 'M · ' + (s.bays + 1), gap: Math.max(0, Math.abs(s.s - target(s)) - HATCH_TOLERANCE) }
-  if (s.phase === 'mill') return { name: 'G32 · F', gap: Math.max(0, Math.abs(s.tail - MILL) - 2.4) }
+  if (s.phase === 'mill') return { name: 'G32 · F', gap: Math.max(0, Math.abs(s.tail - MILL) - MILL_TOLERANCE) }
   if (s.phase === 'pump') return { name: 'T21 · L', gap: Math.max(0, Math.abs(s.car - PUMP) - TOLERANCE) }
   if (returningRoad(s)) return { name: 'Road', gap: Math.max(0, rear - CROSSING + 5.5) }
   if (s.phase === 'draw')
@@ -630,12 +632,12 @@ export function requestedFlag(s: Sim): Flag {
   const gap = target(s) - s.s
   return atMate(s) || (gap <= 0.35 && s.v > 0.15) ? 'stop' : gap <= 11 ? 'slow' : 'approach'
 }
-export function indication(s: Sim): Flag {
-  return s.signalling ? s.flag : requestedFlag(s)
+export function indication(s: Sim, onFoot = false): Flag {
+  return s.signalling || (onFoot && s.flagControl) ? s.flag : requestedFlag(s)
 }
-export function giveFlag(s: Sim, flag: Flag) {
+export function giveFlag(s: Sim, flag: Flag, fromGround = false) {
   if (
-    !s.signalling ||
+    (!s.signalling && !fromGround) ||
     (flag !== 'stop' &&
       (!canMove(s) || (assembling(s) && atMate(s)) || (s.phase === 'approach' && contact(s)) || !!s.overrun))
   )
@@ -865,8 +867,8 @@ export function tick(s: Sim) {
     }
   }
   // In flagman mode only, the other driver works the throttle and brake.
-  if (s.signalling && s.flagControl && s.flag !== 'stop' && canMove(s) && !s.overrun) {
-    const want = s.flag === 'slow' ? 2.35 : 12
+  if (s.flagControl && s.flag !== 'stop' && canMove(s) && !s.overrun) {
+    const want = s.flag === 'slow' ? (s.phase === 'hatch' ? 1.1 : 2.35) : 12
     if (Math.abs(s.v) * 3.6 > want + 0.13) setBrake(s, s.flag === 'slow' ? 0.78 : 0.25)
     else if (Math.abs(s.v) * 3.6 < want - 0.09) setPower(s, s.flag === 'slow' ? 1 : 4)
     else {
@@ -915,5 +917,9 @@ export function tick(s: Sim) {
   if (s.overrun && (s.s - s.overrun.limit) * s.overrun.direction < -1e-7) s.overrun = null
   if (s.coupled) s.car = s.s + LINK
   if (s.paired) s.tail = s.car + WAGON
-  if (s.signalling && (s.overrun || (s.v === 0 && s.brake === 1) || (assembling(s) && atMate(s)))) s.flag = 'stop'
+  if (
+    (s.signalling || s.flagControl) &&
+    (s.overrun || (s.v === 0 && s.brake === 1) || (assembling(s) && atMate(s)))
+  )
+    s.flag = 'stop'
 }

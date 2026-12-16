@@ -118,3 +118,22 @@ export const saveId = (m: Layout, n: number) => {
   for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
   return storageKey + '/shift/' + (hash >>> 0).toString(36)
 }
+
+// Only migrate the unedited sample. The old 20 m beyond G would put
+// the leading buffers past the end when spotting the second hopper.
+export function restoreDraft(data: string, sample: Layout, storage: Pick<Storage, 'getItem' | 'setItem'>) {
+  const draft = readLayout(data)
+  const previous = structuredClone(sample)
+  get(previous.tracks, 'M').end = 254
+  if (output(previous) !== output(draft)) return draft
+  try {
+    for (const i of draft.tasks.keys()) {
+      const save = storage.getItem(saveId(draft, i))
+      const key = saveId(sample, i)
+      if (save && !storage.getItem(key)) storage.setItem(key, save)
+    }
+    return sample
+  } catch {
+    return draft
+  }
+}

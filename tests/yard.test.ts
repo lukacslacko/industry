@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { readLayout, output, saveId } from '../src/yard/files'
+import { readLayout, restoreDraft, output, saveId } from '../src/yard/files'
 import { problems, project, siding, type Layout } from '../src/yard/layout'
 import { Shift } from '../src/yard/shift'
 import { Network } from '../src/yard/network'
@@ -77,6 +77,32 @@ function processCar(g: Shift, id: string) {
   for (let i = 0; i < 370; i++) g.tick()
   assert.ok(!g.s.service)
 }
+function fillHopper(g: Shift, id: string) {
+  drive(g, id, 'M', 231.25)
+  processCar(g, id)
+  assert.equal(g.s.half[id], 0)
+  assert.equal(g.unit(id).loaded, false)
+  assert.equal(g.available().length, 0)
+  drive(g, id, 'M', 236.75)
+  assert.ok(g.limit().distance > 2)
+  processCar(g, id)
+  assert.equal(g.unit(id).loaded, true)
+  assert.equal(g.s.history.filter((h) => h.car === id).length, 1)
+}
+test('the longer M keeps old example shifts and leaves custom yards untouched', () => {
+  const previous = yard()
+  previous.tracks[2].end = 254
+  const saves = new Map([[saveId(previous, 0), 'in progress']])
+  const storage = {
+    getItem: (k: string) => saves.get(k) ?? null,
+    setItem: (k: string, v: string) => saves.set(k, v),
+  }
+  const result = restoreDraft(output(previous), yard(), storage)
+  assert.equal(result.tracks[2].end, 258)
+  assert.equal(saves.get(saveId(result, 0)), 'in progress')
+  previous.tasks[0].name = 'Edited'
+  assert.deepEqual(restoreDraft(output(previous), yard(), storage), previous)
+})
 test('the four hoppers can be worked in two cuts, saved mid-shift and made up in a different order', () => {
   const m = yard(),
     t = m.tasks[0]
@@ -93,11 +119,9 @@ test('the four hoppers can be worked in two cuts, saved mid-shift and made up in
   assert.deepEqual(g.train, ['D07', 'H1', 'H2'])
   drive(g, 'H2', 'A', 148)
   g.points('P2')
-  drive(g, 'H2', 'M', 234)
-  processCar(g, 'H2')
-  drive(g, 'H1', 'M', 234)
-  processCar(g, 'H1')
-  assert.ok(g.limit().distance < 2)
+  fillHopper(g, 'H2')
+  fillHopper(g, 'H1')
+  assert.ok(Math.abs(g.limit().distance - 2.65) < 0.02)
   drive(g, 'H2', 'A', 77)
   g.points('P2')
   g.points('P1')
@@ -116,10 +140,8 @@ test('the four hoppers can be worked in two cuts, saved mid-shift and made up in
   g.handbrake('H3')
   drive(g, 'H4', 'A', 150)
   g.points('P2')
-  drive(g, 'H4', 'M', 234)
-  processCar(g, 'H4')
-  drive(g, 'H3', 'M', 234)
-  processCar(g, 'H3')
+  fillHopper(g, 'H4')
+  fillHopper(g, 'H3')
   drive(g, 'H4', 'A', 77)
   g.points('P2')
   g.points('P1')
@@ -298,9 +320,13 @@ test('H4 to the elevator calls the road, then slow and stop short of P2, then th
   assert.match(g.points('P2'), /Diverging/)
   assert.equal(g.guidance().flag, 'approach')
   assert.equal(g.guidance().blocked, false)
-  drive(g, 'H4', 'M', 234)
+  drive(g, 'H4', 'M', 231.25)
   assert.equal(g.guidance().flag, 'stop')
   assert.ok(Math.abs(g.guidance().delta) < 0.02)
+  assert.match(g.guidance().label, /Hatch 1/)
+  processCar(g, 'H4')
+  assert.match(g.guidance().label, /Hatch 2/)
+  assert.ok(Math.abs(g.guidance().delta - 5.5) < 0.02)
 })
 test('flag advice distinguishes facing, trailing, reverse and unreachable routes', () => {
   const m = yard(),

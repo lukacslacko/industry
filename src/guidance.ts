@@ -217,6 +217,26 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
   if (crew?.returning && p.seated)
     return action('', crew.walking ? 'Flagman walking to the step' : 'Flagman boarding')
   if (crew?.auto) return action('', 'Flagman at work')
+  if (crew && (crew.manual || s.signalling) && driverReady && !todo && stage === 'hatch') {
+    const gap = Math.abs(s.s - target(s))
+    if (stopped(s) && atHatch(s)) return action('KeyR', 'Load hatch ' + (s.bays + 1))
+    if (!stopped(s) && s.brake === 1) return action('', 'Braking', gap)
+    if (stopped(s) && direction(s) !== s.dir) return action('KeyX', 'Change direction')
+    if (s.v && (direction(s) !== s.dir || gap <= brakingDistance(s) + Math.abs(s.v) * 0.46 + 0.12))
+      return action('Space', 'Signal stop', gap)
+    if (crew.sight(s)) return action('KeyU', 'Change driver window', gap)
+    if (!s.flagControl || s.flag !== 'slow') return action('Digit2', 'Signal slow', gap)
+    return action('', 'Watch gauge ' + (s.bays + 1), gap)
+  }
+  if (crew?.manual && driverReady && s.flagControl && !stopped(s)) {
+    const gap = sighting(s)?.gap
+    if (s.flag === 'stop') return action('', 'Braking', gap)
+    if (todo || inZone(s) || (gap !== undefined && gap <= brakingDistance(s)))
+      return action('Space', 'Signal stop', gap)
+    if (gap !== undefined && requestedFlag(s) === 'slow' && s.flag !== 'slow')
+      return action('Digit2', 'Signal slow', gap)
+    return action('', 'Watch the move', gap)
+  }
   if (s.signalling) {
     if (stopped(s) && todo)
       return action(
@@ -607,9 +627,11 @@ export const help =
     ['Battery / diesel in shed', 'Y'],
     ['Switch driver and flagman at any time', 'T'],
     ['Send flagman to the current task', 'K'],
-    ['Change riding side at rest', 'U'],
+    ['Driver sends rider across at rest', 'U'],
+    ['Flagman changes driver window', 'U'],
     ['Board nearest corner step / step down', 'G'],
-    ['Flag approach / slow / stop', 'W / S / Space'],
+    ['Flag approach / slow / stop', '1 / 2 / 3'],
+    ['From a step · approach / slow / stop', 'W / S / Space'],
     ['Look at driver / buffers on the step', 'F'],
     ['Yard rulebook', 'L'],
     ['Change direction at rest', 'X'],

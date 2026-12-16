@@ -418,6 +418,8 @@
 #readout,
 #throttle,
 #cameraButtons,
+#flagControls,
+#operation,
 #status {
   position: absolute;
   border: 1px solid #fff3;
@@ -439,19 +441,149 @@
   color: var(--gold);
 }
 #status {
-  top: 14%;
+  top: max(126px, 22%);
   left: 50%;
   transform: translateX(-50%);
   padding: 11px 17px;
   text-align: center;
   pointer-events: none;
+  z-index: 1;
+  width: max-content;
+  max-width: 90%;
 }
-#openShift.watchFlag #status {
-  top: 10px;
-  left: auto;
-  right: 10px;
-  max-width: 40%;
-  transform: none;
+#operation {
+  top: 70px;
+  left: 15px;
+  padding: 4px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#operation span {
+  display: block;
+  padding: 5px 9px;
+}
+#operation i {
+  display: block;
+  height: 5px;
+  width: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ffffff26;
+}
+#operation em {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+#operation:empty,
+#openShift:not(.signalling) #flagControls,
+#openShift.signalling #throttle,
+#openShift.signalling #readout {
+  display: none;
+}
+#flagControls {
+  bottom: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.signalLine {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.signalLine:first-child {
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff30;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
+.signalLine:first-child button {
+  color: var(--gold);
+  padding: 4px 8px;
+}
+#signalSpeed,
+#visibility {
+  padding: 0 7px;
+  font-weight: 650;
+}
+#visibility {
+  font-size: 13px;
+  color: #aff4d5;
+}
+#visibility.blind {
+  color: #ffb292;
+}
+#flagControls button {
+  white-space: nowrap;
+}
+#flagControls button:not(:hover) {
+  background: #ffffff14;
+}
+#flagControls button.stopKey:not(:hover) {
+  background: #aa331f;
+}
+#flagControls button[aria-pressed=true] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+  color: var(--gold);
+}
+#flagControls button[aria-pressed=true]:not(.stopKey) {
+  background: #14564d;
+}
+#stage {
+  container-type: inline-size;
+}
+@container (max-width: 778px) {
+  #openShift.signalling #footPad span {
+    display: none;
+  }
+  #openShift.signalling #footPad {
+    padding: 3px;
+    gap: 2px;
+  }
+  #openShift.signalling #footPad button {
+    width: 31px;
+    height: 34px;
+  }
+  #flagControls button {
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+}
+@container (max-width: 555px) {
+  #cameraButtons {
+    max-width: calc(100% - 12px);
+    flex-wrap: wrap;
+    top: 6px;
+    left: 6px;
+  }
+  #cameraButtons button,
+  #operation button {
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+  #operation {
+    top: 67px;
+    left: 6px;
+    font-size: 12px;
+  }
+  #flagControls {
+    left: 6px;
+    bottom: 6px;
+    max-width: calc(100% - 12px);
+  }
+  #flagControls button {
+    padding: 6px 4px;
+  }
+  #signalSpeed, #visibility {
+    padding: 0 2px;
+    font-size: 11px;
+  }
+  #openShift.signalling #footPad {
+    bottom: 94px;
+    right: 6px;
+  }
 }
 #openShift.aiming #stage::after {
   content: '';

@@ -1,6 +1,6 @@
 import { clamp, STEP } from '../track'
-import { stoppingDistance, type Flag } from '../sim'
-import { crewInPath, type CrewState } from './ground'
+import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
+import { crewInPath, driverSight, driverWindow, type CrewState } from './ground'
 import { Network } from './network'
 import {
   get,
@@ -23,7 +23,8 @@ export type Instruction = {
   id: string
   x?: number
 }
-type Service = Work & { car: string }
+export type Service = Work & { car: string; hatch?: number }
+export const transferTime = 6
 type State = {
   stock: Unit[]
   cuts: string[][]
@@ -41,6 +42,9 @@ type State = {
   penalty: number
   travel: number
   history: Service[]
+  // A full or empty car is still represented by the layout's loaded bit.
+  // Only a partially loaded hopper needs a saved hatch number.
+  half: Record<string, number>
   service?: Service & { time: number }
   command: Instruction
   side: Side
@@ -80,6 +84,7 @@ function initial(t: Task): State {
     penalty: 0,
     travel: 0,
     history: [],
+    half: Object.create(null) as Record<string, number>,
     side: -1,
     finished: false,
     command: next
@@ -112,6 +117,7 @@ export class Shift {
       }
       // Earlier saves represented each detached cut as implicitly secured.
       this.s.crew ??= { active: 'driver' }
+      this.s.half = Object.assign(Object.create(null), this.s.half)
       this.s.openGates ??= []
       this.s.handbrakes ??= this.s.cuts.filter((c) => c !== this.train).map((c) => c[0])
       if (this.s.crew.perch) this.unit(this.s.crew.perch.id)
@@ -231,22 +237,60 @@ export class Shift {
     const held = this.held(train)
     return 'Coupled ' + contact + (held ? ' · Handbrake on ' + held : ' · Handbrake off')
   }
-  available() {
-    const result: Service[] = []
+  fillLevel(car: Unit, hatch: number) {
+    if (car.loaded || this.s.half[car.id] === hatch) return 1
+    const a = this.s.service
+    if (a?.car !== car.id || (a.hatch !== undefined && a.hatch !== hatch)) return 0
+    return clamp((a.time - 1.5) / (transferTime - 3), 0, 1)
+  }
+  // Use the same target for the flag, the HUD and R. Either hatch may
+  // come first. Once filled it cannot be selected again.
+  private spot(c: Unit, distance: number) {
+    if (c.kind !== 'hopper' || c.loaded) return { delta: distance, tolerance, hatch: undefined }
+    const half = this.s.half[c.id]
+    const hatch = half !== undefined ? 1 - half : distance > 0 ? 0 : distance < 0 ? 1 : this.s.dir > 0 ? 1 : 0
+    return { delta: distance - hatchOffset(hatch), tolerance: HATCH_TOLERANCE, hatch }
+  }
+  transfers() {
+    const result = []
     for (const c of this.s.stock)
       for (const site of this.map.sites) {
-        if (c.rail !== site.rail || Math.abs(c.x - site.x) > tolerance || accepts[site.kind] !== c.kind) continue
-        const action = c.loaded ? 'unload' : 'load'
-        if (actions(site).includes(action)) result.push({ car: c.id, site: site.id, action })
+        if (c.rail !== site.rail || Math.abs(c.x - site.x) > 10 || accepts[site.kind] !== c.kind) continue
+        const action: Work['action'] = c.loaded ? 'unload' : 'load'
+        const { delta, tolerance, hatch } = this.spot(c, site.x - c.x)
+        const op: Service = { car: c.id, site: site.id, action }
+        if (hatch !== undefined) op.hatch = hatch
+        const can = actions(site).includes(action)
+        result.push({ op, delta, can, aligned: can && Math.abs(delta) <= tolerance })
       }
-    return result
+    const a = this.s.command
+    const priority = (op: Service) => +(a.target === 'site' && a.car === op.car && a.id === op.site)
+    return result.sort(
+      (a, b) =>
+        +b.aligned - +a.aligned ||
+        +b.can - +a.can ||
+        priority(b.op) - priority(a.op) ||
+        Math.abs(a.delta) - Math.abs(b.delta),
+    )
+  }
+  available() {
+    return this.transfers()
+      .filter((a) => a.aligned)
+      .map((a) => a.op)
   }
   start(op?: Service) {
     if (this.free) return this.free
     const valid = this.available().find(
-      (a) => !op || (op.site === a.site && op.car === a.car && op.action === a.action),
+      (a) => !op || (op.site === a.site && op.car === a.car && op.action === a.action && op.hatch === a.hatch),
     )
-    if (!valid) return 'Align a compatible wagon within 1.25 m of the site.'
+    if (!valid) {
+      const near = this.transfers()[0]
+      if (!near) return 'Align a compatible wagon with the loading marks.'
+      if (!near.can) return near.op.car + ' · Both hatches full'
+      return near.op.hatch === undefined
+        ? 'Align the wagon centre within 1.25 m.'
+        : near.op.car + ' · Align hatch ' + (near.op.hatch + 1) + ' within ' + HATCH_TOLERANCE + ' m.'
+    }
     this.s.service = { ...valid, time: 0 }
     return valid.car + ' · ' + valid.action + ' at ' + valid.site
   }
@@ -262,7 +306,7 @@ export class Shift {
       !g.group ||
       (this.task.goals.filter((goal) => goal.group === g.group).every((goal) => cut.includes(goal.car)) &&
         cut.every((car) => this.task.goals.some((goal) => goal.group === g.group && goal.car === car)))
-    const load = g.loaded === undefined || g.loaded === c.loaded
+    const load = g.loaded === undefined || (g.loaded === c.loaded && this.s.half[c.id] === undefined)
     const detached = c.kind === 'diesel' || cut !== this.train
     const place =
       (!g.rail || (g.rail === c.rail && this.net.parked(c))) &&
@@ -295,7 +339,8 @@ export class Shift {
     let point: string | undefined
     let limit = ahead.distance,
       reason = ahead.stop
-    let delta = Infinity,
+    let margin = tolerance,
+      delta = Infinity,
       label = a.id
     if (a.target === 'couple') {
       delta = ahead.contact ? ahead.distance * dir : Infinity
@@ -316,6 +361,23 @@ export class Shift {
       const target: Position = a.target === 'site' ? get(this.map.sites, a.id) : { rail: a.id, x: a.x! }
       delta = this.net.pathDistance(u, target, s.points)
       label = u.id + ' → ' + a.id + (a.target === 'track' ? ' · ' + a.x + ' m' : '')
+      if (a.target === 'site' && u.kind === 'hopper') {
+        if (u.loaded)
+          return {
+            label: u.id + ' · Full',
+            flag: 'stop' as const,
+            delta: 0,
+            distance: 0,
+            blocked: false,
+            point,
+            reason: 'Choose the next move',
+            ahead,
+          }
+        const spot = this.spot(u, delta)
+        margin = spot.tolerance
+        delta = spot.delta
+        label = u.id + ' · Hatch ' + (spot.hatch! + 1) + ' → ' + a.id
+      }
       if (!Number.isFinite(delta)) {
         const change = this.net.nextChange(ahead.lead, target, dir, s.points)
         if (!change) {
@@ -338,7 +400,8 @@ export class Shift {
       speed * 0.24 +
       stoppingDistance(speed, 1.65 / (1 + 0.28 * n), s.pressure, 1.35 + 0.43 * n)
     const slow = stop + 6 + speed * 1.3
-    const flag: Flag = d <= stop ? 'stop' : d <= slow ? 'slow' : 'approach'
+    const spotted = !blocked && !speed && (a.target === 'site' || a.target === 'track') && Math.abs(d) <= margin
+    const flag: Flag = spotted || d <= stop ? 'stop' : d <= slow ? 'slow' : 'approach'
     return {
       label,
       flag,
@@ -346,7 +409,7 @@ export class Shift {
       blocked,
       distance: d,
       point,
-      reason: blocked ? reason : gap < -tolerance ? 'Reverse' : '',
+      reason: blocked ? reason : gap < -margin ? 'Reverse' : '',
       ahead,
     }
   }
@@ -365,6 +428,51 @@ export class Shift {
   brake(n = 1) {
     this.s.brake = clamp(n, 0, 1)
     this.s.power = 0
+    if (this.s.crew.signal) this.s.crew.signal = 'stop'
+  }
+  private lostSight(reason: string) {
+    this.brake()
+    this.s.crew.signal = 'stop'
+    return 'Driver braking · ' + reason + '. Move into view or press U, then signal again.'
+  }
+  otherWindow() {
+    if (this.s.crew.driver) return 'Board the diesel before changing windows.'
+    const side = (this.s.crew.window = driverWindow(this) === 1 ? -1 : 1)
+    const blocked = driverSight(this)
+    if (blocked && (this.s.power || this.s.v)) return this.lostSight(blocked)
+    return 'Driver at ' + (side === 1 ? 'upper' : 'lower') + ' side of plan · ' + (blocked || 'In sight')
+  }
+  signal(flag: Flag) {
+    const s = this.s
+    if (s.crew.active !== 'flagman') return 'Take the flag with T.'
+    if (s.crew.driver) return 'Board the diesel at the cab ladder.'
+    const blocked = driverSight(this)
+    if (blocked) return this.lostSight(blocked)
+    if (flag === 'stop') this.brake()
+    else {
+      const reason = this.throttle(1)
+      if (reason) return reason
+    }
+    s.crew.signal = flag
+    return ''
+  }
+  private followFlag() {
+    const s = this.s
+    if (s.crew.active !== 'flagman' || s.crew.signal === 'stop' || !(s.v || s.power || s.crew.signal)) return
+    const blocked = driverSight(this)
+    if (blocked) {
+      this.message = this.lostSight(blocked)
+      return
+    }
+    // Use the ordinary controller and air brake. Slow is a walking
+    // creep for spotting a hatch, with coasting between power pulses.
+    if (!s.crew.signal) return
+    const slow = s.crew.signal === 'slow',
+      speed = Math.abs(s.v)
+    const target = slow ? 0.32 : 1.5
+    s.brake = speed > target + 0.15 ? Math.min(1, (speed - target) * 0.72) : 0
+    if (speed >= target) s.power = 0
+    else if (speed < target - 0.045) s.power = slow ? 1 : target - speed < 0.2 ? 2 : 3
   }
   reverse() {
     if (this.free) return this.free
@@ -383,16 +491,24 @@ export class Shift {
     const s = this.s
     if (s.finished) return
     s.elapsed += STEP
+    this.followFlag()
     const n = this.train.length - 1
     const rate = STEP / (s.pressure < s.brake ? 1.35 + 0.43 * n : 1.9 + 0.58 * n)
     s.pressure += clamp(s.brake - s.pressure, -rate, rate)
     if (s.service) {
       s.service.time += STEP
-      if (s.service.time >= 6) {
-        const { car, action, site } = s.service
-        this.unit(car).loaded = action === 'load'
-        s.history.push({ car, action, site })
-        this.message = car + ' · ' + (action === 'load' ? 'Loaded' : 'Unloaded') + ' at ' + site
+      if (s.service.time >= transferTime) {
+        const { car, action, site, hatch } = s.service
+        if (hatch !== undefined && this.s.half[car] === undefined) {
+          this.s.half[car] = hatch
+          this.message = car + ' · Hatch ' + (hatch + 1) + ' full · Align hatch ' + (2 - hatch)
+        } else {
+          // Pre-hatch saves in mid-transfer finish their original whole-car operation.
+          delete this.s.half[car]
+          this.unit(car).loaded = action === 'load'
+          s.history.push({ car, action, site })
+          this.message = car + ' · ' + (action === 'load' ? 'Loaded' : 'Unloaded') + ' at ' + site
+        }
         delete s.service
       }
       return

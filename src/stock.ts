@@ -372,11 +372,17 @@ function runningSteps(m: Model, length: number) {
       m.cyl(yellow, side * grabX, 1.713, z, 0.029, 2 * grabZ, 'z')
     }
 }
+// Match the white stripe at each loading point. The hopper carries two,
+// one under each gauge, instead of a single centre stripe.
+export function loadingStripe(m: Model, z = 0) {
+  for (const a of signs) m.box(ivory, a * 1.39, 1.195, z, 0.035, 0.221, 0.105)
+}
 export function boxcar(id = 'B17') {
   const links: Model[] = [],
     handwheels: Model[] = []
   const m = new Model(),
     wheels = chassis(m, WAGON, false, links)
+  loadingStripe(m)
   m.box(0x865238, 0, 1.334, 0, 2.933, 0.109, 11.17)
   const door = slider(m, -1)
   const otherDoor = slider(m, 1)
@@ -426,6 +432,7 @@ export function tanker(id = 'T21') {
   const links: Model[] = []
   const wheels = chassis(m, WAGON, false, links),
     handwheels: Model[] = []
+  loadingStripe(m)
   m.cyl(0xffdea6, 0, 2.635, 0, 1.316, 8.562, 'z', 16)
   for (const a of [-1, 1]) {
     m.part(new T.CylinderGeometry(0.897, 1.316, 0.56, 16), 0xf4cc8e, 0, 2.635, a * 4.559, 1, 1, 1, (a * PI) / 2)

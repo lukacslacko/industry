@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 11 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
+Edition 12 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
 
 ## Station and timetable
 
@@ -62,9 +62,11 @@ T switches between the driver and flagman at any time, including in motion or du
 
 For ground work, stop with power off and at least 50% brake. Press E to climb down. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
 
-Every wagon and locomotive has four corner steps. As flagman, walk beside a step and press G to board. At rest use G or E to step down. Press U to walk around the stopped train to the matching step on the other side. Leave room beyond the buffers. Wait for the flagman to board before applying power.
+Every wagon and locomotive has four corner steps. As flagman, walk beside a step and press G to board. At rest use G or E to step down. As driver, press U to send the flagman around the stopped train to the opposite step. Leave room beyond the buffers and wait for the walk to finish.
 
-On the step, F looks between the driver and the track. With the driver in the cab, use W for approach, S for slow and Space for stop. X changes direction at rest. After a final delivery the flagman can ride the long hood of the light diesel. During an electric pickup the flagman stays by the wagons for the handover.
+As flagman, signal from a step or on foot with the driver in the cab. Press 1 for approach, 2 for slow and 3 or Space for stop. X changes direction at rest. On the step, W and S also signal approach and slow. F looks between the driver and the track. On foot, WASD always walks.
+
+U sends the driver to the other window. Stay in view and within 110 m. A wagon on a curve can hide you even on the same side. If the driver loses sight, the driver brakes and a message identifies the obstruction. Move into view or change windows. When you see In sight, give a fresh signal.
 
 ## Warehouse and shed
 
@@ -94,7 +96,7 @@ Fit the entire train between T3 and the road with room for the electric. Secure 
 
 In 13 start under the timber crane. Board the diesel, press R and push straight through I2 to the empty hopper H43. Couple and release its handbrake. Pull back until the flagman gives Stop at I2. With the whole wagon clear of I2, stop and set the brake. Press T, then E to step down. Face the lever with Q, walk to it and press E. Return to the driver with T. Alternatively, press K from the cab. Wait for the horizontal bar.
 
-Push up the branch to M. Use C to see the two orange hatch covers. Creep in notch 1. At Stop · M · 1, stop with at least 50% brake and press R to load 16 t of wheat. The spout moves only vertically. Once it lifts and the lid closes, advance about 5.5 m. Stop at M · 2 and press R again. If you miss a hatch, stop and use X to ease back.
+Push up the branch to M. Use C to see the two orange hatch covers or signal from beside the marks. Match the white stripe below gauge 1 with the white line between the yellow marks on either side. Stop within 0.55 m, cut power and apply at least 50% brake. Press R to load 16 t of wheat. The gauge fills yellow. Once the spout lifts and the lid closes, advance about 5.5 m. Stop at M · 2 and press R again. If you miss a hatch, stop and use X to ease back.
 
 After the second fill, pull the 32 t load back through I2 and I1. Stop short of the gate. Hold traffic, open the gate and request the neck. Once the hopper clears the road, shut the gate and release traffic. Clear J3, request track 3 and leave H43 between T3 and the road with room for the electric.
 
@@ -140,13 +142,17 @@ Reopen the road after the last vehicle clears. Use either gate post to open or c
 
 On a switch indicator, a vertical bar means straight and a horizontal bar means diverging. The plan shows the curved route in green when selected. An occupied switch stays locked. One control sets both ends of a crossover.
 
-Select a vehicle and a loading point or track position, then press K or Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. A flagman on foot must board a step before taking a new assignment. Wait for the flagman to reach the chosen wagon.
+Select a vehicle and a loading point or track position, then press K or Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. A rider moves to the chosen wagon at a stop. A flagman on foot stays in place when you change the target.
 
-V centres the view on the flagman. Scroll to zoom. Press V again to return to your previous view. A circle means approach, a low sweep means slow and a raised flag means stop. You control power and braking.
+As driver, V centres the view on the flagman. Scroll to zoom. Press V again to return. A circle means approach, a low sweep means slow and a raised flag means stop. You control power and braking. U sends the rider to the opposite step at rest.
+
+As flagman, give signals from the step or the ground. Leave the driver in the cab. Press 1 for approach, 2 to creep, 3 or Space to stop and X to reverse at rest. On a step, W and S also signal approach and slow. On foot, WASD walks. You can keep watching the loading marks while signalling.
+
+U sends the driver to the other window. Upper and lower refer to the sides of the plan. Stay clear of the moving train and within 110 m of the driver. If a wagon, gate or building hides you, the driver brakes and a message tells you why. Move into view or press U. Wait for In sight, then signal again.
 
 For a site or spot, the flagman first calls the nearest obstruction or switch that would send you the wrong way. The distance then runs from the leading buffers to the stopping point. For H4 to G, hold R3, keep P1 straight and stop short of P2 if it is straight. Set P2 diverging towards M. The distance now refers to H4 under the spout. Check route means there is no direct move to the target in this direction. Plan a reversal or choose an intermediate spot.
 
-C changes view. F looks back. A and D lean in the cab. Z centres the view. U sends the flagman to the opposite step at rest. M toggles the plan. Tab toggles the crew panel. Esc pauses. L opens these rules.
+C changes view. F looks back. A and D lean in the cab. Z centres the view. M toggles the plan. Tab toggles the crew panel. Esc pauses. L opens these rules.
 
 Uncouple by hand. On foot, press E at a yellow wheel to set a handbrake on each group you plan to leave behind. Face the touching buffers and press E to uncouple. The diesel has a yellow handwheel beside each ladder and a wheel you can click in the cab.
 
@@ -154,4 +160,10 @@ Couple by hand. Bring buffers together at up to 3 km/h. Stop and climb down. Fac
 
 Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
 
-Stop within 1.25 m of a loading point and press R. The elevator fills hoppers. The warehouse handles boxcars, the crane handles timber wagons and the oil depot handles tank wagons. Each transfer takes six seconds. Finish stopped with every required load, destination and group in place, goal wagons detached from the diesel and roads open.
+Each loading point has marks on both sides. Line up the white stripe on the wagon with the white line between the yellow limits. The warehouse, crane and oil depot accept the wagon centre within 1.25 m. Stop, cut power, apply at least 50% brake and let pressure build. Press R from either role, on foot or aboard. Each transfer takes six seconds.
+
+At an elevator, line up the stripe below an empty numbered gauge within 0.55 m of the spout. Stop and press R when prompted. The gauge fills yellow on both sides of the hopper. Move 5.5 m to the other hatch, stop and press R again. Either hatch can go first. Half-filled hoppers keep their load when saved. Both halves must be full for the order to count the load.
+
+At G in Four hoppers, signal from the side opposite the silos, towards the top of the plan. The curve can hide you on the silo side. The distance prompt gives the remaining move to an empty hatch. If you overshoot, stop and press X to reverse.
+
+Finish stopped with every required load, destination and group in place, goal wagons detached from the diesel and roads open.

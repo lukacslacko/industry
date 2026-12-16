@@ -22,12 +22,14 @@ import { vehicle } from '../street'
 import { railRepeater, roadSignal, crossingCabinet } from '../crossing'
 import { signs } from '../steps'
 import { gauge } from '../points'
+import { HATCH_TOLERANCE } from '../sim'
+import { loadingMarks } from '../loading'
 import { yardJunction, yardStraight } from '../rails'
 import { curveEnd } from '../track'
 import { sites, world, ends, footprint, type Site } from './layout'
 import { bounds } from './drawing'
 import { crossingPlaces, equipment } from './ground'
-import type { Shift } from './shift'
+import { tolerance, transferTime, type Shift } from './shift'
 
 function stop(m: Model, x: number, z: number, dir: number) {
   z += dir * 0.38
@@ -59,6 +61,7 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   const lamp = s.kind === 'platform' ? '#126987' : '#ffcc3c'
   pole(m, s.id, 3.65, s.kind === 'platform' ? 14 : -8.9, lamp, s.kind === 'platform' ? '#ffffff' : '#21241d')
   const work = child(m)
+  const flow = s.kind === 'grain' ? child(m) : undefined
   const panel = (title: string, x: number, y: number, w: number, h: number, bg: string) => {
     const face = label(m, title, x, y, 0, w, h, -PI / 2, bg)
     face.scale.x *= m.scale.x
@@ -130,6 +133,18 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
       work.cyl(iron, 0, 5.45, 0, 0.35, 1.02)
       for (let i = 0; i < 5; i++) work.cyl(steel, 0, 5.04 + 0.156 * i, 0, 0.41, 0.06)
       work.cyl(yellow, 0, 4.96, 0, 0.43, 0.094)
+      flow!.cyl(0xf6ad2c, 0, 4.32, 0, 0.187, 0.543, 'y', 10, 1.25)
+      for (let j = 0; j < 12; j++)
+        flow!.stone(
+          0xffdf7c,
+          Math.cos(j * 2.4) * 0.21,
+          4.09 + j * 0.041,
+          Math.sin(j * 2.4) * 0.21,
+          0.046,
+          0.06,
+          0.049,
+        )
+      flow!.finish()
     } else if (s.kind === 'oil') {
       for (const z of [-4.41, 4.41]) {
         m.cyl(ivory, 10, 4.31, z, 3.8, 8.87, 'y', 24)
@@ -158,7 +173,7 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   if (s.kind !== 'platform') {
     const z = s.kind === 'warehouse' ? 5.49 : 6.91
     worker(m, 4.13, s.kind === 'warehouse' ? 1.434 : -0.063, z, true).rotation.y = PI
-    for (const d of [-1, 1]) m.box(yellow, 2.18, -0.109, d * 1.25, 1.39, 0.053, 0.14)
+    loadingMarks(m, s.kind === 'grain' ? HATCH_TOLERANCE : tolerance)
     if (s.kind !== 'oil')
       panel(
         s.id + ' · ' + sites[s.kind],
@@ -174,13 +189,18 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   return () => {
     const a = g.s.service,
       active = a?.site === s.id
-    const p = active ? a.time / 6 : 0,
+    const p = active ? a.time / transferTime : 0,
       h = Math.sin(PI * p)
     work.visible = s.kind === 'grain' || s.kind === 'timber' || !!active
     if (s.kind === 'warehouse') work.position.x = 2.02 + 3.85 * (a?.action === 'load' ? 1 - p : p)
-    if (s.kind === 'grain') work.position.y = -0.855 * h
+    if (flow) {
+      const t = active ? Math.min(a.time, transferTime - a.time) : 0
+      work.position.y = -0.38 * T.MathUtils.clamp((t - 1) * 2, 0, 1)
+      flow.visible = t >= 1.5
+      flow.rotation.y = g.s.elapsed * 8
+    }
     if (s.kind === 'timber') work.position.y = 0.65 * h
-    if (active) work.position.z = g.unit(a.car).x - s.x
+    if (active && !flow) work.position.z = g.unit(a.car).x - s.x
   }
 }
 
@@ -217,8 +237,8 @@ export function scenery(scene: T.Scene, g: Shift) {
     h: Math.abs(r.y - r.y2) + 8,
   }))
   reserved.push(...m.sites.map((s) => footprint(m, s)))
-  for (const c of g.net.crossings)
-    reserved.push({ x: c.x, y: -world(m, c).x, w: 13.6, h: 12 })
+  for (const s of m.sites) reserved.push({ x: s.x, y: -world(m, s).x, w: 6, h: 10 })
+  for (const c of g.net.crossings) reserved.push({ x: c.x, y: -world(m, c).x, w: 13.6, h: 12 })
   for (const p of m.switches) {
     const [a, b] = ends(m, p)
     reserved.push({ x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: 66, h: 29 })

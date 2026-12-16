@@ -12,7 +12,7 @@
 
 ## Four hoppers, two spaces
 
-The elevator at G is 20 m from the buffer stop. With one hopper under the spout there is room for one more ahead of it. The order requires four loaded hoppers coupled together on B. It specifies no cuts, staging positions, route or order between wagons.
+The elevator at G is 24 m from the buffer stop. With either hatch under the spout there is room for one more hopper ahead of it. The order requires four loaded hoppers coupled together on B. It specifies no cuts, staging positions, route or order between wagons.
 
 The first limit is **R3**. To work it on foot, press **T** to take the flagman, then **E** to climb down. Press **Q** and walk along the hoppers with **W**. Hold **Shift** to run. At the yellow cabinet press **E** to hold the road. Check for the green lamp. Walk back to a step and press **E** or **G** to board. Or leave the flagman clear of the line and press **T** to return to the driver. The driver can also do the walk. With either person aboard, **R3 · Hold road** is a shortcut.
 
@@ -20,10 +20,14 @@ On foot, face a fitting and press **E**. Check the action below the view. To mar
 
 **V** follows the flagman without switching roles. Scroll to zoom and press **V** to return. If you send H4 to G with P2 straight, the distance shown after protecting R3 is to a stop short of P2, measured from the leading buffers. Brake when the flag rises. Once P2 is set towards M, the distance is to the spout. **H** lists the keys.
 
+**Spotting a hopper from the ground.** Leave the driver aboard. As flagman, stand at the marks opposite the silos, on the upper side of M on the plan. Press **U** if the driver needs to change windows. When the display reads **In sight**, use **1** to approach, **2** to creep and **3** or **Space** to stop. If the driver loses sight, the train brakes. Restore sight and give another signal to move.
+
+Match the stripe below either numbered gauge to the white line between the yellow marks. The spout at 234 m lines up with hatch 1 when the car centre is at 231.25 m and hatch 2 at 236.75 m. Stop within 0.55 m with power off and at least 50% brake. Press **R** when prompted. After the gauge fills yellow, move 5.5 m, stop and press **R** again. Use **X** at rest to reverse. Both gauges must be full. Your shift save remembers the individual fills.
+
 One solution, using the centres on the plan, is as follows.
 
 1. **Hold R3**. Leave P1 and P2 straight. Select H3 and click A near 218 m, or set **Spot on A** to 218 and **Send flagman**. Use W for power and brake with Space. Keep speed down for the last few metres. Climb down and press E at the H3 wheel, then E between H2 and H3. Leave H3 and H4 on A.
-2. Pull back until H2 clears P2. Set P2 towards M. Guide H2 to G and press R, then do the same with H1. Both can stay coupled. Leave the spout with both hoppers loaded.
+2. Pull back until H2 clears P2. Set P2 towards M. Fill both hatches of H2 at G, then both hatches of H1. Both cars can stay coupled.
 3. Clear P1 with the last buffers. Restore P2 and set P1 towards B. Put H2 near 244 m on B. Set the H1 brake and detach the diesel. Pull back clear of P1 and straighten it. Keep R3 held for moves over the crossing.
 4. Approach H3 at up to 3 km/h. Stop at contact. On foot, press E at the joint, then E at the H3 wheel to release its brake. Work H4 and H3 at G. Bring them onto B, couple to the waiting pair and release the H1 brake. Set the H3 brake, detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
 

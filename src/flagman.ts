@@ -6,6 +6,7 @@ import { Player } from './player'
 import { Crew, riding, flagPose } from './crew'
 
 import { grabX, grabZ, stepX, stepY } from './steps'
+import { groundGesture, windowX, windowZ } from './sight'
 
 // Solve two rigid sleeves from the shoulder to the glove. The pole
 // specifies which side to bend toward, away from the jacket.
@@ -117,7 +118,8 @@ export function signaller(scene: T.Scene, vest = true) {
       head.rotation.y = 0.155 * twist
       legs.forEach((leg, i) => {
         leg.position.set((i ? 1 : -1) * 0.079 * twist, 0.819, (i ? -1 : 1) * (0.112 - amount * 0.039))
-        leg.rotation.set(climb < 1 && i === 1 ? -0.45 * Math.sin(climb * PI) : 0, PI / 2 + 1.19 * twist, 0, 'YXZ')
+        const swing = climb ? (i ? -0.45 * Math.sin(climb * PI) : 0) : (i ? -1 : 1) * stride * 0.42
+        leg.rotation.set(swing, PI / 2 + 1.19 * twist, 0, 'YXZ')
       })
       // Work in the turning torso's lateral and forward directions.
       // Both gloves meet in front of the jacket at the middle of the turn.
@@ -183,15 +185,18 @@ export function flagman(scene: T.Scene) {
       if (p.seated) {
         // Pivot at the hips. The engineer looks down the same side as
         // the leading step, so the boxcar doesn't hide the cab occupant.
-        const lean =
-          s.signalling || (crew.manual && riding(s)) ? 1 : T.MathUtils.smoothstep(Math.abs(p.headX), 1.12, 2)
-        const side = fromWorker ? crew.person.corner.side : Math.sign(p.headX)
+        const lean = fromWorker ? 1 : T.MathUtils.smoothstep(Math.abs(p.headX), 1.12, 2)
+        const side = fromWorker ? crew.window : Math.sign(p.headX)
         driver.position
-          .set(side * (0.664 + 0.44 * lean), 2.481 + 0.136 * lean, 3.255 + 0.115 * lean)
+          .set(
+            side * (0.664 + (windowX - 0.56 - 0.664) * lean),
+            2.481 + 0.136 * lean,
+            windowZ - 0.115 * (1 - lean),
+          )
           .applyQuaternion(p.engine.quaternion)
           .add(p.engine.position)
         driver.rotation.set(0, p.engine.rotation.y, -side * 0.884 * lean, 'YXZ')
-        figure.rotation.y = s.dir > 0 || s.signalling ? -PI / 2 : PI / 2
+        figure.rotation.y = (fromWorker ? crew.person.pos.z > driver.position.z : s.dir > 0) ? -PI / 2 : PI / 2
       } else {
         driver.position.copy(p.pos)
         driver.position.y = 0.712
@@ -205,16 +210,20 @@ export function flagman(scene: T.Scene) {
     const side = climb
       ? f.corner.side
       : Math.sign(f.pos.clone().sub(f.wagon.position).applyAxisAngle(up, -f.wagon.rotation.y).x) || f.corner.side
-    const sign = crew.showingFlag(s) ? indication(s) : undefined
+    const sign = crew.showingFlag(s) ? indication(s, crew.manual) : undefined
+    const ground =
+      crew.manual && sign && !climb
+        ? groundGesture(f.pos, driver.position, crew.window, f.engine.rotation.y)
+        : undefined
     body({
       pos: onStep ? f.stepPoint() : f.pos,
       visible: external || !fromWorker,
       sign,
       elapsed: s.elapsed,
-      side,
+      side: ground?.side ?? side,
       end: f.corner.end,
       climb,
-      yaw: climb ? wagon.rotation.y : sign ? f.wagon.rotation.y : f.yaw,
+      yaw: ground?.yaw ?? (climb ? wagon.rotation.y : sign ? f.wagon.rotation.y : f.yaw),
       facing: crew.facing,
       walking: crew.walking,
       working: crew.working,

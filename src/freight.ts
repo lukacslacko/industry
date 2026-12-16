@@ -1,8 +1,9 @@
-import { inbound } from './track'
+import { inbound, MILL_TOLERANCE } from './track'
+import { loadingMarks } from './loading'
 import * as T from 'three'
 import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, label, PI } from './kit'
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
-import { chassis, fitHandbrake } from './stock'
+import { chassis, fitHandbrake, loadingStripe } from './stock'
 import { worker } from './worker'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
@@ -123,6 +124,7 @@ export function timberWagon(id = 'G32') {
     links: Model[] = [],
     handwheels: Model[] = []
   const wheels = chassis(m, WAGON, false, links)
+  loadingStripe(m)
   m.box(0x98562a, 0, 1.338, 0, 2.744, 0.114, 11.22)
   for (const a of [-1, 1]) {
     m.box(green, 0, 2.139, a * 5.521, 2.756, 1.621, 0.171)
@@ -151,6 +153,8 @@ export function timberWagon(id = 'G32') {
 export function timberYard(scene: T.Scene, wagon: ReturnType<typeof timberWagon>) {
   const o = track(MILL),
     m = child(scene, o.x, 0, o.z)
+  // The adjacent oil curve sweeps the left side of the timber spot.
+  loadingMarks(m, MILL_TOLERANCE, -1)
   const orange = 0xef7516,
     teal = 0x12736d
   m.box(0xb9a585, 4, -0.233, 0, 4.53, 0.248, 34)

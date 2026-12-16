@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { readLayout, output, saveId } from '../src/yard/files'
 import { problems, size } from '../src/yard/layout'
 import { Shift } from '../src/yard/shift'
-import { Ground, assignment, bodyPose, beside, type Role } from '../src/yard/ground'
+import { Ground, assignment, bodyPose, beside, driverSight, driverWindow, type Role } from '../src/yard/ground'
 import { signs, footX, stepAlong } from '../src/steps'
 import { curveEnd } from '../src/track'
 const json = readFileSync(new URL('../yards/sajo.json', import.meta.url), 'utf8')
@@ -16,6 +16,139 @@ function yard(role: Role = 'driver', gate = false) {
   feet.select(role)
   return { m, g, feet }
 }
+function run(g: Shift, frames: number) {
+  for (let i = 0; i < frames; i++) g.tick()
+}
+
+test('a ground signal holds while the flagman walks, but losing sight requires a new command', () => {
+  const { g, feet } = yard('flagman')
+  g.road('R3')
+  feet.dismount()
+  assert.equal(driverSight(g), '')
+  assert.equal(g.signal('approach'), '')
+  feet.walk(0.15, 1, 0, false)
+  const spot = { ...feet.walker! }
+  run(g, 480)
+  assert.ok(g.s.v > 0.5)
+  assert.deepEqual(feet.walker, spot)
+  assert.match(g.otherWindow(), /Driver braking/)
+  assert.equal(g.s.brake, 1)
+  assert.equal(g.s.power, 0)
+  assert.equal(g.s.crew.signal, 'stop')
+  run(g, 300)
+  assert.ok(g.stopped)
+  assert.match(g.signal('slow'), /Driver braking/)
+  assert.match(g.otherWindow(), /In sight/)
+  run(g, 180)
+  assert.ok(g.stopped)
+  assert.equal(g.signal('slow'), '')
+  run(g, 480)
+  assert.ok(g.s.v > 0 && g.s.v < 0.4)
+  feet.walker!.x = -spot.x
+  g.tick()
+  assert.match(g.message, /Driver braking/)
+  assert.equal(g.s.crew.signal, 'stop')
+  assert.equal(driverWindow(g), -1)
+  run(g, 300)
+  assert.ok(g.stopped)
+})
+
+test('a rider can signal from the step and cannot operate an empty cab', () => {
+  const { g, feet } = yard('flagman')
+  assert.equal(g.signal('slow'), '')
+  assert.equal(g.signal('stop'), '')
+  feet.select('driver')
+  assert.equal(g.s.crew.signal, undefined)
+  feet.dismount()
+  feet.select('flagman')
+  assert.match(g.signal('approach'), /cab ladder/)
+  assert.equal(g.s.power, 0)
+})
+
+function atElevator(x = 231.25) {
+  const { m, g } = yard('flagman')
+  g.road('R3')
+  g.points('P2')
+  g.handbrake('H3')
+  g.split(3)
+  for (const [i, u] of g.s.stock.entries()) {
+    if (i > 2) Object.assign(u, { rail: 'A', x: 218 + (i - 3) * 12.4 })
+    else Object.assign(u, g.net.offset({ rail: 'M', x }, (i - 2) * 12.4 + (!i ? 0.4 : 0), g.s.points))
+  }
+  g.s.command = { car: 'H2', target: 'site', id: 'G' }
+  g.s.crew.flagman = { x: -15.61, z: 234, yaw: Math.PI / 2, pitch: 0.19 }
+  g.s.crew.window = 1
+  return { m, g }
+}
+test('a curve can hide the flag on the near side of the car, with a clear sightline across the track', () => {
+  const { g } = atElevator()
+  assert.equal(driverSight(g), '')
+  g.s.crew.flagman!.x = -20.39
+  g.otherWindow()
+  assert.match(driverSight(g), /H1 blocks view/)
+  assert.match(g.signal('slow'), /Driver braking/)
+  assert.ok(g.stopped)
+})
+
+test('the flag and R agree at both edges of the loading marks', () => {
+  for (const ref of [231.25, 236.75]) {
+    for (const d of [-0.54, 0.54]) {
+      const { g } = atElevator(ref + d)
+      assert.equal(g.available().length, 1)
+      assert.equal(g.guidance().flag, 'stop')
+      assert.equal(atElevator(ref + d * 1.1).g.available().length, 0)
+    }
+  }
+  const { g } = atElevator(234)
+  assert.match(g.start(), /Align hatch/)
+  assert.equal(g.available().length, 0)
+})
+test('spot both hatches from beside G, including a save during the first fill', () => {
+  const { g, m } = atElevator()
+  assert.equal(g.available()[0]?.hatch, 0)
+  assert.match(g.start(), /H2/)
+  assert.match(g.signal('slow'), /Wait for the crew/)
+  run(g, 180)
+  const u = g.unit('H2')
+  assert.ok(Math.abs(g.fillLevel(u, 0) - 0.5) < 0.01)
+  assert.equal(g.fillLevel(u, 1), 0)
+  const saved = new Shift(m, m.tasks[0], JSON.stringify(g.s))
+  run(saved, 190)
+  assert.equal(saved.s.half.H2, 0)
+  assert.equal(saved.unit('H2').loaded, false)
+  assert.equal(saved.s.history.length, 0)
+  assert.equal(saved.available().length, 0)
+  assert.equal(saved.guidance().delta, 5.5)
+  assert.match(saved.guidance().label, /Hatch 2/)
+  assert.equal(saved.signal('slow'), '')
+  for (let i = 0; i < 1800 && saved.guidance().delta > 0.24; i++) saved.tick()
+  assert.equal(saved.signal('stop'), '')
+  run(saved, 200)
+  assert.equal(saved.available()[0]?.hatch, 1)
+  assert.match(saved.start(), /H2/)
+  run(saved, 370)
+  assert.equal(saved.s.half.H2, undefined)
+  assert.equal(saved.unit('H2').loaded, true)
+  assert.equal(saved.s.history.length, 1)
+  assert.equal(saved.guidance().flag, 'stop')
+  assert.match(saved.guidance().label, /Full/)
+  assert.equal(saved.s.penalty, 0)
+})
+test('the second hatch can be loaded first and old whole-car transfers can finish', () => {
+  const { g, m } = atElevator(236.75)
+  g.start()
+  assert.equal(g.s.service?.hatch, 1)
+  const legacy = JSON.stringify(g.s, (key, v) => (key === 'half' || key === 'hatch' ? undefined : v))
+  const old = new Shift(m, m.tasks[0], legacy)
+  run(old, 370)
+  assert.ok(old.unit('H2').loaded)
+  run(g, 370)
+  const restored = new Shift(m, m.tasks[0], JSON.stringify(g.s))
+  assert.equal(restored.s.half.H2, 1)
+  assert.equal(restored.guidance().delta, -5.5)
+  assert.match(restored.guidance().label, /Hatch 1/)
+})
+
 function approach(feet: Ground, margin = 1.25) {
   const t = feet.choices().target!
   feet.face()

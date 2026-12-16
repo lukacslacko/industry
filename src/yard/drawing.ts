@@ -74,15 +74,32 @@ function tag(text: string, x: number, y: number, color = '#183c40', h = 6.1) {
     '</text></g>'
   )
 }
-export function vehicle(m: Layout, u: Unit, selected = false) {
+export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
   const p = project(m, u),
     w = size(u)
   const cargo =
     u.kind === 'diesel'
       ? '<rect x=".8" y="-1.78" width="3" height="3.56" rx=".3" fill="#fff6d8"/><path d="M-4 -1.5v3m1-3v3" stroke="#fef8e5" stroke-width=".5"/>'
-      : u.loaded
-        ? '<path d="M-4 -1h8v2h-8z" fill="#ffce65"/>'
-        : '<path d="M-4 0h8" stroke="white" stroke-width=".4" stroke-dasharray="1 .5"/>'
+      : u.kind === 'hopper'
+        ? [0, 1]
+            .map((i) => {
+              const x = i ? -4.8 : 0.7
+              const fill = shift ? shift.fillLevel(u, i) : +u.loaded
+              return (
+                '<rect x="' +
+                x +
+                '" y="-1" width="4.1" height="2" rx=".3" fill="#163746" stroke="white" stroke-width=".22"/>' +
+                '<rect x="' +
+                x +
+                '" y="-1" width="' +
+                4.1 * fill +
+                '" height="2" rx=".3" fill="#ffce65"/>'
+              )
+            })
+            .join('')
+        : u.loaded
+          ? '<path d="M-4 -1h8v2h-8z" fill="#ffce65"/>'
+          : '<path d="M-4 0h8" stroke="white" stroke-width=".4" stroke-dasharray="1 .5"/>'
   return (
     '<g data-unit="' +
     u.id +
@@ -246,7 +263,7 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         '</g>',
     )
   }
-  for (const c of g?.s.stock ?? task.stock) stock += vehicle(m, c, c.id === unit)
+  for (const c of g?.s.stock ?? task.stock) stock += vehicle(m, c, c.id === unit, g)
   let target = ''
   if (g) {
     const a = g.s.command

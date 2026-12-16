@@ -172,7 +172,10 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 @keyframes circle-flag{from{transform:rotate(0) translateX(-4px) rotate(0)}to{transform:rotate(360deg) translateX(-4px) rotate(-360deg)}}
 @keyframes sweep-flag{0%,100%{transform:translate(-5px,4px) rotate(45deg)}50%{transform:translate(5px,4px) rotate(45deg)}}
 @media(prefers-reduced-motion:reduce){#aspect[data-flag] svg{animation:none}}
-#flags{left:auto;right:var(--pad);top:auto;bottom:calc(var(--pad) + 6px)}
+#flags{left:auto;right:var(--pad);top:auto;bottom:calc(var(--pad) + 6px);display:grid;grid-template-columns:auto auto auto}
+#hud:has(#walk:not([hidden])) #flags{bottom:calc(var(--pad) + 62px)}
+#sight{grid-column:1/-1;padding:7px 12px;text-align:center;font-size:13px;color:#aff4d5;border-bottom:1px solid #fff3}
+#sight.blind{color:#ffb292}
 #flags button{padding:14px 17px}
 #flags button:last-child{background:#b83a24}
 #park[aria-pressed=true]{background:#a23522;color:white}

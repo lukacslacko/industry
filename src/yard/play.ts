@@ -1,8 +1,9 @@
 import { shiftHelp, shiftKeys } from './help'
 import { Sound } from '../audio'
 import { clamp, STEP } from '../track'
-import { Ground, assignment } from './ground'
-import { Shift, type Instruction } from './shift'
+import { Ground, assignment, driverSight, driverWindow } from './ground'
+import { Shift, transferTime, type Service, type Instruction } from './shift'
+import type { Flag } from '../sim'
 import { saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
@@ -51,7 +52,15 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     '<div class="workbench"><section id="driving"><div id="stage"><canvas aria-label="Open shift. Drag to look around." id="custom"></canvas><div id="cameraButtons">' +
     cameras.map((a, i) => btn('cam:' + i, a)).join('') +
     btn('zoom', 'Flagman zoom · V', '', 'Watch the flagman (V)') +
-    '</div><div id="status" role="status" hidden></div><div id="readout"></div><div id="throttle">' +
+    '</div><div id="status" role="status" hidden></div><div id="operation"></div>' +
+    '<div id="flagControls"><div class="signalLine"><strong id="visibility"></strong>' +
+    btn('side', 'U · Other window', '', 'Driver to other window') +
+    '</div><div class="signalLine"><span id="signalSpeed"></span>' +
+    btn('reverse', 'X · →') +
+    btn('signal:approach', '1 · Approach') +
+    btn('signal:slow', '2 · Slow') +
+    btn('signal:stop', '3 · Stop', 'stopKey', 'Stop (3 or Space)') +
+    '</div></div><div id="readout"></div><div id="throttle">' +
     btn('reverse', 'X · →') +
     btn('down', '−', 'mini', 'Reduce power') +
     btn('up', '+', 'mini', 'Increase power') +
@@ -91,6 +100,10 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     status.hidden = false
     status.textContent = msg
     until = performance.now() + 2800
+  }
+  const loadName = (id: string) => {
+    const half = s.half[id]
+    return half !== undefined ? 'Hatch ' + (half + 1) + ' full · ½' : g.unit(id).loaded ? 'Loaded' : 'Empty'
   }
   function save() {
     try {
@@ -164,7 +177,15 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           vehicles[g.unit(goal.car).kind] +
           '</h3>' +
           goal.work
-            .map((op, i) => line((op.action === 'load' ? 'Load' : 'Unload') + ' at ' + op.site, i < p.count))
+            .map((op, i) =>
+              line(
+                (op.action === 'load' ? 'Load' : 'Unload') +
+                  ' at ' +
+                  op.site +
+                  (i === p.count && s.half[goal.car] !== undefined ? ' · ' + loadName(goal.car) : ''),
+                i < p.count,
+              ),
+            )
             .join('') +
           (goal.rail
             ? line('Finish on ' + goal.rail + (goal.x !== undefined ? ' at ' + format(goal.x) : ''), p.place)
@@ -209,9 +230,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     root.classList.toggle('watchFlag', yard.watching)
     zoom.classList.toggle('active', yard.watching)
     zoom.setAttribute('aria-pressed', String(yard.watching))
-    cameras.forEach((_, i) =>
-      control('cam:' + i).classList.toggle('active', !yard.watching && i === yard.mode),
-    )
+    cameras.forEach((_, i) => control('cam:' + i).classList.toggle('active', !yard.watching && i === yard.mode))
   }
   function plan() {
     by('live').innerHTML = diagram(map, t, '', s.command.car, g)
@@ -252,7 +271,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       pos +
       '<div class="controls">' +
       btn('send', 'Send flagman', 'pale') +
-      btn('side', 'Other side', 'pale', 'Change side at rest (U)') +
+      btn('side', ground.driver ? 'Other side' : 'Other window', 'pale crewSide') +
       '</div>'
   }
   const value = (name: string) => root.querySelector<HTMLInputElement>('[data-field="' + name + '"]')!.value
@@ -267,8 +286,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       if (!Number.isFinite(a.x) || a.x! < r.start || a.x! > r.end)
         return 'Enter a position between ' + r.start + ' and ' + r.end + ' m.'
     }
-    if (s.crew.flagman) return 'Board a step before sending the flagman.'
-    delete s.crew.perch
+    if (!s.crew.flagman) delete s.crew.perch
     s.command = a
     crewForm()
     return 'Flagman · ' + g.guidance().label
@@ -277,10 +295,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     const { primary, board, target } = options,
       w = ground.walker
     root.classList.toggle('onFoot', !!w)
-    root.classList.toggle(
-      'aiming',
-      !!options.multiple && !yard.watching && (yard.mode === 1 || yard.mode === 2),
-    )
+    root.classList.toggle('aiming', !!options.multiple && !yard.watching && (yard.mode === 1 || yard.mode === 2))
     const toggle = btn('swap', 'T · ' + (ground.driver ? 'Flagman' : 'Driver'), 'swap')
     const who = '<strong>' + ground.role + '</strong>'
     if (w) {
@@ -330,25 +345,94 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       )
     }
   }
+  const serviceLabel = (op: Service) =>
+    (op.action === 'load' ? 'Load ' : 'Unload ') +
+    op.car +
+    (op.hatch === undefined ? '' : ' · Hatch ' + (op.hatch + 1)) +
+    ' at ' +
+    op.site
+  function loadingPrompt() {
+    const nearby = g.transfers()
+    const a = s.service
+    const ready = nearby.filter((t) => t.aligned)
+    let message = ''
+    if (a) {
+      const pct = Math.min(100, Math.floor((100 * a.time) / transferTime))
+      message =
+        '<span>' +
+        serviceLabel(a) +
+        ' · ' +
+        Math.ceil(transferTime - a.time) +
+        ' s</span><i><em style="width:' +
+        pct +
+        '%"></em></i>'
+    } else if (ready.length) {
+      const name = serviceLabel(ready[0].op)
+      message = g.free
+        ? '<span>' + name + ' · ' + (s.v || s.power ? 'Stop and brake' : 'Brake to 50%') + '</span>'
+        : btn('service', 'R · ' + name, 'gold')
+    } else if (nearby.length) {
+      const { op, delta, can } = nearby[0]
+      const offset = (delta < 0 ? '← ' : '→ ') + Math.abs(delta).toFixed(2) + ' m'
+      const where = op.hatch === undefined ? 'Centre' : 'Hatch ' + (op.hatch + 1)
+      message =
+        '<span>' +
+        op.car +
+        ' · ' +
+        (can
+          ? where + ' at ' + op.site + ' · ' + offset + (delta * s.dir < 0 ? ' · Reverse' : '')
+          : 'Both hatches full') +
+        '</span>'
+    }
+    fill('operation', message)
+    fill(
+      'ops',
+      a
+        ? '<p>' + serviceLabel(a) + '</p>'
+        : ready
+            .map(({ op }, i) => btn('service:' + i, serviceLabel(op) + (i === 0 ? ' · R' : ''), 'gold'))
+            .join(''),
+    )
+  }
   function hud(options = ground.choices()) {
     const h = g.guidance(),
       service = s.service,
       limit = h.ahead
     crewActions(limit, options)
-    const name = s.crew.flagman
-      ? 'On foot'
-      : !g.train.includes(assignment(g).id)
-        ? 'Off train'
-        : yard.walking
-          ? 'Walking'
-          : h.flag === 'stop'
-            ? 'Stop'
-            : h.flag === 'slow'
-              ? 'Slow'
-              : 'Approach'
-    const label = service
-      ? service.car + ' · ' + service.action + ' · ' + Math.ceil(6 - service.time) + ' s'
-      : h.label
+    root.classList.toggle('signalling', !ground.driver)
+    const sideButton = root.querySelector<HTMLButtonElement>('.crewSide')!
+    const sideLabel = ground.driver ? 'Other side' : 'Other window'
+    if (sideButton.textContent !== sideLabel) sideButton.textContent = sideButton.title = sideLabel
+    if (!ground.driver) {
+      const blocked = driverSight(g)
+      const status = by('visibility')
+      status.classList.toggle('blind', !!blocked)
+      status.textContent =
+        (blocked || 'In sight') +
+        (s.crew.driver ? '' : ' · ' + (driverWindow(g) === 1 ? 'Upper' : 'Lower') + ' window on plan')
+      by('signalSpeed').textContent = (Math.abs(s.v) * 3.6).toFixed(1) + ' km/h'
+      for (const f of ['approach', 'slow', 'stop']) {
+        const b = control('signal:' + f)
+        b.setAttribute('aria-pressed', String(s.crew.signal === f))
+      }
+    }
+    loadingPrompt()
+    const name = !ground.driver
+      ? s.crew.signal
+        ? { approach: 'Approach', slow: 'Slow', stop: 'Stop' }[s.crew.signal]
+        : 'Signal'
+      : s.crew.flagman
+        ? 'On foot'
+        : !g.train.includes(assignment(g).id)
+          ? 'Off train'
+          : yard.walking
+            ? 'Walking'
+            : h.flag === 'stop'
+              ? 'Stop'
+              : h.flag === 'slow'
+                ? 'Slow'
+                : 'Approach'
+    const label = service ? serviceLabel(service) + ' · ' + Math.ceil(transferTime - service.time) + ' s' : h.label
     const gap = h.blocked
       ? format(h.distance)
       : (h.delta < -0.05 ? '← ' : h.delta > 0.05 ? '→ ' : '') + format(Math.abs(h.delta))
@@ -381,7 +465,8 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         s.pressure * 100 +
         '%"></em></i></div>',
     )
-    control('reverse').textContent = 'X · ' + (s.dir === 1 ? 'REV →' : '← FWD')
+    for (const b of root.querySelectorAll('[data-act="reverse"]'))
+      b.textContent = 'X · ' + (s.dir === 1 ? 'REV →' : '← FWD')
     control('stop').textContent = 'Brake ' + Math.round(s.brake * 100) + '%'
     fill(
       'controls',
@@ -432,13 +517,13 @@ export function play(map: Layout, index: number, saved: string, back: () => void
             '<button data-act="watch:' +
             id +
             '" title="' +
-            (g.unit(id).loaded ? 'Loaded' : 'Empty') +
+            loadName(id) +
             (s.handbrakes.includes(id) ? ' · Handbrake on' : '') +
             '" class="chip" style="background:' +
             paint[g.unit(id).kind] +
             '">' +
             id +
-            (g.unit(id).loaded ? ' •' : '') +
+            (g.unit(id).loaded ? ' •' : s.half[id] !== undefined ? ' ½' : '') +
             (s.handbrakes.includes(id) ? ' · Brake' : '') +
             '</button>',
         )
@@ -449,8 +534,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     fill(
       'stock',
       (ground.walker
-        ? '<h3>Mark a brake or joint</h3>' +
-          btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
+        ? '<h3>Mark a brake or joint</h3>' + btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
         : '<h3>Consist</h3>') +
         line(g.train) +
         canJoin
@@ -466,21 +550,6 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           })
           .join('') +
         (loose.length ? '<h3>Secured</h3>' + loose.map(line).join('') : ''),
-    )
-    fill(
-      'ops',
-      service
-        ? '<p>' + esc(label) + '</p>'
-        : g
-            .available()
-            .map((a, i) =>
-              btn(
-                'service:' + i,
-                (a.action === 'load' ? 'Load ' : 'Unload ') + a.car + ' at ' + a.site + (i === 0 ? ' · R' : ''),
-                'gold',
-              ),
-            )
-            .join(''),
     )
     const count = t.goals.filter((a) => g.progress(a).done).length
     fill(
@@ -572,9 +641,13 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         yard.window(Number(id))
         break
       case 'side':
-        if (g.free) msg = g.free
+        if (!ground.driver) msg = g.otherWindow()
+        else if (g.free) msg = g.free
         else if (s.crew.flagman) msg = 'Walk around the train to change sides.'
-        else s.side = s.side === 1 ? -1 : 1
+        else {
+          s.side = s.side === 1 ? -1 : 1
+          delete s.crew.window
+        }
         break
       case 'point':
         msg = ground.walker ? ground.aim('point', id) : g.points(id)
@@ -598,7 +671,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         } else {
           const c = g.unit(id),
             p = project(map, c)
-          msg = id + ' · ' + c.rail + ' · ' + format(p.x) + (c.loaded ? ' · Loaded' : ' · Empty')
+          msg = id + ' · ' + c.rail + ' · ' + format(p.x) + ' · ' + loadName(id)
         }
         break
       case 'send': {
@@ -616,19 +689,29 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         break
       case 'service':
         msg = g.start(g.available()[Number(id || 0)])
+        if (s.service) msg = ''
+        break
+      case 'signal':
+        msg = yard.walking && id !== 'stop' ? 'Wait for the flagman to board.' : g.signal(id as Flag)
         break
       case 'up':
-        msg = yard.walking ? 'Wait for the flagman to board.' : g.throttle(1)
+        msg = yard.walking
+          ? 'Wait for the flagman to board.'
+          : ground.driver
+            ? g.throttle(1)
+            : g.signal('approach')
         break
       case 'down':
-        msg = g.throttle(-1)
+        msg = ground.driver ? g.throttle(-1) : yard.walking ? 'Wait for the flagman to board.' : g.signal('slow')
         break
       case 'stop':
-        g.brake()
+        if (ground.driver) g.brake()
+        else msg = g.signal('stop')
         break
       case 'less':
       case 'more':
-        g.brake(clamp(Math.round(s.brake * 5) + (a === 'more' ? 1 : -1), 0, 5) / 5)
+        if (ground.driver) g.brake(clamp(Math.round(s.brake * 5) + (a === 'more' ? 1 : -1), 0, 5) / 5)
+        else msg = 'Use 2 to slow or 3 to stop.'
         break
       case 'reverse':
         msg = g.reverse()

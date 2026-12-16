@@ -1,4 +1,5 @@
 import { platformX } from './gauge'
+import { loadingMarks } from './loading'
 import { island } from './passenger'
 import { stepSide } from './gauge'
 import * as T from 'three'
@@ -287,11 +288,8 @@ function warehouse(scene: T.Scene) {
   label(m, 'W   •   RAKTÁR', -4.46, 5.385, -16.51, 5.08, 0.863, PI, '#11518b')
   label(m, 'W   •   RAKTÁR', -1.196, 5.98, 0, 4.678, 0.79, PI / 2, '#144889')
   const markerX = stepSide(0.49, 0.22)
-  for (const a of [-1, 1]) {
-    m.box(yellow, markerX, 0.533, a * 1.2, 0.137, 1.63, 0.159)
-    m.box(black, markerX, 0.659, a * 1.2, 0.173, 0.294, 0.191)
-    m.box(yellow, markerX, -0.238, a * 1.2, 1.02, 0.064, 0.16)
-  }
+  loadingMarks(m)
+  m.box(iron, markerX, 0.51, -1.2, 0.082, 1.45, 0.082)
   board(m, 'W', markerX, 1.187, -1.2, 0.972, 0.473, '#ffbc1c', '#2f2420')
   m.finish()
   const plate = child(scene, -20.24, 1.404, z)

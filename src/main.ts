@@ -17,7 +17,7 @@ import {
   ignition,
   indication,
   sighting,
-  giveFlag,
+  canMove,
   servicing,
   freight,
   electricMove,
@@ -246,11 +246,7 @@ export function orders() {
     }
     view().update(0, s, keys)
     world.worker(s, crew, view().external, p)
-    world.cabDoor(
-      p.side(s),
-      p.doorOpen,
-      view() === crew.person && p.seated ? crew.person.corner.side * 2 : p.headX,
-    )
+    world.cabDoor(p.side(s), p.doorOpen, view() === crew.person && p.seated ? crew.window * 2 : p.headX)
     save()
     if (data) {
       world.renderer.render(world.scene, world.camera)
@@ -450,6 +446,13 @@ export function orders() {
     if (code === 'KeyJ') return openPanel('jobs')
     if (s.phase === 'done') return
     if (code === 'KeyU') {
+      if (crew.manual || s.signalling) {
+        if (!p.seated || p.busy) return note('The driver must be in the cab.')
+        crew.otherWindow()
+        note(crew.checkSignal(s) || crew.sight(s) || 'Flag in sight')
+        save()
+        return
+      }
       if (crew.changeSide(s)) {
         keys.clear()
         save()
@@ -465,6 +468,27 @@ export function orders() {
     }
     if (crew.changingSide && code !== 'Space') return
     const task = view().workHere(s)
+    if (s.signalling || crew.manual) {
+      const stepped = s.signalling && (code === 'KeyW' || code === 'KeyS')
+      if (stepped || code === 'Space' || /^Digit[123]$/.test(code)) {
+        if (!p.seated || p.busy) return note('The driver must be in the cab.')
+        const flag =
+          code === 'Space' || code === 'Digit3'
+            ? 'stop'
+            : code === 'KeyS' || code === 'Digit2'
+              ? 'slow'
+              : 'approach'
+        const reason = crew.signal(s, flag)
+        if (reason) note(reason)
+        else sound.tone(488, 0.13)
+        return
+      }
+      if (crew.manual && code === 'KeyX' && p.seated && !p.busy) {
+        if (!reverse(s)) note('Stop and brake before reversing.')
+        else note(s.dir > 0 ? 'Reverse' : 'Forward')
+        return
+      }
+    }
     if (s.signalling) {
       if (code === 'KeyF') return crew.person.watchDriver()
       if (code === 'KeyE' || code === 'KeyG') {
@@ -474,17 +498,7 @@ export function orders() {
         } else note(!stopped(s) ? 'Stop and set the brake first.' : 'Move the step clear of the obstruction.')
         return
       }
-      if (code === 'Space' || code === 'KeyW' || code === 'KeyS') {
-        if (!p.seated || p.busy) return note('The driver must be in the cab.')
-        if (giveFlag(s, code === 'Space' ? 'stop' : code === 'KeyS' ? 'slow' : 'approach')) sound.tone(488, 0.13)
-        else note('Check the route and brakes.')
-        return
-      }
       if (!p.seated || p.busy || (code !== 'KeyX' && code !== 'KeyR')) return
-    }
-    if (crew.manual && code === 'Space' && p.seated) {
-      setBrake(s)
-      return
     }
     if (crew.manual && code === 'KeyR' && p.seated && !p.busy && radio(s)) {
       sound.tone(774, 0.14)
@@ -657,7 +671,7 @@ export function orders() {
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
-      !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
+      !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|Digit[123]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
         e.code,
       )
     )
@@ -818,15 +832,19 @@ export function orders() {
     const operator = crew.manual || s.signalling
     const nearStep = crew.manual && person.nearestStep(s)
     el('assign').hidden = !wagonWork(s) || crew.auto || crew.changingSide || crew.person.busy
-    el('flank').hidden =
-      done ||
-      !stopped(s) ||
-      crew.changingSide ||
-      crew.auto ||
-      crew.person.busy ||
-      s.gateMotion !== 0 ||
-      (electricMove(s) && !handover(s)) ||
-      (crew.deployed && !nearStep)
+    const flank = el('flank')
+    fill(flank, operator ? 'U · Other window' : 'U · Change side')
+    flank.title = operator ? 'Send the driver to the other window (U)' : 'Walk around the stopped train (U)'
+    flank.hidden = operator
+      ? !p.seated || p.busy || done || electricMove(s)
+      : done ||
+        !stopped(s) ||
+        crew.changingSide ||
+        crew.auto ||
+        crew.person.busy ||
+        s.gateMotion !== 0 ||
+        (electricMove(s) && !handover(s)) ||
+        (crew.deployed && !nearStep)
     el('step').hidden =
       done || !operator || person.busy || crew.changingSide || !stopped(s) || (!nearStep && !s.signalling)
     fill(el('step'), s.signalling ? 'G · Step down' : 'G · Board step')
@@ -834,22 +852,27 @@ export function orders() {
     const aspect = el('aspect')
     aspect.hidden = !showFlag
     if (!aspect.hidden) {
-      const flag = indication(s)
+      const flag = indication(s, crew.manual)
       if (aspect.dataset.flag !== flag) aspect.dataset.flag = flag
       fill(
         aspect.querySelector('span')!,
-        flagName[flag] + (s.signalling || !sighting(s) ? '' : ' · ' + sighting(s)!.name),
+        flagName[flag] + (operator || !sighting(s) ? '' : ' · ' + sighting(s)!.name),
       )
     }
-    el('flags').hidden =
-      !s.signalling ||
-      !p.seated ||
-      p.busy ||
-      done ||
-      electricMove(s) ||
-      !!wagonWork(s) ||
-      s.phase === 'filling' ||
-      s.phase === 'throw'
+    const flags = el('flags')
+    flags.hidden = !operator || !p.seated || p.busy || !canMove(s) || !!wagonWork(s) || crew.changingSide
+    if (!flags.hidden) {
+      const blocked = crew.sight(s)
+      fill(
+        el('sight'),
+        (blocked || 'In sight') +
+          ' · ' +
+          (s.dir > 0 ? 'REV ' : 'FWD ') +
+          (Math.abs(s.v) * 3.6).toFixed(1) +
+          ' km/h',
+      )
+      el('sight').classList.toggle('blind', !!blocked)
+    }
     el('park').setAttribute('aria-pressed', String(s.parked))
     el('buffers').setAttribute('aria-pressed', String(p.buffers))
     fill(el('buffers'), p.buffers ? 'Cab' : 'Buffers')
@@ -883,7 +906,7 @@ export function orders() {
         s.phase !== 'throw' &&
         !crew.auto &&
         !person.near(dest, s) &&
-        (dest !== 'step' || (stopped(s) && s.phase !== 'request' && s.phase !== 'dispatch'))
+        (dest !== 'step' || (stopped(s) && !['request', 'dispatch', 'hatch', 'filling'].includes(s.phase)))
         ? person.destination(dest, s)
         : undefined,
     )
@@ -938,7 +961,7 @@ export function orders() {
           ? 'A ×2'
           : code === 'RightWindow'
             ? 'D ×2'
-            : code.replace('Key', ''),
+            : code.replace(/^(Key|Digit)/, ''),
     )
   }
 
@@ -1008,12 +1031,10 @@ export function orders() {
       const inactive = view() === p ? crew.person : p
       if (inactive.busy) inactive.update(dt, s, new Set())
       view().update(dt, s, crew.changingSide && crew.manual ? new Set() : keys)
+      const lost = crew.checkSignal(s)
+      if (lost) note(lost, 4)
       world.worker(s, crew, view().external, p)
-      world.cabDoor(
-        p.side(s),
-        p.doorOpen,
-        view() === crew.person && p.seated ? crew.person.corner.side * 2 : p.headX,
-      )
+      world.cabDoor(p.side(s), p.doorOpen, view() === crew.person && p.seated ? crew.window * 2 : p.headX)
       hud()
       world.renderer.render(world.scene, world.camera)
       loading.hidden = true

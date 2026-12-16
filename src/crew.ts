@@ -1,4 +1,5 @@
-import { inbound } from './track'
+import { inbound, gateZ, SHED, SILO, DOCK } from './track'
+import { cabSight } from './sight'
 import { Vector3 } from 'three'
 import { mainX } from './gauge'
 import { footpath } from './footpath'
@@ -10,6 +11,7 @@ import {
   Sim,
   Flag,
   indication,
+  giveFlag,
   track,
   RECEIVING,
   gateTask,
@@ -32,6 +34,54 @@ export const riding = (s: Sim) => !!sighting(s)
 export const flagName: Record<Flag, string> = { approach: 'Approach', slow: 'Slow', stop: 'Stop' }
 
 export class Crew {
+  private windowSide?: number
+  get window() {
+    return this.windowSide ?? this.person.corner.side
+  }
+  otherWindow() {
+    this.windowSide = -this.window
+  }
+  sight(s: Sim) {
+    const f = this.person
+    const pose = (body: Player['engine']) => ({
+      x: body.position.x,
+      z: body.position.z,
+      yaw: body.rotation.y,
+    })
+    const flag = this.deployed ? f.pos : f.stepPoint()
+    const { blocked, intersects } = cabSight(pose(f.engine), this.window, flag, this.deployed)
+    if (blocked) return blocked
+    for (const car of [f.wagon, f.tank, f.electric]) {
+      if (car?.visible && intersects(pose(car), 1.46, car === f.electric ? 6.66 : 5.24, 4.1))
+        return 'Wagon blocks view'
+    }
+    if (
+      (s.worksGate < 1 && intersects({ x: -18, z: gateZ, yaw: 0 }, 3.25, 0.1, 2.45)) ||
+      (s.shedDoors < 1 && intersects({ x: 0, z: SHED + 10.63, yaw: 0 }, 3, 0.1, 5))
+    )
+      return 'Gate blocks view'
+    if (
+      intersects({ x: -32.65, z: track(DOCK).z, yaw: 0 }, 7, 17, 9) ||
+      intersects({ x: -17.92, z: track(SILO, 'grain').z, yaw: 0 }, 3.71, 12, 16)
+    )
+      return 'Building blocks view'
+    return ''
+  }
+  // A ground signal works the same controller as a step signal. Keep
+  // s.signalling for the step camera so WASD still walks on the ground.
+  signal(s: Sim, flag: Flag) {
+    if (!this.manual && !s.signalling) return 'Take the flag with T.'
+    const blocked = this.sight(s)
+    if (blocked) {
+      giveFlag(s, 'stop', this.manual)
+      return 'Driver braking · ' + blocked + '. Move into view or press U, then signal again.'
+    }
+    return giveFlag(s, flag, this.manual) ? '' : 'Check the route and brakes.'
+  }
+  checkSignal(s: Sim) {
+    if ((!this.manual && !s.signalling) || (s.flagControl ? s.flag === 'stop' : !s.v && !s.power)) return ''
+    return this.sight(s) ? this.signal(s, 'stop') : ''
+  }
   moved = false
   manual = false
   auto = false
@@ -81,6 +131,7 @@ export class Crew {
     f.yaw = Math.PI / 2
   }
   showingFlag(s: Sim) {
+    if (this.manual && s.flagControl) return true
     if (!this.deployed) return riding(s) || (s.signalling && s.flagControl)
     return (
       s.phase === 'approach' && !!sighting(s) && !this.occupied && !this.walking && this.person.near('couple', s)
@@ -135,6 +186,7 @@ export class Crew {
     const f = this.person
     this.moved = true
     const takingOver = !(this.manual || s.signalling)
+    if (!takingOver) this.windowSide = undefined
     this.auto = false
     this.working = 0
     this.walking = false
@@ -340,6 +392,7 @@ export class Crew {
     const f = this.person
     return {
       corner: f.corner,
+      windowSide: this.windowSide,
       chosen: this.chosen,
       crossing: this.crossing,
       working: this.working,
@@ -361,6 +414,7 @@ export class Crew {
     if (Number.isFinite(data.facing)) this.facing = data.facing
     this.moved = true
     this.person.corner = data.corner ?? { vehicle: data.tailStep ? 'tank' : 'wagon', side: 1, end: 1 }
+    if (data.windowSide === 1 || data.windowSide === -1) this.windowSide = data.windowSide
     this.chosen = !!data.chosen
     this.crossing = data.crossing
     this.working = data.working ?? 0
