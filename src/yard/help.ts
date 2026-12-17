@@ -1,3 +1,4 @@
+import { flags, flagCode, flagLabel } from '../flags'
 import rules from '../../design/rules.md?raw'
 import { esc } from './drawing'
 import { dialog } from './ui'
@@ -42,13 +43,12 @@ const drive = section('Driver', [
   key('KeyR', 'service', 'Transfer a load or fill one hatch'),
 ])
 const flag = section('Flagman · on foot or riding', [
-  key('Digit1', 'signal:approach', 'Approach · circle the flag'),
-  key('Digit2', 'signal:slow', 'Creep · sweep the flag low'),
-  key('Digit3', 'signal:stop', 'Stop · raise the flag'),
-  ['Space', 'Stop'],
-  ['X', 'Reverse at a stop'],
+  ...flags
+    .filter((f) => f !== 'stop')
+    .map((f) => key(flagCode(f), 'signal:' + f, flagLabel(f) + (f.startsWith('away') ? ' · sweep' : ' · circle'))),
+  ['Space', 'Stop · hold flag overhead'],
   ['U', 'Send driver to other window'],
-  ['W S', 'On step only · approach or slow'],
+  ['W S', 'On step · normal or slow in current direction'],
   ['G', 'Step on or off at up to 3 km/h'],
   ['R', 'Load or unload when aligned'],
 ])
@@ -76,6 +76,7 @@ const crew = section('Crew and view', [
 const panels = section('Panels', [
   key('KeyO', 'order', 'View order and progress'),
   key('KeyM', 'map', 'Show or hide plan'),
+  key('KeyI', 'immersive', 'Full screen with keys, hide keys, restore panels'),
   key('Tab', 'crew', 'Show or hide crew panel'),
   key('KeyL', 'rules', 'Yard rulebook'),
   key('KeyH', 'help', 'Show or hide controls'),
@@ -91,9 +92,12 @@ const work = section(
       'Handbrake',
       'Red and white stripes mean applied. Black means released. A red P marks an applied brake on the plan.',
     ],
-    ['Points', 'Vertical for straight. Horizontal for diverging. Throw once the last axle clears.'],
+    [
+      'Points',
+      'Read along the rails. Vertical bar and white on top mean straight. Horizontal and red on top mean diverging.',
+    ],
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
-    ['Crossing', 'Hold the road at the cabinet. Check the lower green light.'],
+    ['Crossing', 'Use the cabinet even while rolling. Reopen once the whole train clears.'],
   ],
   false,
 )

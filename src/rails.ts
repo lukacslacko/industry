@@ -220,22 +220,25 @@ function switchGear(
     rods.box(black, (x + 0.75) / 2, -0.07, d, 0.75 - x, 0.044, 0.075)
     for (const sign of [-1, 1]) rods.cyl(0xac8f6c, sign * 0.54, -0.046, d, 0.054, 0.028)
   }
-  const indicator = child(scene, x, 0.572, z)
-  indicator.cyl(iron, 0, -0.216, 0, 0.037, 0.519)
-  // All four faces must agree. The operator at I1 sees the side while
-  // the driver sees an end, so rotate the bars in their own planes.
-  indicator.box(black, 0, 0.014, 0, 0.391, 0.388, 0.391)
-  const endBars = child(indicator, 0, 0.014),
-    sideBars = child(indicator, 0, 0.014)
+  // A fixed aspect on each face. The whole lantern turns on its spindle.
+  // Leave the lever's arc clear on the near side of the spindle.
+  const indicator = lever ? child(scene, leverOffset, 1.174, leverAlong + 0.37) : child(scene, x, 0.572, z)
+  indicator.name = (lever ?? t.name) + ' lantern'
+  const post = lever ? 0.98 : 0.36
+  indicator.cyl(iron, 0, -post / 2, 0, 0.046, post)
+  indicator.cyl(black, 0, -0.241, 0, 0.081, 0.122)
+  indicator.box(black, 0, 0, 0, 0.32, 0.424, 0.49)
+  indicator.cyl(iron, 0, 0.251, 0, 0.069, 0.1)
+  indicator.cyl(black, 0, 0.307, 0, 0.084, 0.027)
   for (const a of [-1, 1]) {
-    endBars.box(ivory, 0, 0, a * 0.202, 0.067, 0.291, 0.012)
-    sideBars.box(ivory, a * 0.202, 0, 0, 0.012, 0.291, 0.067)
+    indicator.box(ivory, 0, 0, a * 0.248, 0.111, 0.322, 0.012)
+    indicator.box(ivory, a * 0.163, 0, 0, 0.012, 0.111, 0.387)
+    indicator.box(iron, 0, a * 0.207, 0, 0.334, 0.022, 0.503)
   }
-  endBars.finish()
-  sideBars.finish()
   indicator.finish()
   const stand = lever ? child(scene, leverOffset, 0.45, leverAlong) : null
-  if (lever && stand) {
+  const weight = stand ? child(stand, 0, 1.026, 0) : null
+  if (lever && stand && weight) {
     const mount = child(scene, leverOffset, 0, leverAlong)
     mount.name = lever + ' stand'
     mount.box(0x928877, 0, -0.19, 0, 1.22, 0.26, 0.8)
@@ -246,12 +249,13 @@ function switchGear(
     for (const d of [-1, 1])
       for (const a of [-1, 1]) mount.cyl(steel, a * 0.39, 0.413, d * 0.163, 0.043, 0.044, 'y', 6)
     for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 1.052, 0.074, 0.527)
-    mount.box(iron, 0.52, 0.55, 1.48, 0.071, 1.68, 0.071)
-    mount.box(0x928877, 0.52, -0.12, 1.48, 0.26, 0.31, 0.26)
-    // Yard links can reflect either axis. Restore both before painting the two faces.
-    const plate = child(mount, 0.52, 1.384, 1.48)
+    mount.box(iron, 0, 0.332, 0.305, 0.209, 0.197, 0.273)
+    mount.box(iron, 0.656, 0.146, 0, 0.32, 0.066, 0.085)
+    mount.box(iron, 0.802, 0.212, 0, 0.067, 0.16, 0.085)
+    // Reflected links need readable numbers from both sides of the track.
+    const plate = child(mount, 0.802, 0.418, 0)
     plate.scale.set(scene.scale.x, 1, scene.scale.z)
-    board(plate, lever, 0, 0, 0, 0.657, 0.423)
+    board(plate, lever, 0, 0, 0, 0.43, 0.283)
     plate.finish()
     mount.box(0x584032, -leverOffset / 2, -0.183, 0, leverOffset, 0.122, 0.248)
     mount.box(iron, -0.55, -0.051, 0, 0.24, 0.13, 0.21)
@@ -261,9 +265,19 @@ function switchGear(
     rods.box(iron, 0.52, -0.065, -0.05, 0.115, 0.05, 0.93)
     stand.cyl(yellow, 0, 0.536, 0, 0.042, 1.09)
     stand.cyl(black, 0, 0.713, 0, 0.057, 0.23)
-    stand.cyl(black, 0, 1.026, 0, 0.224, 0.168, 'z', 20)
-    stand.cyl(0xfffdf5, 0, 1.026, 0, 0.185, 0.186, 'z', 20)
-    stand.cyl(iron, 0, 1.026, 0, 0.04, 0.204, 'z', 6)
+    weight.name = lever + ' weight'
+    // The paint seam runs along the handle. Only the pivot turns.
+    weight.rotation.z = (-t.side * PI) / 2
+    weight.cyl(black, 0, 0, 0, 0.222, 0.165, 'z', 24)
+    // Split enamel on both faces, with a steel rim and pin through the hub.
+    const half = new T.CircleGeometry(0.199, 12, 0, PI)
+    for (const yaw of [0, PI]) {
+      const face = yaw === 0 ? 0.086 : -0.086
+      weight.part(half, 0xfffdf5, 0, 0, face, 1, 1, 1, 0, yaw)
+      weight.part(half, red, 0, 0, face, 1, 1, 1, 0, yaw, PI)
+    }
+    weight.cyl(iron, 0, 0, 0, 0.036, 0.27, 'z', 8)
+    weight.finish()
     stand.name = lever + ' lever'
     stand.finish()
   }
@@ -283,7 +297,7 @@ function switchGear(
     // The top follows the selected road. Below the pivot the rod and
     // blade tips travel the opposite way, including on mirrored links.
     if (stand) stand.rotation.z = t.side * (0.5 - progress) * 1.74
-    endBars.rotation.z = sideBars.rotation.x = (t.side * PI * progress) / 2
+    indicator.rotation.y = (t.side * PI * progress) / 2
     rods.position.x = t.side * throwDistance * (0.5 - progress)
     let index = 0
     for (const curved of [false, true]) {

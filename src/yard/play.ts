@@ -1,9 +1,9 @@
 import { shiftHelp, shiftKeys } from './help'
 import { Sound } from '../audio'
 import { clamp, STEP } from '../track'
-import { Ground, assignment, driverSight, driverWindow } from './ground'
+import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, type Service, type Instruction } from './shift'
-import type { Flag } from '../sim'
+import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
@@ -44,22 +44,20 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     '</strong></div><span class="stretch"></span>' +
     btn('order', 'Order · O') +
     btn('map', 'Plan · M') +
-    btn('crew', 'Crew') +
+    btn('crew', 'Crew · Tab') +
+    btn('immersive', 'Full screen · I', '', 'Full screen with keys, hide keys, restore panels (I)') +
     btn('mute', 'Sound') +
     btn('help', '?', 'mini', 'Controls (H)') +
     btn('pause', 'Ⅱ', 'mini', 'Pause') +
     '</div>' +
-    '<div class="workbench"><section id="driving"><div id="stage"><canvas aria-label="Open shift. Drag to look around." id="custom"></canvas><div id="cameraButtons">' +
+    '<div class="workbench"><section id="driving"><div id="stage"><canvas aria-label="Open shift. Drag to look around." id="custom"></canvas><div id="bindings" hidden></div><div id="cameraButtons">' +
     cameras.map((a, i) => btn('cam:' + i, a)).join('') +
     btn('zoom', 'Flagman zoom · V', '', 'Watch the flagman (V)') +
     '</div><div id="status" role="status" hidden></div><div id="operation"></div>' +
     '<div id="flagControls"><div class="signalLine"><strong id="visibility"></strong>' +
     btn('side', 'U · Other window', '', 'Driver to other window') +
-    '</div><div class="signalLine"><span id="signalSpeed"></span>' +
-    btn('reverse', 'X · →') +
-    btn('signal:approach', '1 · Approach') +
-    btn('signal:slow', '2 · Slow') +
-    btn('signal:stop', '3 · Stop', 'stopKey', 'Stop (3 or Space)') +
+    '<span id="signalSpeed"></span></div><div class="flagKeys">' +
+    flagButtons('yard') +
     '</div></div><div id="readout"></div><div id="throttle">' +
     btn('reverse', 'X · →') +
     btn('down', '−', 'mini', 'Reduce power') +
@@ -114,7 +112,68 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     }
     nextSave = s.elapsed + 2
   }
+  // Keep the plan and panel preferences intact across both live views.
+  let immersive = 0,
+    ownsScreen = false
+  let hideCursorAt = 0
+  canvas.addEventListener(
+    'pointermove',
+    () => {
+      if (!immersive) return
+      canvas.classList.remove('idle')
+      hideCursorAt = performance.now() + 1600
+    },
+    { signal },
+  )
+  function screen(mode: number) {
+    immersive = mode
+    canvas.classList.toggle('idle', !!mode)
+    hideCursorAt = 0
+    root.classList.toggle('immersive', !!mode)
+    by('bindings').hidden = mode !== 1
+    if (mode === 1 && !document.fullscreenElement && document.fullscreenEnabled) {
+      // Embedded browsers can decline native fullscreen. The stage still fills the viewport.
+      ownsScreen = true
+      document.documentElement.requestFullscreen().catch(() => {
+        ownsScreen = false
+      })
+    }
+    if (!mode && ownsScreen && document.fullscreenElement) {
+      ownsScreen = false
+      document.exitFullscreen().catch(() => {})
+    }
+  }
+  document.addEventListener(
+    'fullscreenchange',
+    () => {
+      if (!document.fullscreenElement && ownsScreen) {
+        ownsScreen = false
+        screen(0)
+      } else if (!immersive) screen(0)
+    },
+    { signal },
+  )
+  function bindings() {
+    const hints = ground.walker
+      ? ['WASD Walk', 'Shift Run', 'E Use', 'G Board', 'Q Face']
+      : ground.driver
+        ? ['W S Power', '[ ] Brake', 'X Reverse', 'A D Lean', 'Z Desk', 'G Dismount']
+        : ['G Dismount']
+    if (!ground.driver) hints.push('1–3 Toward', '4–6 Away', 'U Window')
+    else hints.push('V Flagman')
+    hints.push('Space Stop', 'R Transfer', ground.driver ? 'T Flagman' : 'T Driver', 'I Hide')
+    fill(
+      'bindings',
+      hints
+        .map((h) => {
+          const split = h.lastIndexOf(' ')
+          return '<span><kbd>' + h.slice(0, split) + '</kbd> ' + h.slice(split + 1) + '</span>'
+        })
+        .join(''),
+    )
+  }
   function leave() {
+    screen(0)
     save()
     abort.abort()
     cancelAnimationFrame(frame)
@@ -415,7 +474,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         (blocked || 'In sight') +
         (s.crew.driver ? '' : ' · ' + (driverWindow(g) === 1 ? 'Upper' : 'Lower') + ' window on plan')
       by('signalSpeed').textContent = (Math.abs(s.v) * 3.6).toFixed(1) + ' km/h'
-      for (const f of ['approach', 'slow', 'stop']) {
+      for (const f of flags) {
         const b = control('signal:' + f)
         b.setAttribute('aria-pressed', String(s.crew.signal === f))
       }
@@ -423,19 +482,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     loadingPrompt()
     const name = !ground.driver
       ? s.crew.signal
-        ? { approach: 'Approach', slow: 'Slow', stop: 'Stop' }[s.crew.signal]
+        ? flagLabel(s.crew.signal)
         : 'Signal'
-      : s.crew.flagman
-        ? 'On foot'
-        : !g.train.includes(assignment(g).id)
-          ? 'Off train'
-          : yard.walking
-            ? 'Walking'
-            : h.flag === 'stop'
-              ? 'Stop'
-              : h.flag === 'slow'
-                ? 'Slow'
-                : 'Approach'
+      : yard.walking
+        ? 'Walking'
+        : flagLabel(h.flag)
     const label = service ? serviceLabel(service) + ' · ' + Math.ceil(transferTime - service.time) + ' s' : h.label
     const gap = h.blocked
       ? format(h.distance)
@@ -607,6 +658,9 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         yard.watchFlag()
         cameraButtons()
         break
+      case 'immersive':
+        screen((immersive + 1) % 3)
+        break
       case 'crew':
         root.classList.toggle('noCrew')
         break
@@ -705,10 +759,14 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           ? 'Wait for the flagman to board.'
           : ground.driver
             ? g.throttle(1)
-            : g.signal('approach')
+            : g.signal(flagFor('normal', s.dir, g.toward()))
         break
       case 'down':
-        msg = ground.driver ? g.throttle(-1) : yard.walking ? 'Wait for the flagman to board.' : g.signal('slow')
+        msg = ground.driver
+          ? g.throttle(-1)
+          : yard.walking
+            ? 'Wait for the flagman to board.'
+            : g.signal(flagFor('slow', s.dir, g.toward()))
         break
       case 'stop':
         if (ground.driver) g.brake()
@@ -717,10 +775,10 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       case 'less':
       case 'more':
         if (ground.driver) g.brake(clamp(Math.round(s.brake * 5) + (a === 'more' ? 1 : -1), 0, 5) / 5)
-        else msg = 'Use 2 to slow or 3 to stop.'
+        else msg = 'Use 1 or 4 to creep, Space to stop.'
         break
       case 'reverse':
-        msg = g.reverse()
+        msg = ground.driver ? g.reverse() : 'Signal toward with 1–3 or away with 4–6.'
         break
       case 'finish':
         if (!g.complete) break
@@ -818,7 +876,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     (ev) => {
       if (
         document.querySelector('dialog[open]') ||
-        /INPUT|SELECT/.test((ev.target as Element).tagName) ||
+        (/INPUT|SELECT/.test((ev.target as Element).tagName) && ev.code !== 'Tab' && ev.code !== 'KeyI') ||
         ev.altKey ||
         ev.metaKey ||
         ev.ctrlKey
@@ -827,6 +885,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       if (ground.walker && /^(Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(ev.code)) {
         ev.preventDefault()
         if (!ev.repeat) heldKeys.add(ev.code)
+        return
+      }
+      if (immersive && ev.code === 'Escape') {
+        ev.preventDefault()
+        screen(0)
         return
       }
       if (shiftKeys[ev.code]) {
@@ -854,6 +917,10 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     { signal },
   )
   function render(now: number) {
+    if (hideCursorAt && now > hideCursorAt) {
+      canvas.classList.add('idle')
+      hideCursorAt = 0
+    }
     const paused = !!document.querySelector('dialog[open]')
     const dt = clamp((now - time) / 1000, 0, 0.1)
     time = now
@@ -875,14 +942,16 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         acc -= STEP
       }
       const options = ground.choices()
-      yard.view(dt, g.guidance().flag, options.target)
+      yard.view(dt, g.guidance().flag, immersive ? undefined : options.target)
       if (g.message) {
         show(g.message)
         g.message = ''
       }
       if (now > until) by('status').hidden = true
-      if (nextPlan < s.elapsed) plan()
-      hud(options)
+      if (!immersive) {
+        if (nextPlan < s.elapsed) plan()
+        hud(options)
+      } else if (immersive === 1) bindings()
       if (nextSave <= s.elapsed) save()
     }
     sound.update({ ...s, running: true, starter: 0 }, paused)

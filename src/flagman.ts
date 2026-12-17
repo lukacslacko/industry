@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { child, black, ivory, yellow, iron, v, PI } from './kit'
-import { Sim, indication } from './sim'
+import { Sim } from './sim'
 import { worker } from './worker'
 import { Player } from './player'
 import { Crew, riding, flagPose } from './crew'
@@ -149,7 +149,7 @@ export function signaller(scene: T.Scene, vest = true) {
       }
       flag.position.copy(signal(outside, wrist, pole))
       flag.scale.x = 0.78 * (0.06 + 0.94 * free)
-      flag.rotation.set(0, -0.54 * twist, pose.tilt * 0.32 * amount, 'YXZ')
+      flag.rotation.set(0, -0.54 * twist, pose.tilt * amount, 'YXZ')
     } else {
       m.scale.set(1, 1, 1)
       m.rotation.y = yaw
@@ -210,10 +210,10 @@ export function flagman(scene: T.Scene) {
     const side = climb
       ? f.corner.side
       : Math.sign(f.pos.clone().sub(f.wagon.position).applyAxisAngle(up, -f.wagon.rotation.y).x) || f.corner.side
-    const sign = crew.showingFlag(s) ? indication(s, crew.manual) : undefined
+    const sign = crew.showingFlag(s) ? crew.aspect(s) : undefined
     const ground =
-      crew.manual && sign && !climb
-        ? groundGesture(f.pos, driver.position, crew.window, f.engine.rotation.y)
+      sign && !climb
+        ? groundGesture(f.pos, f.engine.position, crew.manual ? crew.window : side, f.engine.rotation.y)
         : undefined
     body({
       pos: onStep ? f.stepPoint() : f.pos,

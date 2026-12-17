@@ -14,19 +14,23 @@
 
 The elevator at G is 24 m from the buffer stop. With either hatch under the spout there is room for one more hopper ahead of it. The order requires four loaded hoppers coupled together on B. It specifies no cuts, staging positions, route or order between wagons.
 
+Press **Tab** to toggle the crew panel. **I** fills the screen with the 3D view and key hints. Press **I** again to hide the hints. A third press restores the previous panels. **Esc** leaves full screen.
+
 The first limit is **R3**. To work it on foot, press **T** to take the flagman, then **G** to climb down. Press **Q** and walk along the hoppers with **W**. Hold **Shift** to run. At the yellow cabinet press **E** to hold the road. Check for the green lamp. Walk back to a step and press **G** to board. Or leave the flagman clear of the line and press **T** to return to the driver. The driver can also do the walk. With either person aboard, **R3 · Hold road** is a shortcut.
 
 On foot, face a fitting and press **E**. Check the action below the view. To mark a handwheel, click its wagon. Click **↔** between wagons to mark the joint, or a route control to mark a lever, gate or cabinet. Use **Q** to face the mark. Each group you leave behind needs a handbrake set before you uncouple it. After coupling, release the brakes on the moving part by hand.
 
 Watch the window beside either yellow handwheel. A red and white striped bar rises as the brake goes on. It drops out of view when released, leaving the window black. The plan marks applied brakes with a red **P**. Press **G** to board or climb down, even beside a handwheel or coupling. The flagman can use a clear corner step at up to 3 km/h. The driver uses a cab ladder at rest.
 
-You can throw points while rolling once the last axle clears the blades and check rails. The white weight swings towards the branch for diverging. Both ends of a linked crossover must be clear. Leave parked wagons beyond the white–black–white bar between the tracks. Their buffers can still foul the other route after the lever unlocks.
+Use a road cabinet while rolling. Wait for every vehicle to clear the crossing before you reopen it. Stop and brake for a gate.
+
+You can throw points while rolling once the last axle clears the blades and check rails. Read the lantern along the rails. Straight shows a vertical bar and white uppermost on the lever weight. For diverging the lantern turns to a horizontal bar and the weight swings towards the branch with red uppermost. Both ends of a linked crossover must be clear. Leave parked wagons beyond the white–black–white bar between the tracks. Their buffers can still foul the other route after the lever unlocks.
 
 **V** follows the flagman without switching roles. Scroll to zoom and press **V** to return. If you send H4 to G with P2 straight, the distance shown after protecting R3 is to a stop short of P2, measured from the leading buffers. Brake when the flag rises. Once P2 is set towards M, the distance is to the spout. **H** lists the keys.
 
-**Spotting a hopper from the ground.** Leave the driver aboard. As flagman, stand at the marks opposite the silos, on the upper side of M on the plan. Press **U** if the driver needs to change windows. When the display reads **In sight**, use **1** to approach, **2** to creep and **3** or **Space** to stop. If the driver loses sight, the train brakes. Restore sight and give another signal to move.
+**Spotting a hopper from the ground.** Leave the driver aboard. As flagman, stand at the marks opposite the silos, on the upper side of M on the plan. Press **U** if the driver needs to change windows. When the display reads **In sight**, use **1–3** for slow, normal or fast towards you and **4–6** for the same speeds away. Circles call the locomotive towards you and sweeps send it away. Higher, quicker gestures mean faster travel. **Space** holds the flag overhead to stop. The driver selects the direction and brakes before reversing. If the driver loses sight, the train brakes. Restore sight and give another signal to move.
 
-Match the stripe below either numbered gauge to the white line between the yellow marks. The spout at 234 m lines up with hatch 1 when the car centre is at 231.25 m and hatch 2 at 236.75 m. Stop within 0.55 m with power off and at least 50% brake. Press **R** when prompted. After the gauge fills yellow, move 5.5 m, stop and press **R** again. Use **X** at rest to reverse. Both gauges must be full. Your shift save remembers the individual fills.
+Match the stripe below either numbered gauge to the white line between the yellow marks. The spout at 234 m lines up with hatch 1 when the car centre is at 231.25 m and hatch 2 at 236.75 m. Stop within 0.55 m with power off and at least 50% brake. Press **R** when prompted. After the gauge fills yellow, move 5.5 m, stop and press **R** again. Signal **1** or **4** to creep back. As driver, use **X** at rest to reverse. Both gauges must be full. Your shift save remembers the individual fills.
 
 One solution, using the centres on the plan, is as follows.
 

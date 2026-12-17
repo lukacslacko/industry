@@ -1,3 +1,4 @@
+import { flags } from '../src/flags'
 import { signs, lengthOf, stepAlong, grabX, grabZ, stepY } from '../src/steps'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -29,7 +30,6 @@ import {
   ENGINE,
   ELECTRIC,
   hatchOffset,
-  Flag,
   Sim,
 } from '../src/sim'
 import { Crew } from '../src/crew'
@@ -179,7 +179,7 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
       for (const side of signs) {
         f.corner = { vehicle, side, end }
         const length = lengthOf(vehicle)
-        for (const flag of ['stop', 'slow', 'approach'] as Flag[])
+        for (const flag of flags)
           for (let i = 0; i < 65; i++) {
             s.elapsed = i / 30
             s.flag = flag
@@ -395,11 +395,29 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
         faces++
       })
       assert.equal(faces, 2)
+      const lamp = scene.getObjectByName(device.id + ' lantern')!
+      const disc = scene.getObjectByName(device.id + ' weight')!
+      const centre = lamp.getWorldPosition(new Vector3())
+      assert.ok(Math.abs(centre.x - pivot.x) < 0.001 && centre.y > pivot.y)
+      const whiteUp = () => disc.localToWorld(new Vector3(0, 0.12, 0)).y > disc.getWorldPosition(new Vector3()).y
+      assert.ok(whiteUp())
+      assert.ok(Math.abs(lamp.rotation.y) < 1e-6)
       const angle = lever.rotation.z
+      assert.equal(disc.parent, lever)
+      const fixed = disc.quaternion.clone()
       g.points(device.id)
-      g.s.elapsed += 0.6
+      g.s.elapsed += 0.275
+      update()
+      assert.ok(Math.abs(lever.rotation.z) < 1e-6)
+      assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 4) < 1e-6)
+      assert.ok(disc.quaternion.equals(fixed))
+      g.s.elapsed += 0.325
       update()
       assert.ok(angle * lever.rotation.z < 0)
+      assert.ok(!whiteUp())
+      assert.ok(disc.quaternion.equals(fixed))
+      assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 2) < 1e-6)
+      assert.ok(lamp.getWorldPosition(new Vector3()).distanceTo(centre) < 1e-6)
       const weight = lever.localToWorld(new Vector3(0, 1.026, 0))
       assert.equal(Math.sign(weight.x - pivot.x), device.id === 'P1' ? 1 : -1)
     }

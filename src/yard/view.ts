@@ -156,7 +156,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const u = g.unit(id),
       body = vehicles.get(id)!
     const w = s.crew.flagman
-    const sign = ground.driver ? undefined : s.crew.signal
+    const sign = ground.driver ? flag : s.crew.signal
     if (w) {
       walk.length = 0
       current = undefined
@@ -214,7 +214,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       walking,
       climb: lift,
       facing: face,
-      sign: lift === 1 ? (ground.driver && g.train.includes(id) ? flag : sign) : undefined,
+      sign: lift === 1 ? sign : undefined,
       watch: true,
     })
     return u

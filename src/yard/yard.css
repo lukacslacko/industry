@@ -515,6 +515,8 @@
 #visibility.blind {
   color: #ffb292;
 }
+#flagControls .flagKeys {font-size:13px;font-weight:650;padding:0}
+#flagControls .flagKeys button{padding:7px 5px}
 #flagControls button {
   white-space: nowrap;
 }
@@ -581,7 +583,7 @@
     font-size: 11px;
   }
   #openShift.signalling #footPad {
-    bottom: 94px;
+    bottom: 164px;
     right: 6px;
   }
 }
@@ -1048,3 +1050,34 @@
     font-size: 12px;
   }
 }
+
+#openShift.immersive .yardTop,
+#openShift.immersive #crewPanel,
+#openShift.immersive #actions,
+#openShift.immersive #plan,
+#openShift.immersive #stage > :not(#custom):not(#bindings),
+#openShift.immersive #stage::after {
+  display: none !important;
+}
+#openShift.immersive .workbench {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+#openShift.immersive #custom.idle { cursor: none; }
+#bindings {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 96%;
+  pointer-events: none;
+  background: #102a2ccc;
+  color: #fff9eb;
+  border-radius: 7px;
+  font-size: 13px;
+  padding: 5px 8px;
+  text-align: center;
+}
+#bindings span {display:inline-block;white-space:nowrap;margin:3px 6px}
+#bindings kbd {color:var(--gold);font:700 13px monospace}

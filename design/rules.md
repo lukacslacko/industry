@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 14 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
+Edition 15 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
 
 ## Station and timetable
 
@@ -22,7 +22,7 @@ Place each signal on its own approach, clear of the switch and visible before th
 
 ## Points and stopping
 
-Vertical white bar means straight. Horizontal means diverging. A turning bar means wait. V cycles through the blades, crossing nose and cab. The station sets both ends of the crossover to track 3. At I1 and I2 the white weight on the lever swings towards the branch when set for the curve.
+Vertical white bar means straight when viewed along the rails. Horizontal means diverging. The lantern turns a quarter turn. Wait until it settles. At I1 and I2 the weight swings towards the branch for diverging, with red uppermost. For straight, the lever leans the other way with white uppermost. The paint line stays fixed along the handle. V shows the blades, crossing nose and cab. The station sets both ends of the crossover to track 3.
 
 The low white–black–white bar between the tracks marks where their loading gauges separate. When parking a wagon on either route, leave the nearest buffer beyond the bar. A local lever can unlock earlier, once the last axle has cleared the switch. Station routes still require a stop and a call.
 
@@ -46,15 +46,15 @@ The red-edged cross marks the road. Flashing red lamps stop road traffic. Dark l
 
 Look for the white X below the rail lights. Upper red means stop while the road is open or clearing. Lower green means traffic is held and the crossing is clear. Check the gate and your route separately.
 
-Stop short and climb down. On the way out you can walk to the cabinet straight away or board and draw up short of the gate first. Press E at the approach cabinet marked W. Wait for green, then walk to the yellow handwheel on the gatepost. Press E once to open both leaves. From the works side you can also open the gate first. The road stays open until you use the cabinet. Check for green before crossing. In 08, 12, 13 and 14 call for the neck with R before passing signal W.
+Keep the leading buffers short of the crossing until the rail light is green. The flagman can operate either cabinet while the train rolls. On the way out you can walk to the cabinet straight away or board and draw up short of the gate first. Press E at the approach cabinet marked W. Wait for green, then walk to the yellow handwheel on the gatepost. Press E once to open both leaves. From the works side you can also open the gate first. The road stays open until you use the cabinet. Check for green before crossing. In 08, 12, 13 and 14 call for the neck with R before passing signal W.
 
-Entering the works in 07, 10, 11 and 14, stop once the last buffer clears the road. Press E at the far cabinet to release traffic. If the diesel still straddles the gate, move it clear. Press E at the wheel to shut the gate.
+Entering the works in 07, 10, 11 and 14, wait for the last buffer to clear the road. Press E at the far cabinet to release traffic. If the diesel still straddles the gate, move it clear. Press E at the wheel to shut the gate.
 
-Leaving in 08, 12, 13 and 14, stop with the last wagon clear of the road. Keep traffic stopped. Press T to switch to the signaller on the last wagon and G to climb down. Walk back across the road and press E at the wheel to shut the gate. Return to the station-side cabinet and press E to release traffic. T returns to the driver. You can also press K from the cab to assign both tasks, or do them as driver.
+Leaving in 08, 12, 13 and 14, wait for the last wagon to clear the road. Press T for the flagman and G to step down at up to 3 km/h. Use E at the station-side cabinet to release traffic. Stop and brake to close the gate at its wheel. You can close the gate first. From the stopped diesel, K assigns both jobs.
 
-## One flag, three signals
+## One flag, two directions
 
-Hold the rail with the hand nearest the vehicle and signal ahead with the free hand. One yellow flag carries all three commands. Circle it to approach. Sweep it sideways below shoulder height to slow. Hold it still above your head to stop.
+One yellow flag shows direction and speed. Hold the handrail with the inside hand. Circle the upright flag to bring the locomotive towards the flagman. Sweep it sideways with the staff tilted to send the locomotive away. Watch the flag height and rhythm. Low and deliberate means slow, shoulder level means normal, and high and quick means fast. A steady flag overhead always means stop.
 
 Watch for the first flag beside the standing wagon. After coupling, the signaller normally rides the far wagon, facing the direction of travel. Press F in the cab and hold A or D to lean out on that side. At F, W and L a raised flag means the load is in position. At M check the hatch number. On the return, Stop at Road means the last buffers are clear. Watch again for Stop at J3. A flag grants no route authority.
 
@@ -62,11 +62,11 @@ Watch for the first flag beside the standing wagon. After coupling, the signalle
 
 T switches between the driver and flagman at any time, including in motion or during a walk. Both keep their positions. The train keeps its power and brake settings until the next command. A and D follow the cab view. Press the opposite key to come back to the desk. Release and press again to cross the cab.
 
-Stop with power off and at least 50% brake to leave the cab, work couplings or operate gates and cabinets. Press G to board or leave the cab. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
+Stop with power off and at least 50% brake to leave the cab, work couplings or operate gates. Press G to board or leave the cab. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
 
 Every wagon and locomotive has four corner steps. As flagman, press G to board a clear step or step down. You can do either at up to 3 km/h with room to land. The train keeps rolling. As driver, press U to send the flagman around the stopped train to the opposite step. Leave room beyond the buffers and wait for the walk to finish.
 
-As flagman, signal from a step or on foot with the driver in the cab. Press 1 for approach, 2 for slow and 3 or Space for stop. X changes direction at rest. On the step, W and S also signal approach and slow. F looks between the driver and the track. On foot, WASD always walks.
+As flagman, signal from a step or on foot with the driver in the cab. Use 1, 2, 3 for slow, normal or fast towards you and 4, 5, 6 for the same speeds away. Space means stop. The driver brakes to a stand before reversing. W and S on a step signal normal or slow in the current direction. F looks between the driver and the track. On foot, WASD walks.
 
 U sends the driver to the other window. Stay in view and within 110 m. A wagon on a curve can hide you even on the same side. If the driver loses sight, the driver brakes and a message identifies the obstruction. Move into view or change windows. When you see In sight, give a fresh signal.
 
@@ -96,9 +96,9 @@ Fit the entire train between T3 and the road with room for the electric. Secure 
 
 ## Grain elevator M
 
-In 13 start under the timber crane. Board the diesel, press R and push straight through I2 to the empty hopper H43. Couple and release its handbrake. Pull back at a crawl. Press T, then G to step down. Face I2 with Q and walk to the lever. Press E once the last axle passes the blade tips. You can do this while H43 rolls away. Signal Stop with 3 before reversing. Alternatively, brake at Stop · I2 and press K from the cab. Wait for the horizontal bar.
+In 13 start under the timber crane. Board the diesel, press R and push straight through I2 to the empty hopper H43. Couple and release its handbrake. Pull back at a crawl. Press T, then G to step down. Face I2 with Q and walk to the lever. Press E once the last axle passes the blade tips. You can do this while H43 rolls away. Signal stop with Space before reversing. Alternatively, brake at Stop · I2 and press K from the cab. Wait for the horizontal bar.
 
-Push up the branch to M. Use C to see the two orange hatch covers or signal from beside the marks. Match the white stripe below gauge 1 with the white line between the yellow marks on either side. Stop within 0.55 m, cut power and apply at least 50% brake. Press R to load 16 t of wheat. The gauge fills yellow. Once the spout lifts and the lid closes, advance about 5.5 m. Stop at M · 2 and press R again. If you miss a hatch, stop and use X to ease back.
+Push up the branch to M. Use C to see the two orange hatch covers or signal from beside the marks. Match the white stripe below gauge 1 with the white line between the yellow marks on either side. Stop within 0.55 m, cut power and apply at least 50% brake. Press R to load 16 t of wheat. The gauge fills yellow. Once the spout lifts and the lid closes, advance about 5.5 m. Stop at M · 2 and press R again. If you miss a hatch, signal a slow move back. As driver, stop and reverse with X.
 
 After the second fill, pull the 32 t load back through I2 and I1. Stop short of the gate. Hold traffic, open the gate and request the neck. Once the hopper clears the road, shut the gate and release traffic. Clear J3, request track 3 and leave H43 between T3 and the road with room for the electric.
 
@@ -130,7 +130,7 @@ Choose Industry or Platform and click the track at the loading point. Use Select
 
 ## Open shifts
 
-Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates and crossings. The arrow beside X shows travel on the plan.
+Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates. The arrow beside X shows travel on the plan.
 
 T switches crew members at any time. Each keeps their own location. At rest, press G to climb down and set full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
 
@@ -140,9 +140,9 @@ The driver uses either cab ladder at rest. The flagman can board or leave a corn
 
 In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, G to climb down and Q to face the yellow R3 cabinet. Walk past H4 and press E at the cabinet. The red-edged crosses face the road. Their two red lamps flash alternately when the road is held. Check for the lower green light above the small white X facing the train. The upper red light means stop.
 
-Reopen the road after the last vehicle clears. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
+Use E at the cabinet even while rolling. Reopen the road only after every vehicle on every track has cleared it. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
 
-On a switch indicator, a vertical bar means straight and a horizontal bar means diverging. The white weight leans towards the branch when the curved route is selected. The plan shows the curve in green.
+Read the lantern along the rails. A vertical bar and white on top of the weight mean straight. For diverging, the lantern turns 90 degrees to show a horizontal bar. The weight leans towards the branch with red on top. The painted halves are fixed to the lever. The plan shows the curve in green.
 
 You can throw a switch while the train rolls. The last axle must clear the section from the blade tips to the end of the check rails. A crossover has one control. Both ends must be clear of wheels.
 
@@ -150,15 +150,15 @@ The low white–black–white bar marks where the two loading gauges separate. L
 
 Select a vehicle and a loading point or track position, then press K or Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. A rider moves to the chosen wagon at a stop. A flagman on foot stays in place when you change the target.
 
-As driver, V centres the view on the flagman. Scroll to zoom. Press V again to return. A circle means approach, a low sweep means slow and a raised flag means stop. You control power and braking. U sends the rider to the opposite step at rest.
+As driver, V centres the view on the flagman. Scroll to zoom. Press V again to return. Circles mean towards the flagman. Sideways sweeps mean away. Low, middle and high gestures call for slow, normal and fast movement. A steady flag overhead means stop. You control power and braking. U sends the rider to the opposite step at rest.
 
-As flagman, give signals from the step or the ground. Leave the driver in the cab. Press 1 for approach, 2 to creep, 3 or Space to stop and X to reverse at rest. On a step, W and S also signal approach and slow. On foot, WASD walks. You can keep watching the loading marks while signalling.
+As flagman, give signals from the step or the ground. Leave the driver in the cab. Press 1, 2 or 3 for slow, normal or fast towards you. Press 4, 5 or 6 for slow, normal or fast away. Expect about 1, 6 or 15 km/h. Press Space to stop. The driver chooses direction when you signal and stops before reversing. Passing the flagman does not reverse the move. On a step, W and S request normal or slow in the current direction. On foot, WASD walks.
 
 U sends the driver to the other window. Upper and lower refer to the sides of the plan. Stay clear of the moving train and within 110 m of the driver. If a wagon, gate or building hides you, the driver brakes and a message tells you why. Move into view or press U. Wait for In sight, then signal again.
 
 For a site or spot, the flagman first calls the nearest obstruction or switch that would send you the wrong way. The distance then runs from the leading buffers to the stopping point. For H4 to G, hold R3, keep P1 straight and stop short of P2 if it is straight. Set P2 diverging towards M. The distance now refers to H4 under the spout. Check route means there is no direct move to the target in this direction. Plan a reversal or choose an intermediate spot.
 
-C changes view. F looks back. A and D lean in the cab. Z centres the view. M toggles the plan. Tab toggles the crew panel. Esc pauses. L opens these rules.
+C changes view. F looks back. A and D lean in the cab. Z centres the view. M toggles the plan. Tab toggles the crew panel. Press I for full screen with only key hints. Press I again to hide the hints and once more to restore the panels. Esc leaves full screen or pauses the normal view. L opens these rules.
 
 Watch the window beside either yellow wheel. As the handwheel turns, a red and white striped bar rises to fill the window when you apply the brake. It drops out of sight when you release it, leaving the window black. A red P on the live plan marks every vehicle with its handbrake on.
 
@@ -172,6 +172,6 @@ Each loading point has marks on both sides. Line up the white stripe on the wago
 
 At an elevator, line up the stripe below an empty numbered gauge within 0.55 m of the spout. Stop and press R when prompted. The gauge fills yellow on both sides of the hopper. Move 5.5 m to the other hatch, stop and press R again. Either hatch can go first. Half-filled hoppers keep their load when saved. Both halves must be full for the order to count the load.
 
-At G in Four hoppers, signal from the side opposite the silos, towards the top of the plan. The curve can hide you on the silo side. The distance prompt gives the remaining move to an empty hatch. If you overshoot, stop and press X to reverse.
+At G in Four hoppers, signal from the side opposite the silos, towards the top of the plan. The curve can hide you on the silo side. The distance prompt gives the remaining move to an empty hatch. If you overshoot, use 1 or 4 to creep back. At the controls, stop and reverse with X.
 
 Finish stopped with every required load, destination and group in place, goal wagons detached from the diesel and roads open.

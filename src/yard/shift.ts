@@ -1,6 +1,7 @@
 import { clamp, STEP, effort, rollingResistance } from '../track'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
-import { crewInPath, driverSight, driverWindow, type CrewState } from './ground'
+import { flagDirection, flagFor, flagTarget, signals, towardFlag } from '../flags'
+import { bodyPose, crewInPath, driverSight, driverWindow, flagPosition, type CrewState } from './ground'
 import { Network } from './network'
 import {
   get,
@@ -159,11 +160,11 @@ export class Shift {
     return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
   }
   road(id: string) {
-    if (this.free) return this.free
+    if (!this.net.crossings.some((r) => r.id === id)) return 'Unknown crossing.'
     const s = this.s
     if (s.closed.includes(id)) {
       const busy = this.net.crossings.some(
-        (p) => p.id === id && s.stock.some((u) => u.rail === p.rail && Math.abs(u.x - p.x) < size(u) / 2 + 4.5),
+        (p) => p.id === id && s.stock.some((u) => u.rail === p.rail && Math.abs(u.x - p.x) < size(u) / 2 + 4.7),
       )
       if (busy) return 'Clear the whole crossing first.'
       s.closed = s.closed.filter((a) => a !== id)
@@ -329,12 +330,26 @@ export class Shift {
   }
   // Driver intent is advisory. It has no effect on the physical route,
   // which cuts may be moved, the service history or the final checks.
+  toward() {
+    return towardFlag(bodyPose(this, this.engine), flagPosition(this))
+  }
   guidance() {
+    const current = this.advice(this.s.dir)
+    // Keep the actual leading-end limit for the driver's route controls.
+    // A stationary train can receive a move in the other direction.
+    if (!this.s.v && !this.s.power && current.checkOpposite) {
+      const other = this.advice(this.s.dir === 1 ? -1 : 1)
+      if (!other.checkOpposite && (this.s.command.target !== 'couple' || other.ahead.contact))
+        return { ...other, ahead: current.ahead, reason: other.reason || 'Reverse' }
+    }
+    return current
+  }
+  private advice(dir: Side) {
     const s = this.s,
       a = s.command,
-      u = this.unit(a.car),
-      dir = s.dir
-    const ahead = this.limit()
+      u = this.unit(a.car)
+    const ahead = this.limit(dir)
+    let checkOpposite = false
     let point: string | undefined
     let limit = ahead.distance,
       reason = ahead.stop
@@ -345,6 +360,7 @@ export class Shift {
       delta = ahead.contact ? ahead.distance * dir : Infinity
       label = ahead.contact ? 'Couple · ' + ahead.contact : 'Buffer contact'
       if (!ahead.contact && ahead.stop.startsWith('Buffers · ')) {
+        checkOpposite = true
         reason = 'No wagon ahead'
         limit = 0
       }
@@ -369,6 +385,7 @@ export class Shift {
             distance: 0,
             blocked: false,
             point,
+            checkOpposite: false,
             reason: 'Choose the next move',
             ahead,
           }
@@ -380,6 +397,7 @@ export class Shift {
       if (!Number.isFinite(delta)) {
         const change = this.net.nextChange(ahead.lead, target, dir, s.points)
         if (!change) {
+          checkOpposite = true
           reason = 'Check route'
           limit = 0
         } else if (change.distance <= limit + 0.001) {
@@ -400,7 +418,9 @@ export class Shift {
       stoppingDistance(speed, 1.65 / (1 + 0.28 * n), s.pressure, 1.35 + 0.43 * n)
     const slow = stop + 6 + speed * 1.3
     const spotted = !blocked && !speed && (a.target === 'site' || a.target === 'track') && Math.abs(d) <= margin
-    const flag: Flag = spotted || d <= stop ? 'stop' : d <= slow ? 'slow' : 'approach'
+    const pace =
+      spotted || d <= stop || s.service ? 'stop' : d <= slow ? 'slow' : d > stop + 48 ? 'fast' : 'normal'
+    const flag = flagFor(pace, dir, this.toward())
     return {
       label,
       flag,
@@ -408,6 +428,7 @@ export class Shift {
       blocked,
       distance: d,
       point,
+      checkOpposite: checkOpposite || gap < -margin,
       reason: blocked ? reason : gap < -margin ? 'Reverse' : '',
       ahead,
     }
@@ -428,6 +449,7 @@ export class Shift {
     this.s.brake = clamp(n, 0, 1)
     this.s.power = 0
     if (this.s.crew.signal) this.s.crew.signal = 'stop'
+    delete this.s.crew.signalDir
   }
   private lostSight(reason: string) {
     this.brake()
@@ -449,8 +471,13 @@ export class Shift {
     if (blocked) return this.lostSight(blocked)
     if (flag === 'stop') this.brake()
     else {
+      const direction = flagDirection(flag, this.toward())
       const reason = this.throttle(1)
       if (reason) return reason
+      // Hold the command through the stop. Never flip a moving consist.
+      if (direction !== s.dir && s.v) this.brake()
+      else s.dir = direction
+      s.crew.signalDir = direction
     }
     s.crew.signal = flag
     return ''
@@ -466,9 +493,16 @@ export class Shift {
     // Use the ordinary controller and air brake. Slow is a walking
     // creep for spotting a hatch, with coasting between power pulses.
     if (!s.crew.signal) return
-    const slow = s.crew.signal === 'slow',
+    if (s.crew.signalDir && s.crew.signalDir !== s.dir) {
+      s.power = 0
+      s.brake = 1
+      if (!this.stopped) return
+      s.dir = s.crew.signalDir
+    }
+    const pace = signals[s.crew.signal].speed,
+      slow = pace === 'slow',
       speed = Math.abs(s.v)
-    const target = slow ? 0.32 : 1.5
+    const target = flagTarget[pace]
     s.brake = speed > target + 0.15 ? Math.min(1, (speed - target) * 0.72) : 0
     if (speed >= target) s.power = 0
     else if (speed < target - 0.045) s.power = slow ? 1 : target - speed < 0.2 ? 2 : 3

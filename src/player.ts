@@ -21,6 +21,7 @@ import {
   oilJob,
   atPump,
   releaseRoad,
+  returningRoad,
   atStage,
   servicing,
   SHED,
@@ -278,6 +279,8 @@ export class Player {
   // A ground task doesn't reserve the crew. In particular the driver
   // may board at the mill and draw up, or walk straight to the cabinet.
   workHere(s: Sim) {
+    // At the outbound cabinet the road can be released before shutting the gate.
+    if (releaseRoad(s) && returningRoad(s) && this.near('reopen', s)) return 'reopen'
     if (s.phase === 'returnGate' && !s.overrun && this.near('openWorks', s)) {
       const wheel = gateTask(s, true)
       if (wheel) return wheel
@@ -398,7 +401,7 @@ export class Player {
       !(this.isFlagman && s.signalling) &&
       !this.external &&
       this.near(action, s) &&
-      groundAction(s, action === 'openWorks')
+      groundAction(s, action === 'openWorks' ? 'wheel' : action === 'reopen' ? 'cabinet' : undefined)
     )
   }
   board(s: Sim, instant = false) {

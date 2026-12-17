@@ -1,4 +1,5 @@
 import { inbound, gateZ, SHED, SILO, DOCK } from './track'
+import { flagFor, signals, towardFlag } from './flags'
 import { cabSight } from './sight'
 import { Vector3 } from 'three'
 import { mainX } from './gauge'
@@ -10,7 +11,9 @@ import {
   electricPickup,
   Sim,
   Flag,
-  indication,
+  direction,
+  requestedFlag,
+  brakingDistance,
   giveFlag,
   track,
   RECEIVING,
@@ -27,11 +30,15 @@ import {
 export function wagonWork(s: Sim) {
   if (!stopped(s) || s.overrun) return null
   const task = work(s)
-  if (returningRoad(s) && releaseRoad(s)) return task
+  if (
+    (returningRoad(s) && releaseRoad(s)) ||
+    (task === 'closeWorks' && (s.phase === 'draw' || s.phase === 'neck'))
+  )
+    return task
   return task && !gateTask(s) && task !== 'holdRoad' && task !== 'reopen' ? task : null
 }
 export const riding = (s: Sim) => !!sighting(s)
-export const flagName: Record<Flag, string> = { approach: 'Approach', slow: 'Slow', stop: 'Stop' }
+export { flagPose } from './flags'
 
 export class Crew {
   private windowSide?: number
@@ -40,6 +47,26 @@ export class Crew {
   }
   otherWindow() {
     this.windowSide = -this.window
+  }
+  toward() {
+    const f = this.person
+    return towardFlag(
+      { x: f.engine.position.x, z: f.engine.position.z, yaw: f.engine.rotation.y },
+      this.deployed ? f.pos : f.stepPoint(),
+    )
+  }
+  advice(s: Sim) {
+    const pace = requestedFlag(s),
+      dir = direction(s)
+    if (s.v * dir < 0) return 'stop'
+    return flagFor(
+      pace === 'approach' && (sighting(s)?.gap ?? 0) > 48 + brakingDistance(s) ? 'fast' : signals[pace].speed,
+      dir,
+      this.toward(),
+    )
+  }
+  aspect(s: Sim) {
+    return s.signalling || (this.manual && s.flagControl) ? s.flag : this.advice(s)
   }
   sight(s: Sim) {
     const f = this.person
@@ -76,7 +103,7 @@ export class Crew {
       giveFlag(s, 'stop', this.manual)
       return 'Driver braking · ' + blocked + '. Move into view or press U, then signal again.'
     }
-    return giveFlag(s, flag, this.manual) ? '' : 'Check the route and brakes.'
+    return giveFlag(s, flag, this.manual, this.toward()) ? '' : 'Check the route and brakes.'
   }
   checkSignal(s: Sim) {
     if ((!this.manual && !s.signalling) || (s.flagControl ? s.flag === 'stop' : !s.v && !s.power)) return ''
@@ -132,6 +159,8 @@ export class Crew {
   }
   showingFlag(s: Sim) {
     if (this.manual && s.flagControl) return true
+    if (this.deployed && !this.walking && !this.occupied && !this.person.busy && !this.manual && riding(s))
+      return true
     if (!this.deployed) return riding(s) || (s.signalling && s.flagControl)
     return (
       s.phase === 'approach' && !!sighting(s) && !this.occupied && !this.walking && this.person.near('couple', s)
@@ -193,11 +222,12 @@ export class Crew {
     this.forgetPath()
     if (takingOver) this.crossing = undefined
     s.flagControl = false
+    s.flagDir = 0
     if (takingOver && !this.deployed) {
       f.yaw = this.facing
       f.pitch = -0.25
       f.outside = false
-      s.flag = s.brake || (!s.v && !s.power) ? 'stop' : indication(s)
+      s.flag = s.brake || (!s.v && !s.power) ? 'stop' : this.advice(s)
     }
     this.manual = takingOver && this.deployed
     s.signalling = takingOver && !this.deployed
@@ -430,12 +460,4 @@ export class Crew {
     this.auto = !!data.auto
     this.deployed = !!data.deployed
   }
-}
-
-// Wrist and staff angle in the plane facing the driver. Colours stay fixed.
-export function flagPose(flag: Flag, seconds: number) {
-  if (flag === 'stop') return { x: 0.147, y: 0.614, tilt: 0 }
-  if (flag === 'slow') return { x: 0.355 + 0.192 * Math.sin(seconds * 3.7), y: -0.305, tilt: -0.38 }
-  const t = seconds * 3.95
-  return { x: 0.38 + 0.238 * Math.cos(t), y: 0.238 * Math.sin(t), tilt: 0 }
 }

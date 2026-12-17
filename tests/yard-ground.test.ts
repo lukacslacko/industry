@@ -1,3 +1,4 @@
+import { flagKey } from '../src/flags'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -320,7 +321,7 @@ test('only the flagman can board and alight at up to 3 km/h without braking the 
     assert.match(feet.dismount(), /Stop/)
   }
 })
-test('E at a clear lever works on the move while a cabinet still requires a stop', () => {
+test('E operates a clear lever and a crossing cabinet on the move, keeping the road held under stock', () => {
   const { g, feet } = yard('flagman')
   feet.dismount()
   feet.aim('point', 'P1')
@@ -334,7 +335,14 @@ test('E at a clear lever works on the move while a cabinet still requires a stop
   const box = feet.choices().target!
   Object.assign(feet.walker!, { x: box.x, z: box.z - 1 })
   feet.face()
-  assert.match(feet.use(), /Stop/)
+  assert.match(feet.use(), /Road held/)
+  const last = g.unit('H4')
+  last.x = 76 - size(last) / 2 - 4.55
+  assert.match(feet.use(), /Clear the whole crossing/)
+  assert.ok(g.s.closed.includes('R3'))
+  last.x = 63.2
+  assert.match(feet.use(), /Road open/)
+  assert.equal(g.s.v, 0.35)
   assert.ok(!g.s.closed.length)
 })
 test('driver steps down with power selected or during work only at rest', () => {
@@ -456,4 +464,73 @@ test('looking between a brake wheel, step and buffers selects E without marking 
     assert.deepEqual(g.s.handbrakes, [])
     assert.equal(g.s.crew.active, role)
   }
+})
+
+test('three speeds in each direction ignore the reverser and hold the selected corner', () => {
+  for (const { key, signal, speed } of [
+    { key: 1, signal: 'slow', speed: 0.32 },
+    { key: 2, signal: 'approach', speed: 1.65 },
+    { key: 3, signal: 'fast', speed: 4.12 },
+    { key: 4, signal: 'awaySlow', speed: -0.32 },
+    { key: 5, signal: 'away', speed: -1.65 },
+    { key: 6, signal: 'awayFast', speed: -4.12 },
+  ] as const) {
+    const { g } = yard('flagman')
+    g.road('R3')
+    for (const u of g.s.stock) u.x += 92
+    g.s.dir = speed < 0 ? 1 : -1
+    const corner = assignment(g)
+    assert.equal(flagKey('Digit' + key), signal)
+    assert.equal(g.signal(signal), '')
+    run(g, 1400)
+    assert.ok(Math.abs(g.s.v - speed) < 0.12, signal + ' at ' + g.s.v)
+    assert.deepEqual(assignment(g), corner)
+    assert.equal(g.signal('stop'), '')
+    run(g, 600)
+    assert.ok(g.stopped)
+  }
+})
+test('on foot the same flag reverses its meaning across the engine, but never changes a pending direction', () => {
+  const { g, feet } = yard('flagman')
+  g.road('R3')
+  feet.dismount()
+  const w = feet.walker!
+  w.z = g.engine.x - 5
+  assert.equal(g.toward(), -1)
+  assert.equal(g.signal('away'), '')
+  run(g, 340)
+  assert.ok(g.s.v > 0)
+  assert.equal(g.signal('slow'), '')
+  assert.equal(g.s.dir, 1)
+  assert.equal(g.s.brake, 1)
+  run(g, 580)
+  assert.ok(g.s.v < 0)
+  assert.equal(g.s.dir, -1)
+  w.z = g.engine.x + 9
+  run(g, 12)
+  assert.ok(g.s.v < 0)
+  assert.equal(g.signal('approach'), '')
+  assert.equal(g.s.crew.signalDir, 1)
+  w.x *= -1
+  run(g, 1)
+  assert.equal(g.s.crew.signal, 'stop')
+  assert.equal(g.s.crew.signalDir, undefined)
+  w.x *= -1
+  run(g, 540)
+  assert.ok(g.stopped)
+})
+test('the automatic flagman calls both directions from the same ground position', () => {
+  const { g, feet } = yard('flagman')
+  g.road('R3')
+  feet.dismount()
+  feet.walker!.z = g.engine.x + 10
+  feet.select('driver')
+  g.s.command = { car: 'H4', target: 'track', id: 'A', x: 151 }
+  assert.equal(g.guidance().flag, 'fast')
+  g.s.command.x = g.unit('H4').x - 4
+  assert.equal(g.guidance().flag, 'awaySlow')
+  g.s.crew.flagman!.z = g.engine.x - 7
+  assert.equal(g.guidance().flag, 'slow')
+  g.s.command.x = 151
+  assert.equal(g.guidance().flag, 'awayFast')
 })

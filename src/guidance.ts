@@ -1,3 +1,4 @@
+import { flagLabel, flagCode, flagFor, signals, type Flag } from './flags'
 import { outbound } from './track'
 import { serviceWait, passenger, platform, firstService, interval } from './service'
 import { inbound } from './track'
@@ -217,15 +218,22 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
   if (crew?.returning && p.seated)
     return action('', crew.walking ? 'Flagman walking to the step' : 'Flagman boarding')
   if (crew?.auto) return action('', 'Flagman at work')
+  if (crew?.manual && (todo === 'points' || todo === 'reopen' || todo === 'holdRoad') && p.near(todo, s))
+    return action(
+      'KeyE',
+      todo === 'points' ? 'Throw switch' : todo === 'reopen' ? 'Reopen the road' : 'Hold the road',
+    )
+  const call = (flag: Flag, gap?: number) => action(flagCode(flag), 'Signal ' + flagLabel(flag), gap)
+  const advice = crew?.advice(s) ?? requestedFlag(s)
+  const slow = flagFor('slow', direction(s), crew?.toward() ?? 1)
   if (crew && (crew.manual || s.signalling) && driverReady && !todo && stage === 'hatch') {
     const gap = Math.abs(s.s - target(s))
     if (stopped(s) && atHatch(s)) return action('KeyR', 'Load hatch ' + (s.bays + 1))
     if (!stopped(s) && s.brake === 1) return action('', 'Braking', gap)
-    if (stopped(s) && direction(s) !== s.dir) return action('KeyX', 'Change direction')
     if (s.v && (direction(s) !== s.dir || gap <= brakingDistance(s) + Math.abs(s.v) * 0.46 + 0.12))
       return action('Space', 'Signal stop', gap)
     if (crew.sight(s)) return action('KeyU', 'Change driver window', gap)
-    if (!s.flagControl || s.flag !== 'slow') return action('Digit2', 'Signal slow', gap)
+    if (!s.flagControl || s.flag !== slow) return call(slow, gap)
     return action('', 'Watch gauge ' + (s.bays + 1), gap)
   }
   if (crew?.manual && driverReady && s.flagControl && !stopped(s)) {
@@ -233,8 +241,7 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
     if (s.flag === 'stop') return action('', 'Braking', gap)
     if (todo || inZone(s) || (gap !== undefined && gap <= brakingDistance(s)))
       return action('Space', 'Signal stop', gap)
-    if (gap !== undefined && requestedFlag(s) === 'slow' && s.flag !== 'slow')
-      return action('Digit2', 'Signal slow', gap)
+    if (gap !== undefined && requestedFlag(s) === 'slow' && s.flag !== slow) return call(slow, gap)
     return action('', 'Watch the move', gap)
   }
   if (s.signalling) {
@@ -256,13 +263,12 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
         (stage === 'request' || stage === 'dispatch' || stage === 'neck' || (stage === 'draw' && inZone(s)))
       )
         return action('KeyR', 'Call station')
-      if (stopped(s) && direction(s) !== s.dir) return action('KeyX', 'Change direction')
       const gap = sighting(s)?.gap
       if (s.v && (inZone(s) || todo || (gap !== undefined && gap <= brakingDistance(s))))
         return action('Space', 'Signal stop', gap)
-      if (gap !== undefined && requestedFlag(s) === 'slow' && s.flag !== 'slow')
-        return action('KeyS', 'Signal slow', gap)
-      if (!s.power && !s.v) return action('KeyW', 'Signal approach', gap)
+      if (gap !== undefined && requestedFlag(s) === 'slow' && s.flag !== slow) return call(slow, gap)
+      if (!s.power && !s.v)
+        return call(advice === 'stop' ? flagFor('normal', direction(s), crew?.toward() ?? 1) : advice, gap)
       return action('KeyT', 'Return to driver', gap)
     }
     const d = Math.max(0, target(s) - s.s)
@@ -271,11 +277,15 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
     if (s.flag === 'stop' && !stopped(s)) return action('', 'Stopping', d)
     const requested = requestedFlag(s)
     if (requested === 'stop') return action('Space', 'Signal stop', d)
-    if (requested === 'slow' && s.flag !== 'slow') return action('KeyS', 'Signal slow', d)
-    if (s.flag === 'stop') return action('KeyW', 'Signal approach', d)
+    if (requested === 'slow' && s.flag !== slow) return call(slow, d)
+    if (s.flag === 'stop') return call(advice, d)
     return action(
       '',
-      s.flag === 'slow' ? 'Watch the buffer gap' : stage === 'fetch' ? 'Approaching G32' : 'Approaching T21',
+      signals[s.flag].speed === 'slow'
+        ? 'Watch the buffer gap'
+        : stage === 'fetch'
+          ? 'Approaching G32'
+          : 'Approaching T21',
       d,
     )
   }
@@ -630,8 +640,10 @@ export const help =
     ['Driver sends rider across at rest', 'U'],
     ['Flagman changes driver window', 'U'],
     ['Flagman · step on or off up to 3 km/h', 'G'],
-    ['Flag approach / slow / stop', '1 / 2 / 3'],
-    ['From a step · approach / slow / stop', 'W / S / Space'],
+    ['Circle toward · slow / normal / fast', '1 / 2 / 3'],
+    ['Sweep away · slow / normal / fast', '4 / 5 / 6'],
+    ['Raise flag to stop', 'Space'],
+    ['From a step · normal / slow / stop', 'W / S / Space'],
     ['Look at driver / buffers on the step', 'F'],
     ['Yard rulebook', 'L'],
     ['Change direction at rest', 'X'],

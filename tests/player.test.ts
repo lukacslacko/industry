@@ -1,3 +1,4 @@
+import { flags } from '../src/flags'
 import { exchangeGap } from '../src/service'
 import { signs, stepAlong, lengthOf, type Corner } from '../src/steps'
 import { mainX } from '../src/gauge'
@@ -81,7 +82,7 @@ test('order 13 allows ground flags, interlocks sight and offers the hatch radio 
   assert.ok(radio(s))
   for (let i = 0; i < 1500 && s.phase === 'filling'; i++) tick(s)
   assert.equal(s.bays, 1)
-  assert.equal(guide(s, p, team, true).key, 'Digit2')
+  assert.equal(guide(s, p, team, true).key, 'Digit1')
   assert.equal(team.signal(s, 'slow'), '')
   assert.equal(guide(s, p, team, true).hint, 'Watch gauge 2')
   for (let i = 0; i < 1800 && guide(s, p, team, true).key !== 'Space'; i++) tick(s)
@@ -435,7 +436,7 @@ test('a single flag traces a circle, sweeps low or stays still above the head', 
   for (let i = 0; i < 48; i++) {
     const t = i / 12
     const high = flagPose('stop', t),
-      sweep = flagPose('slow', t),
+      sweep = flagPose('awaySlow', t),
       circle = flagPose('approach', t)
     assert.deepEqual(high, stop)
     assert.ok(high.y > 0.55 && sweep.y < -0.25)
@@ -499,7 +500,7 @@ test('flag prompts match the remaining gap from both the step and the cab', () =
   assert.equal(guide(s, p).key, '')
   s.s = ASSEMBLY - 11
   s.car = s.s + LINK
-  assert.equal(guide(s, p).key, 'KeyS')
+  assert.equal(guide(s, p).key, 'Digit1')
   s.flag = 'slow'
   assert.equal(guide(s, p).key, '')
   s.s = ASSEMBLY - 0.3
@@ -1220,7 +1221,7 @@ test('sending a flag works on a pull and T keeps the driver’s last power and b
   }
   const team = new Crew(crew(s).p, s)
   team.swap(s)
-  assert.ok(giveFlag(s, 'approach'))
+  assert.equal(team.signal(s, 'away'), '')
   for (let i = 0; i < 180; i++) tick(s)
   assert.ok(s.v < -0.4)
   const { power, brake, v } = s
@@ -1349,7 +1350,7 @@ test('both elbows stay outside the jacket through a change of hands on the step'
     hand: scene.getObjectByName(name + ' glove')!.position,
     shoulder: scene.getObjectByName(name + ' shoulder')!.position,
   }))
-  for (const flag of ['approach', 'slow', 'stop'] as const) {
+  for (const flag of flags) {
     s.flag = flag
     const last = [new Vector3(), new Vector3()]
     for (let i = 0; i <= 300; i++) {

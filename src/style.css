@@ -167,7 +167,11 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 #aspect,#swap{color:var(--gold)}
 #aspect svg{overflow:visible}
 #aspect[data-flag=approach] svg{animation:circle-flag 1.59s linear infinite}
-#aspect[data-flag=slow] svg{animation:sweep-flag 1.7s ease-in-out infinite}
+#aspect[data-flag=slow] svg{animation:circle-flag 2.28s linear infinite}
+#aspect[data-flag=fast] svg{animation:circle-flag 1.19s linear infinite}
+#aspect[data-flag^=away] svg{animation:sweep-flag 1.59s ease-in-out infinite}
+#aspect[data-flag=awaySlow] svg{animation-duration:2.28s}
+#aspect[data-flag=awayFast] svg{animation-duration:1.19s}
 #aspect[data-flag=stop] svg{transform:translateY(-5px)}
 @keyframes circle-flag{from{transform:rotate(0) translateX(-4px) rotate(0)}to{transform:rotate(360deg) translateX(-4px) rotate(-360deg)}}
 @keyframes sweep-flag{0%,100%{transform:translate(-5px,4px) rotate(45deg)}50%{transform:translate(5px,4px) rotate(45deg)}}
@@ -176,7 +180,11 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 #hud:has(#walk:not([hidden])) #flags{bottom:calc(var(--pad) + 62px)}
 #sight{grid-column:1/-1;padding:7px 12px;text-align:center;font-size:13px;color:#aff4d5;border-bottom:1px solid #fff3}
 #sight.blind{color:#ffb292}
-#flags button{padding:14px 17px}
+.flagKeys{display:grid;grid-template-columns:auto repeat(3,1fr);align-items:center;gap:3px;grid-column:1/-1;font-size:13px;font-weight:650;padding:4px}
+.flagKeys span{padding:0 6px}
+#flags button{padding:8px 7px;font-size:13px}
+#flags button[aria-pressed=true]{color:var(--gold);background:#14564d}
+.flagKeys .stopKey{grid-column:1/-1}
 #flags button:last-child{background:#b83a24}
 #park[aria-pressed=true]{background:#a23522;color:white}
 #buffers[aria-pressed=true]{color:var(--gold)}
@@ -195,7 +203,7 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 @media(max-width:940px){#crew{top:calc(var(--pad) + 78px);flex-direction:column;align-items:stretch}#crew button,#aspect{font-size:12px;padding:8px 11px}#notice{top:42%;max-width:56vw}}
 @media(max-width:810px){#bottom:has(#instruments:not([hidden])) #action{bottom:66px}#drive button{width:33px}#drive button.level{width:26px}#drive button.stop{min-width:85px;font-size:13px}#look button{padding:8px;font-size:12px}}
 @media(max-height:810px){#panel.rules .head{top:-17px}#panel.rules footer{bottom:-17px}}
-@media(max-width:530px){#top{flex-wrap:wrap-reverse}nav{margin-left:auto}#look{top:114px}#windows{top:152px}#crew{top:201px}#flags button{padding:12px 9px;font-size:13px}#notice{top:53%}#drive button{width:27px}#drive button.level{width:21px}#drive button.stop{min-width:74px;font-size:12px;padding:0 4px}#instruments{gap:4px;padding:5px}#direction{font-size:11px;padding:9px 5px}#meter b{font-size:19px}#meter small,#limit{font-size:9px}}
+@media(max-width:530px){#top{flex-wrap:wrap-reverse}nav{margin-left:auto}#look{top:114px}#windows{top:152px}#crew{top:201px}#flags button{padding:8px 3px;font-size:12px}#notice{top:53%}#drive button{width:27px}#drive button.level{width:21px}#drive button.stop{min-width:74px;font-size:12px;padding:0 4px}#instruments{gap:4px;padding:5px}#direction{font-size:11px;padding:9px 5px}#meter b{font-size:19px}#meter small,#limit{font-size:9px}}
 #speed.above {color:#ff956e}
 #crew button+button{border-left:1px solid #fff3}
 #crew{flex-wrap:wrap;max-width:calc(100vw - 2 * var(--pad) - 410px)}

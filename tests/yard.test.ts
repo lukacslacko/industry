@@ -461,7 +461,7 @@ test('H4 to the elevator calls the road, then slow and stop short of P2, then th
   assert.equal(g.guidance().reason, 'Road R3')
   g.road('R3')
   assert.equal(g.guidance().reason, 'Set P2 diverging')
-  assert.equal(g.guidance().flag, 'approach')
+  assert.equal(g.guidance().flag, 'fast')
   assert.ok(Math.abs(g.guidance().distance - 94.8) < 0.001)
   // A different wagon on the same train must still stop its leading buffers here.
   g.s.command.car = 'H1'
@@ -481,7 +481,7 @@ test('H4 to the elevator calls the road, then slow and stop short of P2, then th
   assert.ok(h.ahead.distance > 100)
   assert.deepEqual(g.s.points, [])
   assert.match(g.points('P2'), /Diverging/)
-  assert.equal(g.guidance().flag, 'approach')
+  assert.equal(g.guidance().flag, 'fast')
   assert.equal(g.guidance().blocked, false)
   drive(g, 'H4', 'M', 231.25)
   assert.equal(g.guidance().flag, 'stop')

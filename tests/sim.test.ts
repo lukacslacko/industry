@@ -1263,3 +1263,56 @@ test('14 keeps both loads and the same electric through distribution, collection
   }
   assert.deepEqual(s, save)
 })
+
+test('the flagman can release the road while rolling without bypassing the works gate', () => {
+  const s: Sim = {
+    ...initial('outbound'),
+    phase: 'draw',
+    dir: -1,
+    v: -0.35,
+    brake: 0,
+    worksGate: 1,
+    heldRoad: true,
+    coupled: true,
+    handbrake: false,
+  }
+  s.s = CROSSING - reach(s) - 5.49
+  assert.ok(!groundAction(s, 'cabinet'))
+  s.s -= 0.02
+  assert.ok(releaseRoad(s))
+  assert.ok(!groundAction(s, 'wheel'))
+  assert.ok(groundAction(s, 'cabinet'))
+  assert.equal(s.v, -0.35)
+  assert.equal(s.heldRoad, false)
+  assert.equal(gateTask(s), 'closeWorks')
+  assert.ok(!groundAction(s, 'wheel'))
+  s.s = J3 - 40
+  s.v = 0
+  setBrake(s)
+  assert.ok(!radio(s))
+  assert.ok(groundAction(s, 'wheel'))
+  assert.equal(s.gateMotion, -1)
+})
+test('numbered orders brake through zero before following a contrary hand signal', () => {
+  const s: Sim = {
+    ...initial('grain'),
+    phase: 'clearI2',
+    s: 176,
+    car: 188,
+    dir: 1,
+    v: 0.6,
+    coupled: true,
+    handbrake: false,
+    signalling: true,
+  }
+  assert.ok(giveFlag(s, 'awaySlow'))
+  assert.equal(s.dir, 1)
+  assert.equal(s.brake, 1)
+  for (let i = 0; i < 320; i++) tick(s)
+  assert.equal(s.dir, -1)
+  assert.ok(s.v < 0 && s.v > -0.5)
+  assert.ok(giveFlag(s, 'fast'))
+  assert.ok(giveFlag(s, 'stop'))
+  for (let i = 0; i < 360; i++) tick(s)
+  assert.ok(stopped(s))
+})

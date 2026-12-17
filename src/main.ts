@@ -1,7 +1,8 @@
 import { inbound } from './track'
 import { canStep, stepWarning } from './steps'
 import { Raycaster, Vector2 } from 'three'
-import { Crew, wagonWork, flagName } from './crew'
+import { flagLabel, flagButtons, flagKey, flagFor } from './flags'
+import { Crew, wagonWork } from './crew'
 import rules from '../design/rules.md?raw'
 import { build } from './scene'
 import {
@@ -16,7 +17,6 @@ import {
   inspectJ3,
   park,
   ignition,
-  indication,
   sighting,
   canMove,
   servicing,
@@ -472,24 +472,15 @@ export function orders() {
     const task = view().workHere(s)
     if (s.signalling || crew.manual) {
       const stepped = s.signalling && (code === 'KeyW' || code === 'KeyS')
-      if (stepped || code === 'Space' || /^Digit[123]$/.test(code)) {
+      const flag = stepped ? flagFor(code === 'KeyW' ? 'normal' : 'slow', s.dir, crew.toward()) : flagKey(code)
+      if (flag) {
         if (!p.seated || p.busy) return note('The driver must be in the cab.')
-        const flag =
-          code === 'Space' || code === 'Digit3'
-            ? 'stop'
-            : code === 'KeyS' || code === 'Digit2'
-              ? 'slow'
-              : 'approach'
         const reason = crew.signal(s, flag)
         if (reason) note(reason)
         else sound.tone(488, 0.13)
         return
       }
-      if (crew.manual && code === 'KeyX' && p.seated && !p.busy) {
-        if (!reverse(s)) note('Stop and brake before reversing.')
-        else note(s.dir > 0 ? 'Reverse' : 'Forward')
-        return
-      }
+      if (code === 'KeyX') return note('Signal toward with 1–3 or away with 4–6.')
     }
     if (s.signalling) {
       if (code === 'KeyF') return crew.person.watchDriver()
@@ -501,7 +492,7 @@ export function orders() {
         } else note(!canStep(s.v) ? stepWarning : 'Move the step clear of the obstruction.')
         return
       }
-      if (!p.seated || p.busy || (code !== 'KeyX' && code !== 'KeyR')) return
+      if (!p.seated || p.busy || code !== 'KeyR') return
     }
     if (crew.manual && code === 'KeyR' && p.seated && !p.busy && radio(s)) {
       sound.tone(774, 0.14)
@@ -661,6 +652,7 @@ export function orders() {
       }
     }
   }
+  el('flags').querySelector('.flagKeys')!.innerHTML = flagButtons('order')
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-key]')) {
     button.onclick = () => respond(button.dataset.key!)
   }
@@ -670,7 +662,7 @@ export function orders() {
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
-      !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|Digit[123]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
+      !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|Digit[1-6]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
         e.code,
       )
     )
@@ -851,16 +843,18 @@ export function orders() {
     const aspect = el('aspect')
     aspect.hidden = !showFlag
     if (!aspect.hidden) {
-      const flag = indication(s, crew.manual)
+      const flag = crew.aspect(s)
       if (aspect.dataset.flag !== flag) aspect.dataset.flag = flag
       fill(
         aspect.querySelector('span')!,
-        flagName[flag] + (operator || !sighting(s) ? '' : ' · ' + sighting(s)!.name),
+        flagLabel(flag) + (operator || !sighting(s) ? '' : ' · ' + sighting(s)!.name),
       )
     }
     const flags = el('flags')
     flags.hidden = !operator || !p.seated || p.busy || !canMove(s) || !!wagonWork(s) || crew.changingSide
     if (!flags.hidden) {
+      for (const b of flags.querySelectorAll<HTMLButtonElement>('button'))
+        b.setAttribute('aria-pressed', String(s.flagControl && flagKey(b.dataset.key!) === s.flag))
       const blocked = crew.sight(s)
       fill(
         el('sight'),

@@ -21,6 +21,7 @@ export type CrewState = {
   perch?: Perch
   window?: Side
   signal?: Flag
+  signalDir?: Side
 }
 type Place = Aim & Point & { label: string; side?: Side; end?: Side; sight?: Point }
 export type Choice = Place & { distance: number }
@@ -183,7 +184,13 @@ export class Ground {
   }
   select(role: Role) {
     this.moving = false
-    if (role === 'driver') delete this.crew.signal
+    if (role === 'driver') {
+      delete this.crew.signal
+      delete this.crew.signalDir
+    } else if (!this.crew.flagman && !this.crew.perch) {
+      // The driver can reverse without moving the player to a different step.
+      this.crew.perch = assignment(this.g)
+    }
     this.crew.active = role
   }
   returnTo(): Aim {
@@ -371,7 +378,8 @@ export class Ground {
       return 'Move closer to the equipment.'
     }
     if (p.kind === 'step' && !this.canUseStep(p.id)) return stepWarning
-    if (g.s.v && p.kind !== 'point' && p.kind !== 'step') return 'Stop the train first.'
+    const wayside = p.kind === 'point' || p.kind === 'road'
+    if (g.s.v && !wayside && p.kind !== 'step') return 'Stop the train first.'
     if (p.kind === 'cab' || p.kind === 'step') {
       if (!g.s.v) g.brake()
       if (p.kind === 'step') {
@@ -382,7 +390,7 @@ export class Ground {
       this.moving = false
       return this.role + ' · Aboard ' + p.id
     }
-    if (p.kind !== 'point' && g.free) return g.free
+    if (!wayside && g.free) return g.free
     const { kind, id } = p
     // Leave the marker in place on a refused action.
     const changed = () => {

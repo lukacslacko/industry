@@ -1,3 +1,4 @@
+import { signals, flagTarget, flagDirection, type Flag } from './flags'
 import {
   railGreen,
   stationTick,
@@ -65,7 +66,7 @@ import {
 export * from './track'
 
 export type Job = 'delivery' | 'collection' | 'shed' | 'oil' | 'inbound' | 'outbound' | 'grain' | 'roundtrip'
-export type Flag = 'approach' | 'slow' | 'stop'
+export type { Flag } from './flags'
 export type Phase =
   | 'processing'
   | 'bypass'
@@ -139,6 +140,7 @@ export function initial(job: Job = 'delivery') {
     parked: cold,
     signalling: false,
     flagControl: false,
+    flagDir: 0,
     flag: 'stop' as Flag,
     phase: (cold ? 'cold' : 'request') as Phase,
     coupled: false,
@@ -294,7 +296,8 @@ export const canMove = (s: Sim) =>
 // require accurate alignment with a particular piece of equipment.
 export const atStage = (s: Sim) => s.car - WAGON / 2 >= 32 && ends(s).high <= roadZ - 5.5
 export const atShed = (s: Sim) => ends(s).low >= SHED - 9.17 && ends(s).high <= SHED + 9.9
-export const returningRoad = (s: Sim) => collecting(s) && (s.phase === 'draw' || s.phase === 'neck') && s.heldRoad
+const outboundLead = (s: Sim) => collecting(s) && (s.phase === 'draw' || s.phase === 'neck')
+export const returningRoad = (s: Sim) => outboundLead(s) && s.heldRoad
 export const releaseRoad = (s: Sim) =>
   s.heldRoad &&
   (returningRoad(s)
@@ -315,7 +318,7 @@ export function gateTask(s: Sim, atWheel = false): GateTask | null {
   // crossing the road. Either fitting can be worked first.
   if (atWheel && s.phase === 'returnGate' && gateClear(s) && s.worksGate === 0) return 'openWorks'
   if (s.phase === 'protect' && railGreen(s) && s.worksGate === 0) return 'openWorks'
-  if (s.worksGate === 1 && (returningRoad(s) ? releaseRoad(s) : insideWorks(s) && gateClear(s)))
+  if (s.worksGate === 1 && (outboundLead(s) ? ends(s).high <= CROSSING - 5.5 : insideWorks(s) && gateClear(s)))
     return 'closeWorks'
   return null
 }
@@ -416,7 +419,7 @@ export function inZone(s: Sim) {
     (insideWorks(s) && gateClear(s)) ||
     (s.phase === 'stage' && atStage(s)) ||
     (s.phase === 'stow' && atStow(s)) ||
-    (s.phase === 'draw' && !s.heldRoad && endClear(s)) ||
+    (s.phase === 'draw' && !s.heldRoad && !s.worksGate && endClear(s)) ||
     (s.phase === 'shove' && atCrossing(s)) ||
     (s.phase === 'spot' && !s.heldRoad && aligned(s)) ||
     (s.phase === 'pump' && atPump(s)) ||
@@ -446,7 +449,7 @@ export function radio(s: Sim) {
     ((railGreen(s) && s.worksGate === 1) || (!s.heldRoad && !s.worksGate && ends(s).high <= CROSSING - 5.5))
   )
     s.phase = 'draw'
-  else if (s.phase === 'draw' && !s.heldRoad && endClear(s)) {
+  else if (s.phase === 'draw' && !s.heldRoad && !s.worksGate && endClear(s)) {
     s.phase = 'setting'
     s.timer = 0
   } else return false
@@ -468,15 +471,16 @@ export function setBrake(s: Sim, value = 1) {
   if (s.brake) s.power = 0
 }
 
-export function groundAction(s: Sim, atWheel = false) {
+export function groundAction(s: Sim, fitting?: 'wheel' | 'cabinet') {
   if (s.gateMotion || s.overrun) return false
   if (canThrowLocal(s)) {
     s.phase = 'throw'
     s.timer = 0
     return true
   }
-  if (!stopped(s)) return false
-  const task = gateTask(s, atWheel)
+  const task = fitting === 'cabinet' && releaseRoad(s) ? null : gateTask(s, fitting === 'wheel')
+  const hold = (s.phase === 'shove' && atCrossing(s)) || s.phase === 'returnGate'
+  if (!stopped(s) && (task || (!hold && !releaseRoad(s)))) return false
   const exchangeTask = handover(s)
   if (exchangeTask) {
     if (exchangeTask === 'secure') s.handbrake = true
@@ -518,7 +522,7 @@ export function groundAction(s: Sim, atWheel = false) {
       s.tailBrake = false
       s.phase = 'returnGate'
     }
-  } else if ((s.phase === 'shove' && atCrossing(s)) || s.phase === 'returnGate') {
+  } else if (hold) {
     s.phase = 'protect'
     s.timer = 0
     s.heldRoad = true
@@ -542,7 +546,9 @@ export function groundAction(s: Sim, atWheel = false) {
 export function speedLimit(s: Sim) {
   const d = Math.abs(s.s - target(s))
   if (assembling(s) || s.phase === 'approach')
-    return (s.signalling || s.flagControl) && s.flag === 'slow' ? 2.5 : clamp(3 + (d - 6) * 0.61, 3, LIMIT)
+    return (s.signalling || s.flagControl) && signals[s.flag].speed === 'slow'
+      ? 2.5
+      : clamp(3 + (d - 6) * 0.61, 3, LIMIT)
   if (!canMove(s)) return 0
   if (s.phase === 'withdraw' && !collecting(s) && !servicing(s)) return 6
   return clamp(2.5 + (d - 4) * 0.55, 2.5, LIMIT)
@@ -643,17 +649,18 @@ export function requestedFlag(s: Sim): Flag {
 export function indication(s: Sim, onFoot = false): Flag {
   return s.signalling || (onFoot && s.flagControl) ? s.flag : requestedFlag(s)
 }
-export function giveFlag(s: Sim, flag: Flag, fromGround = false) {
+export function giveFlag(s: Sim, flag: Flag, fromGround = false, toward: 1 | -1 = 1) {
   if (
     (!s.signalling && !fromGround) ||
     (flag !== 'stop' &&
       (!canMove(s) || (assembling(s) && atMate(s)) || (s.phase === 'approach' && contact(s)) || !!s.overrun))
   )
     return false
-  if (flag === 'stop') setBrake(s)
+  s.flagDir = flag === 'stop' ? 0 : flagDirection(flag, toward)
+  if (flag === 'stop' || (s.v && s.flagDir !== s.dir)) setBrake(s)
   else {
-    if (assembling(s) && s.dir < 0 && !reverse(s)) return false
-    if (!setPower(s, flag === 'slow' ? 1 : 4)) return false
+    s.dir = s.flagDir
+    if (!setPower(s, signals[flag].speed === 'slow' ? 1 : 4)) return false
   }
   s.flagControl = true
   s.flag = flag
@@ -877,12 +884,17 @@ export function tick(s: Sim) {
   }
   // In flagman mode only, the other driver works the throttle and brake.
   if (s.flagControl && s.flag !== 'stop' && canMove(s) && !s.overrun) {
-    const want = s.flag === 'slow' ? (s.phase === 'hatch' ? 1.1 : 2.35) : 12
-    if (Math.abs(s.v) * 3.6 > want + 0.13) setBrake(s, s.flag === 'slow' ? 0.78 : 0.25)
-    else if (Math.abs(s.v) * 3.6 < want - 0.09) setPower(s, s.flag === 'slow' ? 1 : 4)
+    if (s.flagDir && s.flagDir !== s.dir && s.v) setBrake(s)
     else {
-      s.power = 0
-      setBrake(s, 0)
+      if (s.flagDir) s.dir = s.flagDir
+      const pace = signals[s.flag].speed
+      const want = flagTarget[pace] * 3.6
+      if (Math.abs(s.v) * 3.6 > want + 0.13) setBrake(s, pace === 'slow' ? 0.78 : 0.25)
+      else if (Math.abs(s.v) * 3.6 < want - 0.09) setPower(s, pace === 'slow' ? 1 : 4)
+      else {
+        s.power = 0
+        setBrake(s, 0)
+      }
     }
   }
   const loaded = s.coupled && (s.paired || s.bays > 0)
@@ -929,7 +941,9 @@ export function tick(s: Sim) {
   if (s.paired) s.tail = s.car + WAGON
   if (
     (s.signalling || s.flagControl) &&
-    (s.overrun || (s.v === 0 && s.brake === 1) || (assembling(s) && atMate(s)))
+    (s.overrun ||
+      (s.v === 0 && s.brake === 1 && (!s.flagDir || s.flagDir === s.dir)) ||
+      (assembling(s) && atMate(s)))
   )
     s.flag = 'stop'
 }

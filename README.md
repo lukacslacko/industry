@@ -10,11 +10,13 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 **Example** opens [Sajó industrial sidings](yards/sajo.json). Try **Warehouse delivery** for one move, **Timber and oil exchange** for mixed loads or **Four hoppers, two spaces** for a short elevator siding. Press **O** to check the order. Select a wagon and a destination to send the flagman. You decide where to split, park and reassemble the train.
 
-**Working R3.** Press **T** to take the flagman and **G** to climb down at a stop. Press **Q** to face the yellow cabinet, walk there with **W** and press **E** to hold road traffic. When the lamp turns green, **T** returns you to the driver. You can also select **R3 · Hold road** while aboard.
+**Custom yard view.** Press **Tab** to hide or show the crew panel. **I** cycles through full screen with key hints, a clear view and your previous layout. **Esc** leaves full screen.
+
+**Working R3.** Press **T** to take the flagman and **G** to climb down at a stop. Press **Q** to face the yellow cabinet, walk there with **W** and press **E** to hold road traffic. When the lamp turns green, **T** returns you to the driver. You can use the cabinet while rolling. Wait for the last buffer to clear before reopening. You can also select **R3 · Hold road** while aboard.
 
 Press **H** for the key list. On foot, face a wheel, coupling, lever or cabinet and press **E**. Set a handbrake on each group staying behind, uncouple at the buffers and release the brake by hand after recoupling. Check the window beside the wheel. Red and white stripes mean applied. Black means released. The plan marks applied brakes with a red **P**. Press **G** to board or climb down. Press **V** to follow the flagman, scroll to zoom and press **V** again to return. When a switch would send the train the wrong way, the flagman calls a stop before it. See [Open shifts](design/rules.md#open-shifts).
 
-**Loading at G.** Leave the driver in the cab. Stand at the white mark opposite the silos as flagman. Press **U** to change the driver’s window if needed. Signal **2** to creep and **3** to stop with an empty hatch gauge between the yellow marks. Press **R** once stopped and braked. The gauge fills yellow. Move 5.5 m to the other hatch and repeat. If the driver loses sight, the train brakes. Move into view and signal again.
+**Loading at G.** Leave the driver in the cab. Stand at the white mark opposite the silos as flagman. Press **U** to change the driver’s window if needed. Signal **1** to creep towards you or **4** to creep away. Use **Space** to stop with an empty hatch gauge between the yellow marks. Press **R** once stopped and braked. The gauge fills yellow. Move 5.5 m to the other hatch and repeat. If the driver loses sight, the train brakes. Move into view and signal again.
 
 **Save JSON** exports the layout and all starting tasks. The game keeps your current shift separately in this browser. See the [editor guide and file format](design/yards.md) for controls, limits and a worked example.
 
@@ -37,11 +39,11 @@ Use a desktop browser with WebGL 2. Press **J** to choose a job and **L** to ope
 
 **At the road**, press **E** on foot at the W cabinet. A red lamp above the white X means stop. Green means road traffic is held and the crossing is clear. Walk to the yellow handwheel and press **E** to open the works gate. In 08, 12, 13 and 14, you can also open the gate first from inside the works. Hold traffic separately and check for green. Radio for the neck before passing signal W on the works lead. Ignore T4 there. Its arrow points to track 4.
 
-**After crossing**, stop clear of the road. On the way in, release traffic at the far cabinet, then shut the gate at its wheel once the train is clear. On the way out, look for **Stop · Road** from the last wagon. Press **T** to switch to the signaller, **G** to step down, then walk back and shut the gate. Release traffic at the station-side cabinet. Press **T** to return to the driver, or assign both tasks from the cab with **K**. Watch for **Stop · J3** when the last buffers clear the points. The station controls the separate crossing across tracks 1–4.
+**After crossing**, wait for the last buffers to clear. The cabinet works on the move. Stop and brake to work the gate. On the way in, release traffic at the far cabinet, then shut the gate at its wheel once the train is clear. On the way out, look for **Stop · Road** from the last wagon. Press **T** to switch to the signaller, **G** to step down, then walk back and shut the gate. Release traffic at the station-side cabinet. Press **T** to return to the driver, or assign both tasks from the cab with **K**. Watch for **Stop · J3** when the last buffers clear the points. The station controls the separate crossing across tracks 1–4.
 
-**Work as a pair.** Press **T** at any time to switch between the driver and the flagman. Both stay where you left them until they move or start an assignment. Either can work the ground equipment. In 13, pull back at a crawl. Use **T** and **G** to step off H43, **Q** to face I2, then walk up and press **E** once the last axle clears the points. Signal stop with **3**. You can also stop and send the flagman with **K**.
+**Work as a pair.** Press **T** at any time to switch between the driver and the flagman. Both stay where you left them until they move or start an assignment. Either can work the ground equipment. In 13, pull back at a crawl. Use **T** and **G** to step off H43, **Q** to face I2, then walk up and press **E** once the last axle clears the points. Signal stop with **Space**. You can also stop and send the flagman with **K**.
 
-On the step, press **F** to look between the driver and the track. The flagman normally rides the far wagon and faces the direction of travel. A circle means approach, a low sideways sweep means slow and a steady overhead flag means stop. After leaving the last wagon for unloading the flagman can guide the light diesel from the long hood.
+On the step, press **F** to look between the driver and the track. The flagman normally rides the far wagon and faces the direction of travel. Circles mean towards the flagman, sideways sweeps mean away. Gesture height and pace increase with speed. A steady flag overhead means stop. After leaving the last wagon for unloading the flagman can guide the light diesel from the long hood.
 
 | Control | Action |
 | --- | --- |
@@ -61,8 +63,10 @@ On the step, press **F** to look between the driver and the track. The flagman n
 | T / K | Switch crew members at any time / assign wagon work, points, return crossing or electric handover |
 | G as flagman | Board the nearest corner step or step down at up to 3 km/h |
 | U as driver / flagman | Send the rider around the stopped train / move the driver to the other window |
-| 1 / 2 / 3 as flagman | Signal approach / slow / stop from the ground or a step |
-| W / S / Space on the step | Signal approach / slow / stop |
+| 1 / 2 / 3 as flagman | Towards me · slow / normal / fast |
+| 4 / 5 / 6 as flagman | Away from me · slow / normal / fast |
+| Space as flagman | Stop |
+| W / S on the step | Normal / slow in current direction |
 | R | Call for authority, a route or the next hopper fill |
 | B / M | Sound the horn / mute audio |
 | J / O | Choose a job / open the order and live track diagram |
