@@ -14,11 +14,11 @@
 
 The elevator at G is 24 m from the buffer stop. With either hatch under the spout there is room for one more hopper ahead of it. The order requires four loaded hoppers coupled together on B. It specifies no cuts, staging positions, route or order between wagons.
 
-The first limit is **R3**. To work it on foot, press **T** to take the flagman, then **E** to climb down. Press **Q** and walk along the hoppers with **W**. Hold **Shift** to run. At the yellow cabinet press **E** to hold the road. Check for the green lamp. Walk back to a step and press **E** or **G** to board. Or leave the flagman clear of the line and press **T** to return to the driver. The driver can also do the walk. With either person aboard, **R3 · Hold road** is a shortcut.
+The first limit is **R3**. To work it on foot, press **T** to take the flagman, then **G** to climb down. Press **Q** and walk along the hoppers with **W**. Hold **Shift** to run. At the yellow cabinet press **E** to hold the road. Check for the green lamp. Walk back to a step and press **G** to board. Or leave the flagman clear of the line and press **T** to return to the driver. The driver can also do the walk. With either person aboard, **R3 · Hold road** is a shortcut.
 
 On foot, face a fitting and press **E**. Check the action below the view. To mark a handwheel, click its wagon. Click **↔** between wagons to mark the joint, or a route control to mark a lever, gate or cabinet. Use **Q** to face the mark. Each group you leave behind needs a handbrake set before you uncouple it. After coupling, release the brakes on the moving part by hand.
 
-Look beside the yellow handwheel on either side. Red **ON** means applied, green **OFF** means released. The plan marks applied brakes with a red **P**. Use **E** or **G** at a clear corner step to board or step down as flagman at up to 3 km/h. The driver uses a ladder at rest.
+Watch the window beside either yellow handwheel. A red and white striped bar rises as the brake goes on. It drops out of view when released, leaving the window black. The plan marks applied brakes with a red **P**. Press **G** to board or climb down, even beside a handwheel or coupling. The flagman can use a clear corner step at up to 3 km/h. The driver uses a cab ladder at rest.
 
 You can throw points while rolling once the last axle clears the blades and check rails. The white weight swings towards the branch for diverging. Both ends of a linked crossover must be clear. Leave parked wagons beyond the white–black–white bar between the tracks. Their buffers can still foul the other route after the lever unlocks.
 

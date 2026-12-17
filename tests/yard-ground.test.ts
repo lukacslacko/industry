@@ -6,7 +6,7 @@ import { problems, size } from '../src/yard/layout'
 import { Shift } from '../src/yard/shift'
 import { Ground, assignment, bodyPose, beside, driverSight, driverWindow, type Role } from '../src/yard/ground'
 import { signs, footX, stepAlong } from '../src/steps'
-import { curveEnd } from '../src/track'
+import { curveEnd, stepZ } from '../src/track'
 const json = readFileSync(new URL('../yards/sajo.json', import.meta.url), 'utf8')
 function yard(role: Role = 'driver', gate = false) {
   const m = readLayout(json)
@@ -165,7 +165,34 @@ function work(feet: Ground, kind: 'brake' | 'joint', id: string) {
   return feet.use()
 }
 
+test('use beside a lone step never boards the wagon', () => {
+  const { g, feet } = yard('flagman')
+  feet.dismount()
+  const u = g.unit('H4')
+  Object.assign(feet.walker!, beside(bodyPose(g, u), -footX, stepAlong(size(u))))
+  assert.equal(feet.choices().board?.id, u.id)
+  assert.equal(feet.choices().primary, undefined)
+  assert.match(feet.use(), /Move closer to the equipment/)
+  assert.ok(feet.walker)
+  assert.match(feet.use('board'), /Aboard H4/)
+})
+
 for (const role of ['driver', 'flagman'] as const) {
+  test(role + ' can use a handwheel or board from the same spot with separate controls', () => {
+    const { g, feet } = yard(role)
+    feet.dismount()
+    const u = role === 'driver' ? g.engine : g.unit('H1')
+    Object.assign(feet.walker!, beside(bodyPose(g, u), -footX, role === 'driver' ? stepZ : -stepAlong(size(u))))
+    feet.aim('brake', u.id)
+    const { primary, board } = feet.choices()
+    assert.equal(primary?.kind, 'brake')
+    assert.equal(board?.id, u.id)
+    assert.match(feet.use(), /Handbrake applied/)
+    assert.ok(feet.walker)
+    assert.match(feet.use('board'), /Aboard/)
+    assert.ok(!feet.walker)
+    assert.deepEqual(g.s.handbrakes, [u.id])
+  })
   test(role + ' can walk from the default train to R3, protect it and return', () => {
     const { g, feet } = yard(role)
     assert.match(feet.dismount(), /On foot/)
@@ -174,6 +201,8 @@ for (const role of ['driver', 'flagman'] as const) {
     assert.equal(feet.choices().board!.id, role === 'driver' ? 'D07' : 'H1')
     const stock = structuredClone(g.s.stock)
     approach(feet)
+    assert.match(feet.use('board'), /Move closer/)
+    assert.equal(g.limit().stop, 'Road R3')
     assert.equal(feet.use(), 'R3 · Road held')
     assert.deepEqual(g.s.stock, stock)
     assert.equal(g.limit().stop, 'Buffers · A')

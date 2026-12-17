@@ -27,7 +27,7 @@ Each vehicle retains its identity, end orientation, mass, wheel locations, overh
 | Diesel | Power, direction, drag, grade, adhesion and independent brake affect movement. Read speed and pressure from the simulation. Check loaded and empty stopping curves. |
 | Coupling | Buffers can touch without a mechanical connection. Screw links transmit tension. Preserve slack and compression on a reversal. |
 | Air | Each hose and end cock has a state. Derive the connected pipe, pressure response and available braking per vehicle. Keep a separate brake-test record tied to the formation. |
-| Handbrake | A fitted wheel or lever changes an individual wagon’s securement and resistance. Preserve it across a split, pickup and save. Show ON or OFF on both sides and mark applied brakes on the live plan. |
+| Handbrake | A fitted wheel or lever changes an individual wagon’s securement and resistance. Preserve it across a split, pickup and save. Link the sliding indicator on both sides to wheel rotation. Show red and white stripes when applied and a black window when released. Mark applied brakes on the live plan. |
 | People | Require immobilisation for work in the coupling space and clearance before movement. Model guidance when visibility from the cab is obstructed. |
 | Interlocking | Track requested, proved, locked, occupied, releasing and cancelled routes. Include incompatible routes and conditional entry to standing stock. A failed check must explain what is pending. |
 | Indications | Model the selected main and shunting aspects, boards, local indicators and hand signals by approach and direction. Represent speed changes with the correct start and release conditions. |

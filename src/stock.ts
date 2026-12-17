@@ -347,34 +347,59 @@ export function crate(m: Model, x: number, y: number, z: number) {
   for (const side of [-1, 0, 1]) m.box(0x91512d, x + side * 0.429, y + 0.048, z, 0.112, 0.096, 1)
 }
 export type Handwheel = (applied: boolean, dt?: number) => void
+const handbrakeStripes = surface(480, 160, (c) => {
+  c.fillStyle = '#d82216'
+  c.fillRect(0, 0, 480, 160)
+  c.strokeStyle = '#fffaf0'
+  c.lineWidth = 56
+  for (let x = -120; x < 480; x += 144) {
+    c.beginPath()
+    c.moveTo(x, 180)
+    c.lineTo(x + 150, -20)
+    c.stroke()
+  }
+})
+
+// The striped slide travels inside the housing. The lower cover hides
+// it on release, leaving the black back of the sight window exposed.
+function brakeWindow(m: Model, side: number, at: number) {
+  const housing = 0x505962
+  m.box(iron, side * 1.41, 1.04, at, 0.222, 0.36, 0.55)
+  m.box(0x080a0d, side * 1.523, 1.107, at, 0.008, 0.16, 0.462)
+  m.box(housing, side * 1.554, 0.95, at, 0.028, 0.182, 0.55)
+  m.box(housing, side * 1.554, 1.1965, at, 0.028, 0.047, 0.55)
+  m.box(iron, side * 1.53, 0.868, at, 0.038, 0.017, 0.55)
+  for (const end of signs) {
+    m.box(iron, side * 1.53, 1.04, at + end * 0.258, 0.038, 0.36, 0.034)
+    m.box(housing, side * 1.554, 1.107, at + end * 0.241, 0.028, 0.132, 0.068)
+    for (const y of [0.892, 1.19]) m.cyl(steelLight, side * 1.573, y, at + end * 0.24, 0.014, 0.014, 'x', 6)
+  }
+  m.box(steel, side * 1.569, 1.033, at, 0.014, 0.016, 0.434)
+  m.box(black, side * 1.569, 1.182, at, 0.017, 0.018, 0.434)
+  const slide = decal(m, handbrakeStripes, side * 1.535, 1.107, at, 0.454, 0.15, (side * PI) / 2, true)
+  slide.name = 'Handbrake slide'
+  slide.material.transparent = false
+  slide.material.depthWrite = true
+  slide.material.polygonOffset = false
+  return slide
+}
+
 export function fitHandbrake(m: Model, a: number, handwheels: Handwheel[], z = wagonBrakeZ) {
   const handwheel = child(m, a * 1.55, 1.043, z)
+  handwheel.name = 'Handbrake wheel'
   handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
   for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
   handwheel.cyl(steel, 0, 0, 0, 0.04, 0.064, 'x')
   handwheel.cyl(black, a * 0.044, 0.192, 0, 0.022, 0.098, 'x')
   m.cyl(iron, a * 1.433, 1.043, z, 0.061, 0.202, 'x')
   handwheel.finish()
-  // Keep the indicator on the frame, independent of the spinning wheel.
-  // The text changes immediately even as the last turn is still animating.
-  const at = z - Math.sign(z) * 0.625
-  m.box(iron, a * 1.42, 1.047, at, 0.24, 0.332, 0.581)
-  m.box(steelLight, a * 1.541, 1.047, at, 0.028, 0.304, 0.544)
-  const plate = (name: string, color: string) => {
-    const face = label(m, name, a * 1.565, 1.047, at, 0.5, 0.26, (a * PI) / 2, color, '#ffffff')
-    face.name = 'Handbrake ' + name
-    face.material.transparent = false
-    face.material.depthWrite = true
-    face.material.polygonOffset = false
-    return face
-  }
-  const on = plate('ON', '#ce2818'),
-    off = plate('OFF', '#007052')
+  const slide = brakeWindow(m, a, z - Math.sign(z) * 0.625)
+  const appliedY = slide.position.y,
+    travel = 7.78
   const set: Handwheel = (applied, dt = 1) => {
-    on.visible = applied
-    off.visible = !applied
-    const delta = (applied ? 0 : 7.78) - handwheel.rotation.x
+    const delta = (applied ? 0 : travel) - handwheel.rotation.x
     handwheel.rotation.x += T.MathUtils.clamp(delta, -14 * dt, 14 * dt)
+    slide.position.y = appliedY - (0.156 * handwheel.rotation.x) / travel
   }
   set(true)
   handwheels.push(set)

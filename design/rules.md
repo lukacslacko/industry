@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 13 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
+Edition 14 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
 
 ## Station and timetable
 
@@ -50,7 +50,7 @@ Stop short and climb down. On the way out you can walk to the cabinet straight a
 
 Entering the works in 07, 10, 11 and 14, stop once the last buffer clears the road. Press E at the far cabinet to release traffic. If the diesel still straddles the gate, move it clear. Press E at the wheel to shut the gate.
 
-Leaving in 08, 12, 13 and 14, stop with the last wagon clear of the road. Keep traffic stopped. Press T to switch to the signaller on the last wagon and E to climb down. Walk back across the road and press E at the wheel to shut the gate. Return to the station-side cabinet and press E to release traffic. T returns to the driver. You can also press K from the cab to assign both tasks, or do them as driver.
+Leaving in 08, 12, 13 and 14, stop with the last wagon clear of the road. Keep traffic stopped. Press T to switch to the signaller on the last wagon and G to climb down. Walk back across the road and press E at the wheel to shut the gate. Return to the station-side cabinet and press E to release traffic. T returns to the driver. You can also press K from the cab to assign both tasks, or do them as driver.
 
 ## One flag, three signals
 
@@ -62,9 +62,9 @@ Watch for the first flag beside the standing wagon. After coupling, the signalle
 
 T switches between the driver and flagman at any time, including in motion or during a walk. Both keep their positions. The train keeps its power and brake settings until the next command. A and D follow the cab view. Press the opposite key to come back to the desk. Release and press again to cross the cab.
 
-Stop with power off and at least 50% brake to leave the cab, work couplings or operate gates and cabinets. Press E to climb down. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
+Stop with power off and at least 50% brake to leave the cab, work couplings or operate gates and cabinets. Press G to board or leave the cab. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
 
-Every wagon and locomotive has four corner steps. As flagman, use G beside a step to board and G or E to step down. You can do either at up to 3 km/h with room to land. The train keeps rolling. As driver, press U to send the flagman around the stopped train to the opposite step. Leave room beyond the buffers and wait for the walk to finish.
+Every wagon and locomotive has four corner steps. As flagman, press G to board a clear step or step down. You can do either at up to 3 km/h with room to land. The train keeps rolling. As driver, press U to send the flagman around the stopped train to the opposite step. Leave room beyond the buffers and wait for the walk to finish.
 
 As flagman, signal from a step or on foot with the driver in the cab. Press 1 for approach, 2 for slow and 3 or Space for stop. X changes direction at rest. On the step, W and S also signal approach and slow. F looks between the driver and the track. On foot, WASD always walks.
 
@@ -74,7 +74,7 @@ U sends the driver to the other window. Stay in view and within 110 m. A wagon o
 
 In 07 align B17’s side door with the yellow marks at W. Secure the boxcar, detach and pull clear. In 08 collect B17 with its door closed. On track 3 join it to T21, secure the pair and withdraw.
 
-Check the plate beside the yellow handwheel on either side of the diesel or wagon. Red ON means applied. Green OFF means released. P toggles the diesel handbrake when stopped. In 09 walk to the yellow chain beside the doors and press E to open them. Board and press Y for the battery and again for the starter. Wait for air, then release P. Move B17 into the staging area on track 4. Stay clear of the road. Detach and return fully inside the shed. Set P, stop the diesel with Y and press Y again to isolate. Climb down and press E at the chain to close the shed.
+Check the window beside either yellow handwheel on the diesel or wagon. Red and white stripes mean the handbrake is applied. A black window means it is released. P toggles the diesel handbrake when stopped. In 09 walk to the yellow chain beside the doors and press E to open them. Board and press Y for the battery and again for the starter. Wait for air, then release P. Move B17 into the staging area on track 4. Stay clear of the road. Detach and return fully inside the shed. Set P, stop the diesel with Y and press Y again to isolate. Climb down and press E at the chain to close the shed.
 
 ## Oil depot L
 
@@ -132,13 +132,13 @@ Choose Industry or Platform and click the track at the loading point. Use Select
 
 Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates and crossings. The arrow beside X shows travel on the plan.
 
-T switches crew members at any time. Each keeps their own location. At rest, E climbs down and sets full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
+T switches crew members at any time. Each keeps their own location. At rest, press G to climb down and set full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
 
 On foot, face a fitting and press E for the action shown below the view. To find a handwheel, select its vehicle. Select ↔ between two vehicles to mark their joint. Route buttons mark a lever, gate or cabinet. Use Q to face the mark. Walk there and press Q again to line up the view.
 
-The driver uses either cab ladder at rest. The flagman can board or leave a corner step at up to 3 km/h with space to land. Use E, or G if another action is nearby. Stepping on or off while moving leaves the train rolling. Power requires a driver aboard, handbrakes released on the moving vehicles and the other person clear of the line.
+The driver uses either cab ladder at rest. The flagman can board or leave a corner step at up to 3 km/h with space to land. Use G to board or climb down. If a fitting is also in reach, E operates it. Stepping on or off while moving leaves the train rolling. Power requires a driver aboard, handbrakes released on the moving vehicles and the other person clear of the line.
 
-In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, E to climb down and Q to face the yellow R3 cabinet. Walk past H4 and press E at the cabinet. The red-edged crosses face the road. Their two red lamps flash alternately when the road is held. Check for the lower green light above the small white X facing the train. The upper red light means stop.
+In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, G to climb down and Q to face the yellow R3 cabinet. Walk past H4 and press E at the cabinet. The red-edged crosses face the road. Their two red lamps flash alternately when the road is held. Check for the lower green light above the small white X facing the train. The upper red light means stop.
 
 Reopen the road after the last vehicle clears. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
 
@@ -160,7 +160,7 @@ For a site or spot, the flagman first calls the nearest obstruction or switch th
 
 C changes view. F looks back. A and D lean in the cab. Z centres the view. M toggles the plan. Tab toggles the crew panel. Esc pauses. L opens these rules.
 
-Read the plate beside the yellow wheel on either side. Red ON means the handbrake is applied. Green OFF means it is released. A red P on the live plan marks every vehicle with its handbrake on.
+Watch the window beside either yellow wheel. As the handwheel turns, a red and white striped bar rises to fill the window when you apply the brake. It drops out of sight when you release it, leaving the window black. A red P on the live plan marks every vehicle with its handbrake on.
 
 Uncouple by hand. On foot, press E at a yellow wheel to set a handbrake on each group you plan to leave behind. Face the touching buffers and press E to uncouple. The diesel has a yellow handwheel beside each ladder and a wheel you can click in the cab.
 

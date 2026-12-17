@@ -1,7 +1,18 @@
 import { signs, lengthOf, stepAlong, grabX, grabZ, stepY } from '../src/steps'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, InstancedMesh, Matrix4, Mesh, Object3D, Scene, PerspectiveCamera, Group } from 'three'
+import {
+  Box3,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Object3D,
+  Raycaster,
+  Scene,
+  PerspectiveCamera,
+  Group,
+  Vector3,
+} from 'three'
 import { gauge } from '../src/gauge'
 import { clearanceMark, track, J3 } from '../src/track'
 import {
@@ -67,17 +78,35 @@ function solids(group: Object3D, visit: (b: Box3) => void) {
 function describe(b: Box3) {
   return [...b.min.toArray(), ...b.max.toArray()].map((x) => x.toFixed(2)).join(' ')
 }
-test('both handbrake indicators follow the applied state during wheel rotation', () => {
+test('both handbrake windows reveal the stripes in step with the wheel, including mid-turn reversals', () => {
   for (const vehicle of [engine(), boxcar(), grainHopper(), tanker(), timberWagon()]) {
-    for (const on of [false, true, false]) {
-      vehicle.handwheels.forEach((set) => set(on, 0.01))
-      const visible = (name: string) =>
-        vehicle.m.getObjectsByProperty('name', 'Handbrake ' + name).filter((o) => o.visible)
-      const faces = visible(on ? 'ON' : 'OFF')
-      assert.equal(faces.length, 2)
-      assert.ok(faces[0].position.x * faces[1].position.x < 0)
-      assert.equal(visible(on ? 'OFF' : 'ON').length, 0)
+    const slides = vehicle.m.getObjectsByProperty('name', 'Handbrake slide')
+    const wheels = vehicle.m.getObjectsByProperty('name', 'Handbrake wheel')
+    assert.equal(slides.length, 2)
+    assert.ok(slides[0].position.x * slides[1].position.x < 0)
+    function check(applied: boolean, dt: number, released: number) {
+      vehicle.handwheels.forEach((set) => set(applied, dt))
+      vehicle.m.updateMatrixWorld(true)
+      for (const slide of slides) {
+        const side = Math.sign(slide.position.x)
+        const wheel = wheels.find((w) => w.position.x * side > 0)!
+        assert.ok(Math.abs(wheel.rotation.x / 7.78 - released) < 1e-6)
+        const striped = (y: number) => {
+          const ray = new Raycaster(new Vector3(3 * side, y, slide.position.z), new Vector3(-side, 0, 0))
+          return ray.intersectObject(vehicle.m, true)[0]?.object === slide
+        }
+        assert.equal(striped(1.14), released === 0)
+        assert.equal(striped(1.07), released < 1)
+        assert.equal(striped(0.95), false)
+      }
     }
+    const halfTravel = 7.78 / 14 / 2
+    check(true, 1, 0)
+    check(false, halfTravel, 0.5)
+    check(true, halfTravel, 0)
+    check(false, 1, 1)
+    check(true, halfTravel, 0.5)
+    check(true, 1, 0)
   }
 })
 test('fouling bars sit on both gauge boundaries, square to the mean direction', () => {

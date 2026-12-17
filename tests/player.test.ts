@@ -167,6 +167,7 @@ test('boarding requires walking, and both cab windows retain a clear view alongs
     p.board(s)
     assert.ok(!p.seated)
     walk('ladder')
+    assert.equal(guide(s, p).key, 'KeyG')
     p.board(s)
     advance(145)
     assert.ok(p.seated && !p.busy)
@@ -1027,7 +1028,7 @@ test('order 13 can be handed over at speed, at I2, on the ground and during the 
       team.swap(s)
       assert.deepEqual(f.p.pos, here)
       if (mode === 'manual') {
-        assert.equal(guide(s, f.p, team).key, 'KeyE')
+        assert.equal(guide(s, f.p, team).key, 'KeyG')
         assert.ok(team.stepDown(s))
         f.advance(55)
       }
@@ -1035,6 +1036,7 @@ test('order 13 can be handed over at speed, at I2, on the ground and during the 
       assert.equal(f.p.workHere(s), 'points')
       assert.ok(!f.p.operate(s))
       f.walk('points')
+      assert.equal(guide(s, f.p, team).key, 'KeyE')
       assert.ok(f.p.operate(s))
       assert.equal(s.phase, 'throw')
       team.swap(s)

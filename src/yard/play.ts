@@ -315,10 +315,10 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           '<div class="options">' +
           (primary
             ? btn('use', 'E · ' + primary.label, 'gold')
-            : target
+            : target && !board
               ? '<span class="toward">' + esc(target.label) + '</span>'
               : '') +
-          (board && board !== primary ? btn('board', 'G · ' + board.label) : '') +
+          (board ? btn('board', 'G · ' + board.label, primary ? '' : 'gold') : '') +
           '</div>' +
           mark,
       )
@@ -343,7 +343,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         'actions',
         who +
           toggle +
-          (ground.canDismount ? btn('use', 'E · Climb down') : '') +
+          (ground.canDismount ? btn('board', 'G · Climb down') : '') +
           '<span class="stretch"></span>' +
           quick,
       )
@@ -568,6 +568,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     )
   }
   function interact(key: 'primary' | 'board') {
+    if (!ground.walker && key === 'primary') return 'Press G to climb down.'
     const before = s.cuts.length
     const walking = !!ground.walker
     const flag = s.crew.active === 'flagman'

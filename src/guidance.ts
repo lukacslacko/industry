@@ -240,7 +240,7 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
   if (s.signalling) {
     if (stopped(s) && todo)
       return action(
-        'KeyE',
+        'KeyG',
         todo === 'points'
           ? 'Step down at ' + (grain ? 'I2' : 'I1')
           : returningRoad(s)
@@ -267,7 +267,7 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
     }
     const d = Math.max(0, target(s) - s.s)
     objective = stage === 'fetch' ? 'Flagman · G32' : 'Flagman · T21'
-    if (atMate(s) && stopped(s)) return action('KeyE', 'Step down to couple', 0)
+    if (atMate(s) && stopped(s)) return action('KeyG', 'Step down to couple', 0)
     if (s.flag === 'stop' && !stopped(s)) return action('', 'Stopping', d)
     const requested = requestedFlag(s)
     if (requested === 'stop') return action('Space', 'Signal stop', d)
@@ -333,11 +333,11 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
       releaseTail: 'Release G32 handbrake',
       ladder: stage === 'returnGate' ? 'Board or walk to the cabinet' : 'Board the shunter',
     }
-    return action('KeyE', text[dest])
+    return action(dest === 'ladder' || dest === 'step' ? 'KeyG' : 'KeyE', text[dest])
   }
   if (returningRoad(s) && releaseRoad(s) && stopped(s)) return action('KeyT', 'Work from the last wagon')
   if (stage === 'fetch' && atMate(s) && stopped(s)) return action('KeyK', 'Send flagman to G32')
-  if (gate && stopped(s)) return action('KeyE', 'Climb down')
+  if (gate && stopped(s)) return action('KeyG', 'Climb down')
   if (stage === 'cold') {
     if (!s.battery) return action('KeyY', 'Connect battery')
     if (s.starter) return action('', 'Cranking')
@@ -381,7 +381,7 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
   }
   if (todo === 'points' && crew && stopped(s))
     return action('KeyT', 'Work ' + (grain ? 'I2' : 'I1') + ' as flagman')
-  if (todo) return action('KeyE', 'Climb down')
+  if (todo) return action('KeyG', 'Climb down')
   if (inZone(s) && stage === 'draw')
     return action(
       'KeyR',
@@ -616,8 +616,8 @@ export function order(s: Sim) {
 }
 export const help =
   [
-    ['Board or work within reach', 'E'],
-    ['Cabinet, gate wheel or shed chain on foot', 'E'],
+    ['Board or leave the cab at rest', 'G'],
+    ['Use a coupling, handwheel, lever, cabinet or chain', 'E'],
     ['Face or inspect the next task', 'Q'],
     ['Radio for a route or a hopper fill', 'R'],
     ['Power up / down', 'W / S'],
@@ -645,10 +645,9 @@ export const help =
     ['Front / rear window', 'F'],
     ['Cab / outside view', 'C'],
     ['Zoom outside', 'Scroll'],
-    ['Climb down', 'G'],
     ['Horn / sound', 'B / M'],
     ['Jobs / order / pause', 'J / O / Esc'],
   ]
     .map(([a, b]) => '<div class="entry"><span>' + a + '</span><strong>' + b + '</strong></div>')
     .join('') +
-  '<p>A and D follow the view. Press the opposite key to return to the desk. In buffer view, F changes ends. With a wagon coupled, the rear view follows its far end.</p><p>Tap W to release the brake and add power. Speeds are advisory. Use notch 1 to creep. The gauge follows cylinder pressure. Allow time for it to build or release. Brake early and touch buffers at 3 km/h or less.</p><p>Drag the black power handle or the red brake, click the silver reverser, or use the on-screen buttons.</p>'
+  '<p>Check the window beside the yellow handwheel. Red and white stripes mean the handbrake is applied. Black means released.</p><p>A and D follow the view. Press the opposite key to return to the desk. In buffer view, F changes ends. With a wagon coupled, the rear view follows its far end.</p><p>Tap W to release the brake and add power. Speeds are advisory. Use notch 1 to creep. The gauge follows cylinder pressure. Allow time for it to build or release. Brake early and touch buffers at 3 km/h or less.</p><p>Drag the black power handle or the red brake, click the silver reverser, or use the on-screen buttons.</p>'

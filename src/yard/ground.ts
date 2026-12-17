@@ -321,12 +321,16 @@ export class Ground {
     const aim = w.aim ?? this.returnTo()
     const target = list.find((a) => a.kind === aim.kind && a.id === aim.id)
     const nearby = list.filter((p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1))
-    const board = nearby.find((a) => a.kind === 'step' || a.kind === 'cab')
+    // A ladder or step always belongs to G. It cannot take priority
+    // over a wheel or coupling under the cursor when pressing E.
+    const boarding = (p: Choice) => p.kind === 'step' || p.kind === 'cab'
+    const board = nearby.find(boarding)
+    const fittings = nearby.filter((p) => !boarding(p))
     // Prefer the fitting under the centre of the view. If looking away,
     // fall back to the closest fitting. A marked joint wins a close tie.
-    let primary = nearby.find((p) => p === target) ?? nearby.at(0),
+    let primary = fittings.find((p) => p === target) ?? fittings.at(0),
       best = 0.67
-    for (const p of nearby) {
+    for (const p of fittings) {
       const { yaw, pitch } = lookAt(w, p)
       const dot = Math.cos(w.yaw - yaw) * Math.cos(w.pitch) * Math.cos(pitch) + Math.sin(w.pitch) * Math.sin(pitch)
       const score = dot + (p === target ? 0.014 : 0) - 0.008 * p.distance
@@ -362,7 +366,10 @@ export class Ground {
       g = this.g
     if (!w) return ''
     const p = this.choices()[key]
-    if (!p) return 'Move closer to the equipment or a step.'
+    if (!p) {
+      if (key === 'board') return this.driver ? 'Move closer to a cab ladder.' : 'Move closer to a corner step.'
+      return 'Move closer to the equipment.'
+    }
     if (p.kind === 'step' && !this.canUseStep(p.id)) return stepWarning
     if (g.s.v && p.kind !== 'point' && p.kind !== 'step') return 'Stop the train first.'
     if (p.kind === 'cab' || p.kind === 'step') {

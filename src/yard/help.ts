@@ -32,7 +32,7 @@ function key(code: string, action: string, description: string): Row {
   return [name, description]
 }
 const drive = section('Driver', [
-  key('KeyE', 'use', 'Climb down at a stop'),
+  key('KeyG', 'board', 'Climb down at a stop'),
   key('KeyW', 'up', 'Release brake and add power'),
   key('KeyS', 'down', 'Reduce power'),
   key('BracketLeft', 'less', 'Reduce brake by 20%'),
@@ -49,7 +49,7 @@ const flag = section('Flagman · on foot or riding', [
   ['X', 'Reverse at a stop'],
   ['U', 'Send driver to other window'],
   ['W S', 'On step only · approach or slow'],
-  ['E G', 'Step on or off at up to 3 km/h'],
+  ['G', 'Step on or off at up to 3 km/h'],
   ['R', 'Load or unload when aligned'],
 ])
 const foot = section('On foot', [
@@ -57,11 +57,10 @@ const foot = section('On foot', [
   ['Shift', 'Hold to run'],
   ['← ↑ ↓ →', 'Look around'],
   key('KeyQ', 'face', 'Face the marked target'),
-  ['E', 'Use a switch, cabinet or gate'],
+  key('KeyE', 'use', 'Use a switch, cabinet or gate'),
   ['E', 'Apply or release a handbrake'],
   ['E', 'Couple or uncouple at buffers'],
-  ['E', 'Board at a ladder or step'],
-  key('KeyG', 'board', 'Board directly or climb down'),
+  ['G', 'Board at a ladder or step'],
 ])
 const crew = section('Crew and view', [
   key('KeyT', 'swap', 'Switch driver and flagman'),
@@ -88,7 +87,10 @@ const work = section(
     ['Use E', 'Face the wheel or joint. Check the action below the view.'],
     ['Uncouple', 'Brake the wagons staying behind, then work the joint.'],
     ['Couple', 'Touch at up to 3 km/h. Couple, then release the handbrake.'],
-    ['Handbrake', 'Red ON or green OFF beside the wheel. Red P on plan when applied.'],
+    [
+      'Handbrake',
+      'Red and white stripes mean applied. Black means released. A red P marks an applied brake on the plan.',
+    ],
     ['Points', 'Vertical for straight. Horizontal for diverging. Throw once the last axle clears.'],
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
     ['Crossing', 'Hold the road at the cabinet. Check the lower green light.'],

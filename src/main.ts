@@ -444,6 +444,7 @@ export function orders() {
     }
     if (view().busy) return
     if (code === 'KeyC') return view().toggle()
+    if (code === 'KeyG') noticeTime = 0
     if (code === 'KeyJ') return openPanel('jobs')
     if (s.phase === 'done') return
     if (code === 'KeyU') {
@@ -492,7 +493,8 @@ export function orders() {
     }
     if (s.signalling) {
       if (code === 'KeyF') return crew.person.watchDriver()
-      if (code === 'KeyE' || code === 'KeyG') {
+      if (code === 'KeyE') return note('Press G to step down.')
+      if (code === 'KeyG') {
         if (crew.stepDown(s)) {
           keys.clear()
           save()
@@ -516,29 +518,24 @@ export function orders() {
       const dest = person.destinationNow(s)
       if (code === 'KeyQ') return person.face(dest, s)
       if (code !== 'KeyE' && code !== 'KeyG') return
-      if (person.outside) return person.toggle()
-      if (crew.manual && (code === 'KeyG' || (!task && person.nearestStep(s)))) {
-        if (crew.board(s)) {
-          keys.clear()
-          save()
-        } else note(!canStep(s.v) ? stepWarning : 'Stand beside a clear corner step.')
-        return
-      }
-      if (code !== 'KeyE') return
-      if (!crew.manual && task && !servicing(s) && person.near('ladder', s) && !person.near(task, s)) {
-        person.board(s)
+      if (person.outside) return note('Press C to return to first person.')
+      if (code === 'KeyG') {
+        if (crew.manual) {
+          if (!crew.board(s)) return note(!canStep(s.v) ? stepWarning : 'Stand beside a clear corner step.')
+        } else {
+          if (!person.near('ladder', s)) return note('Move closer to the cab ladder.')
+          if (!stopped(s)) return note('Stop and set the brake to board.')
+          person.board(s)
+          if (!person.seated) return note(s.gateMotion ? 'Wait for the gate.' : 'Use E at the shed chain first.')
+        }
+        keys.clear()
         save()
         return
       }
       if (s.gateMotion || dest === 'path' || dest === 'bend') return
       if (s.phase === 'protect' && !railGreen(s)) return note('Wait for crossing green.')
       if (!person.near(dest, s)) return note('Walk closer. Q faces the marker.')
-      if (dest === 'step') return note('Stand closer to a corner step.')
-      if (dest === 'ladder') {
-        person.board(s)
-        save()
-        return
-      }
+      if (dest === 'step' || dest === 'ladder') return note('Press G to board.')
       if (task && !crew.clearsDeparture(s)) return note('Step down from the departing train first.')
       if (task && person.operate(s)) {
         if (task === 'reopen') note('Road traffic released.')
@@ -601,8 +598,9 @@ export function orders() {
         return p.shift(p.viewSide(-1), true)
       case 'RightWindow':
         return p.shift(p.viewSide(1), true)
-      case 'KeyG':
       case 'KeyE':
+        return note('Press G to climb down.')
+      case 'KeyG':
         if (!stopped(s)) return note('Stop and set the brake to climb down.')
         if (s.phase === 'setting') return note('Wait for the signal.')
         if (!p.canLeave(s)) return note('Move the cab clear of the crossing.')
