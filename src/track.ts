@@ -1,4 +1,4 @@
-import { mainX, outerX, platformX } from './gauge'
+import { gauge, mainX, outerX, platformX } from './gauge'
 import type { Sim } from './sim'
 // Distance in metres along the route increases towards the works.
 // The station routes share a common reversing neck up to J3.
@@ -14,6 +14,14 @@ export const SPOT = DOCK - LINK,
   TOLERANCE = 1.2,
   MILL_TOLERANCE = 2.4
 export const STEP = 1 / 60
+// Distance from vehicle centre to the outermost wheelset (not the bogie pivot).
+export const dieselAxle = 3.8,
+  wagonAxle = 3.75
+// Level track, speed in m/s. Keep notch one a spotting gear even with
+// low free-rolling resistance. Neither depends on a mission speed limit.
+export const rollingResistance = (v: number) => 0.015 + 0.0015 * v + 0.001 * v * v
+export const effort = (power: number, v: number) =>
+  power === 1 ? 0.165 / (1 + 2.1 * v + 12 * v * v) : 0.31 * Math.max(0, power - 1)
 export const ROAD_CLEAR = CROSSING + ENGINE / 2 + 5.5
 export const RETURN_CLEAR = CROSSING - LINK - WAGON / 2 - 5.5
 export const ASSEMBLY = TANKER - WAGON - LINK
@@ -118,6 +126,25 @@ export function track(s: number, branch: Route = true, side = 0): { x: number; z
   }
   return { x: x + side * Math.cos(yaw), z: z - side * Math.sin(yaw), yaw }
 }
+
+// The two gauge boundaries meet where the outside offset of the curve
+// touches the inside offset of the straight. The same point has different
+// chainages along the two roads, especially on the second half of a bend.
+export function clearanceMark(route: true | 'three' | 'grainCurve') {
+  const start = route === 'three' ? J3 : 0
+  const side = route === true ? -1 : 1
+  const edge = (d: number) => track(start + d, route, -side * gauge.step)
+  let lo = 0,
+    hi = curveEnd
+  for (let i = 0; i < 36; i++) {
+    const mid = (lo + hi) / 2
+    if (edge(mid).x * side < gauge.step) lo = mid
+    else hi = mid
+  }
+  const { x, z, yaw } = edge(hi)
+  return { x, z, yaw: yaw / 2, straight: z - start, curved: hi }
+}
+export const yardMark = clearanceMark(true)
 
 export function vehiclePose(s: number, branch: Route, base: number) {
   const a = track(s - base, branch),

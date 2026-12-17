@@ -5,9 +5,162 @@ import { readLayout, restoreDraft, output, saveId } from '../src/yard/files'
 import { problems, project, siding, type Layout } from '../src/yard/layout'
 import { Shift } from '../src/yard/shift'
 import { Network } from '../src/yard/network'
-import { curveEnd } from '../src/track'
+import { diagram } from '../src/yard/drawing'
+import { curveEnd, dieselAxle, wagonAxle, yardMark } from '../src/track'
+import { switchEnd } from '../src/points'
+import { initial, tick, type Sim } from '../src/sim'
 const json = readFileSync(new URL('../yards/sajo.json', import.meta.url), 'utf8')
 const yard = () => readLayout(json)
+test('the editor and live plan show the same clearance bars and the live plan tracks individual brakes', () => {
+  const m = yard(),
+    t = m.tasks[0],
+    g = new Shift(m, t)
+  const plan = () => diagram(m, t, '', '', g)
+  for (const p of m.switches) {
+    const mark = '<title>Clearance · ' + p.id + '</title>'
+    assert.ok(diagram(m, t).includes(mark))
+    assert.ok(plan().includes(mark))
+  }
+  const applied = () => plan().match(/<title>Handbrake on<\/title>/g)?.length ?? 0
+  assert.equal(applied(), 0)
+  g.handbrake('H3')
+  assert.equal(applied(), 1)
+  g.handbrake('D07')
+  assert.equal(applied(), 2)
+  g.handbrake('H3')
+  assert.equal(applied(), 1)
+  g.handbrake('D07')
+  assert.equal(applied(), 0)
+})
+
+test('power off coasts in either direction in both modes, with service braking still effective', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[0])
+  g.road('R3')
+  const start = g.engine.x
+  const free = { brake: 0, pressure: 0, power: 0 }
+  Object.assign(g.s, free, { v: 10 / 3.6 })
+  const q: Sim = {
+    ...initial('grain'),
+    ...free,
+    phase: 'clearI2',
+    s: 150,
+    car: 162,
+    coupled: true,
+    handbrake: false,
+    dir: -1,
+    v: -10 / 3.6,
+  }
+  for (let i = 0; i < 600; i++) {
+    g.tick()
+    tick(q)
+  }
+  assert.ok(g.s.v * 3.6 > 8.95 && g.s.v * 3.6 < 9.2)
+  assert.ok(g.engine.x - start > 26 && 150 - q.s > 26)
+  assert.equal(q.v, -g.s.v)
+  g.brake()
+  q.brake = 1
+  for (let i = 0; i < 360; i++) {
+    g.tick()
+    tick(q)
+  }
+  assert.equal(g.s.v, 0)
+  assert.equal(q.v, 0)
+  assert.equal(g.s.penalty, 0)
+})
+
+test('a trailing movement unlocks at the last axle, with the buffer still over the tips', () => {
+  for (const [kind, axle] of [
+    ['diesel', dieselAxle],
+    ['hopper', wagonAxle],
+  ] as const) {
+    const m = yard(),
+      g = new Shift(m, m.tasks[0])
+    const rear = kind === 'diesel' ? g.engine : g.unit('H4')
+    const toe = m.switches[0].at
+    // A light engine, or the hopper cut running back towards R3.
+    if (kind === 'diesel') {
+      g.s.stock = [rear]
+      g.s.cuts = [[rear.id]]
+    }
+    const shift = toe - axle + 0.002 - rear.x
+    for (const c of g.s.stock) c.x += shift
+    g.road('R3')
+    Object.assign(g.s, { dir: -1, v: -0.6, power: 0, pressure: 0, brake: 0 })
+    assert.match(g.points('P1'), /axles must clear/)
+    g.tick()
+    assert.ok(rear.x + axle < toe && rear.x + 5.8 > toe)
+    const before = g.net.offset(rear, axle, g.s.points)
+    assert.match(g.points('P1'), /Diverging/)
+    assert.deepEqual(g.net.offset(rear, axle, g.s.points), before)
+    assert.ok(!g.net.parked(rear))
+    const here = rear.x
+    g.tick()
+    assert.ok(rear.x < here && g.s.v < 0 && !g.s.penalty)
+  }
+})
+test('a moving cut can restore either path behind it without pulling a wheel off the rail', () => {
+  for (const curved of [true, false]) {
+    const m = yard(),
+      g = new Shift(m, m.tasks[0]),
+      p = m.switches[0]
+    g.s.stock = [g.engine]
+    g.s.cuts = [[g.engine.id]]
+    if (curved) g.points(p.id)
+    const end = (curved ? 0 : p.at) + switchEnd(curved)
+    Object.assign(g.engine, { rail: curved ? p.id : p.from, x: end + dieselAxle - 0.005 })
+    Object.assign(g.s, { v: 0.72, pressure: 0, brake: 0 })
+    assert.match(g.points(p.id), /axles must clear/)
+    g.tick()
+    const lastWheel = g.net.offset(g.engine, -dieselAxle, g.s.points)
+    assert.ok(lastWheel.x > end)
+    const clear = g.net.clearance(g.engine, p.id, 1, g.s.points)
+    assert.ok(clear > 0 && Number.isFinite(clear))
+    assert.match(g.points(p.id), curved ? /Straight/ : /Diverging/)
+    assert.equal(g.net.clearance(g.engine, p.id, 1, g.s.points), clear)
+    assert.deepEqual(g.net.offset(g.engine, -dieselAxle, g.s.points), lastWheel)
+    assert.ok(!g.net.parked(g.engine))
+    assert.equal(g.limit(-1).stop, p.id)
+    assert.equal(g.limit(-1).distance, 0)
+    const here = g.engine.x
+    g.tick()
+    assert.ok(g.engine.x > here)
+    const mark = (curved ? 0 : p.at) + (curved ? yardMark.curved : yardMark.straight)
+    g.engine.x = mark + 5.8 + 1
+    assert.ok(Math.abs(g.limit(-1).distance - 0.8) < 1e-5)
+    if (!curved) assert.ok(g.net.parked(g.engine))
+  }
+})
+test('a fouling wagon blocks the other route even after the lever unlocks', () => {
+  const m = yard(),
+    g = new Shift(m, m.tasks[1])
+  g.road('R3')
+  const wagon = g.unit('B17')
+  wagon.x = 86 + yardMark.straight + 6.2 - 0.1
+  g.s.cuts = [[g.engine.id], [wagon.id]]
+  assert.match(g.points('P1'), /Diverging/)
+  assert.equal(g.limit().stop, 'B17 fouls P1')
+  assert.equal(g.limit().contact, '')
+  assert.ok(!g.net.parked(wagon))
+  wagon.x += 0.2
+  assert.ok(g.net.parked(wagon))
+  assert.equal(g.limit().stop, 'Buffers · B')
+})
+test('a two-ended crossover locks each live end in its own direction', () => {
+  const m = yard()
+  m.tracks[1].start -= 60
+  const g = new Shift(m, m.tasks[0])
+  const p = m.switches[0],
+    toe = m.tracks[1].start + 60
+  Object.assign(g.engine, { rail: 'B', x: toe + dieselAxle - 0.01 })
+  assert.match(g.points(p.id), /clear/)
+  g.engine.x += 0.02
+  assert.match(g.points(p.id), /Diverging/)
+  Object.assign(g.engine, { rail: p.id, x: curveEnd - switchEnd(true) - dieselAxle + 0.01 })
+  assert.match(g.points(p.id), /clear/)
+  g.engine.x -= 0.02
+  assert.match(g.points(p.id), /Straight/)
+})
 test('yard file round trip includes every order, rejects broken references and isolates shifts', () => {
   const m = yard()
   assert.deepEqual(readLayout(output(m)), m)
@@ -215,8 +368,18 @@ test('clearance follows the rear buffer across the curve. A different instructio
   assert.deepEqual(g.s.stock, before)
   g.s.command = { car: 'D07', target: 'clear', id: 'P1' }
   assert.ok(Math.abs(g.guidance().delta - (86 - 14 + curveEnd + 6.6)) < 1e-6)
-  drive(g, 'B17', 'B', 160)
+  drive(g, 'B17', 'P1', 17)
   assert.match(g.points('P1'), /clear/)
+  drive(g, 'B17', 'B', 160)
+  // The B end is a plain continuation. Clear still guides the whole
+  // cut onto B, but the live end can already be set behind the diesel.
+  const left = g.guidance().delta
+  const wheel = g.net.offset(g.engine, -dieselAxle, g.s.points)
+  assert.equal(wheel.rail, 'P1')
+  assert.match(g.points('P1'), /Straight/)
+  assert.deepEqual(g.net.offset(g.engine, -dieselAxle, g.s.points), wheel)
+  assert.equal(g.guidance().delta, left)
+  assert.match(g.points('P1'), /Diverging/)
   drive(g, 'D07', 'B', 152)
   assert.equal(g.guidance().flag, 'stop')
   g.reverse()
@@ -259,7 +422,7 @@ test('driver commands apply gradual brakes and the first closed crossing stops a
   for (let i = 0; i < 620; i++) g.tick()
   assert.ok(g.s.v > 1)
   assert.match(g.split(1), /Stop/)
-  assert.match(g.points('P1'), /Stop/)
+  assert.match(g.points('P1'), /Diverging/)
   g.brake(0.6)
   for (let i = 0; i < 900; i++) g.tick()
   assert.ok(g.stopped)
@@ -346,7 +509,7 @@ test('flag advice distinguishes facing, trailing, reverse and unreachable routes
   g.points('P1')
   const h = g.guidance()
   assert.equal(h.reason, 'Set P1 straight')
-  assert.ok(Math.abs(h.distance - (g.engine.x - 5.8 - 86 - 22.2)) < 0.001)
+  assert.ok(Math.abs(h.distance - (g.engine.x - 5.8 - 86 - yardMark.straight - 0.2)) < 0.001)
   g.s.command.x = 96
   assert.equal(g.guidance().reason, 'Set P1 straight')
   const branch = { ...g.unit('H4'), rail: 'M', x: 245 }

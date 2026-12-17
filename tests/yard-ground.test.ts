@@ -265,7 +265,50 @@ test('both positions, facing, chosen corner and handbrakes survive switching and
   const again = new Shift(g.map, g.task, JSON.stringify(copy.s))
   assert.deepEqual(assignment(again), { id: 'H4', end: 1 })
 })
-test('stopped crew can step down with power selected or during work, never at speed', () => {
+test('only the flagman can board and alight at up to 3 km/h without braking the train', () => {
+  for (const dir of signs) {
+    const { g, feet } = yard('flagman')
+    g.road('R3')
+    Object.assign(g.s, { v: dir * (3.01 / 3.6), dir, brake: 0, pressure: 0, power: 1 })
+    g.s.crew.signal = 'slow'
+    assert.match(feet.dismount(), /3 km\/h/)
+    assert.ok(!feet.walker)
+    g.s.v = (dir * 3) / 3.6
+    assert.match(feet.dismount(), /On foot/)
+    const here = { ...feet.walker }
+    assert.equal(g.s.power, 1)
+    assert.equal(g.s.crew.signal, 'slow')
+    g.s.v = dir * 1.1
+    assert.match(feet.use('board'), /3 km\/h/)
+    g.s.v = dir * 0.32
+    run(g, 30)
+    assert.deepEqual(feet.walker, here)
+    assert.match(feet.use('board'), /Aboard/)
+    assert.equal(g.s.crew.signal, 'slow')
+    assert.equal(g.s.brake, 0)
+    assert.ok(g.s.v * dir > 0)
+    feet.select('driver')
+    assert.match(feet.dismount(), /Stop/)
+  }
+})
+test('E at a clear lever works on the move while a cabinet still requires a stop', () => {
+  const { g, feet } = yard('flagman')
+  feet.dismount()
+  feet.aim('point', 'P1')
+  const at = feet.choices().target!
+  Object.assign(feet.walker!, { x: at.x, z: at.z - 1 })
+  feet.face()
+  Object.assign(g.s, { v: 0.35, brake: 0, pressure: 0 })
+  assert.match(feet.use(), /Diverging/)
+  assert.equal(g.s.v, 0.35)
+  feet.aim('road', 'R3')
+  const box = feet.choices().target!
+  Object.assign(feet.walker!, { x: box.x, z: box.z - 1 })
+  feet.face()
+  assert.match(feet.use(), /Stop/)
+  assert.ok(!g.s.closed.length)
+})
+test('driver steps down with power selected or during work only at rest', () => {
   const { g, feet } = yard()
   g.throttle(2)
   g.s.v = 0.1

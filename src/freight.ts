@@ -3,7 +3,7 @@ import { loadingMarks } from './loading'
 import * as T from 'three'
 import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, label, PI } from './kit'
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
-import { chassis, fitHandbrake, loadingStripe } from './stock'
+import { chassis, fitHandbrake, loadingStripe, type Handwheel } from './stock'
 import { worker } from './worker'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
@@ -122,7 +122,7 @@ function timber(m: Model, x: number, y: number, z: number, logs: boolean) {
 export function timberWagon(id = 'G32') {
   const m = new Model(),
     links: Model[] = [],
-    handwheels: Model[] = []
+    handwheels: Handwheel[] = []
   const wheels = chassis(m, WAGON, false, links)
   loadingStripe(m)
   m.box(0x98562a, 0, 1.338, 0, 2.744, 0.114, 11.22)

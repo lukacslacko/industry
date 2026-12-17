@@ -1,4 +1,4 @@
-import { ENGINE, WAGON, track } from '../track'
+import { ENGINE, WAGON, track, yardMark } from '../track'
 
 // Screen right is world +Z, screen down is -X, as on the order diagram.
 // A link uses the same paired circular arcs as the works lead.
@@ -177,9 +177,9 @@ export function problems(m: Layout, task: Task) {
       if (c !== d && t === d.rail && Math.abs(c.x - d.x) < (c.dir * (d.x - c.x) > 0 && d.dir !== c.dir ? 38 : 22))
         reject(c.sw.id + ' is too close to ' + d.sw.id + '.')
   }
-  const band = (p: Position, r = 0) =>
+  const band = (p: Position, r = 0, ahead = 22) =>
     cuts.some(
-      (c) => c.rail.id === p.rail && !c.stub && (p.x - c.x) * c.dir >= -r - 2 && (p.x - c.x) * c.dir <= r + 22,
+      (c) => c.rail.id === p.rail && !c.stub && (p.x - c.x) * c.dir >= -r - 2 && (p.x - c.x) * c.dir <= r + ahead,
     )
   const crossings = intersections(m)
   for (const r of m.roads) {
@@ -261,7 +261,7 @@ export function problems(m: Layout, task: Task) {
     if (
       c.x - size(c) / 2 < t.start ||
       c.x + size(c) / 2 > t.end ||
-      band(c, size(c) / 2) ||
+      band(c, size(c) / 2, yardMark.straight - 1e-7) ||
       crossings.some((p) => c.rail === p.rail && Math.abs(c.x - p.x) < size(c) / 2 + 4)
     )
       reject('Move ' + c.id + ' clear of track ends, crossings and points.')

@@ -1,7 +1,7 @@
 import { farCoupling } from './sim'
 import { electricPath, serviceWait, passenger } from './service'
 import { inbound } from './track'
-import { type Vehicle, type Corner, signs, footX, stepAlong, stepX, lengthOf, stepY } from './steps'
+import { canStep, type Vehicle, type Corner, signs, footX, stepAlong, stepX, lengthOf, stepY } from './steps'
 import { mainX, leverOffset } from './gauge'
 import * as T from 'three'
 import {
@@ -13,7 +13,7 @@ import {
   atLocalPoints,
   I1,
   I2,
-  clearI2,
+  canThrowLocal,
   grainJob,
   electricPickup,
   SILO,
@@ -74,7 +74,7 @@ export function work(s: Sim): Work | null {
   if (electricMove(s)) return handover(s)
   const gate = gateTask(s)
   if (gate) return gate
-  if (s.phase === 'line' || (s.phase === 'clearI2' && clearI2(s))) return 'points'
+  if (canThrowLocal(s)) return 'points'
   if (s.phase === 'pump' && atPump(s)) return s.handbrake ? 'split' : 'secure'
   if (releaseRoad(s)) return 'reopen'
   if (s.phase === 'fetch' && atMate(s)) return s.paired ? 'releaseTail' : 'join'
@@ -160,7 +160,7 @@ export class Player {
     this.fov = 67
   }
   nearestStep(s: Sim, radius = 1.06) {
-    if (!stopped(s) || this.busy || !this.isFlagman) return
+    if (!canStep(s.v) || this.busy || !this.isFlagman) return
     let nearest: Corner | undefined
     for (const vehicle of ['engine', 'wagon', 'tank', 'electric'] as Vehicle[]) {
       if (!this[vehicle]?.visible) continue
@@ -551,6 +551,11 @@ export class Player {
     let fov = this.fov
     if (this.busy) {
       const b = this.path[0]
+      if (this.isFlagman && s.signalling) {
+        // The target keeps moving during a boarding animation.
+        b.end.copy(this.stepEye())
+        this.pos.copy(this.stepPoint())
+      }
       this.stage += dt
       const t = ease(Math.min(1, this.stage / b.time))
       c.position.lerpVectors(this.from, b.end, t)

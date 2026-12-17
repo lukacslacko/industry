@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { child, Model, v, label, board, steel, steelLight, yellow, iron, ivory, black, glass, PI } from './kit'
-import { chassis, fitHandbrake, loadingStripe } from './stock'
+import { chassis, fitHandbrake, loadingStripe, type Handwheel } from './stock'
 import { Sim, WAGON, grainState, hatchOffset, SILO, track, BAY_LOAD, HATCH_TOLERANCE } from './sim'
 import { loadingMarks } from './loading'
 import { tree, shrubs } from './landscape'
@@ -14,7 +14,7 @@ const blue = 0x087ea4,
 export function grainHopper(id = 'H43') {
   const m = new Model(),
     links: Model[] = [],
-    handwheels: Model[] = []
+    handwheels: Handwheel[] = []
   const wheels = chassis(m, WAGON, false, links)
   m.box(blue, 0, 2.86, 0, 2.77, 1.67, 9.83)
   m.box(navy, 0, 2.074, 0, 2.9, 0.14, 9.94)

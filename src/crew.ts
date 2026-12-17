@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { mainX } from './gauge'
 import { footpath } from './footpath'
 import { Player, work, eye } from './player'
-import { type Corner, sameCorner } from './steps'
+import { canStep, type Corner, sameCorner } from './steps'
 import {
   stopped,
   electricPickup,
@@ -216,7 +216,7 @@ export class Crew {
   private canLand(s: Sim) {
     const f = this.person
     return (
-      stopped(s) &&
+      canStep(s.v) &&
       !f.busy &&
       (!electricMove(s) || !!handover(s) || f.stepCar === f.engine) &&
       f.walkable(f.stepPoint(f.corner, true), s)
@@ -226,7 +226,8 @@ export class Crew {
     this.init(s)
     if (!s.signalling || this.deployed || !this.canLand(s)) return false
     const f = this.person
-    s.signalling = s.flagControl = false
+    s.signalling = false
+    if (!s.v) s.flagControl = false
     this.deployed = this.manual = true
     this.chosen = false
     this.climb = 0
@@ -246,8 +247,10 @@ export class Crew {
     this.watch(s, 1)
     f.ascendStep(this.facing)
     s.signalling = true
-    s.flagControl = false
-    s.flag = 'stop'
+    if (!s.v) {
+      s.flagControl = false
+      s.flag = 'stop'
+    }
     return true
   }
   changeSide(s: Sim) {

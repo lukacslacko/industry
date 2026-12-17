@@ -18,6 +18,10 @@ The first limit is **R3**. To work it on foot, press **T** to take the flagman, 
 
 On foot, face a fitting and press **E**. Check the action below the view. To mark a handwheel, click its wagon. Click **↔** between wagons to mark the joint, or a route control to mark a lever, gate or cabinet. Use **Q** to face the mark. Each group you leave behind needs a handbrake set before you uncouple it. After coupling, release the brakes on the moving part by hand.
 
+Look beside the yellow handwheel on either side. Red **ON** means applied, green **OFF** means released. The plan marks applied brakes with a red **P**. Use **E** or **G** at a clear corner step to board or step down as flagman at up to 3 km/h. The driver uses a ladder at rest.
+
+You can throw points while rolling once the last axle clears the blades and check rails. The white weight swings towards the branch for diverging. Both ends of a linked crossover must be clear. Leave parked wagons beyond the white–black–white bar between the tracks. Their buffers can still foul the other route after the lever unlocks.
+
 **V** follows the flagman without switching roles. Scroll to zoom and press **V** to return. If you send H4 to G with P2 straight, the distance shown after protecting R3 is to a stop short of P2, measured from the leading buffers. Brake when the flag rises. Once P2 is set towards M, the distance is to the spout. **H** lists the keys.
 
 **Spotting a hopper from the ground.** Leave the driver aboard. As flagman, stand at the marks opposite the silos, on the upper side of M on the plan. Press **U** if the driver needs to change windows. When the display reads **In sight**, use **1** to approach, **2** to creep and **3** or **Space** to stop. If the driver loses sight, the train brakes. Restore sight and give another signal to move.

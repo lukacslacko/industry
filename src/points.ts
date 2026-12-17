@@ -31,6 +31,8 @@ export type Turnout = typeof grainPoint | (typeof turnouts)[number] | typeof loc
 // cuts the straight rail at a common point measured in two arc lengths.
 const frogZ = Math.sqrt(4 * radius * gauge)
 export const frog = (curved: boolean) => (curved ? radius * Math.asin(frogZ / (radius + gauge)) : frogZ)
+export const guardLength = 4
+export const switchEnd = (curved: boolean) => frog(curved) + guardLength / 2
 export function alignment(s: Sim, t: Turnout) {
   if (t.name === 'I2')
     return grainJob(s) && s.phase === 'throw' ? clamp(s.timer / 1.6, 0, 1) : Number(grainLined(s))

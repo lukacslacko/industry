@@ -1,4 +1,5 @@
 import { inbound } from './track'
+import { canStep, stepWarning } from './steps'
 import { Raycaster, Vector2 } from 'three'
 import { Crew, wagonWork, flagName } from './crew'
 import rules from '../design/rules.md?raw'
@@ -495,7 +496,7 @@ export function orders() {
         if (crew.stepDown(s)) {
           keys.clear()
           save()
-        } else note(!stopped(s) ? 'Stop and set the brake first.' : 'Move the step clear of the obstruction.')
+        } else note(!canStep(s.v) ? stepWarning : 'Move the step clear of the obstruction.')
         return
       }
       if (!p.seated || p.busy || (code !== 'KeyX' && code !== 'KeyR')) return
@@ -520,7 +521,7 @@ export function orders() {
         if (crew.board(s)) {
           keys.clear()
           save()
-        } else note('Stand beside a step on a stopped vehicle.')
+        } else note(!canStep(s.v) ? stepWarning : 'Stand beside a clear corner step.')
         return
       }
       if (code !== 'KeyE') return
@@ -553,7 +554,7 @@ export function orders() {
       !['KeyE', 'KeyG', 'KeyF', 'KeyA', 'KeyD', 'KeyZ', 'LeftWindow', 'RightWindow'].includes(code)
     )
       return
-    if (s.phase === 'transfer' || s.phase === 'filling' || s.phase === 'throw') return
+    if (s.phase === 'transfer' || s.phase === 'filling' || (s.phase === 'throw' && !s.v)) return
     switch (code) {
       case 'KeyP':
         if (!park(s)) note(stopped(s) ? 'Check diesel and air pressure.' : 'Brake to a stop first.')
@@ -846,7 +847,7 @@ export function orders() {
         (electricMove(s) && !handover(s)) ||
         (crew.deployed && !nearStep)
     el('step').hidden =
-      done || !operator || person.busy || crew.changingSide || !stopped(s) || (!nearStep && !s.signalling)
+      done || !operator || person.busy || crew.changingSide || !canStep(s.v) || (!nearStep && !s.signalling)
     fill(el('step'), s.signalling ? 'G · Step down' : 'G · Board step')
     fill(el('swap'), operator ? 'T · Driver' : 'T · Flagman')
     const aspect = el('aspect')

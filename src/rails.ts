@@ -1,4 +1,4 @@
-import { longLink, shortLink, throats, radius } from './track'
+import { clearanceMark, longLink, shortLink, throats, radius } from './track'
 import { serviceWait } from './service'
 import { mainX, outerX, platformX, leverAlong, leverOffset, stepSide } from './gauge'
 import * as T from 'three'
@@ -34,6 +34,7 @@ import {
   frogStart,
   frogEnd,
   frog,
+  guardLength,
   blade,
   alignment,
   throwDistance,
@@ -156,7 +157,7 @@ function crossing(m: Model, t: Turnout) {
     const point = (d: number, x: number) => track(start + d, curved && t.route, side * x)
     // Check rail opposite the nose, with flared ends.
     for (let j = -5; j < 5; j++) {
-      const guard = (i: number) => point(i * 0.4, -gauge + 0.131 + (Math.abs(i) === 5 ? 0.106 : 0))
+      const guard = (i: number) => point((i * guardLength) / 10, -gauge + 0.131 + (Math.abs(i) === 5 ? 0.106 : 0))
       railSegment(m, guard(j), guard(j + 1), 0.064)
     }
   }
@@ -179,6 +180,16 @@ function switchGear(
 ) {
   const base = child(scene)
   crossing(base, t)
+  const mark = clearanceMark(t.route)
+  const bar = child(scene, mark.x, 0, mark.z)
+  bar.name = 'Fouling bar'
+  bar.rotation.y = mark.yaw
+  // Low concrete marker. The centre is black and both ends are white
+  // right around the casting so it reads on approach from either side.
+  bar.box(0x736d63, 0, -0.216, 0, 1.53, 0.21, 0.34)
+  bar.box(0x181b20, 0, -0.052, 0, 0.68, 0.145, 0.225)
+  for (const a of [-1, 1]) bar.box(0xfffdf5, 0.52 * a, -0.052, 0, 0.36, 0.145, 0.225)
+  bar.finish()
   // Put both crossover boxes on the outside of the two roads. The
   // second half is a rotated instance, so its outside is on the right.
   const x = far
@@ -248,9 +259,11 @@ function switchGear(
     // Tie the handle side to the same stretcher as the indicator and blades.
     rods.box(black, leverOffset / 2, -0.068, 0, leverOffset, 0.05, 0.094)
     rods.box(iron, 0.52, -0.065, -0.05, 0.115, 0.05, 0.93)
-    stand.cyl(yellow, 0, 0.507, 0, 0.042, 1.081)
-    stand.cyl(black, 0, 1.06, 0, 0.059, 0.293)
-    stand.cyl(red, 0, 0.311, 0, 0.162, 0.16, 'z')
+    stand.cyl(yellow, 0, 0.536, 0, 0.042, 1.09)
+    stand.cyl(black, 0, 0.713, 0, 0.057, 0.23)
+    stand.cyl(black, 0, 1.026, 0, 0.224, 0.168, 'z', 20)
+    stand.cyl(0xfffdf5, 0, 1.026, 0, 0.185, 0.186, 'z', 20)
+    stand.cyl(iron, 0, 1.026, 0, 0.04, 0.204, 'z', 6)
     stand.name = lever + ' lever'
     stand.finish()
   }
@@ -267,7 +280,9 @@ function switchGear(
     const progress = typeof s === 'number' ? s : set ? set(s) : alignment(s, t)
     if (progress === previous) return
     previous = progress
-    if (stand) stand.rotation.z = t.side * (progress - 0.5) * 1.74
+    // The top follows the selected road. Below the pivot the rod and
+    // blade tips travel the opposite way, including on mirrored links.
+    if (stand) stand.rotation.z = t.side * (0.5 - progress) * 1.74
     endBars.rotation.z = sideBars.rotation.x = (t.side * PI * progress) / 2
     rods.position.x = t.side * throwDistance * (0.5 - progress)
     let index = 0
@@ -459,6 +474,31 @@ function overhead(m: Model) {
     }
   }
 }
+// Both yards measure track length up to the face of the buffers.
+export function bufferStop(parent: Model, x: number, at: number, dir: number) {
+  const m = child(parent, x, 0, at)
+  m.name = 'Buffer stop'
+  m.scale.z = dir
+  // The concrete footing carries both legs and the rear thrust braces.
+  m.box(0x887f73, 0, -0.212, 0.84, 2.64, 0.254, 2.05)
+  m.box(0xc8beaa, 0, -0.089, 0.84, 2.54, 0.078, 2.01)
+  const z = 0.375
+  for (const d of [-1, 1]) {
+    const a = d * gauge
+    railSegment(m, { x: a, z: -0.006 }, { x: a, z })
+    for (const foot of [z, z + 1.18]) {
+      m.box(iron, a, -0.03, foot, 0.436, 0.072, 0.364)
+      for (const side of [-1, 1]) m.cyl(steel, a + side * 0.158, 0.014, foot, 0.039, 0.018, 'y', 6)
+    }
+    m.box(black, a, 0.3, z, 0.15, 1.33, 0.15)
+    m.line(iron, v(a, 0.805, z), v(a, 0.066, z + 1.18), 0.151, 0.142)
+    m.box(black, a, 0.038, z + 0.6, 0.182, 0.112, 1.41)
+    m.cyl(black, a, 0.891, z - 0.23, 0.24, 0.29, 'z')
+    m.box(ivory, a, 0.784, z - 0.122, 0.548, 0.418, 0.027)
+  }
+  m.box(red, 0, 0.784, z, 2.622, 0.419, 0.218)
+  m.finish()
+}
 export function railways(scene: T.Scene) {
   const points = stationRoads(scene)
   lineOfWay(scene, 0, 0, I1, turnouts[0])
@@ -485,18 +525,8 @@ export function railways(scene: T.Scene) {
       m.box(black, x - sign * 0.082, 0.001, roadZ, 0.064, 0.006, 8.62)
     }
   overhead(m)
-  for (const end of [track(190, false), track(STORAGE_END), track(PUMP + 15, 'oil'), track(GRAIN_END, 'grain')]) {
-    const { x, z } = end
-    for (const sign of [-1, 1]) {
-      m.box(black, x + sign * 0.73, 0.301, z, 0.151, 1.33, 0.15)
-      const foot = x + sign * 0.73
-      m.line(iron, v(foot, 0.805, z), v(foot, 0.066, z + 1.18), 0.151, 0.142)
-      m.box(black, foot, 0.038, z + 0.6, 0.182, 0.112, 1.41)
-      m.cyl(black, x + sign * 0.73, 0.891, z - 0.23, 0.24, 0.29, 'z')
-      m.box(ivory, x + sign * 0.77, 0.784, z - 0.122, 0.548, 0.418, 0.027)
-    }
-    m.box(red, x, 0.784, z, 2.622, 0.419, 0.218)
-  }
+  for (const end of [track(190, false), track(STORAGE_END), track(PUMP + 15, 'oil'), track(GRAIN_END, 'grain')])
+    bufferStop(m, end.x, end.z, 1)
   m.finish()
 
   const box = child(scene, -stepSide(0.36), 0, -43)

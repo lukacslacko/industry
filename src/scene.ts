@@ -87,7 +87,6 @@ export function build(canvas: HTMLCanvasElement) {
     if (freight(s)) {
       place(flat.m, s.tail, tailRoute(s), 3.75)
       roll(flat, s.tail, tailRoute(s))
-      flat.handwheels.forEach((w) => (w.rotation.x = s.tailBrake ? 0 : 7.78))
       flat.link.position.x = s.paired ? 0.14 : 0
     }
     if (electric.m.visible) {
@@ -116,8 +115,10 @@ export function build(canvas: HTMLCanvasElement) {
     parked.link.position.x = s.joined ? 0.14 : 0
     tailHose.visible = s.joined || s.paired
     active.link.position.x = s.coupled || (freightLinked(s) && !farCoupling(s)) ? 0.14 : 0
-    parked.handwheels.forEach((w) => (w.rotation.x = 0))
-    active.handwheels.forEach((w) => (w.rotation.x = step(w.rotation.x, s.handbrake ? 0 : 7.78, 14)))
+    loco.handwheels.forEach((set) => set(s.parked, dt))
+    flat.handwheels.forEach((set) => set(s.tailBrake, dt))
+    parked.handwheels.forEach((set) => set(true, dt))
+    active.handwheels.forEach((set) => set(s.handbrake, dt))
     car.door.position.z = -3.13 * s.door
     loco.lights(s.battery)
     controls.update(s)

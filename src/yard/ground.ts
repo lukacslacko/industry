@@ -2,7 +2,7 @@ import { beside, cabSight } from '../sight'
 export { beside } from '../sight'
 import { clamp, stepZ } from '../track'
 import { leverAlong, leverOffset } from '../gauge'
-import { dieselBrakeZ, footX, signs, stepAlong, stepX, wagonBrakeZ } from '../steps'
+import { canStep, stepWarning, dieselBrakeZ, footX, signs, stepAlong, stepX, wagonBrakeZ } from '../steps'
 import { footprint, size, world, type Position, type Side, type Unit } from './layout'
 import type { Shift } from './shift'
 import type { Flag } from '../sim'
@@ -189,17 +189,24 @@ export class Ground {
   returnTo(): Aim {
     return this.driver ? { kind: 'cab', id: this.g.engine.id } : { kind: 'step', id: assignment(this.g).id }
   }
+  private canUseStep(id: string) {
+    return !this.g.train.includes(id) || canStep(this.g.s.v)
+  }
+  get canDismount() {
+    return this.driver ? !this.g.s.v : this.canUseStep(assignment(this.g).id)
+  }
   dismount(side: Side = -1, walking?: Point) {
     const g = this.g,
       s = g.s
-    if (s.v) return 'Stop before climbing down.'
+    if (!this.canDismount) return this.driver ? 'Stop before climbing down.' : stepWarning
     if (this.walker) return ''
-    g.brake()
     const { id, end } = assignment(g)
     const u = this.driver ? g.engine : g.unit(id)
     const p = bodyPose(g, u)
     const x = footX * (this.driver ? side : s.side)
     const at = (!this.driver && walking) || beside(p, x, this.driver ? stepZ : end * stepAlong(size(u)))
+    if (!this.driver && this.obstacles()(at)) return 'Move the step clear of the obstruction.'
+    if (!s.v) g.brake()
     const guidance = g.guidance(),
       [obstacle, key] = guidance.ahead.stop.split(' ')
     const held = g.held(g.train)
@@ -225,8 +232,7 @@ export class Ground {
     }
   }
   walk(dt: number, forward: number, right: number, fast = false) {
-    const w = this.walker,
-      g = this.g
+    const w = this.walker
     this.moving = false
     if (!w || !(forward || right)) return
     const v = (fast ? 5.6 : 2.85) * dt
@@ -235,19 +241,7 @@ export class Ground {
     const step = v / (steps * Math.hypot(forward, right))
     const dx = (right * Math.cos(w.yaw) - forward * Math.sin(w.yaw)) * step
     const dz = (-right * Math.sin(w.yaw) - forward * Math.cos(w.yaw)) * step
-    const bodies = g.s.stock.map((u) => ({ p: bodyPose(g, u), len: size(u) }))
-    const gates = (g.map.gates ?? []).filter((p) => !g.s.openGates.includes(p.id)).map((a) => world(g.map, a))
-    const l = this.limits
-    const blocked = (p: Point) =>
-      p.x < l.left ||
-      p.x > l.right ||
-      p.z < l.low ||
-      p.z > l.high ||
-      // Allow walking back out if a saved position overlaps a new post.
-      this.posts.some((a) => distance(a, p) < a.radius && distance(a, p) <= distance(a, w)) ||
-      bodies.some((a) => inside(p, a.p, a.len)) ||
-      this.lots.some((l) => Math.abs(p.x + l.y) < l.h / 2 + 0.24 && Math.abs(p.z - l.x) < l.w / 2 + 0.24) ||
-      gates.some((a) => Math.abs(p.x - a.x) < 3.55 && Math.abs(p.z - a.z) < 0.34)
+    const blocked = this.obstacles(w)
     const { x, z } = w
     for (let i = 0; i < steps; i++) {
       if (!blocked({ x: w.x + dx, z: w.z + dz })) {
@@ -257,6 +251,22 @@ export class Ground {
       else if (!blocked({ x: w.x, z: w.z + dz })) w.z += dz
     }
     this.moving = distance({ x, z }, w) > 0.001
+  }
+  private obstacles(w?: Point) {
+    const g = this.g
+    const bodies = g.s.stock.map((u) => ({ p: bodyPose(g, u), len: size(u) }))
+    const gates = (g.map.gates ?? []).filter((p) => !g.s.openGates.includes(p.id)).map((a) => world(g.map, a))
+    const l = this.limits
+    return (p: Point) =>
+      p.x < l.left ||
+      p.x > l.right ||
+      p.z < l.low ||
+      p.z > l.high ||
+      // Allow walking back out if a saved position overlaps a new post.
+      this.posts.some((a) => distance(a, p) < a.radius && (!w || distance(a, p) <= distance(a, w))) ||
+      bodies.some((a) => inside(p, a.p, a.len)) ||
+      this.lots.some((l) => Math.abs(p.x + l.y) < l.h / 2 + 0.24 && Math.abs(p.z - l.x) < l.w / 2 + 0.24) ||
+      gates.some((a) => Math.abs(p.x - a.x) < 3.55 && Math.abs(p.z - a.z) < 0.34)
   }
   private places(): Place[] {
     const g = this.g,
@@ -353,9 +363,10 @@ export class Ground {
     if (!w) return ''
     const p = this.choices()[key]
     if (!p) return 'Move closer to the equipment or a step.'
-    if (g.s.v) return 'Stop the train first.'
+    if (p.kind === 'step' && !this.canUseStep(p.id)) return stepWarning
+    if (g.s.v && p.kind !== 'point' && p.kind !== 'step') return 'Stop the train first.'
     if (p.kind === 'cab' || p.kind === 'step') {
-      g.brake()
+      if (!g.s.v) g.brake()
       if (p.kind === 'step') {
         this.crew.perch = { id: p.id, end: p.end! }
         g.s.side = p.side!
@@ -364,7 +375,7 @@ export class Ground {
       this.moving = false
       return this.role + ' · Aboard ' + p.id
     }
-    if (g.free) return g.free
+    if (p.kind !== 'point' && g.free) return g.free
     const { kind, id } = p
     // Leave the marker in place on a refused action.
     const changed = () => {

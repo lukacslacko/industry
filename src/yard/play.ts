@@ -341,7 +341,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
               : ''
       fill(
         'actions',
-        who + toggle + (!s.v ? btn('use', 'E · Climb down') : '') + '<span class="stretch"></span>' + quick,
+        who +
+          toggle +
+          (ground.canDismount ? btn('use', 'E · Climb down') : '') +
+          '<span class="stretch"></span>' +
+          quick,
       )
     }
   }
@@ -565,9 +569,10 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   }
   function interact(key: 'primary' | 'board') {
     const before = s.cuts.length
+    const walking = !!ground.walker
     const flag = s.crew.active === 'flagman'
     const result = ground.walker ? ground.use(key) : yard.dismount()
-    if (!s.v) {
+    if (!s.v || walking !== !!ground.walker) {
       if (!ground.walker) heldKeys.clear()
       const view = flag ? 2 : 1
       if (yard.watching || yard.mode !== view) camera(view)

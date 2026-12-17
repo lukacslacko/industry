@@ -14,6 +14,7 @@ export const mainX = 2 * betweenTracks
 // The two through roads straddle the passenger island.
 export const outerX = 2 * mainX
 export const platformX = outerX + 10.4
-// The inboard end of the handle sweeps across the rails.
-export const leverOffset = stepSide(1.04, 0.15)
+// Leave space for the inboard sweep of the weight and the end throw of
+// a wagon on the bend at I2, even at the fully straight setting.
+export const leverOffset = stepSide(1.11, 0.35)
 export const leverAlong = 1.05

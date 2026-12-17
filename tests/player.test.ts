@@ -357,7 +357,7 @@ test('crew change preserves the driver, accepts manual joint and delegates secur
   assert.deepEqual(p.pos, pos)
 })
 
-test('switching roles on the step retains the camera at B17 until a stopped dismount', () => {
+test('switching roles on the step retains the camera at B17 until slow enough to dismount', () => {
   const s: Sim = {
     ...initial('collection'),
     phase: 'assemble',
@@ -369,17 +369,19 @@ test('switching roles on the step retains the camera at B17 until a stopped dism
   const { p, advance, camera } = crew(s)
   const team = new Crew(p)
   s.signalling = true
-  s.v = 0.25
+  s.v = 0.85
   advance(1)
   const seated = camera.position.clone()
   assert.ok(!team.stepDown(s))
-  s.v = 0
+  s.v = 0.25
   assert.ok(team.stepDown(s) && p.busy)
   assert.ok(!p.operate(s))
   advance(9)
   assert.ok(camera.position.y < seated.y && camera.position.y > p.pos.y)
   advance(60)
   assert.ok(p.near('join', s))
+  assert.ok(!p.operate(s))
+  s.v = 0
   assert.ok(p.operate(s) && s.joined)
 })
 
@@ -1168,7 +1170,7 @@ test('after the last delivery the signaller boards the long hood and guides the 
   assert.equal(f.p.pos.z, pos.z - 3)
 })
 
-test('both crew can work I1, but neither can throw I2 under H43 or with too little brake', () => {
+test('both crew can work I1 and throw I2 as H43 rolls clear on its last axle', () => {
   const s: Sim = { ...initial('oil'), phase: 'line', s: 94, car: 106, coupled: true, handbrake: false }
   const f = crew(s),
     team = new Crew(f.p, s)
@@ -1184,8 +1186,8 @@ test('both crew can work I1, but neither can throw I2 under H43 or with too litt
       ...initial('grain'),
       phase: 'clearI2',
       dir: -1,
-      s: I2 - 18,
-      car: I2 - 18 + LINK,
+      s: I2 - LINK - 3.74,
+      car: I2 - 3.74,
       coupled: true,
       handbrake: false,
     }
@@ -1193,12 +1195,15 @@ test('both crew can work I1, but neither can throw I2 under H43 or with too litt
     person.isFlagman = role
     person.pos.copy(person.destination('points', q))
     assert.ok(!person.operate(q))
-    q.s -= 10
-    q.car -= 10
-    q.brake = 0.25
-    assert.ok(!person.operate(q))
-    q.brake = 0.8
+    q.s -= 0.02
+    q.car -= 0.02
+    q.brake = q.pressure = 0
+    q.v = -0.5
+    assert.ok(q.car + WAGON / 2 > I2)
     assert.ok(person.operate(q))
+    for (let frame = 0; frame < 100; frame++) tick(q)
+    assert.equal(q.phase, 'hatch')
+    assert.ok(q.v < -0.4 && q.car < I2 - 4.5 && !q.penalty)
   }
 })
 test('sending a flag works on a pull and T keeps the driver’s last power and brake settings', () => {

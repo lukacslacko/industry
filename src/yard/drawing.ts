@@ -1,4 +1,4 @@
-import { curveEnd } from '../track'
+import { curveEnd, yardMark } from '../track'
 import {
   project,
   footprint,
@@ -119,6 +119,9 @@ export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
     paint[u.kind] +
     '" stroke="#172f34" stroke-width=".36"/>' +
     cargo +
+    (shift?.s.handbrakes.includes(u.id)
+      ? '<g transform="translate(-4.2 -1.9)"><title>Handbrake on</title><circle r="2.16" fill="#b72817" stroke="white" stroke-width=".34"/><text y=".34em" fill="white" font-size="3.3">P</text></g>'
+      : '') +
     tag(u.id, 0, 5.65, selected ? '#a83d1f' : '#28464a', 5.1) +
     '</g>'
   )
@@ -199,6 +202,9 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     for (const n of [a, b])
       if (!n.stub) {
         const side = n.rail.y < (n === a ? b : a).rail.y ? -1 : 1
+        const x = n.x + n.dir * yardMark.straight
+        const y = n.rail.y + side * yardMark.x
+        top += `<g transform="translate(${x} ${y}) rotate(${(side * n.dir * yardMark.yaw * 180) / Math.PI})"><title>Clearance · ${p.id}</title><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>`
         top += group(
           p.id,
           '<circle cx="' +

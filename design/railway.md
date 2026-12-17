@@ -20,14 +20,14 @@ The station sheet says **what the customer needs**. A radio request says **which
 
 Use track centre lines with measured length, gradient and curvature. Store connected paths at each turnout, fouling limits, occupancy sections, authority limits, signals, crossing extents and siding stops. Draw the rails and switch blades from that same geometry. A road crossing is a shared space with a separate road queue.
 
-Each vehicle retains its identity, end orientation, mass, wheel locations, overhang, brake equipment and cargo. Track a path history under the cut. Reversing changes the leading end. Splitting preserves each wheel position and leaves the appropriate sections occupied. A switch stays locked until the final vehicle and its clearance envelope have passed.
+Each vehicle retains its identity, end orientation, mass, wheel locations, overhang, brake equipment and cargo. Track a path history under the cut. Reversing changes the leading end. Splitting preserves each wheel position and leaves the appropriate sections occupied. In the game, a switch stays locked while a wheelbase overlaps the section from blade tips through check rails. For a linked crossover check both ends. The separate white–black–white bar lies where the two 2.80 m gauge offsets meet. Use the complete vehicle including buffers to determine fouling and parking clearance.
 
 | State | Simulation requirement |
 | --- | --- |
 | Diesel | Power, direction, drag, grade, adhesion and independent brake affect movement. Read speed and pressure from the simulation. Check loaded and empty stopping curves. |
 | Coupling | Buffers can touch without a mechanical connection. Screw links transmit tension. Preserve slack and compression on a reversal. |
 | Air | Each hose and end cock has a state. Derive the connected pipe, pressure response and available braking per vehicle. Keep a separate brake-test record tied to the formation. |
-| Handbrake | A fitted wheel or lever changes an individual wagon’s securement and resistance. Preserve it across a split, pickup and save. |
+| Handbrake | A fitted wheel or lever changes an individual wagon’s securement and resistance. Preserve it across a split, pickup and save. Show ON or OFF on both sides and mark applied brakes on the live plan. |
 | People | Require immobilisation for work in the coupling space and clearance before movement. Model guidance when visibility from the cab is obstructed. |
 | Interlocking | Track requested, proved, locked, occupied, releasing and cancelled routes. Include incompatible routes and conditional entry to standing stock. A failed check must explain what is pending. |
 | Indications | Model the selected main and shunting aspects, boards, local indicators and hand signals by approach and direction. Represent speed changes with the correct start and release conditions. |
@@ -52,7 +52,7 @@ For every simulated rule, record the source, edition, clause, applicable movemen
 | --- | --- |
 | A through train reserves a conflicting route | Radio reports a hold. The driver can request again after release. |
 | A shunt approaches a wagon for coupling | The correct restricted move can reach the intended occupied track. An unrelated conflicting move remains blocked. |
-| The locomotive clears I1 while B17 still straddles it | The local lever cannot change the rails. The reason identifies B17. |
+| The locomotive clears I1 while B17’s wheelbase still straddles it | The local lever cannot change the rails. The reason identifies B17. |
 | The screw is joined with the air pipe disconnected | Traction can transmit through the mechanical link. Brake availability and any required checks still reflect the missing connection. |
 | The front clears the crossing but the rear stops on it | Road traffic stays held. Reversing keeps the crossing occupied. |
 | A requested move exceeds its authority or speed | Record location, relevant indication, current speed and cause. Provide a recovery path without granting a delivery. |

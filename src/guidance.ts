@@ -629,7 +629,7 @@ export const help =
     ['Send flagman to the current task', 'K'],
     ['Driver sends rider across at rest', 'U'],
     ['Flagman changes driver window', 'U'],
-    ['Board nearest corner step / step down', 'G'],
+    ['Flagman · step on or off up to 3 km/h', 'G'],
     ['Flag approach / slow / stop', '1 / 2 / 3'],
     ['From a step · approach / slow / stop', 'W / S / Space'],
     ['Look at driver / buffers on the step', 'F'],

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, InstancedMesh, Matrix4, Mesh, Object3D, Scene, PerspectiveCamera, Group } from 'three'
 import { gauge } from '../src/gauge'
+import { clearanceMark, track, J3 } from '../src/track'
 import {
   initial,
   Route,
@@ -66,6 +67,31 @@ function solids(group: Object3D, visit: (b: Box3) => void) {
 function describe(b: Box3) {
   return [...b.min.toArray(), ...b.max.toArray()].map((x) => x.toFixed(2)).join(' ')
 }
+test('both handbrake indicators follow the applied state during wheel rotation', () => {
+  for (const vehicle of [engine(), boxcar(), grainHopper(), tanker(), timberWagon()]) {
+    for (const on of [false, true, false]) {
+      vehicle.handwheels.forEach((set) => set(on, 0.01))
+      const visible = (name: string) =>
+        vehicle.m.getObjectsByProperty('name', 'Handbrake ' + name).filter((o) => o.visible)
+      const faces = visible(on ? 'ON' : 'OFF')
+      assert.equal(faces.length, 2)
+      assert.ok(faces[0].position.x * faces[1].position.x < 0)
+      assert.equal(visible(on ? 'OFF' : 'ON').length, 0)
+    }
+  }
+})
+test('fouling bars sit on both gauge boundaries, square to the mean direction', () => {
+  for (const branch of [true, 'grainCurve', 'three'] as const) {
+    const b = clearanceMark(branch)
+    const start = branch === 'three' ? J3 : 0
+    const p = track(start + b.curved, branch)
+    assert.ok(Math.abs(Math.abs(b.x) - gauge.step) < 1e-6)
+    assert.ok(Math.abs(Math.hypot(p.x - b.x, p.z - b.z) - gauge.step) < 1e-6)
+    assert.ok(Math.abs((p.x - b.x) * Math.sin(p.yaw) + (p.z - b.z) * Math.cos(p.yaw)) < 1e-6)
+    assert.equal(b.yaw * 2, p.yaw)
+    assert.equal(b.straight, b.z - start)
+  }
+})
 test('both sides of each hopper show the current fill directly below the matching lid', () => {
   const hopper = grainHopper()
   for (const i of [0, 1]) {
@@ -176,6 +202,7 @@ test('I1 and I2 handles move transversely with no fore-and-aft travel', () => {
       top = tip(0.8),
       to = tip(1.6)
     assert.ok(Math.abs(from.x - to.x) > 1.5 && top.y > from.y && top.y > to.y)
+    assert.equal(Math.sign(to.x - from.x), id === 'I1' ? -1 : 1)
     assert.ok(Math.abs(from.z - to.z) < 0.001 && Math.abs(from.z - top.z) < 0.001)
   }
 })
@@ -293,6 +320,17 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
   update()
   scene.updateMatrixWorld(true)
   const posts = (name: string) => scene.getObjectsByProperty('name', name)
+  assert.equal(posts('Fouling bar').length, 2)
+  const stops = posts('Buffer stop')
+  assert.equal(stops.length, 4)
+  for (const stop of stops) {
+    const rear = stop.localToWorld(new Vector3(0, -0.18, 1.555))
+    let supported = false
+    solids(stop, (b) => {
+      if (b.containsPoint(rear)) supported = true
+    })
+    assert.ok(supported)
+  }
   const colour = (p: Object3D, name: string) => {
     const lens = p.getObjectByName(name)
     assert.ok(lens instanceof Mesh)
@@ -333,6 +371,8 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
       g.s.elapsed += 0.6
       update()
       assert.ok(angle * lever.rotation.z < 0)
+      const weight = lever.localToWorld(new Vector3(0, 1.026, 0))
+      assert.equal(Math.sign(weight.x - pivot.x), device.id === 'P1' ? 1 : -1)
     }
   }
   g.road('R3')

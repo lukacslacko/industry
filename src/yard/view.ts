@@ -2,14 +2,14 @@ import * as T from 'three'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
 import { lighting } from '../landscape'
-import { engine, boxcar, tanker, fitHandbrake } from '../stock'
+import { engine, boxcar, tanker } from '../stock'
 import { timberWagon } from '../freight'
 import { grainHopper } from '../grain'
 import { hatchOffset } from '../sim'
 import { worker } from '../worker'
-import { dieselBrakeZ, signs, stepAlong, stepX } from '../steps'
+import { stepAlong, stepX } from '../steps'
 import { clamp } from '../track'
-import { child, v, PI, type Model } from '../kit'
+import { child, v, PI } from '../kit'
 import { world, size, get, type Unit } from './layout'
 import { scenery } from './scenery'
 import { makeWaypoint } from '../waypoint'
@@ -27,9 +27,6 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const decor = scenery(scene, g)
   const loco = engine(g.engine.id),
     controls = desk(loco.m)
-  const parkingWheels: Model[] = []
-  for (const side of signs) fitHandbrake(loco.m, side, parkingWheels, dieselBrakeZ)
-  loco.m.finish()
   const driver = child(loco.m)
   const figure = worker(driver, 0, -0.84, 0, false)
   const drawWorker = signaller(scene),
@@ -47,7 +44,6 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     // Lift only one screw per joint, from the negative-Z end towards the
     // preceding vehicle. The diesel's usual link is on its opposite end.
     const link = u.kind === 'diesel' ? m.getObjectByName('Hood coupling')! : obj.link
-    const wheels = 'handwheels' in obj ? obj.handwheels : parkingWheels
     let first = true
     return (dt: number) => {
       const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
@@ -67,7 +63,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         part.rotation.x = first ? goal : x + clamp(goal - x, -dt * rate, dt * rate)
       }
       turn(link, cut.indexOf(u.id) > 0 ? PI / 2 : 0, 5)
-      for (const wheel of wheels) turn(wheel, s.handbrakes.includes(u.id) ? 0 : 7.78, 10)
+      for (const set of obj.handwheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
       first = false
       const service = s.service?.car === u.id ? s.service : null
       const motion = service ? Math.min(1, service.time, transferTime - service.time) : 0

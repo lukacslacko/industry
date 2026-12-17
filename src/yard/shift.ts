@@ -1,4 +1,4 @@
-import { clamp, STEP } from '../track'
+import { clamp, STEP, effort, rollingResistance } from '../track'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
 import { crewInPath, driverSight, driverWindow, type CrewState } from './ground'
 import { Network } from './network'
@@ -150,12 +150,11 @@ export class Shift {
     return this.net.limit(s.stock, this.train, s.points, s.closed, dir, s.openGates)
   }
   points(id: string) {
-    if (this.free) return this.free
     if (this.net.links.includes(id)) return id + ' joins two track ends. No switch to throw.'
     const s = this.s,
       p = get(this.map.switches, id)
     const locked = this.net.occupied(p, s.stock)
-    if (locked) return locked.id + ' must clear ' + id + '.'
+    if (locked) return locked.id + ' axles must clear ' + id + '.'
     s.points = s.points.includes(id) ? s.points.filter((a) => a !== id) : [...s.points, id]
     return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
   }
@@ -515,8 +514,8 @@ export class Shift {
     }
     if (!s.v && !s.power) return
     const v = Math.abs(s.v)
-    const traction = s.power === 1 ? 0.165 / (1 + v * 2.1) : (0.31 * Math.max(s.power - 1, 0)) / (1 + 0.36 * n)
-    const drag = 0.049 + 0.009 * v + 0.008 * v * v + (s.pressure * 1.65) / (1 + 0.28 * n)
+    const traction = effort(s.power, v) / (s.power === 1 ? 1 : 1 + 0.36 * n)
+    const drag = rollingResistance(v) + (s.pressure * 1.65) / (1 + 0.28 * n)
     const speed = Math.max(0, v + (traction - drag) * STEP)
     const limit = this.limit()
     const d = Math.min(speed * STEP, limit.distance)

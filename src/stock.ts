@@ -1,4 +1,5 @@
-import { stepAlong, signs, grabX, grabZ, wagonBrakeZ } from './steps'
+import { stepAlong, signs, grabX, grabZ, wagonBrakeZ, dieselBrakeZ } from './steps'
+import { dieselAxle, wagonAxle } from './track'
 import * as T from 'three'
 import {
   Model,
@@ -63,8 +64,8 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
   const centers = engine
     ? length > ENGINE
       ? [-5.18, -2.97, 2.97, 5.18]
-      : [-3.8, -2.05, 2.05, 3.8]
-    : [-3.75, 3.75]
+      : [-dieselAxle, -2.05, 2.05, dieselAxle]
+    : [-wagonAxle, wagonAxle]
   for (const z of centers) {
     const axle = child(m, 0, 0.46, z)
     axle.cyl(iron, 0, 0, 0, 0.098, 2.2, 'x')
@@ -146,11 +147,13 @@ function lampUnit(m: Model, x: number, y: number, z: number, a: number) {
 
 export function engine(id = 'D  07') {
   const links: Model[] = []
+  const handwheels: Handwheel[] = []
   const m = new Model(),
     wheels = chassis(m, ENGINE, true, links)
   m.box(0x49474a, 0, 1.38, 0, 2.94, 0.17, 10.36)
   m.box(steel, 0, 1.48, 0, 2.92, 0.042, 10.32)
   for (const a of [-1, 1]) {
+    fitHandbrake(m, a, handwheels, dieselBrakeZ)
     m.box(frame, a * 1.13, 0.65, 0, 0.5, 0.76, 2.17)
     m.box(0x555154, a * 1.385, 0.65, 0, 0.035, 0.616, 1.98)
     for (const z of [-0.84, 0.84]) m.box(iron, a * 1.404, 0.65, z, 0.035, 0.725, 0.063)
@@ -303,6 +306,7 @@ export function engine(id = 'D  07') {
   hose.finish()
   return {
     m: m.finish(),
+    handwheels,
     wheels,
     link: links[0],
     hose,
@@ -342,14 +346,38 @@ export function crate(m: Model, x: number, y: number, z: number) {
   }
   for (const side of [-1, 0, 1]) m.box(0x91512d, x + side * 0.429, y + 0.048, z, 0.112, 0.096, 1)
 }
-export function fitHandbrake(m: Model, a: number, handwheels: Model[], z = wagonBrakeZ) {
+export type Handwheel = (applied: boolean, dt?: number) => void
+export function fitHandbrake(m: Model, a: number, handwheels: Handwheel[], z = wagonBrakeZ) {
   const handwheel = child(m, a * 1.55, 1.043, z)
   handwheel.torus(yellow, 0, 0, 0, 0.225, 0.025, 'x')
   for (let i = 0; i < 3; i++) handwheel.box(yellow, 0, 0, 0, 0.035, 0.45, 0.021, (i * PI) / 3)
   handwheel.cyl(steel, 0, 0, 0, 0.04, 0.064, 'x')
   handwheel.cyl(black, a * 0.044, 0.192, 0, 0.022, 0.098, 'x')
   m.cyl(iron, a * 1.433, 1.043, z, 0.061, 0.202, 'x')
-  handwheels.push(handwheel.finish())
+  handwheel.finish()
+  // Keep the indicator on the frame, independent of the spinning wheel.
+  // The text changes immediately even as the last turn is still animating.
+  const at = z - Math.sign(z) * 0.625
+  m.box(iron, a * 1.42, 1.047, at, 0.24, 0.332, 0.581)
+  m.box(steelLight, a * 1.541, 1.047, at, 0.028, 0.304, 0.544)
+  const plate = (name: string, color: string) => {
+    const face = label(m, name, a * 1.565, 1.047, at, 0.5, 0.26, (a * PI) / 2, color, '#ffffff')
+    face.name = 'Handbrake ' + name
+    face.material.transparent = false
+    face.material.depthWrite = true
+    face.material.polygonOffset = false
+    return face
+  }
+  const on = plate('ON', '#ce2818'),
+    off = plate('OFF', '#007052')
+  const set: Handwheel = (applied, dt = 1) => {
+    on.visible = applied
+    off.visible = !applied
+    const delta = (applied ? 0 : 7.78) - handwheel.rotation.x
+    handwheel.rotation.x += T.MathUtils.clamp(delta, -14 * dt, 14 * dt)
+  }
+  set(true)
+  handwheels.push(set)
 }
 function runningSteps(m: Model, length: number) {
   for (const side of signs)
@@ -379,7 +407,7 @@ export function loadingStripe(m: Model, z = 0) {
 }
 export function boxcar(id = 'B17') {
   const links: Model[] = [],
-    handwheels: Model[] = []
+    handwheels: Handwheel[] = []
   const m = new Model(),
     wheels = chassis(m, WAGON, false, links)
   loadingStripe(m)
@@ -431,7 +459,7 @@ export function tanker(id = 'T21') {
   const m = new Model()
   const links: Model[] = []
   const wheels = chassis(m, WAGON, false, links),
-    handwheels: Model[] = []
+    handwheels: Handwheel[] = []
   loadingStripe(m)
   m.cyl(0xffdea6, 0, 2.635, 0, 1.316, 8.562, 'z', 16)
   for (const a of [-1, 1]) {

@@ -49,6 +49,7 @@ const flag = section('Flagman · on foot or riding', [
   ['X', 'Reverse at a stop'],
   ['U', 'Send driver to other window'],
   ['W S', 'On step only · approach or slow'],
+  ['E G', 'Step on or off at up to 3 km/h'],
   ['R', 'Load or unload when aligned'],
 ])
 const foot = section('On foot', [
@@ -87,7 +88,9 @@ const work = section(
     ['Use E', 'Face the wheel or joint. Check the action below the view.'],
     ['Uncouple', 'Brake the wagons staying behind, then work the joint.'],
     ['Couple', 'Touch at up to 3 km/h. Couple, then release the handbrake.'],
-    ['Points', 'Vertical bar for straight. Horizontal bar for diverging.'],
+    ['Handbrake', 'Red ON or green OFF beside the wheel. Red P on plan when applied.'],
+    ['Points', 'Vertical for straight. Horizontal for diverging. Throw once the last axle clears.'],
+    ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
     ['Crossing', 'Hold the road at the cabinet. Check the lower green light.'],
   ],
   false,

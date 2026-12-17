@@ -24,25 +24,13 @@ import { signs } from '../steps'
 import { gauge } from '../points'
 import { HATCH_TOLERANCE } from '../sim'
 import { loadingMarks } from '../loading'
-import { yardJunction, yardStraight } from '../rails'
+import { bufferStop, yardJunction, yardStraight } from '../rails'
 import { curveEnd } from '../track'
 import { sites, world, ends, footprint, type Site } from './layout'
 import { bounds } from './drawing'
 import { crossingPlaces, equipment } from './ground'
 import { tolerance, transferTime, type Shift } from './shift'
 
-function stop(m: Model, x: number, z: number, dir: number) {
-  z += dir * 0.38
-  for (const d of [-1, 1]) {
-    const a = x + d * 0.73
-    m.box(black, a, 0.3, z, 0.15, 1.33, 0.15)
-    m.line(iron, v(a, 0.805, z), v(a, 0.066, z + dir * 1.18), 0.151, 0.142)
-    m.box(black, a, 0.038, z + dir * 0.6, 0.182, 0.112, 1.41)
-    m.cyl(black, a, 0.891, z - dir * 0.23, 0.24, 0.29, 'z')
-    m.box(ivory, a, 0.784, z - dir * 0.122, 0.548, 0.418, 0.027)
-  }
-  m.box(red, x, 0.784, z, 2.622, 0.419, 0.218)
-}
 function pole(m: Model, id: string, x: number, z: number, color = '#fff1d1', fg = '#172f34') {
   m.box(iron, x, 0.86, z, 0.076, 2.08, 0.076)
   const sign = child(m, x, 2.06, z)
@@ -325,7 +313,7 @@ export function scenery(scene: T.Scene, g: Shift) {
     for (const d of [-1, 1]) {
       const at = d === 1 ? t.end : t.start
       if (nodes.some((c) => c.stub && c.x === at)) continue
-      stop(ground, -t.y, at, d)
+      bufferStop(ground, -t.y, at, d)
       pole(ground, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
     }
   }

@@ -6,6 +6,9 @@ export type Vehicle = 'engine' | 'wagon' | 'tank' | 'electric'
 export type Sign = -1 | 1
 export type Corner = { vehicle: Vehicle; side: Sign; end: Sign }
 export const signs = [-1, 1] as const
+export const stepSpeed = 3 // km/h, game limit for the flagman's corner steps
+export const canStep = (v: number) => Math.abs(v) * 3.6 <= stepSpeed
+export const stepWarning = 'Slow to ' + stepSpeed + ' km/h or less to use the step.'
 export const lengthOf = (vehicle: Vehicle) =>
   vehicle === 'engine' ? ENGINE : vehicle === 'electric' ? ELECTRIC : WAGON
 export const stepAlong = (length: number) => length / 2 - 0.995

@@ -33,6 +33,9 @@ import {
   TOLERANCE,
   MILL_TOLERANCE,
   STEP,
+  rollingResistance,
+  effort,
+  wagonAxle,
   ROAD_CLEAR,
   ASSEMBLY,
   clamp,
@@ -177,6 +180,11 @@ export const grainJob = (s: Sim) => s.job === 'grain'
 export const electricPickup = (s: Sim) => outbound(s) || grainJob(s)
 export const grainLined = (s: Sim) => grainJob(s) && (s.phase === 'hatch' || s.phase === 'filling' || s.bays === 2)
 export const clearI2 = (s: Sim) => ends(s).high <= I2 - 4
+// The flagman still calls a comfortable whole-wagon stop. The local
+// lever can be worked earlier while pulling away past the facing tips.
+export const canThrowLocal = (s: Sim) =>
+  (s.phase === 'clearI2' && s.car + wagonAxle < I2 && s.v <= 0) ||
+  (s.phase === 'line' && oilJob(s) && !s.heldRoad && s.car + wagonAxle < I1)
 export const HATCH_OFFSET = 2.75,
   HATCH_TOLERANCE = 0.55,
   BAY_LOAD = 16,
@@ -461,7 +469,13 @@ export function setBrake(s: Sim, value = 1) {
 }
 
 export function groundAction(s: Sim, atWheel = false) {
-  if (!stopped(s) || s.gateMotion || s.overrun) return false
+  if (s.gateMotion || s.overrun) return false
+  if (canThrowLocal(s)) {
+    s.phase = 'throw'
+    s.timer = 0
+    return true
+  }
+  if (!stopped(s)) return false
   const task = gateTask(s, atWheel)
   const exchangeTask = handover(s)
   if (exchangeTask) {
@@ -477,12 +491,6 @@ export function groundAction(s: Sim, atWheel = false) {
     s.gateMotion = task === 'openShed' || task === 'openWorks' ? 1 : -1
   } else if (releaseRoad(s)) {
     s.heldRoad = false
-    s.timer = 0
-  } else if (
-    (s.phase === 'clearI2' && clearI2(s)) ||
-    (s.phase === 'line' && oilJob(s) && !s.heldRoad && s.car + WAGON / 2 < I1)
-  ) {
-    s.phase = 'throw'
     s.timer = 0
   } else if (s.phase === 'approach' && contact(s)) {
     if (!s.coupled) s.coupled = true
@@ -742,6 +750,7 @@ function bounds(s: Sim) {
     case 'stow':
       return [neck, stationRoad]
     case 'clearI2':
+    case 'throw':
     case 'hatch':
     case 'mill':
       return [inside, millEnd]
@@ -880,9 +889,10 @@ export function tick(s: Sim) {
   const speed = Math.abs(s.v)
   // Notch one is a low-speed gear. Higher notches add tractive effort
   // against rolling and quadratic resistance, independent of route and HUD.
-  const effort = s.power === 1 ? 0.165 / (1 + speed * 2.1) : 0.31 * (s.power - 1)
-  const traction = canMove(s) && s.power ? effort * (s.power === 1 ? 1 : loaded ? 0.53 : s.coupled ? 0.71 : 1) : 0
-  const drag = 0.049 + 0.009 * speed + 0.008 * speed * speed + s.pressure * brakeForce(s)
+  const traction = canMove(s)
+    ? effort(s.power, speed) * (s.power === 1 ? 1 : loaded ? 0.53 : s.coupled ? 0.71 : 1)
+    : 0
+  const drag = rollingResistance(speed) + s.pressure * brakeForce(s)
   const next = Math.max(0, speed + (traction - drag) * STEP)
   s.v = next === 0 ? 0 : next * s.dir
   const [lo, hi] = bounds(s)
