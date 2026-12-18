@@ -1,5 +1,6 @@
 import { flags, flagCode, flagLabel } from '../flags'
 import rules from '../../design/rules.md?raw'
+import { illustrateSlips } from '../slipGuide'
 import { esc } from './drawing'
 import { dialog } from './ui'
 
@@ -147,6 +148,7 @@ export function shiftHelp(showRules: boolean, walking: boolean, solo = false) {
       panels +
       '</div>'
   const panel = dialog(showRules ? 'Yard rulebook' : 'Open shift controls', text)
+  if (showRules) illustrateSlips(panel)
   const other = document.createElement('button')
   other.textContent = showRules ? 'Controls · H' : 'Yard rulebook · L'
   panel.querySelector('footer')!.prepend(other)

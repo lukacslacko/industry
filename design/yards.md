@@ -29,7 +29,7 @@ For passenger service, place the train on its own and attach platforms to the st
 
 Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Set **P1** to diverge onto X1. Leave **P2**, **P3** and **P4** straight. Reverse across T2 to the fixed bend into T3. Stop at B1, couple and release its brake by hand. Pull both vehicles clear onto A. Leave **P1** set, throw **P2** and reverse onto T1. Brake the wagon and uncouple.
 
-At T2, **P3** connects the left arm of T2 to X1 toward A. **P4** connects the right arm of T2 to X1 toward T3. Leave both straight to cross on either track. Each lever works its own pair of blade sets. Use **E** at the stand or the corresponding control under **Route** while aboard.
+At T2, **P3** connects the left arm of T2 to X1 toward A. **P4** connects the right arm of T2 to X1 toward T3. Leave both straight to cross on either track. Each lever works its own pair of blade sets. Use **E** at the stand or the corresponding control under **Route** while aboard. See [all four settings on page 23 of the illustrated rulebook](../docs/yard-rulebook.pdf#page=23) or [read the route descriptions](rules.md#operating-a-double-slip).
 
 To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
 

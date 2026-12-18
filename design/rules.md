@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 19 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 20 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -134,11 +134,25 @@ Use Track from an existing end to extend it. Choose Switch, direction and side, 
 
 Choose Slip and click the first track at the switch toe. A new row is 9 m across and 45 m along. Select the diagonal and choose Add row at either end. Through keeps both ends of a row. At a through crossing, click the arm with Slip or use + beside it in the diagonal’s settings. One curve makes a single slip, two make a double slip. Removing both leaves a plain diamond.
 
-Each numbered lever sets one curve. Press E at its stand or use Route while aboard. Leave both levers straight to cross a diamond without changing tracks. For a curve, set the lever for the indicated arm. Watch the blades, weight and lantern move together. The axles must clear that junction before you change it. Park beyond the white–black–white bar to clear the other track.
-
-In Ladder yard, throw P1 for X1. Leave P2, P3 and P4 straight. Reverse across T2 and around the fixed bend to B1 on T3. Couple and release B1’s brake. Pull clear onto A, leave P1 set and throw P2. Reverse onto T1, set B1’s brake and uncouple.
-
 Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. Place engines in separate consists or run a passenger set alone. Touching buffers start coupled. Choose Start load when placing a wagon. In Tasks, select it to change its load, work or destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
+
+## Operating a double slip
+
+In Ladder yard, track T2 crosses the diagonal X1. There are two straight routes and two curves. Each lever controls one curve. In Route, P3 (←) serves the left end of T2 and P4 (→) the right, whichever way you travel.
+
+Press E at the stand or use Route while aboard. Read the lanterns looking along T2. A vertical white bar means Straight and a horizontal bar means Curve. Wait for the blades to settle. Each highlighted path works both ways. Red bars mark blocked approaches.
+
+P3 Straight · P4 Straight. Stay on T2 or follow X1 across T2 between A and T3. You cannot change tracks.
+
+P3 Curve · P4 Straight. Only the left end of T2 connects to X1 toward A. Trains from T3 or the right end of T2 must stop short.
+
+P3 Straight · P4 Curve. Only the right end of T2 connects to X1 toward T3. Trains from A or the left end of T2 must stop short.
+
+P3 Curve · P4 Curve. Both curves are open. From A you take P3 to the left end of T2. From T3 you take P4 to the right end. Neither straight route is open.
+
+For B1 on T3, throw P1 for X1. Leave P2, P3 and P4 straight. Reverse across T2 and around the fixed bend to B1. Couple and release B1’s brake. Pull clear onto A, leave P1 set and throw P2. Reverse onto T1, set B1’s brake and uncouple.
+
+The last axle must clear the junction before you change either lever. Park beyond the white–black–white bar to clear the other track.
 
 ## Stations and main signals
 

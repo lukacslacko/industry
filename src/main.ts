@@ -4,6 +4,7 @@ import { Raycaster, Vector2 } from 'three'
 import { flagLabel, flagButtons, flagKey, flagFor } from './flags'
 import { Crew, wagonWork } from './crew'
 import rules from '../design/rules.md?raw'
+import { illustrateSlips } from './slipGuide'
 import { build } from './scene'
 import {
   oilJob,
@@ -328,6 +329,7 @@ export function orders() {
         item.append(line.replace(/^## /, ''))
         content.append(item)
       }
+      illustrateSlips(content)
     } else if (list) {
       content.innerHTML = ''
       const editor = document.createElement('button')

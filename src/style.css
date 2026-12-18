@@ -196,6 +196,10 @@ nav button.jobs{width:auto;padding:0 11px;color:var(--gold);font-size:14px;font-
 #panel.rules #content a{display:inline-block;color:#105e4d;font-weight:700;text-underline-offset:3px;padding:4px 0}
 #panel.rules #content p:first-of-type{font-size:13px;color:#4a5554}
 #panel.rules #content p:has(.swatch){display:flex;align-items:center;gap:10px}
+.slipExample{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:12px 0 0;border-top:1px solid #c2cec6;font-size:14px;line-height:1.4}
+.slipExample svg{flex:1 1 210px;min-width:0;max-width:275px;height:auto;background:#e8eddd;border-radius:4px}
+.slipExample span{flex:1 1 204px}
+.slipExample strong{display:block;color:#105e4d;margin-bottom:3px}
 .swatch{display:block;flex:none;width:24px;height:24px;border-radius:5px;background:#183336}
 .swatch.red{background:radial-gradient(circle,#ff3626 30%,#173032 33%)}
 .swatch.rail{background:linear-gradient(90deg,#173032 42%,#fff7de 42% 58%,#173032 58%)}

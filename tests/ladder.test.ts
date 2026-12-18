@@ -18,7 +18,7 @@ import {
 } from '../src/yard/layout'
 import { tangent } from '../src/yard/layout'
 import { beside } from '../src/sight'
-import { addSlip, extendDiagonal, connectionType, laySlip, layLadder } from '../src/yard/ladder'
+import { addSlip, extendDiagonal, connectionType, laySlip, layLadder, slipLabel } from '../src/yard/ladder'
 import { Shift } from '../src/yard/shift'
 import { follow, Network } from '../src/yard/network'
 import { equipment, Ground } from '../src/yard/ground'
@@ -261,6 +261,46 @@ test('unmodified previous valley template keeps progress and gains its two wired
   draft.name = 'Modified valley'
   assert.deepEqual(restoreDraft(output(draft), example('sajo'), storage, sample), draft)
 })
+test('the four rulebook settings match all approaches to the T2 / X1 double slip', () => {
+  const m = example()
+  const net = new Network(m)
+  const j = net.junctions.find((q) => q.h.id === 'T2')!
+  assert.deepEqual(
+    j.arms.map((a) => [a.id, slipLabel(m, a)]),
+    [
+      ['P3', '← T2 / X1'],
+      ['P4', '→ T2 / X1'],
+    ],
+  )
+  const settings = readFileSync('design/rules.md', 'utf8').match(
+    /^P3 (Straight|Curve) · P4 (Straight|Curve)(?=\.)/gm,
+  )
+  assert.deepEqual(settings, [
+    'P3 Straight · P4 Straight',
+    'P3 Curve · P4 Straight',
+    'P3 Straight · P4 Curve',
+    'P3 Curve · P4 Curve',
+  ])
+  // Approaches in plan order: T2 from left, T2 from right, X1 from T3, X1 from A.
+  const exits = [
+    ['T2', 'T2', 'X1', 'X1'],
+    ['X1', 'stop', 'stop', 'T2'],
+    ['stop', 'X1', 'T2', 'stop'],
+    ['X1', 'X1', 'T2', 'T2'],
+  ]
+  for (const [index, setting] of settings.entries()) {
+    const points = j.arms.filter((a) => setting.includes(a.id + ' Curve')).map((a) => a.id)
+    const actual = [j.h, j.d].flatMap((rail) => {
+      const { mid } = j.zones.find((z) => z.rail === rail)!
+      return ([1, -1] as const).map((dir) => {
+        const path = net.trace({ rail: rail.id, x: mid - dir * 18 }, dir, points)
+        return path.distance < 36 ? 'stop' : follow(path, 36).rail
+      })
+    })
+    assert.deepEqual(actual, exits[index], setting)
+  }
+})
+
 test('removing each connection separately leaves a single slip, then a plain diamond', () => {
   const m = example()
   for (const count of [2, 1, 0]) {
