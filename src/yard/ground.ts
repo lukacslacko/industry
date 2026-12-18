@@ -1,4 +1,4 @@
-import { routeStand } from './ladder'
+import { leverSite, slipLabel } from './ladder'
 import { beside, cabSight } from '../sight'
 export { beside } from '../sight'
 import { clamp, stepZ } from '../track'
@@ -154,22 +154,21 @@ export function crossingPlaces(g: Shift, c: Position, side: Side) {
 export function equipment(g: Shift) {
   const list: Place[] = []
   for (const node of g.net.nodes) {
-    if (node.ladder) {
+    if (node.junction) {
       if (node.dir === 1) {
-        const sw = get(g.map.switches, node.id),
-          at = routeStand(g.map, sw)
-        list.push({
-          kind: 'point',
-          id: node.id,
-          ...beside(world(g.map, at), at.offset, 0),
-          label:
-            node.id +
-            ' · ' +
-            sw.from +
-            ' ↔ ' +
-            sw.to +
-            (g.s.points.includes(node.id) ? ' · Reset' : ' · Set route'),
-        })
+        const p = get(g.map.switches, node.id),
+          a = leverSite(g.map, p, node.junction)
+        if (a)
+          list.push({
+            kind: 'point',
+            id: p.id,
+            ...beside(a, a.offset * a.flip, leverAlong * a.dir),
+            label:
+              p.id +
+              ' · ' +
+              slipLabel(g.map, p) +
+              (g.s.points.includes(p.id) ? ' · Set straight' : ' · Set diverging'),
+          })
       }
       continue
     }

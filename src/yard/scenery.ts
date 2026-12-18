@@ -1,5 +1,4 @@
-import { slipTrack } from './slips'
-import { ladders } from './ladder'
+import { slipTrack, animatePoints } from './slips'
 import * as T from 'three'
 import {
   board,
@@ -31,7 +30,7 @@ import { HATCH_TOLERANCE } from '../sim'
 import { loadingMarks } from '../loading'
 import { shedModel } from '../shed'
 import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
-import { turnoutShape } from './layout'
+import { incline, diagonal, turnoutShape } from './layout'
 import {
   get,
   plan,
@@ -309,6 +308,13 @@ export function scenery(scene: T.Scene, g: Shift) {
     !m.terrain?.some((a) => a.kind === 'river' && riverDistance(a, x, y) < 8 + margin) &&
     !reserved.some((f) => Math.abs(f.x - x) < f.w / 2 + margin && Math.abs(f.y - y) < f.h / 2 + margin)
   const trackBoxes = m.tracks.map(railBox)
+  for (const d of m.diagonals ?? [])
+    for (let x = d.start; x <= d.end; x += 3) {
+      const p = plan(d, x)
+      const b = { ...p, w: 4, h: 4 }
+      reserved.push(b)
+      trackBoxes.push(b)
+    }
   // Follow the arcs when planting the verge. A rectangular exclusion
   // would leave a large empty field on both sides of a quarter turn.
   const bends = (m.curves ?? []).map((c) => geometry(m, c))
@@ -408,9 +414,9 @@ export function scenery(scene: T.Scene, g: Shift) {
       set(open)
     })
   }
-  const cuts = ladders(m).flatMap((routes) => slipTrack(scene, g, routes, updates))
+  const cuts = g.net.junctions.flatMap((j) => slipTrack(scene, g, j, updates))
   for (const p of m.switches) {
-    if (p.ladder) continue
+    if (incline(m, p)) continue
     const shape = turnoutShape(m, p)
     const nodes = g.net.nodes.filter((k) => k.id === p.id)
     if (shape.middle > 0.001)
@@ -428,32 +434,26 @@ export function scenery(scene: T.Scene, g: Shift) {
       const other = nodes.find((k) => k !== q)!
       base.scale.set(Math.sign(other.rail.y - q.rail.y), 1, q.dir)
       const toggle = yardJunction(base, shape.arc, q.stub, p.id)
-      if (toggle) {
-        let throwAt = +g.s.points.includes(p.id)
-        let last = g.s.elapsed
-        updates.push(() => {
-          const travel = (g.s.elapsed - last) / 0.55
-          const delta = +g.s.points.includes(p.id) - throwAt
-          throwAt += Math.max(-travel, Math.min(travel, delta))
-          toggle(throwAt)
-          last = g.s.elapsed
-        })
-      }
+      if (toggle) animatePoints(g, p.id, toggle, updates)
       base.finish()
     }
   }
-  for (const t of m.tracks) {
+  for (const t of g.net.rails) {
     const group = child(scene)
     group.rotation.y = -angle(t)
+    if (diagonal(t)) {
+      const o = plan(t, 0, 0)
+      group.position.set(-o.y, 0, o.x)
+    }
     const nodes = g.net.nodes.filter((q) => q.rail === t)
     let x = t.start
     const spans = nodes
-      .filter((q) => !q.stub && !q.ladder)
+      .filter((q) => !q.stub && !q.junction)
       .map((n) => ({ start: n.x - (n.dir === 1 ? 0 : 17), end: n.x + (n.dir === 1 ? 17 : 0) }))
       .concat(cuts.filter((c) => c.id === t.id))
     for (const n of spans.sort((a, b) => a.start - b.start)) {
       yardStraight(group, -t.y, x, n.start)
-      x = n.end
+      x = Math.max(x, n.end)
     }
     yardStraight(group, -t.y, x, t.end)
     for (const d of [-1, 1]) {

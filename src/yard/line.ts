@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { child, v, black, iron, ivory, steel, green, label, rand, PI, type Model } from '../kit'
 import { tree, shrubs } from '../landscape'
-import { ladders, spine } from './ladder'
-import { turnoutShape, wired, boundary, get, lineBox, world, joins, ends, type Road } from './layout'
+import { runningRails, wired, boundary, get, lineBox, world, joins, ends, type Road } from './layout'
 import type { Shift } from './shift'
 
 export function riverDistance(a: Road, x: number, y: number) {
@@ -148,36 +147,8 @@ export function lineEquipment(scene: T.Scene, g: Shift, space: (x: number, y: nu
       prev = p
     }
   }
-  for (const t of m.tracks) if (t.wired && t.end > t.start) run(t.id, t.start, t.end)
-  for (const c of joins(m))
-    if (!('ladder' in c && c.ladder) && (wired(m, c.id) || c.line)) run(c.id, 0, ends(m, c)[0].length, !!c.line)
-  // Shared tangent spans take only one wire, even if several routes use them.
-  for (const group of ladders(m)) {
-    const base = spine(m, group),
-      shape = turnoutShape(m, base)
-    const start = ends(m, base)[0].x
-    const built = new Set<string>(),
-      spans: number[][] = []
-    for (const p of group) {
-      if (!wired(m, p.id)) continue
-      const [a, b] = ends(m, p)
-      for (const q of [a, b]) {
-        const key = q.rail.id + ':' + q.dir
-        if (built.has(key)) continue
-        built.add(key)
-        const s = q.dir === 1 ? 0 : q.length - shape.arc
-        run(p.id, s, s + shape.arc)
-      }
-      const d = (a.x - start) / Math.cos(shape.theta)
-      spans.push([d + shape.arc, d + a.length - shape.arc])
-    }
-    let last = 0
-    for (const [a, b] of spans.sort((a, b) => a[0] - b[0])) {
-      const lo = Math.max(a, last)
-      if (b > lo + 0.001) run(base.id, lo, b)
-      last = Math.max(last, b)
-    }
-  }
+  for (const t of runningRails(m)) if (t.wired && t.end > t.start) run(t.id, t.start, t.end)
+  for (const c of joins(m)) if (wired(m, c.id) || c.line) run(c.id, 0, ends(m, c)[0].length, !!c.line)
   roots.finish()
   return () => signals.forEach((update) => update())
 }

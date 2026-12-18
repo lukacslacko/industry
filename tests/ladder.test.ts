@@ -16,7 +16,9 @@ import {
   get,
   type Side,
 } from '../src/yard/layout'
-import { layLadder } from '../src/yard/ladder'
+import { tangent } from '../src/yard/layout'
+import { beside } from '../src/sight'
+import { addSlip, extendDiagonal, connectionType, laySlip, layLadder } from '../src/yard/ladder'
 import { Shift } from '../src/yard/shift'
 import { follow, Network } from '../src/yard/network'
 import { equipment, Ground } from '../src/yard/ground'
@@ -65,7 +67,9 @@ test('diesel and V43 have separate consists, brakes, crews and directions on han
   g.handbrake('V43')
   g.reverse()
   g.points('P4')
-  assert.match(g.limit().stop, /Wire ends/)
+  assert.match(g.limit().stop, /Wire ends · P5/)
+  m.diagonals![0].wired = false
+  assert.match(g.limit().stop, /Wire ends · P4/)
   g.handbrake('V43')
   assert.equal(g.takeOver('D07'), '')
   assert.equal(g.s.dir, -1)
@@ -85,10 +89,10 @@ test('station rails default to bare, interstation lines to wired, with overrides
   assert.ok(problems(m, m.tasks[0]).some((e) => e.includes(g.engine.id) || e.includes('Electrify')))
   const a = example()
   assert.equal(wired(a, 'T1'), false)
-  assert.equal(wired(a, 'P2'), true)
-  assert.equal(wired(a, 'P1'), false)
-  a.switches[0].wired = true
-  assert.equal(wired(readLayout(output(a)), 'P1'), true)
+  assert.equal(wired(a, 'P1'), true)
+  assert.equal(wired(a, 'P2'), false)
+  a.switches[1].wired = true
+  assert.equal(wired(readLayout(output(a)), 'P2'), true)
 })
 test('two quarter circles make a continuous 180° return with no straight at the joint', () => {
   for (const dir of [-1, 1] as Side[])
@@ -127,52 +131,65 @@ test('the 9 m branch preserves turnout radius, tangent and both endpoint positio
     assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1e-6 && a.yaw === b.yaw)
   }
 })
-test('each slip pair runs both ways without intervening S bends, including mirrored and rotated ladders', () => {
+test('single connections share a tangent and meet each rail exactly after rotation and reflection', () => {
   for (const dir of [-1, 1] as Side[])
-    for (const side of [-1, 1] as Side[]) {
-      const m = blank()
-      m.tracks.push({ id: 'A', start: -230, end: 230, y: 0, heading: side > 0 ? 1 : 0 })
-      layLadder(m, m.tracks[0], 0, dir, side, ['out', 'in', 'through', 'out'], 90)
-      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'A', x: dir * -80, loaded: false })
-      assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
-      const net = new Network(m)
-      assert.equal(m.switches.length, 6)
-      for (const p of m.switches) {
-        for (const q of ends(m, p)) {
-          const start = { ...m.tasks[0].stock[0], rail: q.rail.id, x: q.x - q.dir * 32 }
-          const dest = ends(m, p).find((a) => a.dir !== q.dir)!
-          const target = { rail: dest.rail.id, x: dest.x + q.dir * 32 }
-          const choice = net.nextChange(start, target, q.dir, [])
-          assert.equal(choice?.id, p.id)
-          assert.equal(net.nextChange(start, target, q.dir, [p.id]), undefined)
-          const route = net.trace(start, q.dir, [p.id])
-          const result = follow(route, 64 + q.length)
-          assert.equal(result.rail, target.rail)
-          assert.ok(Math.abs(result.x - target.x) < 1e-6)
-          const shape = turnoutShape(m, p)
-          for (let d = shape.arc; d < shape.length - shape.arc; d += 2)
-            assert.ok(Math.abs(Math.abs(shape.at(d).yaw) - Math.atan(1 / 3)) < 1e-6)
+    for (const side of [-1, 1] as Side[])
+      for (const heading of [0, 1, 2, 3]) {
+        const m = blank()
+        m.tracks.push({ id: 'A', start: -230, end: 230, y: 0, heading })
+        layLadder(m, m.tracks[0], 0, dir, side, ['out', 'in', 'through', 'out'], 90)
+        m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'A', x: -dir * 80, loaded: false })
+        const map = readLayout(output(m))
+        assert.deepEqual(problems(map, map.tasks[0]), [])
+        const net = new Network(map)
+        assert.equal(net.rails.length, 6)
+        assert.equal(net.links.length, 1)
+        for (const p of map.switches) {
+          const nodes = ends(map, p)
+          for (const n of nodes) {
+            const road = world(map, { rail: n.rail.id, x: n.x })
+            const curve = world(map, { rail: p.id, x: n.dir === 1 ? 0 : n.length })
+            for (const delta of [-0.752, 0.752]) {
+              const a = beside(road, delta, 0),
+                b = beside(curve, delta, 0)
+              assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1e-8 && Math.abs(road.yaw - curve.yaw) < 1e-9)
+            }
+            const start = { rail: n.rail.id, x: n.x - n.dir * 9 }
+            const exit = nodes.find((q) => q !== n)!
+            const target = { rail: exit.rail.id, x: exit.x + n.dir * 9 }
+            const path = net.trace(start, n.dir, [...net.links, p.id])
+            const end = follow(path, 18 + n.length)
+            assert.equal(end.rail, target.rail, p.id + ' from ' + n.rail.id)
+            assert.ok(Math.abs(end.x - target.x) < 1e-7)
+          }
         }
       }
-    }
 })
-test('one selected path, shared interlocking, real driving through a diamond to a buffered wagon', () => {
+test('real driving across independently set points, a save mid-curve and a complete transfer', () => {
   const m = example()
   let g = new Shift(m, m.tasks[0])
   assert.equal(equipment(g).filter((p) => p.kind === 'point').length, 4)
+  assert.deepEqual(g.net.links, ['P5'])
   g.reverse()
+  const next = () => g.net.nextChange(g.engine, g.unit('B1'), -1, g.s.points)
+  assert.equal(next()?.id, 'P1')
   g.points('P1')
-  g.points('P3')
-  assert.deepEqual(g.s.points, ['P3'])
+  assert.equal(next(), undefined)
   assert.equal(g.limit().contact, 'B1')
   assert.equal(g.throttle(4), '')
   for (let i = 0; i < 6000 && g.engine.rail === 'A'; i++) g.tick()
-  assert.equal(g.engine.rail, 'P3')
+  assert.equal(g.engine.rail, 'P1')
   g = resume(g)
-  assert.match(g.points('P4'), /clear/)
+  assert.match(g.points('P1'), /clear/)
+  assert.match(g.points('P2'), /Diverging/)
+  assert.equal(next()?.id, 'P2')
+  g.points('P2')
+  for (let i = 0; i < 5000 && g.engine.rail !== 'X1'; i++) g.tick()
+  assert.equal(g.engine.rail, 'X1')
+  g = resume(g)
   for (let i = 0; i < 6000 && g.s.v; i++) g.tick()
   assert.equal(g.engine.rail, 'T3')
-  assert.ok(Math.abs(g.engine.x - 144) < 1e-6)
+  assert.ok(Math.abs(g.engine.x - 96) < 1e-6)
   for (let i = 0; i < 180; i++) g.tick()
   assert.match(g.join(), /Coupled B1/)
   g.handbrake('B1')
@@ -183,27 +200,27 @@ test('one selected path, shared interlocking, real driving through a diamond to 
   for (let i = 0; i < 900; i++) g.tick()
   assert.equal(g.unit('B1').rail, 'A')
   assert.ok(g.unit('B1').x > 278)
-  g.points('P1')
-  assert.deepEqual(g.s.points, ['P1'])
+  g.points('P2')
+  assert.deepEqual(g.s.points, ['P5', 'P1', 'P2'])
   g.reverse()
   g.throttle(3)
   for (let i = 0; i < 6500 && g.unit('B1').rail !== 'T1'; i++) g.tick()
   assert.equal(g.unit('B1').rail, 'T1')
-  for (let i = 0; i < 1200 && g.unit('B1').x > 190; i++) g.tick()
+  for (let i = 0; i < 1200 && g.unit('B1').x > 166; i++) g.tick()
   g.brake()
   for (let i = 0; i < 600; i++) g.tick()
   g.handbrake('B1')
   assert.match(g.split(1), /Uncoupled/)
   assert.ok(g.complete)
 })
-test('station copies keep independent ladders and imported routes must share the same diagonal', () => {
+test('station copies keep separate diagonals, without moving the rail joints', () => {
   const m = example()
   groupYard(m)
   copyStation(m, m, m.stations![0].id, { x: 200, y: 160 })
-  assert.notEqual(m.switches[0].ladder, m.switches[4].ladder)
+  assert.notEqual(m.switches[0].to, m.switches[5].to)
   assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
   get(m.switches, 'P4').at += 4
-  assert.throws(() => readLayout(output(m)), /ladder/)
+  assert.throws(() => readLayout(output(m)), /slip/)
 })
 test('the diesel can mark a freight by hand on foot, then clear the same signal as an electric', () => {
   const m = example('district')
@@ -244,40 +261,107 @@ test('unmodified previous valley template keeps progress and gains its two wired
   draft.name = 'Modified valley'
   assert.deepEqual(restoreDraft(output(draft), example('sajo'), storage, sample), draft)
 })
-test('single slips keep the straight through road but omit the unwanted diagonal connection', () => {
-  const m = blank()
-  m.tracks.push({ id: 'A', start: 0, end: 320, y: 0 })
-  layLadder(m, m.tracks[0], 60, 1, -1, ['throughIn', 'throughOut', 'out'], 100)
-  assert.deepEqual(
-    m.switches.map((p) => [p.from, p.to]),
-    [
-      ['A', 'T2'],
-      ['A', 'T3'],
-      ['T1', 'T2'],
-      ['T1', 'T3'],
-    ],
-  )
-  const net = new Network(readLayout(output(m)))
-  for (const t of m.tracks.slice(1, 3)) {
-    const path = net.trace({ rail: t.id, x: t.start }, 1, [])
-    assert.equal(path.distance, t.end - t.start)
+test('removing each connection separately leaves a single slip, then a plain diamond', () => {
+  const m = example()
+  for (const count of [2, 1, 0]) {
+    const net = new Network(readLayout(output(m)))
+    const j = net.junctions.find((j) => j.through)!
+    assert.equal(j.arms.length, count)
+    for (const z of j.zones)
+      for (const dir of [-1, 1] as Side[]) {
+        const start = { rail: z.rail.id, x: z.mid - dir * 18 }
+        const pass = follow(net.trace(start, dir, []), 36)
+        assert.equal(pass.rail, z.rail.id)
+        const linked = j.arms.find((a) => a.dir === (z.rail === j.h ? dir : -dir))
+        const fork = net.trace(
+          start,
+          dir,
+          j.arms.map((a) => a.id),
+        )
+        if (linked) assert.equal(follow(fork, 36).rail, z.rail === j.h ? j.d.id : j.h.id)
+        else if (count) assert.equal(fork.stop, j.arms[0].id)
+      }
+    if (count) m.switches = m.switches.filter((p) => p.id !== j.arms[0].id)
   }
 })
-test('the clearance bar protects a wagon on an intermediate stub as well as a through slip', () => {
+test('the clearance bar protects a parked wagon. Only the occupied junction locks', () => {
   const m = example(),
-    g = new Shift(m, m.tasks[0])
-  const b = g.unit('B1'),
-    p = m.switches[2]
+    g = new Shift(m, m.tasks[0]),
+    b = g.unit('B1')
   for (const id of ['T1', 'T2']) {
-    const z = g.net.zones.find((q) => q.rail.id === id)!
-    assert.equal(z.marks.length, id === 'T1' ? 1 : 2)
-    assert.ok(z.marks.some((q) => q.x === z.start))
+    const j = g.net.junctions.find((q) => q.h.id === id)!
+    assert.equal(j.marks.length, id === 'T1' ? 1 : 2)
+    const z = j.zones[0]
     b.rail = id
     b.x = z.start - 6.1
     assert.equal(g.net.parked(b), false)
-    assert.equal(g.net.occupied(p, g.s.stock)?.id, 'B1')
     b.x -= 0.2
     assert.equal(g.net.parked(b), true)
-    assert.equal(g.net.occupied(p, g.s.stock), undefined)
+    b.x = id === 'T2' ? j.x : j.x - j.toe - 1
+    for (const p of j.arms) assert.match(g.points(p.id), /B1/)
+    assert.equal(g.net.occupied(m.switches[0], g.s.stock), undefined)
   }
+})
+test('add one row, carry the diagonal through a second, add the other slip and wire it', () => {
+  const m = blank()
+  m.tracks.push({ id: 'A', start: 0, end: 230, y: 0 })
+  layLadder(m, m.tracks[0], 42, 1, -1, ['through'], 80)
+  const d = m.diagonals![0]
+  const original = get(m.switches, 'P2')
+  extendDiagonal(m, d, 1, 'out', 70)
+  assert.equal(connectionType(m, original), 'Single slip')
+  const arm = addSlip(m, m.tracks[1], d, 1)
+  assert.equal(connectionType(m, original), 'Double slip')
+  assert.equal(connectionType(m, m.switches[2]), 'Fixed curve')
+  m.tasks[0].stock.push({ id: 'D', kind: 'diesel', loaded: false, rail: 'A', x: 10 })
+  d.wired = arm.wired = true
+  assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
+  assert.equal(wired(m, arm.id), true)
+  assert.throws(() => addSlip(m, m.tracks[1], d, 1), /already/)
+})
+test('legacy complete routes become individually lined connections without moving old sidings', () => {
+  const m = example()
+  const toe = tangent(3)
+  const old = {
+    ...m,
+    diagonals: undefined,
+    switches: [
+      ['A', 'T1', 270],
+      ['A', 'T2', 270],
+      ['A', 'T3', 270],
+      ['T2', 'T3', 216],
+    ].map(([from, to, at], i) => ({ id: 'P' + (i + 1), from, to, at, ladder: 'LD1', dir: -1 })),
+  }
+  for (const i of [1, 3]) m.tracks[i].end = 270 - 27 * i - 2 * toe
+  const converted = readLayout(output(old))
+  assert.deepEqual(converted.tracks, m.tracks)
+  assert.equal(converted.switches.length, 5)
+  assert.deepEqual(problems(converted, converted.tasks[0]), [])
+  const g = new Shift(converted, converted.tasks[0])
+  g.points('P1')
+  assert.equal(g.limit(-1).contact, 'B1')
+  old.switches[1].at = 175
+  assert.throws(() => readLayout(output(old)), /ladder/)
+})
+
+test('Slip snaps either side of an off-grid diamond and extends a terminal turnout along the same tangent', () => {
+  const m = example(),
+    d = m.diagonals![0]
+  const h = get(m.tracks, 'T2')
+  m.switches = m.switches.filter((p) => p.from !== h.id)
+  const left = laySlip(m, h, 168, -1, 1, ['out'], 100)
+  const right = laySlip(m, h, 180, 1, -1, ['out'], 100)
+  assert.equal(left.group[0].dir, 1)
+  assert.equal(right.group[0].dir, -1)
+  assert.equal(laySlip(m, h, 171, -1, -1, ['out'], 80).focus, left.focus)
+  assert.equal(m.diagonals?.length, 1)
+  assert.equal(m.tracks.length, 4)
+  assert.equal(m.switches.length, 5)
+  assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
+  const next = laySlip(m, m.tracks[0], 261, -1, -1, ['out'], 100)
+  assert.equal(next.line, d)
+  assert.equal(m.diagonals?.length, 1)
+  assert.equal(m.tracks.length, 5)
+  assert.equal(connectionType(m, m.switches[0]), 'Double slip')
+  assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
 })

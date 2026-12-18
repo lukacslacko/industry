@@ -77,10 +77,32 @@ export const frogStart = -1.2,
 export const crossingDistance = (curved: boolean, d: number) =>
   curved ? radius * Math.asin((frogZ + d) / (radius + gauge)) : frogZ + d
 export const curvedX = (d: number) => radius - Math.sqrt((radius + gauge) ** 2 - (frogZ + d) ** 2)
-export function crossingPlan() {
+// The last part of a shallow turnout can already be on the tangent at
+// the frog. Intersect the actual offset rail there, not a longer circle.
+export function tangentCrossing(theta: number) {
+  const r = radius + gauge
+  const z0 = r * Math.sin(theta),
+    x0 = radius - r * Math.cos(theta)
+  const inverse = (x: number) => (x <= x0 ? Math.sqrt(r * r - (radius - x) ** 2) : z0 + (x - x0) / Math.tan(theta))
+  const z = inverse(gauge)
+  const at = (curved: boolean, d = 0) =>
+    !curved
+      ? z + d
+      : z + d <= z0
+        ? radius * Math.asin((z + d) / r)
+        : radius * theta + (z + d - z0) / Math.cos(theta)
+  return {
+    at,
+    x: (d: number) =>
+      z + d <= z0 ? radius - Math.sqrt(r * r - (z + d) ** 2) : x0 + (z + d - z0) * Math.tan(theta),
+    inverse: (x: number) => inverse(x) - z,
+  }
+}
+export function crossingPlan(profile?: ReturnType<typeof tangentCrossing>) {
   const h = headWidth / 2,
     separation = 0.144
-  const inverse = (x: number) => Math.sqrt((radius + gauge) ** 2 - (radius - x) ** 2) - frogZ
+  const inverse = profile?.inverse ?? ((x: number) => Math.sqrt((radius + gauge) ** 2 - (radius - x) ** 2) - frogZ)
+  const curve = profile?.x ?? curvedX
   const throat = inverse(gauge - separation)
   const split = inverse(gauge + headWidth)
   const ends = [frogStart, throat, 0, 0.48, 0.94, frogEnd]
@@ -88,7 +110,7 @@ export function crossingPlan() {
   const wings = [-1, 1].map((side) => {
     const edge = (delta: number) =>
       ends.map((d) => {
-        const c = curvedX(d)
+        const c = curve(d)
         const center = side === 1 ? Math.max(gauge, c + separation) : Math.min(c, gauge - separation)
         const flare = Math.max(0, d - 0.94) * 0.22
         return [center + side * flare + delta, d] as Pair
@@ -103,7 +125,7 @@ export function crossingPlan() {
     [gauge + h, frogEnd],
     [gauge + h, split],
   ]
-  for (const d of [0.75, 1.1, frogEnd]) nose.push([curvedX(d) - h, d])
-  for (const d of [frogEnd, 1.1, 0.75, split, tip]) nose.push([curvedX(d) + h, d])
+  for (const d of [0.75, 1.1, frogEnd]) nose.push([curve(d) - h, d])
+  for (const d of [frogEnd, 1.1, 0.75, split, tip]) nose.push([curve(d) + h, d])
   return [...wings, nose]
 }

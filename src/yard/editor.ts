@@ -1,5 +1,5 @@
 import ladderExample from '../../yards/ladder.json'
-import { layLadder, type Arm } from './ladder'
+import { slipLabel, addSlip, connectionType, extendDiagonal, laySlip, type Arm } from './ladder'
 import { project } from './layout'
 import districtExample from '../../yards/district.json'
 import { groupYard, copyStation, moveStation, placeStation, mainSignal, linkStations, port } from './district'
@@ -35,6 +35,12 @@ import {
   vehicles,
   spacing,
   turnoutShape,
+  incline,
+  ends,
+  junctions,
+  runningRails,
+  diagonal,
+  type Diagonal,
   wired,
   cargoLabel,
   nextName,
@@ -70,7 +76,7 @@ const tools = {
   curve: ['Curve', 'M2 19C13 19 11 8 22 8M2 14C11 14 9 3 22 3M5 12v8M17 2v8M9 8l6 6'],
   turn: ['90° turn', 'M2 21C2 10 10 2 21 2M8 21C8 14 14 8 21 8M1 17h9M17 1v9M5 6l7 7'],
   switch: ['Switch', 'M2 17h20M2 17C14 17 12 6 22 6M5 14v6M16 14v6M15 5l4 6'],
-  ladder: ['Ladder', 'M1 4h22M1 12h22M1 20h22M3 20Q6 20 9 15L15 7Q18 4 21 4'],
+  ladder: ['Slip', 'M1 4h22M1 12h22M1 20h22M3 20Q6 20 9 15L15 7Q18 4 21 4'],
   road: ['Road', 'M2 6h20M2 18h20M2 12h4m4 0h4m4 0h4'],
   gate: ['Gate', 'M3 5v15M21 5v15M3 8h18v9H3M3 17l9-9 9 9'],
   fence: ['Fence', 'M2 9h20M2 16h20M5 20V5l2-2 2 2v15H5M15 20V5l2-2 2 2v15h-4'],
@@ -93,7 +99,7 @@ const help: Record<Tool, string> = {
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
-  ladder: 'Click the first track at the start of the diagonal. Rows are 9 m apart.',
+  ladder: 'Click a track to start a diagonal. At a crossing, click the arm you want to connect.',
   switch: 'Click a track to branch off. A second track one row away connects automatically.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   gate: 'Click a straight track to add a manual gate. It starts closed.',
@@ -128,7 +134,8 @@ export function editor() {
     start: Point | undefined,
     tab = 'layout'
   const arms: Arm[] = ['out', 'through', 'out', 'through', 'out']
-  let rows = 3
+  let rows = 1
+  let nextThrough = false
   const exits = () => arms.slice(0, rows)
   let side: Side = 1,
     dir: Side = 1,
@@ -253,7 +260,7 @@ export function editor() {
       fn()
       if (m.stations?.length) {
         if (!m.stations.some((v) => v.id === owner)) owner = m.stations[0].id
-        for (const a of [...m.tracks, ...m.roads, ...(m.fences ?? [])]) a.station ??= owner
+        for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? [])]) a.station ??= owner
       }
       for (const { g, old } of posts) {
         if (!m.gates?.includes(g)) continue
@@ -427,7 +434,7 @@ export function editor() {
             select(
               'rows',
               'Added rows',
-              ['2', '3', '4', '5'].map((x) => [x, x]),
+              ['1', '2', '3', '4', '5'].map((x) => [x, x]),
               String(rows),
             ),
             num('length', 'Arm length (m)', length),
@@ -452,7 +459,7 @@ export function editor() {
               ),
             )
             .join('') +
-          '<p>Exit continues in the chosen direction. Entry extends back toward the start. Use Through to join an existing row.</p>'
+          '<p>Each row is 9 m across and 45 m along. Through keeps both ends of a track. Select a diagonal to add rows or slips.</p>'
         )
       }
       case 'switch':
@@ -519,6 +526,60 @@ export function editor() {
   function locationFields(p: { rail: string; x: number }) {
     return pair(select('rail', 'Track', tracks(), p.rail), num('x', 'Centre (m)', p.x))
   }
+  function diagonalFields(d: Diagonal) {
+    const crossings = junctions(m)
+      .filter((j) => j.d === d)
+      .sort((a, b) => a.s - b.s)
+    const arrow = (i: number) => ['→', '↓', '←', '↑'][(heading(d) + (i > 0 ? 0 : 2)) % 4]
+    const added = pair(
+      select(
+        'nextThrough',
+        'New row',
+        [
+          ['0', 'Siding'],
+          ['1', 'Through'],
+        ],
+        String(+nextThrough),
+      ),
+      num('nextLength', 'Length (m)', length),
+    )
+    return (
+      '<h3>Extend ' +
+      esc(d.id) +
+      '</h3>' +
+      added +
+      pair(
+        ...(([-1, 1] as const).map((i) => btn('grow:' + d.id + ':' + i, 'Add row ' + arrow(i), 'pale')) as [
+          string,
+          string,
+        ]),
+      ) +
+      crossings
+        .map(
+          (j) =>
+            '<h3>' +
+            esc(j.h.id) +
+            ' · ' +
+            (j.through
+              ? ['Diamond', 'Single slip', 'Double slip'][j.arms.length]
+              : j.arms.length
+                ? connectionType(m, j.arms[0])
+                : 'Open end') +
+            '</h3>' +
+            ([-1, 1] as const)
+              .map((i) => {
+                const sw = j.arms.find((p) => p.dir === i)
+                const label = esc(j.h.id) + ' ' + arrow(i) + ' ' + esc(d.id)
+                if (sw) return row('piece:' + sw.id, sw.id, label)
+                if ((i > 0 ? j.x - j.h.start : j.h.end - j.x) > 0 && (i > 0 ? d.end - j.s : j.s - d.start) > 0)
+                  return btn('slip:' + d.id + ':' + j.h.id + ':' + i, '+ ' + label, 'pale')
+                return ''
+              })
+              .join(''),
+        )
+        .join('')
+    )
+  }
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
@@ -553,6 +614,7 @@ export function editor() {
         btn('network', 'Network') +
         btn('remove', 'Delete signal', 'remove')
       )
+    if ('start' in p && diagonal(p)) return text + diagonalFields(p) + btn('remove', 'Remove diagonal', 'remove')
     if ('start' in p)
       text +=
         pair(num('start', 'Start (m)', p.start), num('end', 'End (m)', p.end)) +
@@ -566,20 +628,20 @@ export function editor() {
         (parkingSections(m, p)
           .map(([a, b]) => '<p>' + digits(a) + ' – ' + format(b) + ' · ' + format(b - a) + ' clear</p>')
           .join('') || '<p>No clear space</p>')
-    else if ('at' in p && p.ladder) {
-      const group = m.switches.filter((r) => r.ladder === p.ladder)
+    else if ('at' in p && incline(m, p)) {
+      const d = incline(m, p)!
       return (
         text +
         '<h3>' +
-        esc(p.ladder) +
+        connectionType(m, p) +
         ' · ' +
         p.from +
-        ' ↔ ' +
+        ' / ' +
         p.to +
         '</h3>' +
-        group.map((r) => row('piece:' + r.id, r.id, r.from + ' ↔ ' + r.to)).join('') +
-        '<p>One diagonal route at a time. Reset it for straight running.</p>' +
-        btn('remove', 'Remove ladder, keep tracks', 'remove')
+        btn('piece:' + p.to, 'Edit diagonal ' + p.to, 'pale') +
+        btn('remove', 'Remove ' + p.id + ' only', 'remove') +
+        diagonalFields(d)
       )
     } else if ('at' in p)
       text +=
@@ -837,8 +899,16 @@ export function editor() {
             .map((c) => row('piece:' + c.id, c.id, c.from + ' – ' + c.to + ' · ' + format(geometry(m, c).length)))
             .join('')
         : '') +
+      (m.diagonals?.length
+        ? '<h3>Diagonals</h3>' +
+          m.diagonals
+            .map((d) => row('piece:' + d.id, d.id, format(d.end - d.start) + (d.wired ? ' · Wired' : '')))
+            .join('')
+        : '') +
       '<h3>Switches</h3>' +
-      m.switches.map((p) => row('piece:' + p.id, p.id, p.from + ' → ' + p.to)).join('') +
+      m.switches
+        .map((p) => row('piece:' + p.id, p.id, incline(m, p) ? slipLabel(m, p) : p.from + ' → ' + p.to))
+        .join('') +
       (m.gates?.length
         ? '<h3>Gates and sheds</h3>' +
           m.gates
@@ -947,6 +1017,12 @@ export function editor() {
     const val = el.value.trim(),
       v = Number(val),
       t = task()
+    if (key === 'nextThrough' || key === 'nextLength') {
+      if (key === 'nextThrough') nextThrough = !!v
+      else length = clamp(v, 14, 500)
+      draw()
+      return
+    }
     if (key === 'owner') {
       zoomStation(val)
       return
@@ -1059,6 +1135,21 @@ export function editor() {
       t = task()
     message()
     switch (cmd) {
+      case 'grow': {
+        const sense = Number(command.split(':')[2]) as Side
+        edit(() => {
+          const d = get(m.diagonals ?? [], id)
+          extendDiagonal(m, d, sense, nextThrough ? 'through' : 'out', length)
+          choose(id)
+        })
+        fit()
+        return
+      }
+      case 'slip': {
+        const [, , rail, sense] = command.split(':')
+        edit(() => choose(addSlip(m, get(m.tracks, rail), get(m.diagonals ?? [], id), Number(sense) as Side).id))
+        return
+      }
       case 'snap':
         gridOn = !gridOn
         draw()
@@ -1215,9 +1306,12 @@ export function editor() {
             throw Error('Move or delete connections, gates, sites and vehicle references to ' + part + ' first.')
           if (m.tasks.some((t) => t.goals.some((g) => g.work.some((op) => op.site === part))))
             throw Error('Remove the operations at ' + part + ' from Tasks first.')
-          const group = m.switches.find((r) => r.id === part)?.ladder
-          if (group) m.switches = m.switches.filter((r) => r.ladder !== group)
+          if (m.diagonals?.some((d) => d.id === part) && m.switches.some((p) => p.to === part))
+            throw Error('Remove the connections to ' + part + ' first.')
+          const branch = m.switches.find((p) => p.id === part)
+          const stay = branch && incline(m, branch)
           for (const list of [
+            m.diagonals ?? [],
             m.tracks,
             m.sites,
             m.switches,
@@ -1235,7 +1329,8 @@ export function editor() {
           m.tracks = m.tracks.filter(
             (t) => t.start !== t.end || m.curves?.some((c) => c.from === t.id || c.to === t.id),
           )
-          resetSelection()
+          if (stay) choose(stay.id)
+          else resetSelection()
         })
         return
       case 'removeUnit':
@@ -1601,7 +1696,7 @@ export function editor() {
     if (rail.station) owner = rail.station
     edit(() => {
       if (tool === 'ladder') {
-        choose(layLadder(m, rail, x, dir, side, exits(), length)[0].id)
+        choose(laySlip(m, rail, x, dir, side, exits(), length).focus)
       } else if (tool === 'switch') {
         const id = siding(m, rail, x, dir, side, length, gap)
         choose(id)
@@ -1703,13 +1798,21 @@ export function editor() {
         : '<circle cx="' + x + '" cy="' + y + '" r="2" fill="#ce4328"/>'
     else if (rail && tool !== 'select') {
       if (tool === 'ladder') {
-        const ghost = { ...m, tracks: [...m.tracks], switches: [...m.switches] }
+        const ghost = {
+          ...m,
+          tracks: [...m.tracks],
+          switches: m.switches.map((p) => ({ ...p })),
+          diagonals: m.diagonals?.map((d) => ({ ...d })) ?? [],
+        }
         try {
-          const group = layLadder(ghost, rail, x, dir, side, exits(), length)
+          const { group, line: d, focus } = laySlip(ghost, rail, x, dir, side, exits(), length)
+          if (d) h += way(pathLine(plan(d, d.start), plan(d, d.end)), true)
+          const edit = group.find((p) => p.id === focus)
+          if (edit) by('coords').textContent = focus + ' · ' + slipLabel(ghost, edit)
           for (const row of ghost.tracks.slice(m.tracks.length))
             h += way(pathLine(plan(row, row.start), plan(row, row.end)), true)
           for (const r of group) {
-            const l = turnoutShape(ghost, r).length
+            const l = ends(ghost, r)[0].length
             h += way(
               Array.from({ length: 45 }, (_, i) => {
                 const a = project(ghost, { rail: r.id, x: (i * l) / 44 })

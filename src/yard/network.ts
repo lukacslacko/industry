@@ -1,8 +1,10 @@
 import { dieselAxle, wagonAxle, yardMark } from '../track'
-import { switchEnd } from '../points'
+import { switchEnd, gauge, guardLength } from '../points'
 import {
   ends,
-  ladderZones,
+  junctions,
+  runningRails,
+  type Junction,
   joins,
   get,
   intersections,
@@ -26,6 +28,16 @@ export type Route = {
 const eps = 1e-7
 const trailingStop = yardMark.straight + 0.2
 const branchStop = yardMark.curved + 0.2
+// The crossing nose lies at the intersection of the two gauge lines.
+// Stop before the flared check rail, including on an approach from the stub.
+export const noseAt = (j: Junction) => gauge / Math.tan(j.theta / 2)
+const facingRoom = (n: Node) =>
+  n.junction?.through
+    ? noseAt(n.junction) + guardLength / 2 + 0.35 - n.junction.toe
+    : n.junction && n.stub
+      ? n.junction.reach - n.junction.toe + 0.2
+      : 0.8
+const trailingRoom = (n: Node) => (n.junction ? n.junction.reach + n.junction.toe + 0.2 : trailingStop)
 type Node = Network['nodes'][number]
 // Local distance from a set of blades towards the fork, in metres along
 // the vehicle's own rail. A plain continuation has no mechanism to lock.
@@ -54,17 +66,23 @@ export function follow(route: Route, travel: number): Position {
 }
 export class Network {
   readonly crossings
-  readonly zones
+  readonly junctions
+  readonly rails
   readonly nodes
   readonly links
   constructor(readonly map: Layout) {
-    this.zones = ladderZones(map)
+    this.junctions = junctions(map)
+    this.rails = runningRails(map)
     this.nodes = joins(map).flatMap((p) =>
-      ends(map, p).map((e) => ({ ...e, id: p.id, ladder: (p as Switch).ladder })),
+      ends(map, p).map((e) => ({
+        ...e,
+        id: p.id,
+        junction: this.junctions.find((j) => j.arms.some((r) => r.id === p.id)),
+      })),
     )
     this.crossings = intersections(map)
     this.links = joins(map)
-      .filter((p) => !(p as Switch).ladder && ends(map, p).every((e) => e.stub))
+      .filter((p) => ends(map, p).every((e) => e.stub))
       .map((p) => p.id)
   }
   // No reversing inside a trace. A trailing movement may only take the
@@ -89,7 +107,7 @@ export class Network {
           stop: '',
           loop: { start: repeated.offset, length: distance - repeated.offset },
         }
-      const t = this.map.tracks.find((t) => t.id === rail)
+      const t = this.rails.find((t) => t.id === rail)
       if (!t) {
         const exit = this.nodes.find((n) => n.id === rail && n.dir === -dir)!
         const remaining = dir === 1 ? exit.length - x : x
@@ -103,37 +121,29 @@ export class Network {
         continue
       }
       let d = dir === 1 ? t.end - x : x - t.start
-      let next,
+      let next: string | undefined,
+        hold = 0,
         stop = 'Buffers · ' + t.id
       for (const n of this.nodes) {
         if (n.rail !== t) continue
         const dx = dir * (n.x - x)
         if (dx < -eps || dx > d + eps || (dx <= eps && n.dir !== dir)) continue
         const lined = points.includes(n.id) || this.links.includes(n.id)
-        // Alternative routes can share exactly the same blade or stub.
-        if (
-          n.ladder &&
-          !lined &&
-          n.stub &&
-          this.nodes.some(
-            (k) => k.rail === t && k.dir === dir && Math.abs(k.x - n.x) < eps && points.includes(k.id),
-          )
-        )
-          continue
         if (dir === n.dir && (lined || n.stub)) {
           d = Math.max(0, dx)
-          // A plain joint has no blades. A wheel can still straddle it
-          // after the lever at the distant end has been reset.
-          next = lined || (physical && !n.ladder) ? n.id : undefined
+          hold = !physical && !lined && n.junction ? facingRoom(n) : 0
+          next = lined || physical ? n.id : undefined
           stop = n.id
-        } else if (!physical && dir !== n.dir && lined && !n.stub && dx - trailingStop < d) {
-          // Stop clear of the convergence, leaving space to change the points.
-          d = Math.max(0, dx - trailingStop)
+        } else if (!physical && dir !== n.dir && lined && !n.stub) {
+          d = Math.max(0, dx)
+          hold = trailingRoom(n)
           next = undefined
           stop = n.id
         }
       }
-      span(Math.max(0, d))
+      // Find the first set of blades before reserving stopping room. A
+      // facing slip can bypass a trailing blade on the same diamond.
+      span(Math.max(0, d - hold))
       if (!next) return { spans, distance, dir, stop }
       rail = next
       x = dir === 1 ? 0 : this.nodes.find((n) => n.id === rail)!.length
@@ -149,35 +159,38 @@ export class Network {
     // Protect the complete wheelbase, including the space between axles.
     // A linked crossover has two protected zones, one at each live end.
     return stock.find((c) => {
-      if (p.ladder)
-        return (
-          this.zones.some(
-            (z) =>
-              z.id === p.ladder &&
-              c.rail === z.rail.id &&
-              c.x + size(c) / 2 > z.start + eps &&
-              c.x - size(c) / 2 < z.end - eps,
-          ) || this.nodes.some((n) => n.ladder === p.ladder && n.id === c.rail)
-        )
       const axle =
         c.kind === 'diesel' ? dieselAxle : c.kind === 'electric' ? 5.65 : c.kind === 'passenger' ? 15.5 : wagonAxle
       return this.nodes.some((n) => {
         if (n.id !== p.id) return false
+        const j = n.junction
+        if (j) {
+          if (j.arms.some((a) => a.id === c.rail)) return true
+          const zone = j.zones.find((z) => z.rail.id === c.rail)
+          if (!zone) return false
+          if (j.through) return Math.abs(c.x - zone.mid) <= noseAt(j) + guardLength / 2 + axle + eps
+          if (zone.rail !== n.rail) return false
+          if (n.stub) return (n.x - c.x) * n.dir + n.length <= switchEnd(true) + axle + 0.5
+          const dx = (c.x - n.x) * n.dir
+          return dx >= -axle - eps && dx <= Math.max(switchEnd(false), 2 * j.toe) + axle + 0.5
+        }
         const gap = gapAt(n, c)
         return gap >= -axle - eps && gap <= switchEnd(c.rail === n.id) + axle + eps
       })
     })
   }
   parked(u: Unit) {
-    const rail = this.map.tracks.find((r) => r.id === u.rail)
+    const rail = this.rails.find((r) => r.id === u.rail)
     return (
       !!rail &&
       u.x >= rail.start + size(u) / 2 - eps &&
       u.x <= rail.end - size(u) / 2 + eps &&
-      !this.zones.some(
-        (z) => z.rail === rail && u.x + size(u) / 2 > z.start + eps && u.x - size(u) / 2 < z.end - eps,
+      !this.junctions.some((j) =>
+        j.zones.some(
+          (z) => z.rail === rail && u.x + size(u) / 2 > z.start + eps && u.x - size(u) / 2 < z.end - eps,
+        ),
       ) &&
-      !this.nodes.some((n) => !n.ladder && fouls(n, u))
+      !this.nodes.some((n) => !n.junction && fouls(n, u))
     )
   }
   // Find the trailing buffer's clearance point along the selected path.
@@ -191,7 +204,7 @@ export class Network {
       const past = tail.rail === n.rail.id && (tail.x - n.x) * dir > 0
       const crossing = tail.rail === id || points.includes(id)
       if (!past && (crossing ? dir === n.dir : n.stub)) continue
-      const zone = n.ladder && this.zones.find((z) => z.id === n.ladder && z.rail === n.rail)
+      const zone = n.junction?.zones.find((z) => z.rail === n.rail)
       const limit = zone
         ? dir === 1
           ? zone.end
@@ -221,12 +234,7 @@ export class Network {
       let next: Node | undefined
       let distance = Infinity
       for (const n of this.nodes) {
-        if (
-          n === after ||
-          n.rail.id !== rail ||
-          (n.ladder && after?.ladder === n.ladder && Math.abs(after.x - n.x) < eps)
-        )
-          continue
+        if (n === after || n.rail.id !== rail) continue
         const d = (n.x - x) * dir
         if (
           d < -eps ||
@@ -241,21 +249,23 @@ export class Network {
       const goal = (target.x - x) * dir
       if (rail === target.rail && goal >= -eps && goal <= distance + eps) {
         // A wrong trailing setting blocks the straight well before the toe.
-        if (next && next.dir !== dir && !next.stub && points.includes(next.id) && goal > distance - trailingStop)
-          return { id: next.id, diverging: false, distance: distance - trailingStop }
+        if (
+          next &&
+          next.dir !== dir &&
+          !next.stub &&
+          points.includes(next.id) &&
+          goal > distance - trailingRoom(next)
+        )
+          return { id: next.id, diverging: false, distance: distance - trailingRoom(next) }
         return null
       }
       if (!next) return
       if (visited.has(next)) return advance(visited.get(next), distance)
       visited.set(next, undefined)
-      const choices = next.ladder
-        ? this.nodes.filter(
-            (n) => n.ladder === next!.ladder && n.rail === next!.rail && Math.abs(n.x - next!.x) < eps,
-          )
-        : [next]
       const lined = points.includes(next.id) || this.links.includes(next.id)
       let result: Result
-      const paths = [...choices.filter((n) => n.dir === dir), ...(next.stub ? [] : [undefined])]
+      const paths: (Node | undefined)[] = next.dir === dir ? [next] : []
+      if (!next.stub) paths.push(undefined)
       // Try the selected route first. A horizontal through road has no route ID.
       paths.sort(
         (a, b) =>
@@ -269,7 +279,11 @@ export class Network {
         const selected = path ? points.includes(path.id) || this.links.includes(path.id) : !lined
         result = selected
           ? advance(rest, path ? path.length : 0)
-          : { id: (path ?? next).id, diverging: !!path, distance: next.dir === dir ? -0.8 : -trailingStop }
+          : {
+              id: (path ?? next).id,
+              diverging: !!path,
+              distance: next.dir === dir ? -facingRoom(next) : -trailingRoom(next),
+            }
         break
       }
       visited.set(next, result)
@@ -302,8 +316,31 @@ export class Network {
         }
         // A wheel-clear car left inside the bar can still foul the other
         // route. Keep its buffers out of the other train's path.
+        for (const j of this.junctions) {
+          // A parked vehicle on the crossing can obstruct the other road
+          // even with both connecting curves set straight.
+          if (
+            !j.zones.some(
+              (z) => z.rail.id === car.rail && car.x + size(car) / 2 > z.start && car.x - size(car) / 2 < z.end,
+            ) &&
+            !j.arms.some((p) => p.id === car.rail)
+          )
+            continue
+          if (Number.isFinite(gap)) continue
+          for (const z of j.zones) {
+            if (car.rail === z.rail.id) continue
+            const entry = dir > 0 ? z.start : z.end
+            const at = findDistance(route, { rail: z.rail.id, x: entry })
+            if (at < distance) {
+              distance = at
+              stop = car.id + ' fouls ' + j.h.id + ' / ' + j.d.id
+              contact = ''
+            }
+          }
+        }
         for (const n of this.nodes) {
-          if (!fouls(n, car) || gapAt(n, car) < 0 || (car.rail === n.id) === points.includes(n.id)) continue
+          if (n.junction || !fouls(n, car) || gapAt(n, car) < 0 || (car.rail === n.id) === points.includes(n.id))
+            continue
           const fork = findDistance(route, { rail: n.rail.id, x: n.x })
           if (!Number.isFinite(fork)) continue
           const room = dir === n.dir ? fork : fork - (points.includes(n.id) ? branchStop : trailingStop)

@@ -440,3 +440,85 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
     assert.equal(colour(road, 'Road right'), 0xff2013)
   }
 })
+
+test('each slip lever drives its own weight, lantern, stretcher and paired blades over the full throw', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { readLayout } = await import('../src/yard/files')
+  const { Shift } = await import('../src/yard/shift')
+  const { equipment } = await import('../src/yard/ground')
+  const { scenery } = await import('../src/yard/scenery')
+  const { diamondPlan } = await import('../src/yard/slips')
+  const { world } = await import('../src/yard/layout')
+  const { gauge: half } = await import('../src/points')
+  const m = readLayout(readFileSync(new URL('../yards/ladder.json', import.meta.url), 'utf8'))
+  const scene = new Scene(),
+    g = new Shift(m, m.tasks[0]),
+    update = scenery(scene, g)
+  update()
+  scene.updateMatrixWorld(true)
+  const devices = equipment(g).filter((p) => p.kind === 'point')
+  assert.deepEqual(devices.map((d) => d.id).sort(), ['P1', 'P2', 'P3', 'P4'])
+  assert.ok(!scene.getObjectByName('P5 lever'))
+  const j = g.net.junctions.find((j) => j.through)!
+  const q = diamondPlan(j)
+  const diamond = scene.getObjectByName('T2 / X1 diamond')!
+  const pairs = diamond.children.filter((p): p is InstancedMesh => p instanceof InstancedMesh && p.count === 128)
+  assert.equal(pairs.length, 4)
+  // Probe the visible railheads, not just the route graph. At both joints
+  // on both roads, each running rail must meet the incoming straight.
+  const steelAt = (p: Vector3) =>
+    new Raycaster(p, new Vector3(0, -1, 0), 0, 0.119).intersectObject(diamond).length > 0
+  for (const z of j.zones)
+    for (const end of [-1, 1])
+      for (const side of [-1, 1]) {
+        const p = world(m, { rail: z.rail.id, x: z.mid + end * (q.cut - 0.012) })
+        assert.ok(
+          steelAt(new Vector3(p.x + side * half * Math.cos(p.yaw), 0.1, p.z - side * half * Math.sin(p.yaw))),
+        )
+      }
+  for (const end of [-1, 1])
+    for (const side of [-1, 1]) {
+      const check = (x: number) => steelAt(diamond.localToWorld(new Vector3(side * x, 0.1, end * q.nose)))
+      const stock = q.G + q.k * q.nose
+      assert.ok(check(stock) && check(stock - 0.131 / q.c))
+      assert.ok(!check(stock - 0.066 / q.c))
+      assert.ok(check(0) && check(0.144) && !check(0.074))
+    }
+  for (const curved of [true, false]) {
+    assert.deepEqual(q.blade(curved, 1, 0), q.blade(curved, 1, 1))
+    assert.ok(Math.abs(q.blade(curved, 0, 0).x - q.blade(curved, 0, 1).x) > 0.12)
+  }
+  const pos = (pair: InstancedMesh, index: number) => {
+    const mat = new Matrix4()
+    pair.getMatrixAt(index, mat)
+    return new Vector3().setFromMatrixPosition(mat)
+  }
+  for (const d of devices) {
+    const obj = (part: string) => scene.getObjectByName(d.id + ' ' + part)!
+    const lever = obj('lever'),
+      lamp = obj('lantern'),
+      rod = obj('stretcher'),
+      weight = obj('weight')
+    const pivot = lever.getWorldPosition(new Vector3())
+    assert.ok(pivot.distanceTo(new Vector3(d.x, 0.45, d.z)) < 1e-5)
+    assert.equal(weight.parent, lever)
+    const fixed = weight.quaternion.clone()
+    const tips = pairs.map((p) => pos(p, 1))
+    const x = rod.position.x,
+      initial = lever.rotation.z
+    assert.match(g.points(d.id), /Diverging/)
+    g.s.elapsed += 0.275
+    update()
+    assert.ok(Math.abs(lever.rotation.z) < 1e-6 && Math.abs(rod.position.x) < 1e-6)
+    assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 4) < 1e-6)
+    assert.ok(weight.quaternion.equals(fixed))
+    const moved = pairs.filter((p, i) => pos(p, 1).distanceTo(tips[i]) > 0.05)
+    assert.equal(moved.length, j.arms.some((a) => a.id === d.id) ? 2 : 0)
+    g.s.elapsed += 0.275
+    update()
+    assert.ok(Math.abs(lever.rotation.z + initial) < 1e-6 && Math.abs(rod.position.x + x) < 1e-6)
+    assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 2) < 1e-6)
+    assert.ok(weight.quaternion.equals(fixed))
+    for (const p of moved) assert.ok(pos(p, 1).distanceTo(tips[pairs.indexOf(p)]) > 0.115)
+  }
+})

@@ -10,6 +10,7 @@ import {
   nextName,
   plan,
   rotate,
+  runningRails,
   type Layout,
   type MainSignal,
   type Point,
@@ -27,7 +28,7 @@ export function groupYard(m: Layout) {
     Math.round((Math.min(...ends.map((p) => p[k])) + Math.max(...ends.map((p) => p[k]))) / 2)
   const id = nextName(allParts(m), 'ST')
   m.stations = [{ id, name: m.name, x: centre('x'), y: centre('y') }]
-  for (const a of [...m.tracks, ...m.roads, ...(m.fences ?? [])]) a.station = id
+  for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? [])]) a.station = id
 }
 
 export function port(m: Layout, s: MainSignal) {
@@ -69,6 +70,11 @@ export function moveStation(m: Layout, s: Station, p: Point) {
     for (const a of [...m.sites, ...(m.gates ?? []), ...m.tasks.flatMap((t) => [...t.stock, ...t.goals])])
       if (a.rail === t.id && a.x !== undefined) a.x += delta.x
     for (const sw of m.switches) if (sw.from === t.id) sw.at += delta.x
+  }
+  for (const t of m.diagonals?.filter((t) => t.station === s.id) ?? []) {
+    const delta = rotate(-heading(t), dx, dy)
+    t.origin += delta.x
+    t.y += delta.y
   }
   for (const r of [...m.roads, ...(m.fences ?? [])])
     if (r.station === s.id) {
@@ -114,25 +120,14 @@ export function copyStation(m: Layout, source: Layout, station: string, at: Poin
     m.tracks.push({ ...t, id: rail, station: id })
   }
   if (!names.size) throw Error('Choose a station with tracks.')
-  const groups = new Map<string, string>()
+  for (const d of src.diagonals?.filter((r) => r.station === station) ?? []) {
+    const key = unique(d.id, 'X')
+    names.set(d.id, key)
+    ;(m.diagonals ??= []).push({ ...d, id: key, station: id })
+  }
   for (const p of src.switches)
-    if (names.has(p.from) && names.has(p.to)) {
-      if (p.ladder && !groups.has(p.ladder))
-        groups.set(
-          p.ladder,
-          nextName(
-            m.switches.map((r) => ({ id: r.ladder ?? '' })),
-            'LD',
-          ),
-        )
-      m.switches.push({
-        ...p,
-        ladder: p.ladder ? groups.get(p.ladder) : undefined,
-        id: unique(p.id, 'P'),
-        from: names.get(p.from)!,
-        to: names.get(p.to)!,
-      })
-    }
+    if (names.has(p.from) && names.has(p.to))
+      m.switches.push({ ...p, id: unique(p.id, 'P'), from: names.get(p.from)!, to: names.get(p.to)! })
   for (const c of src.curves ?? [])
     if (!c.line && names.has(c.from) && names.has(c.to))
       (m.curves ??= []).push({ ...c, id: unique(c.id, 'C'), from: names.get(c.from)!, to: names.get(c.to)! })

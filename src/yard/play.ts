@@ -5,6 +5,7 @@ import { Shift, transferTime, type Service, type Instruction } from './shift'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
+import { slipLabel } from './ladder'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
 import {
   local,
@@ -690,7 +691,11 @@ export function play(
                   '<b>' +
                     p.id +
                     '</b> ' +
-                    (p.ladder ? p.from + ' ↔ ' + p.to : active ? '↗ ' + p.to : '┃ ' + p.from) +
+                    (map.diagonals?.some((d) => d.id === p.to)
+                      ? (active ? 'Curve · ' : 'Straight · ') + slipLabel(map, p)
+                      : active
+                        ? '↗ ' + p.to
+                        : '┃ ' + p.from) +
                     (block ? ' · ' + block.id : ''),
                   active ? 'lined' : '',
                   block ? 'Locked by ' + block.id : 'Switch ' + p.from + ' / ' + p.to,

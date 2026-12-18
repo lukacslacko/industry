@@ -1,5 +1,15 @@
-import { ladders, ladderProblem } from './ladder'
-import { sites, vehicles, powered, get, allParts, type Layout } from './layout'
+import { convertLadders } from './ladder'
+import {
+  sites,
+  vehicles,
+  incline,
+  intersection,
+  runningRails,
+  powered,
+  get,
+  allParts,
+  type Layout,
+} from './layout'
 
 // Validate the whole document before replacing an open yard. Geometry and
 // incomplete orders are editable drafts. Bad references aren't.
@@ -53,10 +63,17 @@ export function readLayout(data: string): Layout {
         'Invalid scenery.',
       )
   }
-  list(m.switches, 48)
+  list(m.switches, 96)
+  if (m.diagonals !== undefined) {
+    list(m.diagonals, 32)
+    for (const d of m.diagonals)
+      check(number(d.origin) && [3, -3, 5, -5].includes(d.slope), 'Invalid diagonal ' + d.id + '.')
+  }
+  for (const t of m.tracks) check(!('slope' in t), 'Use diagonals for oblique track.')
+
   list(m.roads, 64)
   list(m.sites, 40)
-  for (const part of [...m.tracks, ...m.roads])
+  for (const part of [...runningRails(m), ...m.roads])
     if (m.stations?.length || part.station !== undefined) get(m.stations ?? [], part.station!)
   if (m.curves !== undefined) {
     list(m.curves, 40)
@@ -89,13 +106,13 @@ export function readLayout(data: string): Layout {
       )
     }
   }
-  for (const r of [...m.tracks, ...m.switches, ...(m.curves ?? [])])
+  for (const r of [...runningRails(m), ...m.switches, ...(m.curves ?? [])])
     check(r.wired === undefined || typeof r.wired === 'boolean', 'Invalid electrification on ' + r.id + '.')
   list(m.tasks, 32)
   check(m.tasks.length, 'Include at least one task.')
   unique(allParts(m).map((t) => t.id))
   let total = 0
-  for (const r of m.tracks) {
+  for (const r of runningRails(m)) {
     check(
       [r.start, r.end, r.y].every(number) &&
         (r.end > r.start ||
@@ -106,19 +123,33 @@ export function readLayout(data: string): Layout {
     total += r.end - r.start
   }
   check(total < 6000, 'Keep the total straight track under 6 km.')
+  for (const p of m.switches)
+    if ('ladder' in p)
+      check(id(p.ladder) && number(p.at) && [1, -1].includes(p.dir), 'Invalid ladder on ' + p.id + '.')
+  convertLadders(m)
+  const slips = new Set<string>()
   for (const p of m.switches) {
+    const d = incline(m, p)
+    if (d) {
+      const h = get(m.tracks, p.from),
+        q = intersection(h, d)
+      const key = [h.id, d.id, p.dir].join('/')
+      check(
+        !slips.has(key) &&
+          Math.abs(q.x - p.dir * q.toe - p.at) < 1e-5 &&
+          h.station === d.station &&
+          (h.heading ?? 0) === (d.heading ?? 0),
+        'Invalid slip ' + p.id + '.',
+      )
+      slips.add(key)
+    }
     get(m.tracks, p.from)
-    get(m.tracks, p.to)
+    get(runningRails(m), p.to)
     check(
-      (p.ladder === undefined || id(p.ladder)) &&
-        !('line' in p) &&
-        p.from !== p.to &&
-        number(p.at) &&
-        [1, -1].includes(p.dir),
+      !('line' in p) && p.from !== p.to && number(p.at) && [1, -1].includes(p.dir),
       'Invalid switch ' + p.id + '.',
     )
   }
-  for (const rows of ladders(m)) check(!ladderProblem(m, rows), 'Invalid ladder ' + rows[0].ladder + '.')
   for (const r of m.roads) check([r.x, r.y, r.x2, r.y2].every(number), 'Invalid road ' + r.id + '.')
   for (const s of m.sites) {
     get(m.tracks, s.rail)
@@ -175,6 +206,7 @@ export const saveId = (m: Layout, n: number) => {
     legacy ? items.map(({ station, ...rest }) => rest) : items
   const source = JSON.stringify([
     parts(m.tracks),
+    ...(m.diagonals?.length ? [parts(m.diagonals)] : []),
     m.switches,
     parts(m.roads),
     m.sites,

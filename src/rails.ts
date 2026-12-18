@@ -38,6 +38,7 @@ import {
   blade,
   alignment,
   throwDistance,
+  tangentCrossing,
 } from './points'
 const sleepers = [0x705340, 0x82604b, 0x755542, 0x947361, 0x886451]
 const stones = [0x837567, 0xa69786, 0x706866, 0x958879, 0x625853, 0xa68a74]
@@ -55,6 +56,21 @@ export function railSegment(m: Model, a: Point, b: Point, w = headWidth) {
   m.box(0xd0cdd0, x, 0.001, z, w * 0.7, 0.004, l, 0, yaw)
 }
 
+type Profile = ReturnType<typeof tangentCrossing> & {
+  branch: (s: number, offset: number) => { x: number; z: number; yaw: number }
+}
+export function tangentBranch(theta: number) {
+  const branch = (s: number, offset: number) => {
+    const a = Math.min(theta, s / radius),
+      extra = Math.max(0, s - radius * theta)
+    return {
+      x: (radius + offset) * Math.cos(a) - radius - extra * Math.sin(a),
+      z: (radius + offset) * Math.sin(a) + extra * Math.cos(a),
+      yaw: -a,
+    }
+  }
+  return { ...tangentCrossing(theta), branch }
+}
 // Long timbers under the turnout support both routes. The diverging
 // route only receives its own sleepers once the tracks separate.
 function lineOfWay(
@@ -67,6 +83,7 @@ function lineOfWay(
   local?: Turnout | false,
   plain = false,
   sample?: (s: number, offset: number) => { x: number; z: number; yaw: number },
+  profile?: Profile,
 ) {
   const branch = fork?.route ?? false
   const atRail = sample ?? ((s: number, side: number) => track(s, branch, side))
@@ -86,7 +103,7 @@ function lineOfWay(
       }
       if (paved) continue
       const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined
-      const ext = t ? track(s, t.route).x : 0
+      const ext = t ? (profile ? profile.branch(s, 0).x : track(s, t.route).x) : 0
       if (plain || !fork || p.z > fork.start + 16.95) {
         at(0x94806b, ext / 2, -0.287, 3.66 + Math.abs(ext), 0.23, 0.821)
         at(choose(sleepers), ext / 2, -0.169, 2.63 + Math.abs(ext), 0.153, 0.239)
@@ -138,8 +155,8 @@ function lineOfWay(
         if (t && sign === (fork ? -t.side : t.side)) {
           const d = s - t.start
           if (d < bladeLength) continue // Supplied by the moving blade
-          const begin = crossingDistance(!!fork, frogStart)
-          const end = crossingDistance(!!fork, frogEnd)
+          const begin = (profile?.at ?? crossingDistance)(!!fork, frogStart)
+          const end = (profile?.at ?? crossingDistance)(!!fork, frogEnd)
           if (d + 0.5 > begin && d < end) {
             if (d < begin) railSegment(m, railPoint(s), railPoint(t.start + begin))
             if (d + 0.5 > end) railSegment(m, railPoint(t.start + end), railPoint(s + 0.5))
@@ -152,47 +169,50 @@ function lineOfWay(
     m.finish(false)
   }
 }
-function crossing(m: Model, t: Turnout) {
+function crossing(m: Model, t: Turnout, profile?: Profile) {
   for (const curved of [false, true]) {
-    const start = t.start + frog(curved)
+    const start = t.start + (profile?.at ?? frog)(curved)
     const side = curved ? -t.side : t.side
-    const point = (d: number, x: number) => track(start + d, curved && t.route, side * x)
+    const point = (d: number, x: number) =>
+      profile && curved ? profile.branch(start + d, side * x) : track(start + d, curved && t.route, side * x)
     // Check rail opposite the nose, with flared ends.
     for (let j = -5; j < 5; j++) {
       const guard = (i: number) => point((i * guardLength) / 10, -gauge + 0.131 + (Math.abs(i) === 5 ? 0.106 : 0))
       railSegment(m, guard(j), guard(j + 1), 0.064)
     }
   }
-  for (const outline of crossingPlan()) {
-    const shape = new T.Shape(outline.map(([x, d]) => new T.Vector2(x * t.side, -d)))
-    for (const [height, y, color] of [
-      [0.081, -0.11, rail],
-      [0.032, -0.029, 0xd0cdd0],
-    ]) {
-      const solid = new T.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
-      m.part(solid, color, 0, y, t.start + frog(false), 1, 1, 1, -PI / 2)
-    }
+  for (const outline of crossingPlan(profile)) {
+    casting(
+      m,
+      outline.map(([x, d]) => [x * t.side, t.start + (profile?.at ?? frog)(false) + d]),
+    )
+  }
+}
+export function casting(m: Model, outline: number[][]) {
+  const shape = new T.Shape(outline.map(([x, d]) => new T.Vector2(x, -d)))
+  for (const [height, y, color] of [
+    [0.081, -0.11, rail],
+    [0.032, -0.029, 0xd0cdd0],
+  ]) {
+    const solid = new T.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
+    m.part(solid, color, 0, y, 0, 1, 1, 1, -PI / 2)
   }
 }
 
 function switchGear(
   scene: T.Object3D,
   t: Turnout,
-  { far = false, set, lever }: { far?: boolean; set?: (s: Sim) => number; lever?: string } = {},
+  {
+    far = false,
+    set,
+    lever,
+    profile,
+  }: { far?: boolean; set?: (s: Sim) => number; lever?: string; profile?: Profile } = {},
 ) {
   const base = child(scene)
-  base.userData.frog = { x: t.side * gauge, z: t.start + frog(false) }
-  crossing(base, t)
-  const mark = clearanceMark(t.route)
-  const bar = child(scene, mark.x, 0, mark.z)
-  bar.name = 'Fouling bar'
-  bar.rotation.y = mark.yaw
-  // Low concrete marker. The centre is black and both ends are white
-  // right around the casting so it reads on approach from either side.
-  bar.box(0x736d63, 0, -0.216, 0, 1.53, 0.21, 0.34)
-  bar.box(0x181b20, 0, -0.052, 0, 0.68, 0.145, 0.225)
-  for (const a of [-1, 1]) bar.box(0xfffdf5, 0.52 * a, -0.052, 0, 0.36, 0.145, 0.225)
-  bar.finish()
+  base.userData.frog = { x: t.side * gauge, z: t.start + (profile?.at ?? frog)(false) }
+  crossing(base, t, profile)
+  if (!profile) clearanceBar(scene, clearanceMark(t.route))
   // Put both crossover boxes on the outside of the two roads. The
   // second half is a rotated instance, so its outside is on the right.
   const x = far
@@ -223,9 +243,45 @@ function switchGear(
     rods.box(black, (x + 0.75) / 2, -0.07, d, 0.75 - x, 0.044, 0.075)
     for (const sign of [-1, 1]) rods.cyl(0xac8f6c, sign * 0.54, -0.046, d, 0.054, 0.028)
   }
+  const drive = pointDrive(scene, t, rods, x, z, lever)
+  const blades = bladePair(scene, (curved, fraction, progress) =>
+    blade(t, curved, fraction * bladeLength, progress),
+  )
+  let previous = -1
+  return (s: Sim | number) => {
+    const progress = typeof s === 'number' ? s : set ? set(s) : alignment(s, t)
+    if (progress === previous) return
+    previous = progress
+    drive(progress)
+    blades(progress)
+  }
+}
+export function clearanceBar(scene: T.Object3D, mark: { x: number; z: number; yaw: number }) {
+  const bar = child(scene, mark.x, 0, mark.z)
+  bar.name = 'Fouling bar'
+  bar.rotation.y = mark.yaw
+  // Low concrete marker. The centre is black and both ends are white
+  // right around the casting so it reads on approach from either side.
+  bar.box(0x736d63, 0, -0.216, 0, 1.53, 0.21, 0.34)
+  bar.box(0x181b20, 0, -0.052, 0, 0.68, 0.145, 0.225)
+  for (const a of [-1, 1]) bar.box(0xfffdf5, 0.52 * a, -0.052, 0, 0.36, 0.145, 0.225)
+  bar.finish()
+}
+
+export function pointDrive(
+  scene: T.Object3D,
+  t: Turnout,
+  rods: Model,
+  x: number,
+  z: number,
+  lever?: string,
+  offset = leverOffset,
+  tie?: (m: Model) => void,
+  stroke = throwDistance,
+) {
   // A fixed aspect on each face. The whole lantern turns on its spindle.
   // Leave the lever's arc clear on the near side of the spindle.
-  const indicator = lever ? child(scene, leverOffset, 1.174, leverAlong + 0.37) : child(scene, x, 0.572, z)
+  const indicator = lever ? child(scene, offset, 1.174, leverAlong + 0.37) : child(scene, x, 0.572, z)
   indicator.name = (lever ?? t.name) + ' lantern'
   const post = lever ? 0.98 : 0.36
   indicator.cyl(iron, 0, -post / 2, 0, 0.046, post)
@@ -239,10 +295,10 @@ function switchGear(
     indicator.box(iron, 0, a * 0.207, 0, 0.334, 0.022, 0.503)
   }
   indicator.finish()
-  const stand = lever ? child(scene, leverOffset, 0.45, leverAlong) : null
+  const stand = lever ? child(scene, offset, 0.45, leverAlong) : null
   const weight = stand ? child(stand, 0, 1.026, 0) : null
   if (lever && stand && weight) {
-    const mount = child(scene, leverOffset, 0, leverAlong)
+    const mount = child(scene, offset, 0, leverAlong)
     mount.name = lever + ' stand'
     mount.box(0x928877, 0, -0.19, 0, 1.22, 0.26, 0.8)
     mount.box(iron, 0, 0.118, 0, 1.04, 0.57, 0.5)
@@ -260,11 +316,11 @@ function switchGear(
     plate.scale.set(scene.scale.x, 1, scene.scale.z)
     board(plate, lever, 0, 0, 0, 0.43, 0.283)
     plate.finish()
-    mount.box(0x584032, -leverOffset / 2, -0.183, 0, leverOffset, 0.122, 0.248)
+    mount.box(0x584032, -offset / 2, -0.183, 0, offset, 0.122, 0.248)
     mount.box(iron, -0.55, -0.051, 0, 0.24, 0.13, 0.21)
     mount.finish()
     // Tie the handle side to the same stretcher as the indicator and blades.
-    rods.box(black, leverOffset / 2, -0.068, 0, leverOffset, 0.05, 0.094)
+    rods.box(black, offset / 2, -0.068, 0, offset, 0.05, 0.094)
     rods.box(iron, 0.52, -0.065, -0.05, 0.115, 0.05, 0.93)
     stand.cyl(yellow, 0, 0.536, 0, 0.042, 1.09)
     stand.cyl(black, 0, 0.713, 0, 0.057, 0.23)
@@ -284,7 +340,22 @@ function switchGear(
     stand.name = lever + ' lever'
     stand.finish()
   }
+  if (tie) tie(rods)
+  rods.name = (lever ?? t.name) + ' stretcher'
   rods.finish()
+  return (progress: number) => {
+    // The top follows the selected road. Below the pivot the rod and
+    // blade tips travel the opposite way, including on mirrored links.
+    if (stand) stand.rotation.z = t.side * (0.5 - progress) * 1.74
+    indicator.rotation.y = (t.side * PI * progress) / 2
+    rods.position.x = t.side * stroke * (0.5 - progress)
+  }
+}
+
+export function bladePair(
+  scene: T.Object3D,
+  point: (curved: boolean, fraction: number, progress: number) => { x: number; z: number; width: number },
+) {
   // Tapered steel blades. Only rebuild the instance transforms when the
   // throw changes. Both heel positions stay fixed throughout the throw.
   const n = 32
@@ -292,21 +363,12 @@ function switchGear(
   steelwork.receiveShadow = true
   scene.add(steelwork)
   const transform = new T.Object3D()
-  let previous = -1
-  return (s: Sim | number) => {
-    const progress = typeof s === 'number' ? s : set ? set(s) : alignment(s, t)
-    if (progress === previous) return
-    previous = progress
-    // The top follows the selected road. Below the pivot the rod and
-    // blade tips travel the opposite way, including on mirrored links.
-    if (stand) stand.rotation.z = t.side * (0.5 - progress) * 1.74
-    indicator.rotation.y = (t.side * PI * progress) / 2
-    rods.position.x = t.side * throwDistance * (0.5 - progress)
+  return (progress: number) => {
     let index = 0
     for (const curved of [false, true]) {
-      let a = blade(t, curved, 0, progress)
+      let a = point(curved, 0, progress)
       for (let i = 1; i <= n; i++) {
-        const b = blade(t, curved, (i * bladeLength) / n, progress)
+        const b = point(curved, i / n, progress)
         const length = Math.hypot(b.x - a.x, b.z - a.z)
         transform.rotation.y = Math.atan2(b.x - a.x, b.z - a.z)
         for (const top of [false, true]) {
@@ -322,6 +384,24 @@ function switchGear(
     steelwork.instanceMatrix.needsUpdate = true
     steelwork.computeBoundingSphere()
   }
+}
+// A single turnout ending on a constant tangent instead of a reverse curve.
+export function tangentJunction(parent: T.Object3D, theta: number, id: string) {
+  const profile = tangentBranch(theta)
+  lineOfWay(
+    parent,
+    0,
+    0,
+    Math.max(17, theta * radius),
+    localPoint,
+    false,
+    localPoint,
+    false,
+    profile.branch,
+    profile,
+  )
+  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint, false, undefined, profile)
+  return switchGear(parent, localPoint, { lever: id, profile })
 }
 // The editor mirrors the same two half-curves used by the fixed yard.
 // Suppress the second frog where the branch continues as a stub.

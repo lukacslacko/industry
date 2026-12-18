@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 18 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 19 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -132,9 +132,11 @@ Shed fits at a free end with 25 m clear. The doors start closed. At a stop, pres
 
 Use Track from an existing end to extend it. Choose Switch, direction and side, then click a track. A switch spans 43 m to a row 9 m away. Choose 18 m spacing for the longer 59 m branch. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
-Ladder lays a shared 1 in 3 diagonal. Choose direction, side and two to five additional rows. An exit continues in the chosen direction. An entry extends back toward the start. Through retains the straight, with a choice of one or both connecting curves on intermediate rows. Use the same route in either direction.
+Choose Slip and click the first track at the switch toe. A new row is 9 m across and 45 m along. Select the diagonal and choose Add row at either end. Through keeps both ends of a row. At a through crossing, click the arm with Slip or use + beside it in the diagonal’s settings. One curve makes a single slip, two make a double slip. Removing both leaves a plain diamond.
 
-Choose a pair under Route or press E at its numbered lever beside the first track. One diagonal route can be set at a time. Reset it for straight running. Clear the whole ladder before changing routes. In Ladder yard, select P3 for A to T3. Pull B1 back clear on A, then select P1 to push it onto T1.
+Each numbered lever sets one curve. Press E at its stand or use Route while aboard. Leave both levers straight to cross a diamond without changing tracks. For a curve, set the lever for the indicated arm. Watch the blades, weight and lantern move together. The axles must clear that junction before you change it. Park beyond the white–black–white bar to clear the other track.
+
+In Ladder yard, throw P1 for X1. Leave P2, P3 and P4 straight. Reverse across T2 and around the fixed bend to B1 on T3. Couple and release B1’s brake. Pull clear onto A, leave P1 set and throw P2. Reverse onto T1, set B1’s brake and uncouple.
 
 Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. Place engines in separate consists or run a passenger set alone. Touching buffers start coupled. Choose Start load when placing a wagon. In Tasks, select it to change its load, work or destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
 

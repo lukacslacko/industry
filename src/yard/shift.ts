@@ -300,15 +300,8 @@ export class Shift {
     const s = this.s,
       p = get(this.map.switches, id)
     const locked = this.net.occupied(p, s.stock)
-    if (locked) return locked.id + (p.ladder ? ' must clear ladder ' + p.ladder : ' axles must clear ' + id) + '.'
-    s.points = s.points.includes(id)
-      ? s.points.filter((a) => a !== id)
-      : [
-          ...s.points.filter(
-            (a) => !p.ladder || !this.map.switches.some((r) => r.id === a && r.ladder === p.ladder),
-          ),
-          id,
-        ]
+    if (locked) return locked.id + ' axles must clear ' + id + '.'
+    s.points = s.points.includes(id) ? s.points.filter((a) => a !== id) : [...s.points, id]
     if (s.authority && this.nextSignal()?.signal.id !== s.authority) delete s.authority
     return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
   }

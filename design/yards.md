@@ -27,11 +27,15 @@ For passenger service, place the train on its own and attach platforms to the st
 
 ## Ladder yard
 
-Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Select **P3 · A ↔ T3**, reverse and approach B1. Couple and release B1’s brake by hand. Pull both vehicles back onto A past the ladder. Set **P1 · A ↔ T1**, push in, brake the wagon and uncouple. **P2** connects the two wired tracks, A and T2. **P4** joins T2 to T3.
+Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Set **P1** to diverge onto X1. Leave **P2**, **P3** and **P4** straight. Reverse across T2 to the fixed bend into T3. Stop at B1, couple and release its brake by hand. Pull both vehicles clear onto A. Leave **P1** set, throw **P2** and reverse onto T1. Brake the wagon and uncouple.
+
+At T2, **P3** connects the left arm of T2 to X1 toward A. **P4** connects the right arm of T2 to X1 toward T3. Leave both straight to cross on either track. Each lever works its own pair of blade sets. Use **E** at the stand or the corresponding control under **Route** while aboard.
 
 To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
 
-Choose **Ladder** and set the side and direction. Add two to five rows at 9 m centres. Choose **Exit only** for a siding extending along the selected direction, **Entry only** for the opposite arm, or **Through** to retain the horizontal track across the diagonal. Choose one or both slips at each intermediate through row. Click the starting track at the first toe. Select a route to edit its wires or remove the ladder as a group. The parallel tracks remain.
+Choose **Slip**, direction and side. Click the starting track at the first toe. The next row sits 9 m across and 45 m along. A siding finishes in a fixed bend. **Through** keeps both ends of a row. Select **X1** and use **Add row** at either end to continue on the same line. When the diagonal continues past a through track, the existing connection becomes a single slip.
+
+With **Slip**, click the arm of an existing crossing to fit its curve. You can also select the diagonal and use **+** beside the desired arm. Select a numbered connection to change its wires or remove just that curve. A crossing with both curves is a double slip. Removing both leaves a plain diamond. Run over either straight track or set one of the curves. The white–black–white bars show where a parked vehicle clears the other track.
 
 ## Gömöri bend
 
@@ -90,7 +94,8 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of woods or hill. |
 | Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip or joint. Tracks, curves and switches accept an optional `wired` boolean. |
 | Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |
-| Switch | `id`, `from`, `to`, `at`, `dir`. The run is 43 m at 9 m spacing and 59 m at 18 m spacing. Routes sharing a `ladder` ID use one 1 in 3 diagonal with tangent circular end arcs. Use 1 for increasing distance and −1 for decreasing. A link to a through track controls both ends. |
+| Switch | `id`, `from`, `to`, `at`, `dir`. The run is 43 m at 9 m spacing and 59 m at 18 m spacing. Use 1 for increasing distance and −1 for decreasing. A switch to a diagonal represents a single tangent arc. Its `from` is the row and its `to` is the diagonal. |
+| Diagonal | `diagonals` stores each oblique track once. `origin` and `y` anchor distance zero in station coordinates. `start` and `end` are distances along it. A signed `slope` of ±5 spans 45 m per row. Older `ladder` route lists import at their existing ±3 pitch. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. A crossing control holds the whole segment. |
 | Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
 | Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |

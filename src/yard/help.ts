@@ -197,8 +197,8 @@ export function editorHelp() {
             'Select a track or connection and set Overhead wires. Station tracks start bare. Lines start wired.',
           ],
           [
-            'Ladder',
-            'Choose the direction, side and arms for each row. Click the first track. In play, set one route by its two track names.',
+            'Slip',
+            'Click the first track. Select the diagonal to add a row. At a crossing, click the arm to connect. Each lever sets one curve.',
           ],
           ['Switch', 'Choose a side and direction. Click a track to branch or join the next row.'],
           ['Road', 'Pick both ends. Cross a straight track to add a crossing.'],

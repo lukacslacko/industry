@@ -1,9 +1,16 @@
 import type { Switch } from './layout'
+import { leverAlong } from '../gauge'
+import { beside } from '../sight'
+import { leverSite } from './ladder'
 import { yardMark } from '../track'
 import {
   project,
   wired,
-  ladderZones,
+  junctions,
+  incline,
+  runningRails,
+  tangent,
+  spacing,
   lineAt,
   lineBox,
   joins,
@@ -52,7 +59,7 @@ export const siteColor = {
 }
 export function bounds(m: Layout) {
   const lines = [...m.roads, ...(m.fences ?? []), ...(m.terrain ?? [])]
-  const ends = m.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  const ends = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
   const xs = ends.map((t) => t.x).concat(lines.flatMap((r) => [r.x, r.x2]))
   const ys = ends.map((t) => t.y).concat(lines.flatMap((r) => [r.y, r.y2]))
   if (!xs.length) return { x: 120, y: 0, w: 280, h: 126 }
@@ -68,7 +75,7 @@ export function fit(m: Layout) {
 }
 // The live panel follows rail extents, so long access roads do not shrink the train.
 export function railFrame(m: Layout) {
-  const ends = m.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  const ends = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
   const lo = Math.min(...ends.map((t) => t.x)) - 18,
     hi = Math.max(...ends.map((t) => t.x)) + 12
   const top = Math.min(...ends.map((t) => t.y)) - 17,
@@ -279,7 +286,17 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         )
     }
   }
-  for (const z of ladderZones(m))
+  for (const d of m.diagonals ?? []) {
+    const path = pathLine(plan(d, d.start), plan(d, d.end))
+    rails += group(d.id, way(path, false) + (!g && d.wired ? wire(path) : ''))
+    const mid = plan(
+      d,
+      d.start + Math.min((d.end - d.start) / 2, (Math.hypot(d.slope, 1) * spacing) / 2 - tangent(d.slope)),
+    )
+    if (!network) top += group(d.id, tag(d.id, mid.x, mid.y, '#365776', 3.8))
+  }
+  const junctionList = junctions(m)
+  for (const z of junctionList)
     for (const b of z.marks) {
       top +=
         '<g transform="translate(' +
@@ -299,24 +316,36 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
       const pt = project(m, { rail: p.id, x: (i * a.length) / steps })
       return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
     }).join('')
-    const set = !a.stub || !b.stub || (p as Switch).ladder ? g?.s.points.includes(p.id) : false
+    const set = !a.stub || !b.stub ? g?.s.points.includes(p.id) : false
     rails += group(
       p.id,
       (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') +
         way(path, set) +
         (!g && wired(m, p.id) ? wire(path) : ''),
     )
-    if ((p as Switch).ladder) {
+    const d = incline(m, p)
+    if (d) {
       const r = p as Switch,
-        peers = m.switches.filter((k) => r.ladder === k.ladder && r.from === k.from)
-      const t = get(m.tracks, r.from)
-      const step = Math.max(9, ...peers.map((v) => v.id.length * 1.85 + 4))
-      const u = plan(
-        t,
-        r.at + r.dir * (peers.indexOf(r) - (peers.length - 1) / 2) * step,
-        t.y + Math.sign(t.y - get(m.tracks, r.to).y) * 4.5,
-      )
-      top += group(p.id, tag(p.id, u.x, u.y, set ? '#00744e' : '#445760', 4.4))
+        t = get(m.tracks, r.from)
+      const junction = junctionList.find((j) => j.arms.includes(r))
+      const lever = junction && leverSite(m, r, junction)
+      const at = lever && beside(lever, lever.offset * lever.flip, leverAlong * lever.dir)
+      const toe = lever ? { x: lever.z, y: -lever.x } : plan(t, r.at)
+      const mark = at ? { x: at.z, y: -at.x } : plan(t, r.at - 3 * r.dir, t.y - r.dir * Math.sign(d.slope) * 4.4)
+      if (!g || !a.stub || !b.stub)
+        top += group(
+          p.id,
+          '<path stroke="#283d44" stroke-width=".58" d="' +
+            pathLine(toe, mark) +
+            '"/><circle cx="' +
+            toe.x +
+            '" cy="' +
+            toe.y +
+            '" r="1.25" fill="' +
+            (set ? '#ffcd46' : '#e7e2cd') +
+            '" stroke="#123739" stroke-width=".48"/>' +
+            tag(p.id, mark.x, mark.y, set ? '#00744e' : '#445760', 4.2),
+        )
       continue
     }
     if (!('at' in p) && !g) {
