@@ -141,6 +141,13 @@ export class Shift {
       }
       // Earlier saves represented each detached cut as implicitly secured.
       this.s.crew ??= { active: 'driver' }
+      // Old double slips could have either curve or both selected. Keep
+      // the route under the wheels, and redirect any outstanding orders.
+      this.s.points = [...new Set(this.s.points.map((id) => this.net.leverId(id)))]
+      const { command, crew } = this.s
+      if (command.target === 'clear') command.id = this.net.leverId(command.id)
+      for (const w of [crew.driver, crew.flagman])
+        if (w?.aim?.kind === 'point') w.aim.id = this.net.leverId(w.aim.id)
       this.s.half = Object.assign(Object.create(null), this.s.half)
       this.s.inventory = Object.assign(Object.create(null), this.s.inventory)
       this.s.openGates ??= []
@@ -296,6 +303,7 @@ export class Shift {
     return limit
   }
   points(id: string) {
+    id = this.net.leverId(id)
     if (this.net.links.includes(id)) return id + ' joins two track ends. No switch to throw.'
     const s = this.s,
       p = get(this.map.switches, id)

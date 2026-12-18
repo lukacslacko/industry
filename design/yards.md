@@ -27,15 +27,15 @@ For passenger service, place the train on its own and attach platforms to the st
 
 ## Ladder yard
 
-Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Set **P1** to diverge onto X1. Leave **P2**, **P3** and **P4** straight. Reverse across T2 to the fixed bend into T3. Stop at B1, couple and release its brake by hand. Pull both vehicles clear onto A. Leave **P1** set, throw **P2** and reverse onto T1. Brake the wagon and uncouple.
+Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Set **P1** to diverge onto X1. Leave **P2** and **P3** straight. Reverse across T2 to the fixed bend into T3. Stop at B1, couple and release its brake by hand. Pull both vehicles clear onto A. Leave **P1** set, throw **P2** and reverse onto T1. Brake the wagon and uncouple.
 
-At T2, **P3** connects the left arm of T2 to X1 toward A. **P4** connects the right arm of T2 to X1 toward T3. Leave both straight to cross on either track. Each lever works its own pair of blade sets. Use **E** at the stand or the corresponding control under **Route** while aboard. See [all four settings on page 23 of the illustrated rulebook](../docs/yard-rulebook.pdf#page=23) or [read the route descriptions](rules.md#operating-a-double-slip).
+At T2, **P3** operates both curves. Press **E** at the stand beside the middle of the crossing or select **P3** under **Route** while aboard. A vertical bar keeps trains on T2 or X1. A horizontal bar connects A to the left end of T2 and T3 to the right end. Both routes work in either direction. See [the two settings on page 23 of the illustrated rulebook](../docs/yard-rulebook.pdf#page=23) or [read the route descriptions](rules.md#operating-a-double-slip).
 
 To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
 
 Choose **Slip**, direction and side. Click the starting track at the first toe. The next row sits 9 m across and 45 m along. A siding finishes in a fixed bend. **Through** keeps both ends of a row. Select **X1** and use **Add row** at either end to continue on the same line. When the diagonal continues past a through track, the existing connection becomes a single slip.
 
-With **Slip**, click the arm of an existing crossing to fit its curve. You can also select the diagonal and use **+** beside the desired arm. Select a numbered connection to change its wires or remove just that curve. A crossing with both curves is a double slip. Removing both leaves a plain diamond. Run over either straight track or set one of the curves. The white–black–white bars show where a parked vehicle clears the other track.
+With **Slip**, click the arm of an existing crossing to fit its curve. You can also select the diagonal and use **+** beside the desired arm. Select a numbered connection to change its wires or remove just that curve. A crossing with both curves is a double slip. Removing both leaves a plain diamond. The first curve’s ID identifies the shared lever. Both curves remain individually editable. Saved shifts with either curve selected resume with both curves set. The white–black–white bars show where a parked vehicle clears the other track.
 
 ## Gömöri bend
 

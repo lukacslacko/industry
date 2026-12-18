@@ -1,7 +1,6 @@
 import type { Switch } from './layout'
-import { leverAlong } from '../gauge'
 import { beside } from '../sight'
-import { leverSite } from './ladder'
+import { doubleSlip, leverSite } from './ladder'
 import { yardMark } from '../track'
 import {
   project,
@@ -307,18 +306,17 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         (-b.yaw * 180) / Math.PI +
         ')"><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>'
     }
-  for (const p of joins(m).sort(
-    (a, b) => Number(g?.s.points.includes(a.id) ?? false) - Number(g?.s.points.includes(b.id) ?? false),
-  )) {
+  const lined = (id: string) => g?.net.isDiverging(g.s.points, id) ?? false
+  for (const p of joins(m).sort((a, b) => Number(lined(a.id)) - Number(lined(b.id)))) {
     const [a, b] = ends(m, p)
     const steps = Math.max(30, Math.min(240, Math.ceil(a.length / 3)))
     const path = Array.from({ length: steps + 1 }, (_, i) => {
       const pt = project(m, { rail: p.id, x: (i * a.length) / steps })
       return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
     }).join('')
-    const set = !a.stub || !b.stub ? g?.s.points.includes(p.id) : false
+    const set = (!a.stub || !b.stub) && lined(p.id)
     rails += group(
-      p.id,
+      g?.net.leverId(p.id) ?? p.id,
       (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') +
         way(path, set) +
         (!g && wired(m, p.id) ? wire(path) : ''),
@@ -329,7 +327,9 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         t = get(m.tracks, r.from)
       const junction = junctionList.find((j) => j.arms.includes(r))
       const lever = junction && leverSite(m, r, junction)
-      const at = lever && beside(lever, lever.offset * lever.flip, leverAlong * lever.dir)
+      const shared = junction && doubleSlip(junction)
+      if (shared && !lever) continue
+      const at = lever && beside(lever, lever.offset * lever.flip, lever.along * lever.dir)
       const toe = lever ? { x: lever.z, y: -lever.x } : plan(t, r.at)
       const mark = at ? { x: at.z, y: -at.x } : plan(t, r.at - 3 * r.dir, t.y - r.dir * Math.sign(d.slope) * 4.4)
       if (!g || !a.stub || !b.stub)
@@ -344,7 +344,7 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
             '" r="1.25" fill="' +
             (set ? '#ffcd46' : '#e7e2cd') +
             '" stroke="#123739" stroke-width=".48"/>' +
-            tag(p.id, mark.x, mark.y, set ? '#00744e' : '#445760', 4.2),
+            tag(p.id + (shared && g ? (set ? ' ━' : ' ┃') : ''), mark.x, mark.y, set ? '#00744e' : '#445760', 4.2),
         )
       continue
     }

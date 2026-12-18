@@ -157,7 +157,7 @@ test('single connections share a tangent and meet each rail exactly after rotati
             const start = { rail: n.rail.id, x: n.x - n.dir * 9 }
             const exit = nodes.find((q) => q !== n)!
             const target = { rail: exit.rail.id, x: exit.x + n.dir * 9 }
-            const path = net.trace(start, n.dir, [...net.links, p.id])
+            const path = net.trace(start, n.dir, [...net.links, net.leverId(p.id)])
             const end = follow(path, 18 + n.length)
             assert.equal(end.rail, target.rail, p.id + ' from ' + n.rail.id)
             assert.ok(Math.abs(end.x - target.x) < 1e-7)
@@ -168,7 +168,7 @@ test('single connections share a tangent and meet each rail exactly after rotati
 test('real driving across independently set points, a save mid-curve and a complete transfer', () => {
   const m = example()
   let g = new Shift(m, m.tasks[0])
-  assert.equal(equipment(g).filter((p) => p.kind === 'point').length, 4)
+  assert.equal(equipment(g).filter((p) => p.kind === 'point').length, 3)
   assert.deepEqual(g.net.links, ['P5'])
   g.reverse()
   const next = () => g.net.nextChange(g.engine, g.unit('B1'), -1, g.s.points)
@@ -261,43 +261,95 @@ test('unmodified previous valley template keeps progress and gains its two wired
   draft.name = 'Modified valley'
   assert.deepEqual(restoreDraft(output(draft), example('sajo'), storage, sample), draft)
 })
-test('the four rulebook settings match all approaches to the T2 / X1 double slip', () => {
-  const m = example()
-  const net = new Network(m)
+test('one lever lines the T2 / X1 double slip from every approach and guides the flagman', () => {
+  const m = example(),
+    g = new Shift(m, m.tasks[0]),
+    net = g.net
   const j = net.junctions.find((q) => q.h.id === 'T2')!
   assert.deepEqual(
-    j.arms.map((a) => [a.id, slipLabel(m, a)]),
-    [
-      ['P3', '← T2 / X1'],
-      ['P4', '→ T2 / X1'],
-    ],
+    net.levers.map((p) => p.id),
+    ['P1', 'P2', 'P3'],
   )
-  const settings = readFileSync('design/rules.md', 'utf8').match(
-    /^P3 (Straight|Curve) · P4 (Straight|Curve)(?=\.)/gm,
+  assert.deepEqual(
+    j.arms.map((a) => slipLabel(m, a)),
+    ['← T2 / X1', '→ T2 / X1'],
   )
-  assert.deepEqual(settings, [
-    'P3 Straight · P4 Straight',
-    'P3 Curve · P4 Straight',
-    'P3 Straight · P4 Curve',
-    'P3 Curve · P4 Curve',
-  ])
-  // Approaches in plan order: T2 from left, T2 from right, X1 from T3, X1 from A.
-  const exits = [
-    ['T2', 'T2', 'X1', 'X1'],
-    ['X1', 'stop', 'stop', 'T2'],
-    ['stop', 'X1', 'T2', 'stop'],
-    ['X1', 'X1', 'T2', 'T2'],
-  ]
-  for (const [index, setting] of settings.entries()) {
-    const points = j.arms.filter((a) => setting.includes(a.id + ' Curve')).map((a) => a.id)
-    const actual = [j.h, j.d].flatMap((rail) => {
-      const { mid } = j.zones.find((z) => z.rail === rail)!
-      return ([1, -1] as const).map((dir) => {
-        const path = net.trace({ rail: rail.id, x: mid - dir * 18 }, dir, points)
-        return path.distance < 36 ? 'stop' : follow(path, 36).rail
-      })
-    })
-    assert.deepEqual(actual, exits[index], setting)
+  const settings = readFileSync('design/rules.md', 'utf8').match(/^P3 (Straight|Diverging)(?=\.)/gm)
+  assert.deepEqual(settings, ['P3 Straight', 'P3 Diverging'])
+  for (const curve of [false, true]) {
+    if (curve) assert.equal(g.points('P3'), 'P3 · Diverging')
+    for (const z of j.zones)
+      for (const dir of [1, -1] as const) {
+        const start = { ...g.engine, rail: z.rail.id, x: z.mid - dir * 18 }
+        const path = net.trace(start, dir, g.s.points)
+        const exit = j.zones.find((q) => (q !== z) === curve)!
+        assert.ok(path.distance >= 36)
+        assert.equal(follow(path, 36).rail, exit.rail.id)
+        assert.ok(dir * net.clearance(start, 'P3', dir, g.s.points) > 40)
+        const other = j.zones.find((q) => q !== exit)!
+        const change = net.nextChange(start, { rail: other.rail.id, x: other.mid + dir * 18 }, dir, g.s.points)
+        assert.equal(change?.id, 'P3')
+        assert.equal(change?.diverging, !curve)
+      }
+  }
+  assert.equal(g.points('P4'), 'P3 · Straight')
+  assert.deepEqual(g.s.points, net.links)
+})
+
+test('adjacent double slips have independent stands even when mirrored or rotated', () => {
+  for (const side of [-1, 1] as const)
+    for (const heading of [0, 1, 2, 3]) {
+      const m = blank()
+      m.tracks.push({ id: 'A', start: -230, end: 230, y: 0, heading })
+      layLadder(m, m.tracks[0], 0, 1, side, ['through', 'through', 'out'], 90)
+      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'A', x: -80, loaded: false })
+      const g = new Shift(m, m.tasks[0])
+      const slips = g.net.junctions.filter((j) => j.through)
+      assert.equal(slips.length, 2)
+      const stands = equipment(g).filter((p) => p.kind === 'point')
+      for (const j of slips) {
+        const [a, b] = j.arms
+        const center = world(m, { rail: j.h.id, x: j.x })
+        const stand = stands.find((p) => p.id === a.id)!
+        assert.ok(Math.abs(Math.hypot(center.x - stand.x, center.z - stand.z) - 4.5) < 1e-6)
+        assert.ok(!stands.some((p) => p.id === b.id))
+        assert.equal(g.net.leverId(b.id), a.id)
+      }
+      const [first, second] = slips
+      g.points(first.arms[0].id)
+      const restored = resume(g)
+      for (const j of slips)
+        for (const p of j.arms) assert.equal(restored.net.isDiverging(restored.s.points, p.id), j === first)
+      assert.equal(restored.points(second.arms[0].id), second.arms[0].id + ' · Diverging')
+      for (const j of slips) for (const p of j.arms) assert.ok(restored.net.isDiverging(restored.s.points, p.id))
+    }
+})
+
+test('old slip settings, walking markers and clear orders resolve to the common lever on resume', () => {
+  const m = example()
+  for (const old of [[], ['P3'], ['P4'], ['P3', 'P4']]) {
+    const source = new Shift(m, m.tasks[0])
+    source.s.points.push(...old)
+    source.s.command = { car: source.engine.id, target: 'clear', id: 'P4' }
+    const stand = equipment(source).find((p) => p.id === 'P3')!
+    source.s.crew.driver = { x: stand.x - 1, z: stand.z, yaw: 0, pitch: 0, aim: { kind: 'point', id: 'P4' } }
+    const g = resume(source),
+      foot = new Ground(g)
+    assert.equal(g.s.command.id, 'P3')
+    assert.deepEqual(g.s.points, old.length ? ['P5', 'P3'] : ['P5'])
+    assert.equal(foot.choices().target?.id, 'P3')
+    assert.match(foot.aim('point', 'P4'), /P3 · Double slip/)
+    assert.equal(foot.use(), old.length ? 'P3 · Straight' : 'P3 · Diverging')
+    assert.deepEqual(resume(g).s.points, g.s.points)
+  }
+  for (const id of ['P3', 'P4']) {
+    const source = new Shift(m, m.tasks[0])
+    source.s.points.push(id)
+    Object.assign(source.engine, { rail: id, x: 4 })
+    const g = resume(source)
+    assert.equal(g.engine.rail, id)
+    for (const p of ['P3', 'P4']) assert.match(g.points(p), /axles must clear P3/)
+    assert.equal(g.net.offset(g.engine, 14, g.s.points).rail, id === 'P3' ? 'X1' : 'T2')
   }
 })
 
@@ -307,6 +359,13 @@ test('removing each connection separately leaves a single slip, then a plain dia
     const net = new Network(readLayout(output(m)))
     const j = net.junctions.find((j) => j.through)!
     assert.equal(j.arms.length, count)
+    assert.equal(net.levers.filter((p) => j.arms.includes(p)).length, count ? 1 : 0)
+    if (count === 1) {
+      const shift = new Shift(net.map, net.map.tasks[0])
+      assert.equal(equipment(shift).filter((p) => p.kind === 'point' && p.id === j.arms[0].id).length, 1)
+      assert.match(shift.points(j.arms[0].id), /Diverging/)
+      assert.deepEqual(shift.s.points, [...net.links, j.arms[0].id])
+    }
     for (const z of j.zones)
       for (const dir of [-1, 1] as Side[]) {
         const start = { rail: z.rail.id, x: z.mid - dir * 18 }

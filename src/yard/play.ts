@@ -341,7 +341,7 @@ export function play(
       ...map.sites.filter((a) => serves(a, u.kind)).map((a) => ['site:' + a.id, a.id + ' · ' + sites[a.kind]]),
       ['couple:', 'Buffer contact'],
       ...map.tracks.map((r) => ['track:' + r.id, 'Spot on ' + r.id]),
-      ...map.switches.filter((p) => !g.net.links.includes(p.id)).map((p) => ['clear:' + p.id, 'Clear ' + p.id]),
+      ...g.net.levers.map((p) => ['clear:' + p.id, 'Clear ' + p.id]),
     ]
     if (!targets.some((a) => a[0] === target)) target = targets[0][0]
     let pos = ''
@@ -677,12 +677,11 @@ export function play(
     fill(
       'controls',
       bins +
-        (map.switches.length || map.gates?.length || g.net.crossings.length
+        (g.net.levers.length || map.gates?.length || g.net.crossings.length
           ? '<h3>Route' +
             (ground.walker ? ' · Mark a control' : '') +
             '</h3><div class="routes">' +
-            map.switches
-              .filter((p) => !g.net.links.includes(p.id))
+            g.net.levers
               .map((p) => {
                 const active = s.points.includes(p.id),
                   block = g.net.occupied(p, s.stock)
@@ -691,11 +690,13 @@ export function play(
                   '<b>' +
                     p.id +
                     '</b> ' +
-                    (map.diagonals?.some((d) => d.id === p.to)
-                      ? (active ? 'Curve · ' : 'Straight · ') + slipLabel(map, p)
-                      : active
-                        ? '↗ ' + p.to
-                        : '┃ ' + p.from) +
+                    (g.net.isDouble(p.id)
+                      ? (active ? '━ Diverging · ' : '┃ Straight · ') + p.from + ' / ' + p.to
+                      : map.diagonals?.some((d) => d.id === p.to)
+                        ? (active ? 'Curve · ' : 'Straight · ') + slipLabel(map, p)
+                        : active
+                          ? '↗ ' + p.to
+                          : '┃ ' + p.from) +
                     (block ? ' · ' + block.id : ''),
                   active ? 'lined' : '',
                   block ? 'Locked by ' + block.id : 'Switch ' + p.from + ' / ' + p.to,

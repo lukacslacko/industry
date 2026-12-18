@@ -1,5 +1,6 @@
 import { dieselAxle, wagonAxle, yardMark } from '../track'
 import { switchEnd, gauge, guardLength } from '../points'
+import { doubleSlip } from './ladder'
 import {
   ends,
   junctions,
@@ -70,8 +71,11 @@ export class Network {
   readonly rails
   readonly nodes
   readonly links
+  readonly levers
+  private readonly doubles = new Map<string, Junction>()
   constructor(readonly map: Layout) {
     this.junctions = junctions(map)
+    for (const j of this.junctions) if (doubleSlip(j)) for (const arm of j.arms) this.doubles.set(arm.id, j)
     this.rails = runningRails(map)
     this.nodes = joins(map).flatMap((p) =>
       ends(map, p).map((e) => ({
@@ -84,6 +88,19 @@ export class Network {
     this.links = joins(map)
       .filter((p) => ends(map, p).every((e) => e.stub))
       .map((p) => p.id)
+    this.levers = map.switches.filter((p) => !this.links.includes(p.id) && this.leverId(p.id) === p.id)
+  }
+  leverId(id: string) {
+    return this.doubles.get(id)?.arms[0].id ?? id
+  }
+  isDouble(id: string) {
+    return this.doubles.has(id)
+  }
+  // Routes still pass over the actual individual arc. Either old arc ID
+  // selects both sides of the crossing, including for a mid-curve restore.
+  isDiverging(points: string[], id: string) {
+    const j = this.doubles.get(id)
+    return j ? j.arms.some((a) => points.includes(a.id)) : points.includes(id)
   }
   // No reversing inside a trace. A trailing movement may only take the
   // aligned path. An endpoint attached directly to a curve has no extra blades.
@@ -111,9 +128,9 @@ export class Network {
       if (!t) {
         const exit = this.nodes.find((n) => n.id === rail && n.dir === -dir)!
         const remaining = dir === 1 ? exit.length - x : x
-        if (!physical && !exit.stub && !points.includes(rail)) {
+        if (!physical && !exit.stub && !this.isDiverging(points, rail)) {
           span(Math.max(0, remaining - branchStop))
-          return { spans, distance, dir, stop: rail }
+          return { spans, distance, dir, stop: this.leverId(rail) }
         }
         span(remaining)
         rail = exit.rail.id
@@ -128,17 +145,17 @@ export class Network {
         if (n.rail !== t) continue
         const dx = dir * (n.x - x)
         if (dx < -eps || dx > d + eps || (dx <= eps && n.dir !== dir)) continue
-        const lined = points.includes(n.id) || this.links.includes(n.id)
+        const lined = this.isDiverging(points, n.id) || this.links.includes(n.id)
         if (dir === n.dir && (lined || n.stub)) {
           d = Math.max(0, dx)
           hold = !physical && !lined && n.junction ? facingRoom(n) : 0
           next = lined || physical ? n.id : undefined
-          stop = n.id
+          stop = this.leverId(n.id)
         } else if (!physical && dir !== n.dir && lined && !n.stub) {
           d = Math.max(0, dx)
           hold = trailingRoom(n)
           next = undefined
-          stop = n.id
+          stop = this.leverId(n.id)
         }
       }
       // Find the first set of blades before reserving stopping room. A
@@ -198,11 +215,11 @@ export class Network {
   clearance(tail: Unit, id: string, dir: Side, points: string[]) {
     let best = Infinity
     for (const n of this.nodes) {
-      if (n.id !== id) continue
+      if (this.leverId(n.id) !== this.leverId(id)) continue
       // After an early throw the tail is committed to its original road.
       // Keep guiding it beyond that road's bar, even on a plain exit.
       const past = tail.rail === n.rail.id && (tail.x - n.x) * dir > 0
-      const crossing = tail.rail === id || points.includes(id)
+      const crossing = tail.rail === n.id || this.isDiverging(points, n.id)
       if (!past && (crossing ? dir === n.dir : n.stub)) continue
       const zone = n.junction?.zones.find((z) => z.rail === n.rail)
       const limit = zone
@@ -240,7 +257,7 @@ export class Network {
           d < -eps ||
           (d <= eps && n.dir !== dir) ||
           d > distance + eps ||
-          (Math.abs(d - distance) < eps && !points.includes(n.id))
+          (Math.abs(d - distance) < eps && !this.isDiverging(points, n.id))
         )
           continue
         next = n
@@ -253,34 +270,34 @@ export class Network {
           next &&
           next.dir !== dir &&
           !next.stub &&
-          points.includes(next.id) &&
+          this.isDiverging(points, next.id) &&
           goal > distance - trailingRoom(next)
         )
-          return { id: next.id, diverging: false, distance: distance - trailingRoom(next) }
+          return { id: this.leverId(next.id), diverging: false, distance: distance - trailingRoom(next) }
         return null
       }
       if (!next) return
       if (visited.has(next)) return advance(visited.get(next), distance)
       visited.set(next, undefined)
-      const lined = points.includes(next.id) || this.links.includes(next.id)
+      const lined = this.isDiverging(points, next.id) || this.links.includes(next.id)
       let result: Result
       const paths: (Node | undefined)[] = next.dir === dir ? [next] : []
       if (!next.stub) paths.push(undefined)
       // Try the selected route first. A horizontal through road has no route ID.
       paths.sort(
         (a, b) =>
-          Number(b ? points.includes(b.id) || this.links.includes(b.id) : !lined) -
-          Number(a ? points.includes(a.id) || this.links.includes(a.id) : !lined),
+          Number(b ? this.isDiverging(points, b.id) || this.links.includes(b.id) : !lined) -
+          Number(a ? this.isDiverging(points, a.id) || this.links.includes(a.id) : !lined),
       )
       for (const path of paths) {
         const exit = path ? other(path.id) : next
         const rest = visit(exit.rail.id, exit.x, exit)
         if (rest === undefined) continue
-        const selected = path ? points.includes(path.id) || this.links.includes(path.id) : !lined
+        const selected = path ? this.isDiverging(points, path.id) || this.links.includes(path.id) : !lined
         result = selected
           ? advance(rest, path ? path.length : 0)
           : {
-              id: (path ?? next).id,
+              id: this.leverId((path ?? next).id),
               diverging: !!path,
               distance: next.dir === dir ? -facingRoom(next) : -trailingRoom(next),
             }
@@ -290,9 +307,13 @@ export class Network {
       return advance(result, distance)
     }
     const exit = this.nodes.find((n) => n.id === lead.rail && n.dir !== dir)
-    if (exit && !exit.stub && !points.includes(exit.id)) {
+    if (exit && !exit.stub && !this.isDiverging(points, exit.id)) {
       const remaining = dir === 1 ? exit.length - lead.x : lead.x
-      return { id: exit.id, diverging: true, distance: Math.max(0, remaining - branchStop - size(lead) / 2) }
+      return {
+        id: this.leverId(exit.id),
+        diverging: true,
+        distance: Math.max(0, remaining - branchStop - size(lead) / 2),
+      }
     }
     const result = exit
       ? advance(visit(exit.rail.id, exit.x, exit), dir === 1 ? exit.length - lead.x : lead.x)

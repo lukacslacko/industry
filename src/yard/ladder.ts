@@ -1,4 +1,4 @@
-import { leverOffset } from '../gauge'
+import { leverAlong, leverOffset } from '../gauge'
 import {
   directionArrow,
   world,
@@ -187,9 +187,24 @@ export function convertLadders(m: Layout) {
   }
 }
 
-// The switch stand belongs on the road with the moving blades. With a
-// through slip both ends move together and the handle is at the row toe.
+// The two arcs keep their own track IDs and electrification. The first
+// installed arc names the one lever operating the entire double slip.
+export const doubleSlip = (j: Junction) => j.through && j.arms.length === 2
+
 export function leverSite(m: Layout, p: Switch, j: Junction) {
+  if (doubleSlip(j)) {
+    if (p !== j.arms[0]) return
+    // Centre the stand on the common perpendicular, clear of both curves.
+    const centre = world(m, { rail: j.h.id, x: j.x })
+    return {
+      ...centre,
+      yaw: centre.yaw - (j.side * j.theta) / 2,
+      dir: 1,
+      flip: -j.side,
+      offset: 4.5,
+      along: 0,
+    }
+  }
   const n = ends(m, p).find((a) => !a.stub && (!j.through || a.rail === j.h))
   if (!n) return
   return {
@@ -197,6 +212,7 @@ export function leverSite(m: Layout, p: Switch, j: Junction) {
     dir: n.dir,
     flip: j.side * p.dir,
     offset: j.through ? 5 : leverOffset,
+    along: leverAlong,
   }
 }
 export function slipLabel(m: Layout, p: Switch) {

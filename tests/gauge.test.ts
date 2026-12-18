@@ -483,7 +483,7 @@ test('open slip blades clear the stock rails from tip to heel on new and legacy 
   }
 })
 
-test('each slip lever drives its own weight, lantern, stretcher and paired blades over the full throw', async () => {
+test('one central double-slip lever drives the lantern, rocker and four blade pairs together', async () => {
   const { readFileSync } = await import('node:fs')
   const { readLayout } = await import('../src/yard/files')
   const { Shift } = await import('../src/yard/shift')
@@ -499,7 +499,8 @@ test('each slip lever drives its own weight, lantern, stretcher and paired blade
   update()
   scene.updateMatrixWorld(true)
   const devices = equipment(g).filter((p) => p.kind === 'point')
-  assert.deepEqual(devices.map((d) => d.id).sort(), ['P1', 'P2', 'P3', 'P4'])
+  assert.deepEqual(devices.map((d) => d.id).sort(), ['P1', 'P2', 'P3'])
+  for (const name of ['lever', 'lantern', 'stretcher']) assert.ok(!scene.getObjectByName('P4 ' + name))
   assert.ok(!scene.getObjectByName('P5 lever'))
   const j = g.net.junctions.find((j) => j.through)!
   const q = diamondPlan(j)
@@ -540,6 +541,13 @@ test('each slip lever drives its own weight, lantern, stretcher and paired blade
     const pivot = lever.getWorldPosition(new Vector3())
     assert.ok(pivot.distanceTo(new Vector3(d.x, 0.45, d.z)) < 1e-5)
     assert.equal(weight.parent, lever)
+    if (d.id === 'P3') {
+      const local = diamond.worldToLocal(pivot.clone())
+      assert.ok(Math.abs(local.z) < 1e-6 && local.x > gauge.step + 1.1 && local.x <= 4.6)
+      const lampPosition = diamond.worldToLocal(lamp.getWorldPosition(new Vector3()))
+      assert.ok(Math.abs(lampPosition.z) < 0.4 && Math.abs(lampPosition.x - local.x) < 1e-6)
+      assert.ok(Math.abs(lamp.rotation.y) < 1e-8)
+    }
     const fixed = weight.quaternion.clone()
     const tips = pairs.map((p) => pos(p, 1))
     const x = rod.position.x,
@@ -551,12 +559,16 @@ test('each slip lever drives its own weight, lantern, stretcher and paired blade
     assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 4) < 1e-6)
     assert.ok(weight.quaternion.equals(fixed))
     const moved = pairs.filter((p, i) => pos(p, 1).distanceTo(tips[i]) > 0.05)
-    assert.equal(moved.length, j.arms.some((a) => a.id === d.id) ? 2 : 0)
+    assert.equal(moved.length, d.id === 'P3' ? 4 : 0)
     g.s.elapsed += 0.275
     update()
     assert.ok(Math.abs(lever.rotation.z + initial) < 1e-6 && Math.abs(rod.position.x + x) < 1e-6)
     assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 2) < 1e-6)
     assert.ok(weight.quaternion.equals(fixed))
+    if (d.id === 'P3') {
+      assert.ok(Math.abs(obj('return rod').position.x + rod.position.x) < 1e-6)
+      assert.ok(Math.abs(obj('rocker').rotation.y) > 0.1)
+    }
     for (const p of moved) assert.ok(pos(p, 1).distanceTo(tips[pairs.indexOf(p)]) > 0.115)
   }
 })

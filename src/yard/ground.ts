@@ -162,11 +162,11 @@ export function equipment(g: Shift) {
           list.push({
             kind: 'point',
             id: p.id,
-            ...beside(a, a.offset * a.flip, leverAlong * a.dir),
+            ...beside(a, a.offset * a.flip, a.along * a.dir),
             label:
               p.id +
               ' · ' +
-              slipLabel(g.map, p) +
+              (g.net.isDouble(p.id) ? 'Double slip' : slipLabel(g.map, p)) +
               (g.s.points.includes(p.id) ? ' · Set straight' : ' · Set diverging'),
           })
       }
@@ -468,6 +468,7 @@ export class Ground {
   aim(kind: Kind, id: string) {
     const w = this.walker
     if (!w) return ''
+    if (kind === 'point') id = this.g.net.leverId(id)
     w.aim = { kind, id }
     const t = this.choices().target
     if (!t) {

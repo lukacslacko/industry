@@ -1,5 +1,5 @@
 import ladderExample from '../../yards/ladder.json'
-import { slipLabel, addSlip, connectionType, extendDiagonal, laySlip, type Arm } from './ladder'
+import { slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip, type Arm } from './ladder'
 import { project } from './layout'
 import districtExample from '../../yards/district.json'
 import { groupYard, copyStation, moveStation, placeStation, mainSignal, linkStations, port } from './district'
@@ -568,6 +568,7 @@ export function editor() {
                 ? connectionType(m, j.arms[0])
                 : 'Open end') +
             '</h3>' +
+            (doubleSlip(j) ? '<p>Both curves use lever ' + esc(j.arms[0].id) + '.</p>' : '') +
             ([-1, 1] as const)
               .map((i) => {
                 const sw = j.arms.find((p) => p.dir === i)

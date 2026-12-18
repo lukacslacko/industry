@@ -222,7 +222,7 @@ function switchGear(
       : t.name === 'J3'
         ? -3.76
         : -stepSide(0.35, 0.65),
-    rodZ = t.start + 1.04,
+    rodZ = lever ? leverAlong : t.start + 1.04,
     z = far ? t.start - 8.75 : rodZ
   if (far) {
     // Carry the linkage along the cess to the straight side of the
@@ -281,7 +281,8 @@ export function pointDrive(
 ) {
   // A fixed aspect on each face. The whole lantern turns on its spindle.
   // Leave the lever's arc clear on the near side of the spindle.
-  const indicator = lever ? child(scene, offset, 1.174, leverAlong + 0.37) : child(scene, x, 0.572, z)
+  const along = rods.position.z
+  const indicator = lever ? child(scene, offset, 1.174, along + 0.37) : child(scene, x, 0.572, z)
   indicator.name = (lever ?? t.name) + ' lantern'
   const post = lever ? 0.98 : 0.36
   indicator.cyl(iron, 0, -post / 2, 0, 0.046, post)
@@ -295,10 +296,10 @@ export function pointDrive(
     indicator.box(iron, 0, a * 0.207, 0, 0.334, 0.022, 0.503)
   }
   indicator.finish()
-  const stand = lever ? child(scene, offset, 0.45, leverAlong) : null
+  const stand = lever ? child(scene, offset, 0.45, along) : null
   const weight = stand ? child(stand, 0, 1.026, 0) : null
   if (lever && stand && weight) {
-    const mount = child(scene, offset, 0, leverAlong)
+    const mount = child(scene, offset, 0, along)
     mount.name = lever + ' stand'
     mount.box(0x928877, 0, -0.19, 0, 1.22, 0.26, 0.8)
     mount.box(iron, 0, 0.118, 0, 1.04, 0.57, 0.5)

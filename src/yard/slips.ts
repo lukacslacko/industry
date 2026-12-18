@@ -5,7 +5,7 @@ import { leverAlong } from '../gauge'
 import { railSegment, bladePair, pointDrive, casting, clearanceBar, yardBend, tangentJunction } from '../rails'
 import { angle, ends, plan, world, type Junction, type Switch } from './layout'
 import { noseAt } from './network'
-import { leverSite } from './ladder'
+import { doubleSlip, leverSite } from './ladder'
 import type { Shift } from './shift'
 
 const slipThrow = 0.128
@@ -213,9 +213,8 @@ function diamondBed(m: Model, q: Plan) {
   }
 }
 
-function diamondDrive(scene: T.Scene, g: Shift, m: Model, q: Plan, j: Junction, p: Switch, updates: Updates) {
-  const { dir, id } = p,
-    a = leverSite(g.map, p, j)!
+function singleDrive(scene: T.Scene, g: Shift, j: Junction, p: Switch) {
+  const a = leverSite(g.map, p, j)!
   const base = child(scene, a.x, 0, a.z)
   base.rotation.y = a.yaw
   base.scale.set(a.flip, 1, a.dir)
@@ -229,7 +228,7 @@ function diamondDrive(scene: T.Scene, g: Shift, m: Model, q: Plan, j: Junction, 
     rods,
     0,
     0,
-    id,
+    p.id,
     a.offset,
     (link) => {
       const distance = (span * (1 + Math.cos(j.theta))) / 2 - 0.38
@@ -254,15 +253,80 @@ function diamondDrive(scene: T.Scene, g: Shift, m: Model, q: Plan, j: Junction, 
     slipThrow,
   )
   base.finish()
-  const pairs = signs.map((end) =>
-    bladePair(m, (curved, f, progress) => {
-      const a = q.blade(curved, f, progress)
-      return { x: a.x * dir, z: a.z * end, width: a.width }
-    }),
+  return drive
+}
+
+// One cross-rod drives the far side directly. A rocking arm reverses
+// its throw for the near side. Stagger the four ties under the blades
+// so the two opposite strokes never run through one another.
+function doubleDrive(m: Model, q: Plan, id: string, offset: number) {
+  const reach = 2.52,
+    pivot = 2.08,
+    arm = 0.38
+  const direct = child(m),
+    reverse = child(m)
+  const rocker = child(m, pivot, 0, arm)
+  rocker.name = id + ' rocker'
+  reverse.name = id + ' return rod'
+  m.box(0x584032, -reach / 2, -0.183, 0, reach + 0.28, 0.122, 0.248)
+  m.box(0x776b5a, pivot, -0.173, arm, 0.48, 0.232, 0.44)
+  m.cyl(iron, pivot, -0.016, arm, 0.11, 0.136)
+  rocker.box(iron, 0, 0, 0, 0.122, 0.066, arm * 2 + 0.14)
+  for (const z of [-arm, 0, arm]) {
+    rocker.cyl(steel, 0, -0.013, z, 0.082, 0.132)
+    rocker.cyl(black, 0, 0.059, z, 0.046, 0.027, 'y', 6)
+  }
+  rocker.finish()
+  direct.box(black, -reach / 2, -0.068, 0, reach, 0.05, 0.094)
+  reverse.box(black, (pivot + reach) / 2, -0.064, 2 * arm, reach - pivot, 0.058, 0.092)
+  for (const side of signs) {
+    const link = side < 0 ? direct : reverse
+    const x = side * reach
+    const span = q.outer - (side < 0 ? 0.19 : 0.54)
+    link.box(iron, x, -0.018, 0, 0.084, 0.07, 2 * span)
+    for (const z of [-span, side < 0 ? 0 : 2 * arm, span]) {
+      m.box(0x594536, x, -0.185, z, 0.52, 0.16, 0.31)
+      m.box(steel, x, -0.101, z, 0.41, 0.035, 0.24)
+      link.cyl(iron, x, -0.036, z, 0.087, 0.115)
+      link.cyl(steel, x, 0.031, z, 0.048, 0.031, 'y', 6)
+    }
+    for (const end of signs) {
+      const z = end * span
+      m.box(0x584032, side * 1.19, -0.19, z, 3.02, 0.128, 0.195)
+      link.box(black, side * 1.08, -0.063, z, reach + 0.36, 0.047, 0.086)
+      for (const curved of [true, false]) {
+        const blade = q.blade(curved, 0, 0.5)
+        const f = (blade.z - span) / (blade.z - q.heel)
+        link.cyl(0xac8f6c, side * q.blade(curved, f, 0.5).x, -0.044, z, 0.049, 0.053)
+      }
+    }
+  }
+  reverse.finish()
+  const drive = pointDrive(m, localPoint, direct, 0, 0, id, offset, undefined, slipThrow)
+  return (v: number) => {
+    drive(v)
+    reverse.position.x = -direct.position.x
+    rocker.rotation.y = Math.asin(reverse.position.x / arm)
+  }
+}
+
+function diamondDrive(scene: T.Scene, g: Shift, m: Model, q: Plan, j: Junction, updates: Updates) {
+  const first = j.arms[0]
+  if (!first) return
+  const drive = doubleSlip(j)
+    ? doubleDrive(m, q, first.id, leverSite(g.map, first, j)!.offset)
+    : singleDrive(scene, g, j, first)
+  const pairs = j.arms.flatMap(({ dir }) =>
+    signs.map((end) =>
+      bladePair(m, (curved, f, progress) => {
+        const a = q.blade(curved, f, progress)
+        return { x: a.x * dir, z: a.z * end, width: a.width }
+      }),
+    ),
   )
   animatePoints(
     g,
-    id,
+    first.id,
     (v) => {
       drive(v)
       for (const move of pairs) move(v)
@@ -287,7 +351,7 @@ export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Update
     for (const z of j.zones) trim(z.rail.id, z.mid - q.cut, z.mid + q.cut)
     diamondBed(m, q)
     diamondSteel(m, j, q)
-    for (const sw of j.arms) diamondDrive(scene, g, m, q, j, sw, updates)
+    diamondDrive(scene, g, m, q, j, updates)
     m.finish()
   } else
     for (const sw of j.arms) {
