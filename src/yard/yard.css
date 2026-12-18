@@ -172,6 +172,7 @@
   border-bottom: 1px solid var(--line);
 }
 #toolbar button {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -515,8 +516,14 @@
 #visibility.blind {
   color: #ffb292;
 }
-#flagControls .flagKeys {font-size:13px;font-weight:650;padding:0}
-#flagControls .flagKeys button{padding:7px 5px}
+#flagControls .flagKeys {
+  font-size: 13px;
+  font-weight: 650;
+  padding: 0;
+}
+#flagControls .flagKeys button {
+  padding: 7px 5px;
+}
 #flagControls button {
   white-space: nowrap;
 }
@@ -526,11 +533,11 @@
 #flagControls button.stopKey:not(:hover) {
   background: #aa331f;
 }
-#flagControls button[aria-pressed=true] {
+#flagControls button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px var(--gold);
   color: var(--gold);
 }
-#flagControls button[aria-pressed=true]:not(.stopKey) {
+#flagControls button[aria-pressed='true']:not(.stopKey) {
   background: #14564d;
 }
 #stage {
@@ -578,7 +585,8 @@
   #flagControls button {
     padding: 6px 4px;
   }
-  #signalSpeed, #visibility {
+  #signalSpeed,
+  #visibility {
     padding: 0 2px;
     font-size: 11px;
   }
@@ -748,6 +756,19 @@
 .criterion.met {
   color: #0d6c52;
   font-weight: 650;
+}
+@media (max-width: 1630px) {
+  #toolbar button:not(.mini) {
+    font-size: 13px;
+    flex-direction: column;
+    padding: 5px 8px;
+    gap: 3px;
+  }
+  #toolbar {
+    gap: 3px;
+    flex-wrap: wrap;
+    padding: 6px 9px;
+  }
 }
 @media (max-width: 1160px) {
   #toolbar button:not(.mini) {
@@ -1063,7 +1084,9 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-#openShift.immersive #custom.idle { cursor: none; }
+#openShift.immersive #custom.idle {
+  cursor: none;
+}
 #bindings {
   position: absolute;
   bottom: 14px;
@@ -1079,5 +1102,12 @@
   padding: 5px 8px;
   text-align: center;
 }
-#bindings span {display:inline-block;white-space:nowrap;margin:3px 6px}
-#bindings kbd {color:var(--gold);font:700 13px monospace}
+#bindings span {
+  display: inline-block;
+  white-space: nowrap;
+  margin: 3px 6px;
+}
+#bindings kbd {
+  color: var(--gold);
+  font: 700 13px monospace;
+}

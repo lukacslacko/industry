@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 15 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
+Edition 16 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
 
 ## Station and timetable
 
@@ -122,15 +122,23 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 
 ## Yard editor
 
-Choose Editor or press J and choose Yard editor. H lists the editor controls. Example opens Sajó industrial sidings with three tasks. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
+Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
-Track takes two clicks on one row. Draw from an existing end to extend it. Rows are 18 m apart. Choose Switch, direction and side, then click a track. The curve runs 59 m to the adjacent row. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
+Track takes two clicks. Draw a horizontal or vertical straight. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
+
+Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend and the next straight. Both tools need at least 50 m radius. A curve between free ends has no lever.
+
+Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
+
+Use Track from an existing end to extend it. Rows are 18 m apart. Choose Switch, direction and side, then click a track. The curve runs 59 m to the adjacent row. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
 Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. In Tasks, place one diesel and any wagons. Touching buffers start coupled. Select a vehicle to set its load, work and destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
 
 ## Open shifts
 
-Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates. The arrow beside X shows travel on the plan.
+Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates. The arrow beside X follows the diesel’s direction of travel on the plan.
+
+Sound follows the crew member you control. The cab muffles sounds. Lean out to hear more, or press T to listen from the other crew position. The air hiss tracks pressure changes and each axle sounds as it crosses a turnout frog. Use B for the horn in an open shift.
 
 T switches crew members at any time. Each keeps their own location. At rest, press G to climb down and set full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
 

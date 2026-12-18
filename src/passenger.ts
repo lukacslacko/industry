@@ -27,6 +27,7 @@ export function passengerService(scene: Scene) {
           axle.cyl(iron, side * 1.094, 0, 0, 0.331, 0.16, 'x')
           axle.box(steel, side * 1.181, 0, 0, 0.031, 0.083, 0.329)
         }
+        axle.userData.axle = true
         bogies.push(axle.finish(false))
       }
     }

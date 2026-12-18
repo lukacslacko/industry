@@ -66,8 +66,10 @@ function lineOfWay(
   main = false,
   local?: Turnout | false,
   plain = false,
+  sample?: (s: number, offset: number) => { x: number; z: number; yaw: number },
 ) {
   const branch = fork?.route ?? false
+  const atRail = sample ?? ((s: number, side: number) => track(s, branch, side))
   const junctions: readonly Turnout[] = plain ? [] : local ? [local] : turnouts
   const road = local ? -Infinity : roadZ
   for (let k = start; k < end; k += 28) {
@@ -76,10 +78,10 @@ function lineOfWay(
     for (let i = 0; i < 40; i++) {
       const s = k + i * 0.7
       if (s >= stop) break
-      const p = track(s, branch, offset)
+      const p = atRail(s, offset)
       const paved = Math.abs(p.z - road) < 4.25
       const at = (color: number, x: number, y: number, w: number, h: number, d: number) => {
-        const o = track(s, branch, offset + x)
+        const o = atRail(s, offset + x)
         m.box(color, o.x, y, o.z, w, h, d, 0, p.yaw)
       }
       if (paved) continue
@@ -111,7 +113,7 @@ function lineOfWay(
       if (!plain && fork && s - fork.start < 7) continue
       for (let j = 0; j < (main ? 4 : 15); j++) {
         const u = (rand() - 0.5) * 4.1,
-          a = track(s + (rand() - 0.5) * 0.612, branch, offset + u)
+          a = atRail(s + (rand() - 0.5) * 0.612, offset + u)
         if (Math.abs(u) < 1.28 && Math.abs(a.z - p.z) < 0.164) continue
         const r = 0.037 + rand() * 0.073
         m.stone(
@@ -128,7 +130,7 @@ function lineOfWay(
       }
     }
     for (const sign of [-1, 1]) {
-      const railPoint = (s: number) => track(s, branch, offset + sign * gauge)
+      const railPoint = (s: number) => atRail(s, offset + sign * gauge)
       for (let s = k; s < stop; s += 0.5) {
         const t = plain
           ? undefined
@@ -179,6 +181,7 @@ function switchGear(
   { far = false, set, lever }: { far?: boolean; set?: (s: Sim) => number; lever?: string } = {},
 ) {
   const base = child(scene)
+  base.userData.frog = { x: t.side * gauge, z: t.start + frog(false) }
   crossing(base, t)
   const mark = clearanceMark(t.route)
   const bar = child(scene, mark.x, 0, mark.z)
@@ -327,6 +330,12 @@ export function yardJunction(parent: T.Object3D, arc: number, stub: boolean, id:
   if (stub) return
   lineOfWay(parent, 0, 0, 17, undefined, false, localPoint)
   return switchGear(parent, localPoint, { lever: id })
+}
+export function yardBend(
+  parent: T.Object3D,
+  curve: { length: number; at: (s: number, offset: number) => { x: number; z: number; yaw: number } },
+) {
+  lineOfWay(parent, 0, 0, curve.length, undefined, true, localPoint, true, curve.at)
 }
 export function yardStraight(parent: T.Object3D, x: number, a: number, b: number) {
   lineOfWay(parent, x, a, b, undefined, true, localPoint, true)

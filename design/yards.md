@@ -1,6 +1,6 @@
 # Yard editor and open shifts
 
-[Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Example yard](../yards/sajo.json) · [Operating rules](rules.md#open-shifts)
+[Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Sajó](../yards/sajo.json) · [Gömöri bend](../yards/bend.json) · [Operating rules](rules.md#open-shifts)
 
 ## Build a first yard
 
@@ -9,6 +9,18 @@
 3. Use **Industry** to place a warehouse near the far end of the siding. Choose a point with 10 m clear on both sides. Attach a platform to the first track if desired. Draw a road across a clear straight with two clicks. Roads join at intersections and a road crossing rails gains a crew control. Use **Gate** to place a separate manual gate on a clear straight. Click or drag it to change its position.
 4. Place a diesel near the left end. Add a boxcar about 12 m farther right to snap the buffers together. Select the car, set **Start load** to **Loaded**, add **unload** at the warehouse and set the siding as **Destination**. For an exact delivery, specify the warehouse centre. Use **Tasks** to duplicate or add another task on this map.
 5. Select and drag sites and vehicles to move them. Edit numbers in the inspector for fine adjustments. Drawing from the end of a track extends it. Use Undo and Redo for changes, including replacing a layout. **Start shift** uses the selected task. An empty goal list offers **Free shunt**.
+
+## Gömöri bend
+
+Choose **Gömöri** to open the [example](../yards/bend.json). It takes a siding around a 56 m radius corner to a fenced elevator. Save the current yard first. **Undo** also restores the previous layout during the editor session.
+
+1. Open **SH1** using the shed chain or its route control. Leave P1 straight. Bring D1 to H1, climb down with **G**, couple with **E** and release H1’s brake.
+2. Select **H1** and **M** for the flagman. Hold **R1** before the leading buffers enter the crossing. Open **K1** at a stop. The road control and the gate work separately.
+3. At M, align a hatch, stop with the brakes applied and press **R**. Move 5.5 m for the second hatch. Secure H1 and uncouple. Return D1 to 9 m on A. Close the gate and doors once clear and reopen the road before finishing.
+
+To make your own, choose **90° turn**, click a free end and move toward the intended exit. The preview shows the circular arc, its radius and the new straight. Click to accept. Set the straight length before placement. To use an existing straight, aim at the opposite free end. Its tangent must be perpendicular and its end the same distance from the start on each axis. **Curve** instead makes a lateral shift with two opposite arcs between parallel tracks. Both tools use a minimum radius of 50 m.
+
+For a new straight, **Track** measures increasing distance from the first click toward the second. Extend a straight from either end. **Switch** branches along increasing or decreasing track distance. Select a track to see its direction and usable lengths. The clearance measurements use the outer buffers. **Shed** snaps to a free end with at least 25 m of clear track. A diesel centred 9 m inside the end fits. **Fence** follows successive clicks until Esc. Draw across an existing gate or snap to its posts. Moving that gate also moves attached fence ends.
 
 ## Four hoppers, two spaces
 
@@ -45,16 +57,18 @@ This solution is exercised in the [simulation tests](../tests/yard.test.ts). The
 
 **Save JSON** writes one UTF-8 document containing the layout and every task. **Open JSON** checks structure and references before replacing the draft. The bundled [Sajó file](../yards/sajo.json) goes through the same reader. Copy it for another default or import a saved file in the editor.
 
-Coordinates are metres. X increases to the right on the plan and Y increases down. Vehicle and site positions use the track and the absolute X of their centre. Fields marked with a question mark are optional.
+Coordinates are metres. On the plan, X increases to the right and Y increases down. A straight's local X is distance along its heading. Local Y is the perpendicular offset to the right when facing that heading. Rotate the pair (X, Y) clockwise about the plan origin by the track heading. For example, V in Gömöri has heading 1 and offset −156. A vehicle at 63 m on V appears at (156, 63). Fields marked with a question mark are optional.
 
 | Collection | Fields and meaning |
 | --- | --- |
-| Document | `version` equal to 1, `name`, `tracks`, `switches`, `roads`, `gates?`, `sites`, `tasks` |
-| Track | `id`, `start`, `end`, `y`. Adjacent rows are 18 m apart. |
-| Switch | `id`, `from`, `to`, `at`, `dir`. A link runs from X = at to X = at + 59 × dir. Use 1 for right and −1 for left. A link to a through track controls both ends. |
+| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks` |
+| Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. Parallel rows are 18 m apart. |
+| Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. |
+| Switch | `id`, `from`, `to`, `at`, `dir`. A link runs from X = at to X = at + 59 × dir. Use 1 for increasing distance and −1 for decreasing. A link to a through track controls both ends. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. A crossing control holds the whole segment. |
-| Gate | `id`, `rail`, `x`. A gate starts closed. Use either post. For example, place K1 on A at 120 m in the Sajó layout. |
-| Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 above and 1 below. Choose grain, warehouse, timber, oil or platform. |
+| Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
+| Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |
+| Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Choose grain, warehouse, timber, oil or platform. |
 | Task | `name`, `stock`, `goals`. Tasks share geometry. Each has its own vehicles. |
 | Vehicle | `id`, `kind`, `rail`, `x`, `loaded`. One diesel, 11.6 m long. Wagons are 12.4 m long. Choose hopper, box, flat or tank. Loaded is a boolean. |
 | Goal | `car`, `work`, `rail?`, `x?`, `loaded?`, `group?`. One goal per vehicle. The centre tolerance is 1.25 m. Without an X, the whole vehicle must fit on the named straight clear of points. |
@@ -80,7 +94,7 @@ The game counts completed work in list order per car. Other moves and operations
 ## Limits and storage
 
 - IDs allow 1–10 letters or digits, with hyphens and underscores after the first character. Infrastructure IDs are unique across the layout. Vehicle IDs are unique per task. Names allow up to 60 characters.
-- Files are limited to 1 MB, 40 tracks, 48 links, 64 roads, 40 gates, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
+- Files are limited to 1 MB, 40 tracks, 48 switches, 40 curves, 64 roads, 160 fence segments (under 5 km), 40 gates including sheds, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
-- Custom layouts use straight rows with paired circular arcs. Couplings and wagon brakes require ground work. Route controls also work aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor currently builds independent yards.
+- Custom layouts use horizontal and vertical straights, quarter circles and paired arcs. Couplings and wagon brakes require ground work. Route controls also work aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor currently builds independent yards.

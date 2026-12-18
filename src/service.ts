@@ -71,7 +71,12 @@ export function stationTick(s: Sim) {
       x = s.traffic[i],
       dir = Math.sign(speed)
     const front = x + (dir * lengths[i]) / 2
-    const queued = i !== 1 && s.traffic[i === 0 ? 2 : 0] - x > 0 && s.traffic[i === 0 ? 2 : 0] - x < 10
+    // The bus and car share a lane. Wait at the first road light until
+    // there's room for the whole following vehicle beyond the last rail.
+    const ahead = i === 0 ? 2 : 0
+    const leading = s.traffic[ahead]
+    const queued = i !== 1 && leading > x && leading - x < 10
+    const blockedExit = i !== 1 && leading > x && leading - lengths[ahead] / 2 < platformX + 4.8 + lengths[i] + 1
     const stop = (line: number) => {
       const gap = (line - front) * dir
       return gap > 5.8 && gap < 7
@@ -79,7 +84,7 @@ export function stationTick(s: Sim) {
     // A bus and a following car cannot queue between the crossings.
     // Meter eastbound traffic at the first light, letting vehicles
     // already past W clear all four station roads.
-    if (queued || (main && stop(dir > 0 ? -18 : platformX)) || (s.heldRoad && stop(-18))) continue
+    if (queued || (main && stop(dir > 0 ? -18 : platformX)) || ((s.heldRoad || blockedExit) && stop(-18))) continue
     const next = x + speed * STEP
     s.traffic[i] = next > 96 ? -102 : next < -104 ? 89 : next
   }

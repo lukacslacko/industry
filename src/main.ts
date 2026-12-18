@@ -58,7 +58,7 @@ export function orders() {
     }
   }
   const world = init()
-  const sound = new Sound()
+  const sound = new Sound(world.scene, world.loco)
   const s = initial()
   world.update(s)
   const driver = () =>
@@ -221,6 +221,7 @@ export function orders() {
   function startJob(job: Job, resume = true) {
     closePanel()
     const data = resume ? snapshot(job) : undefined
+    sound.reset()
     Object.assign(s, initial(job), data?.sim)
     accumulated = noticeTime = 0
     lastSave = s.elapsed
@@ -269,7 +270,7 @@ export function orders() {
     panel.close()
     keys.clear()
     lastTime = performance.now()
-    sound.update(s, false)
+    sound.pause(false)
   }
 
   type Sheet = 'rules' | 'order' | 'controls' | 'pause' | 'restart' | 'saved' | 'jobs'
@@ -385,7 +386,7 @@ export function orders() {
     }
     keys.clear()
     save()
-    sound.update(s, true)
+    sound.pause(true)
     el('tooltip').hidden = true
     if (!panel.open) panel.showModal()
     panel.scrollTop = 0
@@ -616,8 +617,7 @@ export function orders() {
       case 'KeyF':
         return p.turn()
       case 'KeyB':
-        sound.tone(392, 0.74, 0.33)
-        sound.tone(311, 0.75, 0.32)
+        sound.horn()
         return
       case 'KeyR': {
         const loading = s.phase === 'hatch'
@@ -1019,7 +1019,6 @@ export function orders() {
       } else if (holds !== s.holds) note('Movement limit reached. Brake applied.')
       if (s.phase !== 'done' && s.elapsed - lastSave > 1) save()
       noticeTime -= dt
-      sound.update(s, false)
       world.update(s)
       const inactive = view() === p ? crew.person : p
       if (inactive.busy) inactive.update(dt, s, new Set())
@@ -1030,6 +1029,7 @@ export function orders() {
       world.cabDoor(p.side(s), p.doorOpen, view() === crew.person && p.seated ? crew.window * 2 : p.headX)
       hud()
       world.renderer.render(world.scene, world.camera)
+      sound.update(s, view().listener(s), world.machines(s))
       loading.hidden = true
       el('hud').hidden = false
     }

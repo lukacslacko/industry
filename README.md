@@ -6,9 +6,11 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 ## Yard editor and open shifts
 
-[Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Add roads, gates, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
+[Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Use **Curve** for an offset between parallel tracks or **90° turn** for a perpendicular siding. Add roads, gates, fences, sheds, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
 
-**Example** opens [Sajó industrial sidings](yards/sajo.json). Try **Warehouse delivery** for one move, **Timber and oil exchange** for mixed loads or **Four hoppers, two spaces** for a short elevator siding. Press **O** to check the order. Select a wagon and a destination to send the flagman. You decide where to split, park and reassemble the train.
+**Gömöri** opens [Gömöri bend](yards/bend.json). Open the shed doors at SH1, take H1 around the 56 m radius curve, protect R1, open K1 and fill both hatches at M. Leave H1 secured and return D1 to the shed. The layout is inspired by the industrial approaches to Gömöri station.
+
+**Sajó** opens [Sajó industrial sidings](yards/sajo.json). Try **Warehouse delivery** for one move, **Timber and oil exchange** for mixed loads or **Four hoppers, two spaces** for a short elevator siding. Press **O** to check the order. Select a wagon and a destination to send the flagman. You decide where to split, park and reassemble the train.
 
 **Custom yard view.** Press **Tab** to hide or show the crew panel. **I** cycles through full screen with key hints, a clear view and your previous layout. **Esc** leaves full screen.
 
@@ -19,6 +21,8 @@ Press **H** for the key list. On foot, face a wheel, coupling, lever or cabinet 
 **Loading at G.** Leave the driver in the cab. Stand at the white mark opposite the silos as flagman. Press **U** to change the driver’s window if needed. Signal **1** to creep towards you or **4** to creep away. Use **Space** to stop with an empty hatch gauge between the yellow marks. Press **R** once stopped and braked. The gauge fills yellow. Move 5.5 m to the other hatch and repeat. If the driver loses sight, the train brakes. Move into view and signal again.
 
 **Save JSON** exports the layout and all starting tasks. The game keeps your current shift separately in this browser. See the [editor guide and file format](design/yards.md) for controls, limits and a worked example.
+
+**Sound.** The active crew member hears the engine, brakes, wheelsets and working machinery from their own position. Lean out to hear more of the yard. Switch crew with **T**. The game synthesizes the sound locally, including offline.
 
 ## Playable jobs
 

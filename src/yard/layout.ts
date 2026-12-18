@@ -1,13 +1,41 @@
-import { ENGINE, WAGON, track, yardMark } from '../track'
+import { curveEnd, ENGINE, WAGON, track, yardMark } from '../track'
 
 // Screen right is world +Z, screen down is -X, as on the order diagram.
 // A link uses the same paired circular arcs as the works lead.
 export const spacing = 18,
   run = 59
 export type Side = 1 | -1
-export type Rail = { id: string; start: number; end: number; y: number }
+// Heading is the clockwise quarter-turn from the original horizontal grid.
+// Keep chainage increasing through every curve, even after a half turn.
+export type Rail = { id: string; start: number; end: number; y: number; heading?: number }
+export const heading = (t: Rail) => t.heading ?? 0
+export const angle = (t: Rail) => (heading(t) * Math.PI) / 2
+export function rotate(h: number, x: number, y: number): Point {
+  switch ((h + 4) % 4) {
+    case 1:
+      return { x: -y, y: x }
+    case 2:
+      return { x: -x, y: -y }
+    case 3:
+      return { x: y, y: -x }
+    default:
+      return { x, y }
+  }
+}
+export const plan = (r: Rail, x: number, y = r.y) => rotate(heading(r), x, y)
+export const local = (r: Rail, p: Point) => rotate(-heading(r), p.x, p.y)
+export const railBox = (r: Rail) => oriented(r, { x: (r.start + r.end) / 2, y: r.y, w: r.end - r.start, h: 0 })
+export function oriented(t: Rail, b: Box) {
+  return { ...plan(t, b.x, b.y), w: heading(t) % 2 ? b.h : b.w, h: heading(t) % 2 ? b.w : b.h }
+}
+export function localLine(r: Rail, l: Road) {
+  const b = local(r, { x: l.x2, y: l.y2 })
+  return { id: l.id, ...local(r, l), x2: b.x, y2: b.y }
+}
 export type Position = { rail: string; x: number }
 export type Switch = { id: string; from: string; to: string; at: number; dir: Side }
+// A curve permanently joins the end of "from" to the start of "to".
+export type Curve = Pick<Switch, 'id' | 'from' | 'to'>
 export type Road = { id: string; x: number; y: number; x2: number; y2: number }
 export const sites = {
   grain: 'Grain elevator',
@@ -25,7 +53,18 @@ export const vehicles = {
 }
 export type Vehicle = keyof typeof vehicles
 export type Facility = keyof typeof sites
-export type Gate = Position & { id: string }
+// A shed is a gate attached to an end, with its sign pointing out of the doorway.
+export type Gate = Position & { id: string; shed?: Side }
+export type Fence = Road
+export const gatePost = 3.6,
+  shedDepth = 19.9,
+  shedFront = 10.725
+export const shedAt = (r: Rail, dir: Side) => (dir === 1 ? r.start : r.end) + dir * shedDepth
+export const nearEnd = (r: Rail, x: number): Side => (x < (r.start + r.end) / 2 ? 1 : -1)
+export function shedBox(m: Layout, g: Gate) {
+  const t = get(m.tracks, g.rail)
+  return oriented(t, { x: g.x - g.shed! * shedFront, y: t.y, w: 22, h: 7.6 })
+}
 export type Site = Position & { id: string; kind: Facility; side: Side }
 export const accepts: Record<Facility, Vehicle | null> = {
   grain: 'hopper',
@@ -46,6 +85,8 @@ export type Layout = {
   roads: Road[]
   sites: Site[]
   gates?: Gate[]
+  curves?: Curve[]
+  fences?: Fence[]
   tasks: Task[]
 }
 export type Point = { x: number; y: number }
@@ -55,35 +96,127 @@ export function get<T extends { id: string }>(list: T[], id: string) {
   if (!o) throw Error('Unknown reference “' + id + '”.')
   return o
 }
-export function ends(m: Layout, p: Switch) {
+export const joins = (m: Layout): Curve[] => [...m.switches, ...(m.curves ?? [])]
+// A tangent pair of opposite circular arcs. Distance is measured on the
+// centreline, so going backwards uses the same sleeper and wheel positions.
+export function bend(x: number, y: number, x2: number, y2: number) {
+  const dx = x2 - x,
+    dy = Math.abs(y2 - y),
+    sign = Math.sign(y - y2)
+  const radius = (dx * dx + dy * dy) / (4 * (dy || 1))
+  const turn = 2 * Math.atan2(dy, Math.max(0, dx))
+  const length = 2 * turn * radius
+  const reason =
+    dy < 6
+      ? 'Choose another row.'
+      : dx < dy || radius < 50
+        ? 'Allow at least ' +
+          Math.ceil(Math.max(dy, Math.sqrt(Math.max(0, 200 * dy - dy * dy)))) +
+          ' m along the track for this curve.'
+        : ''
+  const at = (d: number, offset = 0) => {
+    if (!length || dx <= 0 || !dy) return { x: -y + offset, z: x, yaw: 0 }
+    const after = d > length / 2
+    const a = Math.min(d, length - d) / radius
+    const yaw = sign * a
+    return {
+      x: -(after ? y2 : y) + (after ? -sign : sign) * radius * (1 - Math.cos(a)) + offset * Math.cos(yaw),
+      z: (after ? x2 : x) + (after ? -1 : 1) * radius * Math.sin(a) - offset * Math.sin(yaw),
+      yaw,
+    }
+  }
+  return { radius, length, reason, at }
+}
+export function joinShape(l: Rail, r: Rail) {
+  const b = local(l, plan(r, r.start)),
+    diff = (heading(r) - heading(l) + 4) % 4
+  const dx = b.x - l.end,
+    dy = b.y - l.y,
+    sign = diff === 1 ? 1 : -1
+  const quarter = diff !== 0
+  const offset = bend(l.end, l.y, b.x, b.y)
+  const radius = quarter ? Math.abs(dy) : offset.radius
+  const length = quarter ? (radius * Math.PI) / 2 : offset.length
+  const reason = quarter
+    ? diff === 2 || Math.abs(dx - sign * dy) > 0.001 || dx < 0
+      ? 'A 90° turn needs equal distances on both axes.'
+      : radius < 50
+        ? 'A 90° turn needs at least 50 m radius.'
+        : ''
+    : offset.reason
+  const at = (d: number, side = 0) => {
+    if (reason) {
+      const t = d / (length || 1)
+      const p = plan(l, l.end + dx * t, l.y + dy * t)
+      return { x: -p.y, z: p.x, yaw: -angle(l) }
+    }
+    const a = quarter ? d / radius : 0
+    const u = quarter
+      ? {
+          z: l.end + radius * Math.sin(a) - side * Math.sin(-sign * a),
+          x: -l.y - sign * radius * (1 - Math.cos(a)) + side * Math.cos(a),
+          yaw: -sign * a,
+        }
+      : offset.at(d, side)
+    const p = plan(l, u.z, -u.x)
+    return { x: -p.y, z: p.x, yaw: u.yaw - angle(l) }
+  }
+  return { radius, length, reason, at, quarter }
+}
+export function geometry(m: Layout, p: Curve) {
+  const l = get(m.tracks, p.from),
+    r = get(m.tracks, p.to)
+  return joinShape(l, r)
+}
+export function ends(m: Layout, p: Switch | Curve) {
   const a = get(m.tracks, p.from),
     b = get(m.tracks, p.to)
+  if (!('at' in p)) {
+    const length = geometry(m, p).length
+    return [
+      { rail: a, x: a.end, dir: 1 as Side, stub: true, length },
+      { rail: b, x: b.start, dir: -1 as Side, stub: true, length },
+    ]
+  }
   const low = p.dir === 1
   return [
     { rail: low ? a : b, x: low ? p.at : p.at - run, dir: 1 as Side },
     { rail: low ? b : a, x: low ? p.at + run : p.at, dir: -1 as Side },
-  ].map((e) => ({ ...e, stub: e.x === (e.dir === 1 ? e.rail.end : e.rail.start) }))
+  ].map((e) => ({ ...e, length: curveEnd, stub: e.x === (e.dir === 1 ? e.rail.end : e.rail.start) }))
 }
 export function project(m: Layout, pos: Position) {
   const t = m.tracks.find((t) => t.id === pos.rail)
-  if (t) return { x: pos.x, y: t.y, yaw: 0 }
+  if (t) return { ...plan(t, pos.x), yaw: heading(t) ? -angle(t) : 0 }
+  const curve = m.curves?.find((c) => c.id === pos.rail)
+  if (curve) {
+    const p = geometry(m, curve).at(pos.x)
+    return { x: p.z, y: -p.x, yaw: p.yaw }
+  }
   const [left, right] = ends(m, get(m.switches, pos.rail))
   const a = Math.sign(right.rail.y - left.rail.y),
     p = track(pos.x, true)
-  return { x: left.x + p.z, y: left.rail.y - a * p.x, yaw: a * p.yaw }
+  return { ...plan(left.rail, left.x + p.z, left.rail.y - a * p.x), yaw: a * p.yaw - angle(left.rail) }
 }
 export const world = (m: Layout, u: Position) => {
   const p = project(m, u)
   return { x: -p.y, z: p.x, yaw: p.yaw }
 }
+export function directionArrow(m: Layout, p: Position, delta: number) {
+  const sector = Math.round((-project(m, p).yaw * 4) / Math.PI) + (delta < 0 ? 4 : 0)
+  return '→↘↓↙←↖↑↗'[(sector + 8) % 8]
+}
 export function intersections(m: Layout) {
-  return m.roads.flatMap((r) =>
-    m.tracks
-      .filter(
-        (t) =>
-          r.x === r.x2 && t.start < r.x && r.x < t.end && t.y >= Math.min(r.y, r.y2) && t.y <= Math.max(r.y, r.y2),
-      )
-      .map((t) => ({ rail: t.id, x: r.x, id: r.id })),
+  return m.roads.flatMap((road) =>
+    m.tracks.flatMap((t) => {
+      const r = localLine(t, road)
+      return r.x === r.x2 &&
+        t.start < r.x &&
+        r.x < t.end &&
+        t.y >= Math.min(r.y, r.y2) &&
+        t.y <= Math.max(r.y, r.y2)
+        ? [{ rail: t.id, x: r.x, id: r.id }]
+        : []
+    }),
   )
 }
 export function nextName(items: { id: string }[], prefix: string) {
@@ -91,9 +224,10 @@ export function nextName(items: { id: string }[], prefix: string) {
   while (items.some((t) => t.id === prefix + i)) i++
   return prefix + i
 }
-export const allParts = (m: Layout): (Rail | Switch | Site | Gate | Road)[] => [
+export const allParts = (m: Layout): (Rail | Switch | Curve | Site | Gate | Road)[] => [
   ...m.tracks,
-  ...m.switches,
+  ...joins(m),
+  ...(m.fences ?? []),
   ...m.sites,
   ...m.roads,
   ...(m.gates ?? []),
@@ -112,13 +246,14 @@ export function blank(): Layout {
 export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side, length: number) {
   const y = from.y + side * spacing,
     x = at + dir * run
-  let to = m.tracks.find((r) => r.y === y && x >= r.start && x <= r.end)
+  let to = m.tracks.find((r) => heading(r) === heading(from) && r.y === y && x >= r.start && x <= r.end)
   if (!to) {
     to = {
       id: nextName(allParts(m), 'T'),
       start: Math.min(x, x + dir * length),
       end: Math.max(x, x + dir * length),
       y,
+      heading: from.heading,
     }
     m.tracks.push(to)
   }
@@ -126,31 +261,95 @@ export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side,
   m.switches.push(sw)
   return sw.id
 }
+// Use the very same endpoints and geometry for the ghost and the saved curve.
+export function designCurve(m: Layout, from: Rail, dir: Side, p: Point, extension: number, quarter = false) {
+  const x = dir === 1 ? from.end : from.start
+  const aim = local(from, p)
+  const existing = m.tracks.find(
+    (t) =>
+      t !== from &&
+      Math.hypot(plan(t, dir === 1 ? t.start : t.end).x - p.x, plan(t, dir === 1 ? t.start : t.end).y - p.y) <
+        0.01,
+  )
+  const side = aim.y >= from.y ? 1 : -1
+  const radius = Math.max(50, Math.round((Math.abs(aim.x - x) + Math.abs(aim.y - from.y)) / 2))
+  const end = quarter ? plan(from, x + dir * radius, from.y + side * radius) : p
+  const h = (heading(from) + (quarter ? side * dir : 0) + 4) % 4
+  const z = rotate(-h, end.x, end.y)
+  const to = existing ?? {
+    id: nextName(allParts(m), 'T'),
+    heading: h,
+    y: z.y,
+    start: z.x + (dir === 1 ? 0 : -extension),
+    end: z.x + (dir === 1 ? extension : 0),
+  }
+  const l = dir === 1 ? from : to,
+    r = dir === 1 ? to : from
+  const shape = joinShape(l, r)
+  const error = shape.quarter !== quarter ? 'Choose a matching track end.' : shape.reason
+  return { to, l, r, shape, error, existing }
+}
+export function connectCurve(m: Layout, from: Rail, dir: Side, end: Point, extension: number, quarter = false) {
+  const { to, error, existing } = designCurve(m, from, dir, end, extension, quarter)
+  if (error) throw Error(error)
+  const used = (r: Rail, d: number) =>
+    joins(m).some((p) => ends(m, p).some((e) => e.rail === r && e.stub && e.dir === d))
+  if (used(from, dir) || (existing && used(existing, -dir))) throw Error('Choose a free track end.')
+  if (!existing) m.tracks.push(to)
+  const id = nextName(allParts(m), 'C')
+  ;(m.curves ??= []).push({ id, from: dir === 1 ? from.id : to.id, to: dir === 1 ? to.id : from.id })
+  return id
+}
+
+export const siteLength = (s: Site) => (s.kind === 'platform' ? 34 : 20)
 export function footprint(m: Layout, s: Site) {
   const y = get(m.tracks, s.rail).y
   const deep = s.kind === 'platform' ? 6 : 13
-  return { x: s.x, y: y + s.side * (3 + deep / 2), w: s.kind === 'platform' ? 34 : 20, h: deep }
+  return oriented(get(m.tracks, s.rail), { x: s.x, y: y + s.side * (3 + deep / 2), w: siteLength(s), h: deep })
 }
 export const actions = (s: Site): Work['action'][] =>
   s.kind === 'platform' ? [] : s.kind === 'grain' ? ['load'] : ['load', 'unload']
+// Sections between fouling bars, crossing approaches and gate leaves.
+// Distances here refer to the outside of the buffers.
+export function parkingSections(m: Layout, t: Rail) {
+  let clear = [[t.start, t.end]]
+  function exclude(a: number, b: number) {
+    clear = clear.flatMap(([l, r]) =>
+      [
+        [l, Math.min(a, r)],
+        [Math.max(b, l), r],
+      ].filter(([x, y]) => y > x),
+    )
+  }
+  for (const sw of m.switches)
+    for (const e of ends(m, sw))
+      if (e.rail === t && !e.stub) {
+        const x = e.x + e.dir * yardMark.straight
+        exclude(Math.min(e.x, x), Math.max(e.x, x))
+      }
+  for (const r of intersections(m)) if (r.rail === t.id) exclude(r.x - 4.7, r.x + 4.7)
+  for (const g of m.gates ?? []) if (g.rail === t.id) exclude(g.x - 1, g.x + 1)
+  return clear
+}
 export function problems(m: Layout, task: Task) {
   const errors: string[] = []
   const reject = (message: string) => {
     if (!errors.includes(message)) errors.push(message)
   }
-  const cuts = m.switches.flatMap((sw) => ends(m, sw).map((e) => ({ ...e, sw })))
+  const cuts = joins(m).flatMap((sw) => ends(m, sw).map((e) => ({ ...e, sw })))
   if (!m.tracks.length) reject('Draw a track to begin.')
   for (const t of m.tracks) {
     if (t.end - t.start < 14) reject(t.id + ' needs at least 14 m of straight track.')
     for (const b of m.tracks)
-      if (t !== b && Math.abs(t.y - b.y) < spacing && t.end >= b.start - 2 && b.end >= t.start - 2)
-        reject(t.id + ' overlaps ' + b.id + '. Keep tracks one row apart.')
+      if (t !== b && overlapsRail(t, b)) reject(t.id + ' overlaps ' + b.id + '. Keep tracks one row apart.')
   }
   for (const sw of m.switches) {
     const [l, r] = ends(m, sw)
-    if (Math.abs(l.rail.y - r.rail.y) !== spacing) reject(sw.id + ' connects adjacent rows only.')
+    if (heading(l.rail) !== heading(r.rail) || Math.abs(l.rail.y - r.rail.y) !== spacing)
+      reject(sw.id + ' connects adjacent rows only.')
     for (const b of m.tracks)
       if (
+        heading(b) === heading(l.rail) &&
         b.y > Math.min(l.rail.y, r.rail.y) &&
         b.y < Math.max(l.rail.y, r.rail.y) &&
         b.end >= l.x &&
@@ -160,7 +359,12 @@ export function problems(m: Layout, task: Task) {
     for (const other of m.switches) {
       if (sw === other) continue
       const [a, b] = ends(m, other)
-      if (Math.min(a.rail.y, b.rail.y) === Math.min(l.rail.y, r.rail.y) && a.x < r.x && b.x > l.x)
+      if (
+        heading(a.rail) === heading(l.rail) &&
+        Math.min(a.rail.y, b.rail.y) === Math.min(l.rail.y, r.rail.y) &&
+        a.x < r.x &&
+        b.x > l.x
+      )
         reject(sw.id + ' overlaps ' + other.id + '.')
     }
   }
@@ -186,17 +390,22 @@ export function problems(m: Layout, task: Task) {
     if ((r.x !== r.x2 && r.y !== r.y2) || Math.hypot(r.x - r.x2, r.y - r.y2) < 4)
       reject(r.id + ' needs a straight road of at least 4 m.')
     if (
-      r.y === r.y2 &&
-      m.tracks.some((t) => Math.abs(t.y - r.y) < 6 && Math.max(r.x, r.x2) > t.start && Math.min(r.x, r.x2) < t.end)
+      m.tracks.some((t) => {
+        const a = localLine(t, r)
+        return (
+          a.y === a.y2 && Math.abs(t.y - a.y) < 6 && Math.max(a.x, a.x2) > t.start && Math.min(a.x, a.x2) < t.end
+        )
+      })
     )
       reject(r.id + ' runs along a track.')
     for (const sw of m.switches) {
       const [a, b] = ends(m, sw)
       if (
-        Math.max(r.x, r.x2) > a.x - 4 &&
-        Math.min(r.x, r.x2) < b.x + 4 &&
-        Math.max(r.y, r.y2) > Math.min(a.rail.y, b.rail.y) - 5 &&
-        Math.min(r.y, r.y2) < Math.max(a.rail.y, b.rail.y) + 5
+        cutsBox(
+          localLine(a.rail, r),
+          { x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: b.x - a.x, h: Math.abs(b.rail.y - a.rail.y) + 2 },
+          4,
+        )
       )
         reject(r.id + ' crosses the curve at ' + sw.id + '.')
     }
@@ -204,8 +413,15 @@ export function problems(m: Layout, task: Task) {
   for (const s of m.sites) {
     const t = get(m.tracks, s.rail),
       f = footprint(m, s)
-    if (s.x - f.w / 2 < t.start || s.x + f.w / 2 > t.end || band(s, f.w / 2))
-      reject(s.id + ' needs ' + f.w + ' m of clear straight track.')
+    const w = siteLength(s)
+    for (const a of m.tracks)
+      if (a !== t && heading(a) % 2 !== heading(t) % 2) {
+        const end = plan(a, a.end)
+        if (cutsBox({ id: a.id, ...plan(a, a.start), x2: end.x, y2: end.y }, f, 3.05))
+          reject(s.id + ' fouls ' + a.id + '. Flip its side.')
+      }
+    if (s.x - w / 2 < t.start || s.x + w / 2 > t.end || band(s, w / 2))
+      reject(s.id + ' needs ' + w + ' m of clear straight track.')
     for (const a of m.sites)
       if (s !== a) {
         const g = footprint(m, a)
@@ -214,11 +430,13 @@ export function problems(m: Layout, task: Task) {
       }
     for (const sw of m.switches) {
       const [a, b] = ends(m, sw)
+      const q = local(a.rail, f)
+      const width = heading(a.rail) % 2 ? f.h : f.w
       if (
-        f.y > Math.min(a.rail.y, b.rail.y) &&
-        f.y < Math.max(a.rail.y, b.rail.y) &&
-        f.x + f.w / 2 > a.x - 2 &&
-        f.x - f.w / 2 < b.x + 2
+        q.y > Math.min(a.rail.y, b.rail.y) &&
+        q.y < Math.max(a.rail.y, b.rail.y) &&
+        q.x + width / 2 > a.x - 2 &&
+        q.x - width / 2 < b.x + 2
       )
         reject(s.id + ' sits inside ' + sw.id + '. Flip its side.')
     }
@@ -234,23 +452,39 @@ export function problems(m: Layout, task: Task) {
   for (const gate of m.gates ?? []) {
     const t = get(m.tracks, gate.rail)
     const close = (p: Position, d: number) => p.rail === gate.rail && Math.abs(p.x - gate.x) < d
+    if (gate.shed) {
+      const f = shedBox(m, gate),
+        dir = gate.shed
+      if (
+        Math.abs(gate.x - shedAt(t, gate.shed)) > 0.001 ||
+        t.end - t.start < shedDepth + 5 ||
+        cuts.some((c) => c.rail === t && (c.x - gate.x) * dir < (c.stub ? 4 : c.dir === gate.shed ? 6 : 23)) ||
+        crossings.some((c) => c.rail === t.id && (c.x - gate.x) * dir < 10) ||
+        m.sites.some((s) => s.rail === t.id && (s.x - gate.x) * dir < siteLength(s) / 2 + 5) ||
+        m.gates!.some((a) => a !== gate && a.rail === t.id && (a.x - gate.x) * dir < 8) ||
+        m.roads.some((r) => cutsBox(r, f, 3.8))
+      )
+        reject(gate.id + ' needs 25 m of clear track at a free end.')
+    }
     if (
       gate.x < t.start + 4 ||
       gate.x > t.end - 4 ||
       band(gate, 4) ||
       crossings.some((c) => close(c, 8)) ||
-      m.sites.some((s) => close(s, footprint(m, s).w / 2 + 4)) ||
+      m.sites.some((s) => close(s, siteLength(s) / 2 + 4)) ||
       m.gates!.some((a) => a !== gate && close(a, 8))
     )
       reject(gate.id + ' needs clear straight track away from points, roads, gates and sites.')
     for (const c of task.stock)
       if (close(c, size(c) / 2 + 1)) reject('Move ' + c.id + ' clear of gate ' + gate.id + '.')
   }
+  validateEdges(m, reject)
   const diesel = task.stock.filter((c) => c.kind === 'diesel')
   if (diesel.length !== 1) reject('Place one diesel for this task.')
   const reachable = new Set(diesel.map((u) => u.rail))
-  for (let i = 0; i < m.switches.length; i++)
-    for (const p of m.switches)
+  const links = joins(m)
+  for (let i = 0; i < links.length; i++)
+    for (const p of links)
       if (reachable.has(p.from) || reachable.has(p.to)) {
         reachable.add(p.from)
         reachable.add(p.to)
@@ -308,4 +542,143 @@ export function problems(m: Layout, task: Task) {
       reject('Set the same track for group ' + g.group + '.')
   }
   return errors
+}
+
+function overlapsRail(t: Rail, b: Rail) {
+  const u = local(t, plan(b, b.start)),
+    v = local(t, plan(b, b.end))
+  if (u.y !== v.y)
+    return u.x > t.start - 6 && u.x < t.end + 6 && t.y > Math.min(u.y, v.y) - 6 && t.y < Math.max(u.y, v.y) + 6
+  return Math.abs(t.y - u.y) < spacing && t.end >= Math.min(u.x, v.x) - 2 && Math.max(u.x, v.x) >= t.start - 2
+}
+type Box = { x: number; y: number; w: number; h: number }
+// Clip the finite segment to both axes of an expanded rectangle.
+function cutsBox(s: Road, b: Box, extra: number) {
+  let lo = 0,
+    hi = 1
+  for (const [a, d, h] of [
+    [s.x - b.x, s.x2 - s.x, b.w / 2 + extra],
+    [s.y - b.y, s.y2 - s.y, b.h / 2 + extra],
+  ]) {
+    if (!d) {
+      if (Math.abs(a) >= h) return false
+      continue
+    }
+    const u = (-h - a) / d,
+      v = (h - a) / d
+    lo = Math.max(lo, Math.min(u, v))
+    hi = Math.min(hi, Math.max(u, v))
+    if (hi < lo) return false
+  }
+  return true
+}
+export function lineBox(s: Road) {
+  return { x: (s.x + s.x2) / 2, y: (s.y + s.y2) / 2, w: Math.abs(s.x2 - s.x), h: Math.abs(s.y2 - s.y) }
+}
+export function postsFor(m: Layout, g: Gate) {
+  const t = get(m.tracks, g.rail)
+  return [-1, 1].map((side) => plan(t, g.x, t.y + side * gatePost))
+}
+export function fencePosts(m: Layout) {
+  return (m.gates ?? []).flatMap((g) => (g.shed ? [] : postsFor(m, g)))
+}
+// Drawing a boundary across a gate leaves a clear opening between its posts.
+export function addFence(m: Layout, a: Point, b: Point) {
+  const vertical = a.x === b.x,
+    horizontal = a.y === b.y
+  const openings = (m.gates ?? [])
+    .filter((g) => !g.shed)
+    .map((g) => postsFor(m, g))
+    .filter(([p, q]) => (vertical ? p.x === a.x && q.x === a.x : horizontal && p.y === a.y && q.y === a.y))
+  const order = (p: Point) => Math.hypot(p.x - a.x, p.y - a.y)
+  const posts = openings
+    .flat()
+    .filter(
+      (p) => order(p) > 0.001 && order(p) < order(b) && (p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y) > 0,
+    )
+    .sort((p, q) => order(p) - order(q))
+  const chain = [a, ...posts, b]
+  let count = 0
+  for (let i = 1; i < chain.length; i++) {
+    const u = chain[i - 1],
+      v = chain[i]
+    if (openings.some(([p, q]) => Math.hypot(u.x + v.x - p.x - q.x, u.y + v.y - p.y - q.y) < 2 * gatePost))
+      continue
+    if (Math.hypot(u.x - v.x, u.y - v.y) < 0.5) continue
+    const id = nextName(allParts(m), 'F')
+    ;(m.fences ??= []).push({ id, x: u.x, y: u.y, x2: v.x, y2: v.y })
+    count++
+  }
+  if (!count) throw Error('Extend the fence beyond the gate posts.')
+}
+function validateEdges(m: Layout, reject: (s: string) => void) {
+  const lots = [
+    ...m.sites.map((s) => ({ ...footprint(m, s), id: s.id })),
+    ...(m.gates ?? []).filter((g) => g.shed).map((g) => ({ ...shedBox(m, g), id: g.id })),
+  ]
+  for (const f of m.fences ?? []) {
+    if (Math.hypot(f.x2 - f.x, f.y2 - f.y) < 0.5) reject(f.id + ' needs two distinct ends.')
+    for (const r of m.tracks)
+      if (cutsBox(f, railBox(r), 2.96)) reject(f.id + ' fouls ' + r.id + '. Snap to a gate post.')
+    for (const r of m.roads) if (cutsBox(f, lineBox(r), 3.6)) reject(f.id + ' crosses road ' + r.id + '.')
+    for (const l of lots) if (cutsBox(f, l, -0.02)) reject(f.id + ' crosses ' + l.id + '.')
+    for (const g of m.gates ?? [])
+      if (!g.shed) {
+        const r = get(m.tracks, g.rail),
+          y = r.y
+        if (cutsBox(localLine(r, f), { x: g.x + 1.83, y, w: 3.37, h: 7.4 }, 0.02))
+          reject(f.id + ' blocks the swing of ' + g.id + '.')
+      }
+  }
+  // Sample the common centreline once per metre. Check the actual curve,
+  // allowing objects in the unused corners of its bounding rectangle.
+  const previous: { id: string; points: Point[]; bounds: Box; plain: boolean }[] = []
+  for (const p of joins(m)) {
+    const plain = !('at' in p)
+    const [a, b] = ends(m, p)
+    if (plain) {
+      const curve = geometry(m, p)
+      if (curve.reason) {
+        reject(p.id + ' · ' + curve.reason)
+        continue
+      }
+    }
+    if (!plain && !m.curves?.length && !m.fences?.length && !m.tracks.some((t) => t.heading)) continue
+    const pts: Point[] = []
+    const steps = Math.ceil(a.length)
+    for (let i = 0; i <= steps; i++) pts.push(project(m, { rail: p.id, x: (i * a.length) / steps }))
+    const l = plan(a.rail, a.x),
+      r = plan(b.rail, b.x)
+    const bounds = lineBox({ id: p.id, ...l, x2: r.x, y2: r.y })
+    for (const f of m.fences ?? [])
+      if (cutsBox(f, bounds, 3.3) && pts.some((q) => cutsBox(f, { ...q, w: 0, h: 0 }, 3.1)))
+        reject(f.id + ' fouls ' + p.id + '.')
+    for (const t of m.tracks)
+      if (
+        t !== a.rail &&
+        t !== b.rail &&
+        pts.some((q) => {
+          const k = local(t, q)
+          return Math.abs(k.y - t.y) < 6 && k.x > t.start - 6 && k.x < t.end + 6
+        })
+      )
+        reject(p.id + ' fouls ' + t.id + '.')
+    if (plain) {
+      for (const l of lots)
+        if (pts.some((q) => Math.abs(q.x - l.x) < l.w / 2 + 3.1 && Math.abs(q.y - l.y) < l.h / 2 + 3.1))
+          reject(p.id + ' fouls ' + l.id + '.')
+      for (const r of m.roads)
+        if (pts.some((q) => cutsBox(r, { ...q, w: 0, h: 0 }, 6.6)))
+          reject(r.id + ' crosses ' + p.id + '. Cross a straight instead.')
+    }
+    for (const v of previous)
+      if (
+        (plain || v.plain) &&
+        Math.abs(v.bounds.x - bounds.x) < (bounds.w + v.bounds.w) / 2 + 6 &&
+        Math.abs(v.bounds.y - bounds.y) < (bounds.h + v.bounds.h) / 2 + 6 &&
+        pts.some((q) => v.points.some((k) => Math.abs(q.x - k.x) < 6 && (q.x - k.x) ** 2 + (q.y - k.y) ** 2 < 36))
+      )
+        reject(p.id + ' fouls ' + v.id + '.')
+    previous.push({ id: p.id, points: pts, bounds, plain })
+  }
 }

@@ -1,7 +1,8 @@
-import { curveEnd, dieselAxle, wagonAxle, yardMark } from '../track'
+import { dieselAxle, wagonAxle, yardMark } from '../track'
 import { switchEnd } from '../points'
 import {
   ends,
+  joins,
   get,
   intersections,
   size,
@@ -14,7 +15,13 @@ import {
 
 type Span = { rail: string; start: number; offset: number; length: number }
 type Change = { id: string; diverging: boolean; distance: number }
-export type Route = { spans: Span[]; distance: number; stop: string; dir: Side }
+export type Route = {
+  spans: Span[]
+  distance: number
+  stop: string
+  dir: Side
+  loop?: { start: number; length: number }
+}
 const eps = 1e-7
 const trailingStop = yardMark.straight + 0.2
 const branchStop = yardMark.curved + 0.2
@@ -23,7 +30,7 @@ type Node = Network['nodes'][number]
 // the vehicle's own rail. A plain continuation has no mechanism to lock.
 function gapAt(n: Node, c: Unit) {
   if (n.stub) return Infinity
-  if (c.rail === n.id) return n.dir === 1 ? c.x : curveEnd - c.x
+  if (c.rail === n.id) return n.dir === 1 ? c.x : n.length - c.x
   return n.rail.id === c.rail ? (c.x - n.x) * n.dir : Infinity
 }
 function fouls(n: Node, c: Unit) {
@@ -39,6 +46,8 @@ export const findDistance = (route: Route, point: Position) => {
   return Infinity
 }
 export function follow(route: Route, travel: number): Position {
+  const lap = route.loop
+  if (lap && travel >= lap.start) travel = lap.start + ((travel - lap.start) % lap.length)
   const s = route.spans.find((s) => s.offset + s.length > travel + eps) ?? route.spans.at(-1)!
   return { rail: s.rail, x: s.start + route.dir * (Math.min(travel, route.distance) - s.offset) }
 }
@@ -47,9 +56,11 @@ export class Network {
   readonly nodes
   readonly links
   constructor(readonly map: Layout) {
-    this.nodes = map.switches.flatMap((p) => ends(map, p).map((e) => ({ ...e, id: p.id })))
+    this.nodes = joins(map).flatMap((p) => ends(map, p).map((e) => ({ ...e, id: p.id })))
     this.crossings = intersections(map)
-    this.links = map.switches.filter((p) => ends(map, p).every((e) => e.stub)).map((p) => p.id)
+    this.links = joins(map)
+      .filter((p) => ends(map, p).every((e) => e.stub))
+      .map((p) => p.id)
   }
   // No reversing inside a trace. A trailing movement may only take the
   // aligned path. An endpoint attached directly to a curve has no extra blades.
@@ -62,10 +73,21 @@ export class Network {
       distance += length
     }
     for (let i = 0; i <= 2 * this.nodes.length + 1; i++) {
+      // A chain of quarter turns can form a circuit. One complete lap
+      // exposes every obstacle and gives a path for either direction.
+      const repeated = spans.find((s) => s.rail === rail && s.start === x)
+      if (repeated)
+        return {
+          spans,
+          distance: Infinity,
+          dir,
+          stop: '',
+          loop: { start: repeated.offset, length: distance - repeated.offset },
+        }
       const t = this.map.tracks.find((t) => t.id === rail)
       if (!t) {
         const exit = this.nodes.find((n) => n.id === rail && n.dir === -dir)!
-        const remaining = dir === 1 ? curveEnd - x : x
+        const remaining = dir === 1 ? exit.length - x : x
         if (!physical && !exit.stub && !points.includes(rail)) {
           span(Math.max(0, remaining - branchStop))
           return { spans, distance, dir, stop: rail }
@@ -82,7 +104,7 @@ export class Network {
         if (n.rail !== t) continue
         const dx = dir * (n.x - x)
         if (dx < -eps || dx > d + eps || (dx <= eps && n.dir !== dir)) continue
-        const lined = points.includes(n.id)
+        const lined = points.includes(n.id) || this.links.includes(n.id)
         if (dir === n.dir && (lined || n.stub)) {
           d = Math.max(0, dx)
           // A plain joint has no blades. A wheel can still straddle it
@@ -99,7 +121,7 @@ export class Network {
       span(Math.max(0, d))
       if (!next) return { spans, distance, dir, stop }
       rail = next
-      x = dir === 1 ? 0 : curveEnd
+      x = dir === 1 ? 0 : this.nodes.find((n) => n.id === rail)!.length
     }
     throw Error('Unbounded route.')
   }
@@ -147,11 +169,9 @@ export class Network {
     return Number.isFinite(best) ? dir * Math.max(0, best * dir) : Infinity
   }
   pathDistance(a: Position, b: Position, points: string[]) {
-    for (const dir of [1, -1] as const) {
-      const d = findDistance(this.trace(a, dir, points), b)
-      if (isFinite(d)) return d * dir
-    }
-    return Infinity
+    const ahead = findDistance(this.trace(a, 1, points), b)
+    const back = findDistance(this.trace(a, -1, points), b)
+    return ahead <= back ? ahead : -back
   }
   // Search only moves in the requested direction. At each facing turnout
   // prefer the current setting if its continuation can still reach the goal.
@@ -181,7 +201,8 @@ export class Network {
       }
       if (!next) return
       if (visited.has(next)) return advance(visited.get(next), distance)
-      const lined = points.includes(next.id)
+      visited.set(next, undefined)
+      const lined = points.includes(next.id) || this.links.includes(next.id)
       let result: Result
       for (const diverging of [lined, !lined]) {
         if (diverging ? next.dir !== dir : next.stub) continue
@@ -190,7 +211,7 @@ export class Network {
         if (rest === undefined) continue
         result =
           diverging === lined
-            ? advance(rest, diverging ? curveEnd : 0)
+            ? advance(rest, diverging ? next.length : 0)
             : { id: next.id, diverging, distance: next.dir === dir ? -0.8 : -trailingStop }
         break
       }
@@ -199,11 +220,11 @@ export class Network {
     }
     const exit = this.nodes.find((n) => n.id === lead.rail && n.dir !== dir)
     if (exit && !exit.stub && !points.includes(exit.id)) {
-      const remaining = dir === 1 ? curveEnd - lead.x : lead.x
+      const remaining = dir === 1 ? exit.length - lead.x : lead.x
       return { id: exit.id, diverging: true, distance: Math.max(0, remaining - branchStop - size(lead) / 2) }
     }
     const result = exit
-      ? advance(visit(exit.rail.id, exit.x, exit), dir === 1 ? curveEnd - lead.x : lead.x)
+      ? advance(visit(exit.rail.id, exit.x, exit), dir === 1 ? exit.length - lead.x : lead.x)
       : visit(lead.rail, lead.x)
     if (result) return { ...result, distance: Math.max(0, result.distance - size(lead) / 2) }
   }

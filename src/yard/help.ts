@@ -39,6 +39,7 @@ const drive = section('Driver', [
   key('BracketLeft', 'less', 'Reduce brake by 20%'),
   key('BracketRight', 'more', 'Increase brake by 20%'),
   key('Space', 'stop', 'Cut power and brake fully'),
+  key('KeyB', 'horn', 'Sound the horn'),
   key('KeyX', 'reverse', 'Reverse at a stop'),
   key('KeyR', 'service', 'Transfer a load or fill one hatch'),
 ])
@@ -169,10 +170,20 @@ export function editorHelp() {
       section(
         'Layout',
         [
-          ['Track', 'Pick both ends on one row. Start at an existing end to extend it.'],
+          [
+            'Track',
+            'Pick both ends to lay a horizontal or vertical straight. Start at an existing end to extend it.',
+          ],
           ['Switch', 'Choose a side and direction. Click a track to branch or join the next row.'],
           ['Road', 'Pick both ends. Cross a straight track to add a crossing.'],
+          ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
+          [
+            '90° turn',
+            'Click a free end and move to either side. Click again to lay a quarter circle and a new straight.',
+          ],
+          ['Shed', 'Click near the end of a straight. Use E by the yellow door chain in play.'],
           ['Gate', 'Click a straight for a manual gate.'],
+          ['Fence', 'Click successive corners. Snap to the posts or draw across a gate. Esc finishes.'],
           ['Industry', 'Choose a function and click its loading point. Platforms snap the same way.'],
         ],
         false,

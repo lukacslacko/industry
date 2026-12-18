@@ -3,7 +3,20 @@ export { beside } from '../sight'
 import { clamp, stepZ } from '../track'
 import { leverAlong, leverOffset } from '../gauge'
 import { canStep, stepWarning, dieselBrakeZ, footX, signs, stepAlong, stepX, wagonBrakeZ } from '../steps'
-import { footprint, size, world, type Position, type Side, type Unit } from './layout'
+import {
+  get,
+  oriented,
+  plan,
+  local,
+  shedFront,
+  gatePost,
+  footprint,
+  size,
+  world,
+  type Position,
+  type Side,
+  type Unit,
+} from './layout'
 import type { Shift } from './shift'
 import type { Flag } from '../sim'
 
@@ -84,6 +97,17 @@ export function flagPosition(g: Shift) {
   return beside(bodyPose(g, car), g.s.side * stepX, end * stepAlong(size(car)))
 }
 
+function walls(g: Shift) {
+  return (g.map.gates ?? []).flatMap((a) => {
+    if (!a.shed) return []
+    const t = get(g.map.tracks, a.rail),
+      x = a.x - a.shed * shedFront
+    return [
+      ...signs.map((side) => oriented(t, { x, y: t.y + side * 3.2, w: 20.9, h: 0.42 })),
+      oriented(t, { x: x - a.shed * 10.25, y: t.y, w: 0.38, h: 6.7 }),
+    ]
+  })
+}
 export function driverSight(g: Shift, side = driverWindow(g)) {
   const { crew, stock, openGates } = g.s
   if (crew.driver) return 'Driver on foot'
@@ -94,8 +118,9 @@ export function driverSight(g: Shift, side = driverWindow(g)) {
     const h = u.kind === 'flat' ? (u.loaded ? 3.4 : 1.38) : 4.1
     if (intersects(bodyPose(g, u), 1.46, size(u) / 2 - 0.96, h)) return u.id + ' blocks view'
   }
+  if (walls(g).some((l) => intersects({ x: -l.y, z: l.x, yaw: 0 }, l.h / 2, l.w / 2, 6))) return 'Shed blocks view'
   for (const gate of g.map.gates ?? []) {
-    if (!openGates.includes(gate.id) && intersects(world(g.map, gate), 3.3, 0.12, 2.45))
+    if (!openGates.includes(gate.id) && intersects(world(g.map, gate), 3.3, 0.12, gate.shed ? 5.2 : 2.45))
       return gate.id + ' blocks view'
   }
   for (const site of g.map.sites) {
@@ -108,11 +133,11 @@ export function driverSight(g: Shift, side = driverWindow(g)) {
 // A positive side is the +Z approach for trains. Motorists approach the
 // same side of the road from -X. Both see their signal on their right.
 export function crossingPlaces(g: Shift, c: Position, side: Side) {
-  const { x, z } = world(g.map, c)
+  const p = world(g.map, c)
   return {
-    cabinet: { x: x + side * 3.94, z: z + side * 5.58 },
-    rail: { x: x + side * 3.36, z: z + side * 4.7 },
-    road: { x: x - side * 4.92, z: z + side * 4.54 },
+    cabinet: beside(p, side * 3.94, side * 5.58),
+    rail: beside(p, side * 3.36, side * 4.7),
+    road: beside(p, -side * 4.92, side * 4.54),
   }
 }
 export function equipment(g: Shift) {
@@ -123,8 +148,11 @@ export function equipment(g: Shift) {
     list.push({
       kind: 'point',
       id: node.id,
-      x: -node.rail.y + leverOffset * Math.sign(other.rail.y - node.rail.y),
-      z: node.x + leverAlong * node.dir,
+      ...beside(
+        world(g.map, { rail: node.rail.id, x: node.x }),
+        leverOffset * Math.sign(other.rail.y - node.rail.y),
+        leverAlong * node.dir,
+      ),
       label: node.id + (g.s.points.includes(node.id) ? ' · Set straight' : ' · Set diverging'),
     })
   }
@@ -136,15 +164,19 @@ export function equipment(g: Shift) {
         ...crossingPlaces(g, c, d).cabinet,
         label: c.id + (g.s.closed.includes(c.id) ? ' · Open road' : ' · Hold road'),
       })
-    for (const gate of g.map.gates ?? [])
+    for (const gate of g.map.gates ?? []) {
+      if (gate.shed && d !== -gate.shed) continue
       list.push({
         kind: 'gate',
         id: gate.id,
         side: d,
-        x: world(g.map, gate).x + d * 3.6,
-        z: gate.x,
-        label: gate.id + (g.s.openGates.includes(gate.id) ? ' · Close gate' : ' · Open gate'),
+        ...beside(world(g.map, gate), d * (gate.shed ? 2.91 : gatePost), -(gate.shed ?? 0) * 0.62),
+        label:
+          gate.id +
+          (g.s.openGates.includes(gate.id) ? ' · Close ' : ' · Open ') +
+          (gate.shed ? 'shed doors' : 'gate'),
       })
+    }
   }
   return list
 }
@@ -155,19 +187,20 @@ export class Ground {
   private readonly posts
   private readonly limits
   constructor(readonly g: Shift) {
-    this.lots = g.map.sites.map((s) => footprint(g.map, s))
+    this.lots = [...walls(g), ...g.map.sites.map((s) => footprint(g.map, s))]
     this.posts = equipment(g).map((a) => ({ x: a.x, z: a.z, radius: a.kind === 'road' ? 0.76 : 0.57 }))
     for (const c of g.net.crossings)
       for (const side of signs) {
         const { rail, road } = crossingPlaces(g, c, side)
         this.posts.push({ ...rail, radius: 0.49 }, { ...road, radius: 0.49 })
       }
-    const xs = g.map.tracks.map((t) => -t.y)
+    const pts = g.map.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+    const xs = pts.map((p) => -p.y)
     this.limits = {
       left: Math.min(...xs) - 25,
       right: Math.max(...xs) + 25,
-      low: Math.min(...g.map.tracks.map((t) => t.start)) - 15,
-      high: Math.max(...g.map.tracks.map((t) => t.end)) + 15,
+      low: Math.min(...pts.map((p) => p.x)) - 15,
+      high: Math.max(...pts.map((p) => p.x)) + 15,
     }
   }
   get crew() {
@@ -262,7 +295,9 @@ export class Ground {
   private obstacles(w?: Point) {
     const g = this.g
     const bodies = g.s.stock.map((u) => ({ p: bodyPose(g, u), len: size(u) }))
-    const gates = (g.map.gates ?? []).filter((p) => !g.s.openGates.includes(p.id)).map((a) => world(g.map, a))
+    const gates = (g.map.gates ?? [])
+      .filter((p) => !g.s.openGates.includes(p.id))
+      .map((a) => ({ t: get(g.map.tracks, a.rail), x: a.x }))
     const l = this.limits
     return (p: Point) =>
       p.x < l.left ||
@@ -271,9 +306,18 @@ export class Ground {
       p.z > l.high ||
       // Allow walking back out if a saved position overlaps a new post.
       this.posts.some((a) => distance(a, p) < a.radius && (!w || distance(a, p) <= distance(a, w))) ||
+      g.map.fences?.some((f) => {
+        const dx = f.x2 - f.x,
+          dy = f.y2 - f.y
+        const t = clamp(((p.z - f.x) * dx + (-p.x - f.y) * dy) / (dx * dx + dy * dy), 0, 1)
+        return Math.hypot(p.z - f.x - t * dx, p.x + f.y + t * dy) < 0.34
+      }) ||
       bodies.some((a) => inside(p, a.p, a.len)) ||
       this.lots.some((l) => Math.abs(p.x + l.y) < l.h / 2 + 0.24 && Math.abs(p.z - l.x) < l.w / 2 + 0.24) ||
-      gates.some((a) => Math.abs(p.x - a.x) < 3.55 && Math.abs(p.z - a.z) < 0.34)
+      gates.some((a) => {
+        const q = local(a.t, { x: p.z, y: -p.x })
+        return Math.abs(q.y - a.t.y) < 3.55 && Math.abs(q.x - a.x) < 0.34
+      })
   }
   private places(): Place[] {
     const g = this.g,

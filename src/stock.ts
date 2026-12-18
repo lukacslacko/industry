@@ -68,6 +68,7 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
     : [-wagonAxle, wagonAxle]
   for (const z of centers) {
     const axle = child(m, 0, 0.46, z)
+    axle.userData.axle = true
     axle.cyl(iron, 0, 0, 0, 0.098, 2.2, 'x')
     for (const a of [-1, 1]) {
       axle.cyl(steelLight, a * 0.748, 0, 0, 0.46, 0.14, 'x', 32)

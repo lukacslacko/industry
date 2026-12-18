@@ -1,7 +1,9 @@
 import { makeWaypoint } from './waypoint'
 import { passengerService } from './passenger'
 import { electricPath, electricForward, electricVisible, serviceWait, passenger } from './service'
-import { farCoupling } from './sim'
+import { farCoupling, grainState, transferState } from './sim'
+import { MILL, PUMP, SILO, inbound } from './track'
+import type { WorkSound } from './audio'
 import * as T from 'three'
 import { liquidDepot } from './depot'
 import { flagman } from './flagman'
@@ -16,6 +18,7 @@ import { grainElevator, grainHopper } from './grain'
 import { timberYard, timberWagon, electricLoco } from './freight'
 import {
   Sim,
+  clamp,
   oilJob,
   grainJob,
   electricPickup,
@@ -143,6 +146,38 @@ export function build(canvas: HTMLCanvasElement) {
           : loco.m
     light(focus.position.x, focus.position.z)
   }
+  function machines(s: Sim) {
+    const sounds: WorkSound[] = []
+    if (grainState(s).flow) sounds.push({ kind: 'grain', at: { ...track(SILO, 'grain'), y: 4.24 } })
+    const pump = transferState(s)
+    if (pump.time >= 3 && pump.time < 15) sounds.push({ kind: 'oil', at: { ...track(PUMP, 'oil', 3.3), y: 1.3 } })
+    const mill = s.phase === 'processing' ? 15 - s.timer * 0.6 : inbound(s) ? s.millTime : 0
+    if (mill > 0 && mill < 15)
+      sounds.push({
+        kind: 'timber',
+        at: { ...track(MILL, true, 2.1), y: 4 },
+        speed: 0.85 + 0.23 * Math.sin(mill * 0.9),
+      })
+    if (s.door > 0.85) {
+      const t =
+        s.phase === 'processing'
+          ? s.timer > 15
+            ? 6.2 - clamp((s.timer - 16) / 2, 0, 6.2)
+            : clamp((s.timer - 2) / 2, 0, 6.2)
+          : s.timer
+      if (t > 0 && t < 6.2)
+        sounds.push({
+          kind: 'warehouse',
+          at: {
+            x: -23.513 + 4.226 * (clamp(t / 3, 0, 1) - clamp((t - 3.2) / 3, 0, 1)),
+            z: track(s.car).z,
+            y: 2.1,
+          },
+          speed: 0.92 + 0.17 * Math.sin(t * 2),
+        })
+    }
+    return sounds
+  }
   function cabDoor(side: number, amount: number, head: number) {
     loco.doors.forEach((door, i) => {
       const a = i === 0 ? -1 : 1
@@ -167,5 +202,6 @@ export function build(canvas: HTMLCanvasElement) {
     controls,
     update,
     cabDoor,
+    machines,
   }
 }

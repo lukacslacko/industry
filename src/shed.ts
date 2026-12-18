@@ -4,7 +4,12 @@ import { SHED, Sim } from './sim'
 
 // Single-road brick shed at the blind end of the reversing neck.
 export function shed(scene: T.Scene) {
-  const m = child(scene, 0, 0, SHED)
+  const set = shedModel(scene, 0, SHED, 1, 'D', true)
+  return (s: Sim) => set(s.shedDoors)
+}
+export function shedModel(scene: T.Scene, x: number, z: number, dir: number, id: string, light = false, yaw = 0) {
+  const m = child(scene, x, 0, z)
+  m.rotation.y = yaw + (dir === 1 ? 0 : Math.PI)
   const brick = 0xa44529,
     lintel = 0xe3b786,
     slate = 0x364a58
@@ -60,7 +65,7 @@ export function shed(scene: T.Scene) {
   }
   m.box(brick, 0, 2.81, -10.25, 6.704, 5.825, 0.324)
   label(m, 'FŰTŐHÁZ', 0, 6.033, 10.459, 3.416, 0.734, 0, '#154879')
-  label(m, 'D', 0, 3.55, -10.004, 1.541, 0.711)
+  label(m, id, 0, 3.55, -10.004, 1.541, 0.711)
   m.box(0xae301d, 0, 1.013, -9.377, 2.76, 0.323, 0.269)
   for (const a of [-1, 1]) {
     m.box(iron, a * 0.752, 0.477, -9.62, 0.149, 1.089, 0.451)
@@ -83,7 +88,7 @@ export function shed(scene: T.Scene) {
   pull.finish()
   const lamps = new T.PointLight(0xffe4ae, 32, 13)
   lamps.position.set(-1, 5.11, 2)
-  m.add(lamps)
+  if (light) m.add(lamps)
   m.finish()
   const doors = [-1, 1].map((side) => {
     const leaf = child(m, 0, 0, 10.725)
@@ -94,8 +99,7 @@ export function shed(scene: T.Scene) {
     for (const a of [-1, 1]) leaf.box(0x8dbfca, a * 0.496, 3.682, 0, 0.93, 0.954, 0.214)
     return leaf.finish()
   })
-  return (s: Sim) => {
-    const open = s.shedDoors
+  return (open: number) => {
     pull.position.y = 1.54 - 0.29 * Math.sin(open * Math.PI * 6) ** 2
     doors.forEach((leaf, i) => {
       const a = i ? 1 : -1

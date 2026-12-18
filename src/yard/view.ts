@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
 import { lighting } from '../landscape'
@@ -14,7 +15,7 @@ import { world, size, get, type Unit } from './layout'
 import { scenery } from './scenery'
 import { makeWaypoint } from '../waypoint'
 import { bodyPose, assignment, driverWindow, type Ground } from './ground'
-import { groundGesture, windowZ, windowX } from '../sight'
+import { beside, groundGesture, windowZ, windowX } from '../sight'
 import { transferTime, type Shift } from './shift'
 const up = v(0, 1, 0)
 
@@ -87,6 +88,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       }
     }
   })
+  const sound = new Sound(scene, loco.m)
   const resize = new ResizeObserver(() => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -310,6 +312,33 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     )
     illuminate(centre.x, centre.z)
     renderer.render(scene, camera)
+    const head = w
+      ? v(w.x, 1.69, w.z)
+      : ground.driver
+        ? local(g.engine, eye, 3.49, 3.087)
+        : pos.clone().setY(1.69 + 0.573 * lift)
+    const ear = {
+      x: head.x,
+      y: head.y,
+      z: head.z,
+      yaw: w?.yaw ?? vehicles.get(ground.driver ? g.engine.id : u.id)!.rotation.y + look,
+      cab: !w && ground.driver ? 1 - clamp((Math.abs(eye) - 1.08) / 0.4, 0, 1) : 0,
+    }
+    const work: WorkSound[] = []
+    if (s.service) {
+      const site = get(g.map.sites, s.service.site),
+        kind = site.kind
+      const t = s.service.time
+      if (kind !== 'platform' && (kind !== 'grain' || Math.min(t, transferTime - t) >= 1.5)) {
+        const p = world(g.map, site)
+        work.push({
+          kind,
+          at: { ...beside(p, kind === 'grain' ? 0 : -site.side * 3.1, 0), y: kind === 'grain' ? 4.24 : 2 },
+          speed: kind === 'timber' || kind === 'warehouse' ? 0.92 + 0.16 * Math.sin(2 * t) : 1,
+        })
+      }
+    }
+    sound.update({ running: true, starter: 0, power: s.power, v: s.v, pressure: s.pressure }, ear, work)
   }
   let drag: { x: number; y: number; moved: boolean } | undefined
   let lever: ((l: Lever) => void) | undefined
@@ -356,6 +385,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   }
   return {
     view,
+    sound,
     setLever(fn: (l: Lever) => void) {
       lever = fn
     },

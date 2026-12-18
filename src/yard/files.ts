@@ -36,11 +36,31 @@ export function readLayout(data: string): Layout {
   list(m.switches, 48)
   list(m.roads, 64)
   list(m.sites, 40)
+  if (m.curves !== undefined) {
+    list(m.curves, 40)
+    for (const c of m.curves) {
+      get(m.tracks, c.from)
+      get(m.tracks, c.to)
+      check(c.from !== c.to && !('at' in c), 'Invalid curve ' + c.id + '.')
+    }
+  }
+  if (m.fences !== undefined) {
+    list(m.fences, 160)
+    let length = 0
+    for (const f of m.fences) {
+      check([f.x, f.x2, f.y, f.y2].every(number), 'Invalid fence ' + f.id + '.')
+      length += Math.hypot(f.x2 - f.x, f.y2 - f.y)
+    }
+    check(length < 5000, 'Keep total fencing under 5 km.')
+  }
   if (m.gates !== undefined) {
     list(m.gates, 40)
     for (const gate of m.gates) {
       get(m.tracks, gate.rail)
-      check(number(gate.x), 'Invalid gate ' + gate.id + '.')
+      check(
+        number(gate.x) && (gate.shed === undefined || gate.shed === 1 || gate.shed === -1),
+        'Invalid gate ' + gate.id + '.',
+      )
     }
   }
   list(m.tasks, 32)
@@ -49,7 +69,9 @@ export function readLayout(data: string): Layout {
   let total = 0
   for (const r of m.tracks) {
     check(
-      [r.start, r.end, r.y].every(number) && r.end > r.start,
+      [r.start, r.end, r.y].every(number) &&
+        r.end > r.start &&
+        (r.heading === undefined || [0, 1, 2, 3].includes(r.heading)),
       'Invalid track ' + r.id + '. Use metres between −1000 and 1000.',
     )
     total += r.end - r.start
@@ -113,6 +135,8 @@ export const saveId = (m: Layout, n: number) => {
     m.sites,
     m.tasks[n],
     ...(m.gates?.length ? [m.gates] : []),
+    ...(m.curves?.length ? [m.curves] : []),
+    ...(m.fences?.length ? [m.fences] : []),
   ])
   let hash = 2166136261
   for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)

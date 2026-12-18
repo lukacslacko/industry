@@ -1,5 +1,4 @@
 import { shiftHelp, shiftKeys } from './help'
-import { Sound } from '../audio'
 import { clamp, STEP } from '../track'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, type Service, type Instruction } from './shift'
@@ -7,7 +6,7 @@ import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
-import { get, sites, vehicles, accepts, project, type Layout } from './layout'
+import { local, get, sites, vehicles, accepts, directionArrow, type Layout } from './layout'
 import { buildYard } from './view'
 
 const cameras = ['External', 'Driver', 'Flagman', 'Wagon']
@@ -82,7 +81,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     root.remove()
     throw e
   }
-  const sound = new Sound(),
+  const sound = yard.sound,
     abort = new AbortController(),
     signal = abort.signal
   let time = performance.now(),
@@ -183,6 +182,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     back()
   }
   function pause() {
+    sound.pause(true)
     save()
     dialog(
       'Shift paused',
@@ -392,7 +392,12 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           : !s.v && barrier
             ? btn(
                 (kind === 'Road' ? 'road:' : 'gate:') + id,
-                id + (kind === 'Road' ? ' · Hold road' : ' · Open gate'),
+                id +
+                  (kind === 'Road'
+                    ? ' · Hold road'
+                    : map.gates?.some((a) => a.id === id && a.shed)
+                      ? ' · Open shed'
+                      : ' · Open gate'),
                 'gold',
               )
             : !s.v && limit.contact && limit.distance <= 0.02
@@ -436,7 +441,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         : btn('service', 'R · ' + name, 'gold')
     } else if (nearby.length) {
       const { op, delta, can } = nearby[0]
-      const offset = (delta < 0 ? '← ' : '→ ') + Math.abs(delta).toFixed(2) + ' m'
+      const offset = directionArrow(map, g.unit(op.car), delta) + ' ' + Math.abs(delta).toFixed(2) + ' m'
       const where = op.hatch === undefined ? 'Centre' : 'Hatch ' + (op.hatch + 1)
       message =
         '<span>' +
@@ -490,10 +495,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     const label = service ? serviceLabel(service) + ' · ' + Math.ceil(transferTime - service.time) + ' s' : h.label
     const gap = h.blocked
       ? format(h.distance)
-      : (h.delta < -0.05 ? '← ' : h.delta > 0.05 ? '→ ' : '') + format(Math.abs(h.delta))
+      : (Math.abs(h.delta) > 0.05 ? directionArrow(map, g.unit(s.command.car), h.delta) + ' ' : '') +
+        format(Math.abs(h.delta))
     const reason = h.point
       ? 'Stop short · ' + h.reason
-      : h.reason || 'Limit · ' + limit.stop + ' · ' + format(limit.distance)
+      : h.reason || (limit.stop ? 'Limit · ' + limit.stop + ' · ' + format(limit.distance) : 'Open circuit')
     fill(
       'flag',
       '<div class="reading"><b>⚑ ' +
@@ -521,7 +527,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         '%"></em></i></div>',
     )
     for (const b of root.querySelectorAll('[data-act="reverse"]'))
-      b.textContent = 'X · ' + (s.dir === 1 ? 'REV →' : '← FWD')
+      b.textContent = 'X · ' + (s.dir === 1 ? 'REV ' : 'FWD ') + directionArrow(map, g.engine, s.dir)
     control('stop').textContent = 'Brake ' + Math.round(s.brake * 100) + '%'
     fill(
       'controls',
@@ -545,7 +551,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           .map((a) =>
             btn(
               'gate:' + a.id,
-              a.id + (s.openGates.includes(a.id) ? ' · Close gate' : ' · Open gate'),
+              a.id + (s.openGates.includes(a.id) ? ' · Close ' : ' · Open ') + (a.shed ? 'shed' : 'gate'),
               s.openGates.includes(a.id) ? 'lined' : '',
             ),
           )
@@ -643,6 +649,9 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       case 'pause':
         pause()
         return
+      case 'horn':
+        if (ground.driver && !ground.walker) sound.horn()
+        break
       case 'mute':
         sound.muted = !sound.muted
         control('mute').textContent = sound.muted ? 'Muted' : 'Sound'
@@ -729,9 +738,8 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           by('crewPanel').scrollTop = 0
           msg = 'Choose a move for ' + id
         } else {
-          const c = g.unit(id),
-            p = project(map, c)
-          msg = id + ' · ' + c.rail + ' · ' + format(p.x) + ' · ' + loadName(id)
+          const c = g.unit(id)
+          msg = id + ' · ' + c.rail + ' · ' + format(c.x) + ' · ' + loadName(id)
         }
         break
       case 'send': {
@@ -811,7 +819,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   yard.setLever((l) => {
     if (l === 'Horn') {
       sound.start()
-      sound.tone(220, 0.5)
+      sound.horn()
       return
     }
     const cmd = {
@@ -832,7 +840,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     const rail = map.tracks.find((r) => r.id === id)
     if (!rail) return
     const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(planSvg.getScreenCTM()!.inverse())
-    return { rail: rail.id, x: clamp(Math.round(p.x), rail.start, rail.end) }
+    return { rail: rail.id, x: clamp(Math.round(local(rail, p).x), rail.start, rail.end) }
   }
   planSvg.onpointerdown = () => {
     nextPlan = s.elapsed + 0.5
@@ -954,9 +962,10 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       } else if (immersive === 1) bindings()
       if (nextSave <= s.elapsed) save()
     }
-    sound.update({ ...s, running: true, starter: 0 }, paused)
+    sound.pause(paused)
     frame = requestAnimationFrame(render)
   }
+  sound.start()
   crewForm()
   camera(ground.walker || !ground.driver ? (ground.driver ? 1 : 2) : 0)
   plan()
@@ -964,6 +973,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   frame = requestAnimationFrame(render)
   if (saved) {
     yard.view(0, g.guidance().flag, ground.choices().target)
+    sound.pause(true)
     pause()
   }
   return true

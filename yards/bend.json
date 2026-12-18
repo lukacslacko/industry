@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "name": "Gömöri bend",
+  "tracks": [
+    {
+      "id": "A",
+      "start": 0,
+      "end": 100,
+      "y": 0
+    },
+    {
+      "id": "B",
+      "start": 91,
+      "end": 144,
+      "y": -18
+    },
+    {
+      "id": "V",
+      "heading": 1,
+      "start": 56,
+      "end": 162,
+      "y": -156
+    }
+  ],
+  "switches": [
+    {
+      "id": "P1",
+      "from": "A",
+      "to": "B",
+      "at": 32,
+      "dir": 1
+    }
+  ],
+  "curves": [
+    {
+      "id": "C1",
+      "from": "A",
+      "to": "V"
+    }
+  ],
+  "roads": [
+    {
+      "id": "R1",
+      "x": 108,
+      "y": 81,
+      "x2": 197,
+      "y2": 81
+    }
+  ],
+  "gates": [
+    {
+      "id": "SH1",
+      "rail": "A",
+      "x": 19.9,
+      "shed": 1
+    },
+    {
+      "id": "K1",
+      "rail": "V",
+      "x": 102
+    }
+  ],
+  "fences": [
+    {
+      "id": "F1",
+      "x": 132,
+      "y": 102,
+      "x2": 152.4,
+      "y2": 102
+    },
+    {
+      "id": "F2",
+      "x": 159.6,
+      "y": 102,
+      "x2": 183,
+      "y2": 102
+    },
+    {
+      "id": "F3",
+      "x": 183,
+      "y": 102,
+      "x2": 183,
+      "y2": 172
+    },
+    {
+      "id": "F4",
+      "x": 183,
+      "y": 172,
+      "x2": 132,
+      "y2": 172
+    },
+    {
+      "id": "F5",
+      "x": 132,
+      "y": 172,
+      "x2": 132,
+      "y2": 102
+    }
+  ],
+  "sites": [
+    {
+      "id": "M",
+      "kind": "grain",
+      "rail": "V",
+      "x": 132,
+      "side": -1
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Load H1 and return to the shed",
+      "stock": [
+        {
+          "id": "D1",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 9,
+          "loaded": false
+        },
+        {
+          "id": "H1",
+          "kind": "hopper",
+          "rail": "A",
+          "x": 65,
+          "loaded": false
+        }
+      ],
+      "goals": [
+        {
+          "car": "H1",
+          "work": [
+            {
+              "site": "M",
+              "action": "load"
+            }
+          ],
+          "rail": "V",
+          "loaded": true
+        },
+        {
+          "car": "D1",
+          "rail": "A",
+          "x": 9,
+          "work": []
+        }
+      ]
+    }
+  ]
+}

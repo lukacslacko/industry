@@ -1,6 +1,12 @@
-import { curveEnd, yardMark } from '../track'
+import { yardMark } from '../track'
 import {
   project,
+  joins,
+  shedBox,
+  gatePost,
+  plan,
+  heading,
+  siteLength,
   footprint,
   ends,
   get,
@@ -29,8 +35,10 @@ export const siteColor = {
   platform: '#5c6d6a',
 }
 export function bounds(m: Layout) {
-  const xs = m.tracks.flatMap((t) => [t.start, t.end]).concat(m.roads.flatMap((r) => [r.x, r.x2]))
-  const ys = m.tracks.map((t) => t.y).concat(m.roads.flatMap((r) => [r.y, r.y2]))
+  const lines = [...m.roads, ...(m.fences ?? [])]
+  const ends = m.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  const xs = ends.map((t) => t.x).concat(lines.flatMap((r) => [r.x, r.x2]))
+  const ys = ends.map((t) => t.y).concat(lines.flatMap((r) => [r.y, r.y2]))
   if (!xs.length) return { x: 120, y: 0, w: 280, h: 126 }
   const a = Math.min(...xs),
     b = Math.max(...xs),
@@ -44,10 +52,11 @@ export function fit(m: Layout) {
 }
 // The live panel follows rail extents, so long access roads do not shrink the train.
 export function railFrame(m: Layout) {
-  const lo = Math.min(...m.tracks.map((t) => t.start)) - 18,
-    hi = Math.max(...m.tracks.map((t) => t.end)) + 12
-  const top = Math.min(...m.tracks.map((t) => t.y)) - 17,
-    bottom = Math.max(...m.tracks.map((t) => t.y)) + 17
+  const ends = m.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  const lo = Math.min(...ends.map((t) => t.x)) - 18,
+    hi = Math.max(...ends.map((t) => t.x)) + 12
+  const top = Math.min(...ends.map((t) => t.y)) - 17,
+    bottom = Math.max(...ends.map((t) => t.y)) + 17
   return [lo, top, hi - lo, bottom - top].join(' ')
 }
 function tag(text: string, x: number, y: number, color = '#183c40', h = 6.1) {
@@ -122,7 +131,11 @@ export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
     (shift?.s.handbrakes.includes(u.id)
       ? '<g transform="translate(-4.2 -1.9)"><title>Handbrake on</title><circle r="2.16" fill="#b72817" stroke="white" stroke-width=".34"/><text y=".34em" fill="white" font-size="3.3">P</text></g>'
       : '') +
-    tag(u.id, 0, 5.65, selected ? '#a83d1f' : '#28464a', 5.1) +
+    '<g transform="translate(0 5.65) rotate(' +
+    (p.yaw * 180) / Math.PI +
+    ')">' +
+    tag(u.id, 0, 0, selected ? '#a83d1f' : '#28464a', 5.1) +
+    '</g>' +
     '</g>'
   )
 }
@@ -184,89 +197,100 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     )
   }
   for (const r of m.tracks) {
-    rails += group(r.id, way('M' + r.start + ' ' + r.y + 'H' + r.end))
-    top += group(r.id, tag(r.id, r.start - 6, r.y))
+    rails += group(r.id, way(pathLine(plan(r, r.start), plan(r, r.end))))
+    const label = plan(r, r.start - 6)
+    top += group(r.id, tag(r.id, label.x, label.y))
     for (const x of [r.start, r.end]) {
-      if (!m.switches.some((p) => ends(m, p).some((n) => n.rail === r && x === n.x && n.stub)))
-        rails += group(r.id, '<path d="M' + x + ' ' + (r.y - 2.3) + 'v4.6" stroke="#bc432d" stroke-width="1.4"/>')
+      if (!joins(m).some((p) => ends(m, p).some((n) => n.rail === r && x === n.x && n.stub)))
+        rails += group(
+          r.id,
+          '<path d="' +
+            pathLine(plan(r, x, r.y - 2.3), plan(r, x, r.y + 2.3)) +
+            '" stroke="#bc432d" stroke-width="1.4"/>',
+        )
     }
   }
-  for (const p of m.switches) {
+  for (const p of joins(m)) {
     const [a, b] = ends(m, p)
-    const path = Array.from({ length: 31 }, (_, i) => {
-      const pt = project(m, { rail: p.id, x: (i * curveEnd) / 30 })
+    const steps = Math.max(30, Math.min(240, Math.ceil(a.length / 3)))
+    const path = Array.from({ length: steps + 1 }, (_, i) => {
+      const pt = project(m, { rail: p.id, x: (i * a.length) / steps })
       return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
     }).join('')
-    const set = g?.s.points.includes(p.id)
+    const set = !a.stub || !b.stub ? g?.s.points.includes(p.id) : false
     rails += group(p.id, way(path, set))
+    if (!('at' in p) && !g) {
+      const q = project(m, { rail: p.id, x: a.length / 2 })
+      top += group(p.id, tag(p.id, q.x, q.y - 5, '#426d66', 5))
+    }
     for (const n of [a, b])
       if (!n.stub) {
         const side = n.rail.y < (n === a ? b : a).rail.y ? -1 : 1
         const x = n.x + n.dir * yardMark.straight
         const y = n.rail.y + side * yardMark.x
-        top += `<g transform="translate(${x} ${y}) rotate(${(side * n.dir * yardMark.yaw * 180) / Math.PI})"><title>Clearance · ${p.id}</title><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>`
+        const bar = plan(n.rail, x, y),
+          toe = plan(n.rail, n.x),
+          mark = plan(n.rail, n.x, n.rail.y + side * 6)
+        top += `<g transform="translate(${bar.x} ${bar.y}) rotate(${heading(n.rail) * 90 + (side * n.dir * yardMark.yaw * 180) / Math.PI})"><title>Clearance · ${p.id}</title><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>`
         top += group(
           p.id,
           '<circle cx="' +
-            n.x +
+            toe.x +
             '" cy="' +
-            n.rail.y +
+            toe.y +
             '" r="1.36" stroke="#ffda6a" stroke-width=".59" fill="' +
             (set ? '#087950' : '#213e41') +
             '"/>' +
-            tag(p.id + (g ? (set ? ' ↗' : ' ┃') : ''), n.x, n.rail.y + side * 6, set ? '#12714e' : '#805529'),
+            tag(p.id + (g ? (set ? ' ↗' : ' ┃') : ''), mark.x, mark.y, set ? '#12714e' : '#805529'),
         )
       }
   }
   for (const s of m.sites) {
-    const p = footprint(m, s)
+    const p = footprint(m, s),
+      r = get(m.tracks, s.rail)
+    const w = siteLength(s),
+      h = s.kind === 'platform' ? 6 : 13
     yards += group(
       s.id,
-      '<g transform="translate(' +
-        p.x +
-        ' ' +
-        p.y +
-        ')"><rect x="' +
-        -p.w / 2 +
-        '" y="' +
-        -p.h / 2 +
-        '" width="' +
-        p.w +
-        '" height="' +
-        p.h +
-        '" rx="1" stroke="white" stroke-width=".5" fill="' +
-        siteColor[s.kind] +
-        '"/>' +
-        sign(s.kind) +
-        tag(s.id, 0, 0, '#213d3f', 5.3) +
-        '</g><path stroke="#db8521" stroke-width=".83" d="M' +
-        s.x +
-        ' ' +
-        (get(m.tracks, s.rail).y - 2.7) +
-        'v5.4"/>',
+      `<g transform="translate(${p.x} ${p.y})"><g transform="rotate(${90 * heading(r)})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="1" stroke="white" stroke-width=".5" fill="${siteColor[s.kind]}"/>${sign(s.kind)}</g>${tag(s.id, 0, 0, '#213d3f', 5.3)}</g><path stroke="#db8521" stroke-width=".83" d="${pathLine(plan(r, s.x, r.y - 2.7), plan(r, s.x, r.y + 2.7))}"/>`,
     )
   }
-  for (const p of intersections(m))
-    top += group(
-      p.id,
-      tag(p.id, p.x, get(m.tracks, p.rail).y - 6, g?.s.closed.includes(p.id) ? '#167e4b' : '#b33d27', 5.6),
-    )
+  for (const p of intersections(m)) {
+    const r = get(m.tracks, p.rail),
+      q = plan(r, p.x, r.y - 6)
+    top += group(p.id, tag(p.id, q.x, q.y, g?.s.closed.includes(p.id) ? '#167e4b' : '#b33d27', 5.6))
+  }
+  for (const f of m.fences ?? []) top += group(f.id, fenceLine({ x: f.x, y: f.y }, { x: f.x2, y: f.y2 }))
   for (const gate of m.gates ?? []) {
-    const y = get(m.tracks, gate.rail).y,
+    const r = get(m.tracks, gate.rail),
+      y = r.y,
+      deg = heading(r) * 90,
+      door = plan(r, gate.x),
+      name = plan(r, gate.x, y - 7),
       open = g?.s.openGates.includes(gate.id)
+    if (gate.shed) {
+      const f = shedBox(m, gate)
+      yards += group(gate.id, `<g transform="rotate(${deg} ${f.x} ${f.y})">${shedPlan(f.x, f.y, gate.shed)}</g>`)
+      top += group(
+        gate.id,
+        `<g transform="translate(${door.x} ${door.y}) rotate(${deg}) scale(${gate.shed} 1)"><path d="${open ? 'M0 -3h3 M0 3h3' : 'M0 -3v6'}" stroke="#146554" stroke-width="1.55"/></g>` +
+          tag(gate.id, f.x, f.y - 7, open ? '#167e4b' : '#973623', 5.5),
+      )
+      continue
+    }
     top += group(
       gate.id,
-      '<g transform="translate(' +
-        gate.x +
-        ' ' +
-        y +
-        ')"><path stroke="#233638" stroke-width="2" d="' +
-        (open ? 'M0 -4h4M0 4h4' : 'M0 -4v8') +
+      `<g transform="translate(${door.x} ${door.y}) rotate(${deg})">` +
+        '<path stroke="#233638" stroke-width="2" d="' +
+        (open ? 'M0 -3.6h3.6M0 3.6h3.6' : 'M0 -3.6v7.2') +
         '"/><path stroke="#ffebac" stroke-width="1.3" stroke-dasharray="1 1" d="' +
-        (open ? 'M0 -4h4M0 4h4' : 'M0 -4v8') +
+        (open ? 'M0 -3.6h3.6M0 3.6h3.6' : 'M0 -3.6v7.2') +
         '"/>' +
-        tag(gate.id, 0, -7, open ? '#167e4b' : '#b33d27', 5.6) +
-        '</g>',
+        [-gatePost, gatePost]
+          .map((y) => `<circle cy="${y}" r=".84" fill="#fcd46a" stroke="#183c40" stroke-width=".46"/>`)
+          .join('') +
+        '</g>' +
+        tag(gate.id, name.x, name.y, open ? '#167e4b' : '#b33d27', 5.6),
     )
   }
   for (const c of g?.s.stock ?? task.stock) stock += vehicle(m, c, c.id === unit, g)
@@ -274,13 +298,11 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
   if (g) {
     const a = g.s.command
     const t = a.target === 'site' ? get(m.sites, a.id) : a.target === 'track' ? { rail: a.id, x: a.x! } : undefined
-    if (t)
-      target =
-        '<path pointer-events="none" fill="#ffcc3e" stroke="#294044" stroke-width=".58" d="M' +
-        t.x +
-        ' ' +
-        (get(m.tracks, t.rail).y - 2.9) +
-        'l-3 -4h1.65v-3h2.7v3h1.65z"/>'
+    if (t) {
+      const r = get(m.tracks, t.rail),
+        p = plan(r, t.x, r.y - 2.9)
+      target = `<path pointer-events="none" fill="#ffcc3e" stroke="#294044" stroke-width=".58" transform="translate(${p.x} ${p.y}) rotate(${heading(r) * 90})" d="M0 0l-3 -4h1.65v-3h2.7v3h1.65z"/>`
+    }
   }
   if (g)
     for (const role of ['driver', 'flagman'] as const) {
@@ -299,5 +321,12 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         '"><path d="M0 -1.4L4.8 0 0 1.4Z"/><circle r="1.8"/></g>'
     }
   return roads + yards + rails + top + stock + target
+}
+export function shedPlan(x: number, y: number, dir: number) {
+  return `<g transform="translate(${x} ${y}) scale(${dir} 1)"><rect x="-11" y="-3.8" width="22" height="7.6" fill="#efd4ab"/><path d="M10.7 -3.4h-21v6.8h21" stroke="#994735" stroke-width="1.3" fill="none"/><path d="M-9 -3.4h18M-9 3.4h18" stroke="#f8eaca" stroke-width=".76" stroke-dasharray="2 2"/></g>`
+}
+export function fenceLine(a: Point, b: Point) {
+  const d = pathLine(a, b)
+  return `<path d="${d}" stroke-width="4" stroke="transparent"/><path d="${d}" stroke-width=".94" stroke="#40675e"/><path d="${d}" stroke="#173c36" stroke-width="1.69" stroke-dasharray=".49 2.1"/>`
 }
 export const pathLine = (a: Point, b: Point) => 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y

@@ -24,9 +24,25 @@ import { signs } from '../steps'
 import { gauge } from '../points'
 import { HATCH_TOLERANCE } from '../sim'
 import { loadingMarks } from '../loading'
-import { bufferStop, yardJunction, yardStraight } from '../rails'
+import { shedModel } from '../shed'
+import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
 import { curveEnd } from '../track'
-import { sites, world, ends, footprint, type Site } from './layout'
+import {
+  get,
+  plan,
+  angle,
+  railBox,
+  fencePosts,
+  oriented,
+  sites,
+  world,
+  ends,
+  footprint,
+  type Site,
+  geometry,
+  lineBox,
+  shedBox,
+} from './layout'
 import { bounds } from './drawing'
 import { crossingPlaces, equipment } from './ground'
 import { tolerance, transferTime, type Shift } from './shift'
@@ -42,6 +58,7 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   const p = world(g.map, s)
   const m = child(parent, p.x, 0, p.z)
   // Model the equipment along the positive side, then mirror the entire lot.
+  m.rotation.y = p.yaw
   m.scale.x = -s.side
   const blue = 0x235580,
     orange = 0xf5a22a
@@ -225,24 +242,77 @@ export function scenery(scene: T.Scene, g: Shift) {
     h: Math.abs(r.y - r.y2) + 8,
   }))
   reserved.push(...m.sites.map((s) => footprint(m, s)))
-  for (const s of m.sites) reserved.push({ x: s.x, y: -world(m, s).x, w: 6, h: 10 })
-  for (const c of g.net.crossings) reserved.push({ x: c.x, y: -world(m, c).x, w: 13.6, h: 12 })
+  for (const s of m.sites) {
+    const r = get(m.tracks, s.rail)
+    reserved.push(oriented(r, { x: s.x, y: r.y, w: 6, h: 10 }))
+  }
+  for (const c of g.net.crossings) {
+    const r = get(m.tracks, c.rail)
+    reserved.push(oriented(r, { x: c.x, y: r.y, w: 13.6, h: 12 }))
+  }
+  const posts = fencePosts(m)
+  for (const f of m.fences ?? []) {
+    const box = lineBox(f)
+    reserved.push({ ...box, w: box.w + 0.8, h: box.h + 0.8 })
+    const fence = child(scene, -box.y, 0, box.x)
+    fence.rotation.y = Math.atan2(f.y - f.y2, f.x2 - f.x)
+    const length = Math.hypot(box.w, box.h),
+      panels = Math.ceil(length / 2.65),
+      span = length / panels
+    // Precast plinths and green steel railings. The open bars preserve a
+    // sightline to the flag while the base prevents walking through.
+    for (let i = 0; i <= panels; i++) {
+      const z = span * i - length / 2
+      const end = i === 0 || i === panels
+      if (!end || !posts.some((g) => Math.hypot(g.x - (i ? f.x2 : f.x), g.y - (i ? f.y2 : f.y)) < 0.03)) {
+        fence.box(0x918a7c, 0, 0.13, z, 0.25, 0.58, 0.25)
+        fence.box(green, 0, 1.08, z, 0.113, 1.57, 0.113)
+        fence.box(steel, 0, 1.88, z, 0.146, 0.066, 0.146)
+      }
+      if (i === panels) break
+      const centre = z + span / 2
+      fence.box(0xb7af9b, 0, 0.115, centre, 0.132, 0.52, span)
+      for (const h of [0.46, 1.6]) fence.box(0x234a46, 0, h, centre, 0.071, 0.089, span)
+      const bars = Math.ceil(span / 0.22)
+      for (let j = 1; j < bars; j++) fence.box(green, 0, 1.054, z + (span * j) / bars, 0.047, 1.39, 0.047)
+    }
+    fence.finish()
+  }
+  for (const gate of m.gates ?? []) if (gate.shed) reserved.push(shedBox(m, gate))
   for (const p of m.switches) {
     const [a, b] = ends(m, p)
-    reserved.push({ x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: 66, h: 29 })
+    const u = plan(a.rail, a.x),
+      v = plan(b.rail, b.x)
+    reserved.push({
+      x: (u.x + v.x) / 2,
+      y: (u.y + v.y) / 2,
+      w: Math.abs(u.x - v.x) + 9,
+      h: Math.abs(u.y - v.y) + 10,
+    })
   }
   const clear = (x: number, y: number, margin: number) =>
     !reserved.some((f) => Math.abs(f.x - x) < f.w / 2 + margin && Math.abs(f.y - y) < f.h / 2 + margin)
+  const trackBoxes = m.tracks.map(railBox)
+  // Follow the arcs when planting the verge. A rectangular exclusion
+  // would leave a large empty field on both sides of a quarter turn.
+  const bends = (m.curves ?? []).map((c) => geometry(m, c))
+  for (const arc of bends) {
+    for (let d = 0; d < arc.length; d += 4) {
+      const p = arc.at(d + Math.min(2, (arc.length - d) / 2))
+      trackBoxes.push({ x: p.z, y: -p.x, w: 4, h: 4 })
+    }
+  }
   const space = (x: number, y: number, margin: number) =>
     clear(x, y, margin) &&
-    !m.tracks.some((t) => Math.abs(t.y - y) < 3 + margin && x >= t.start - 3 - margin && x <= t.end + 3 + margin)
+    !trackBoxes.some((b) => Math.abs(x - b.x) < b.w / 2 + 3 + margin && Math.abs(y - b.y) < b.h / 2 + 3 + margin)
   for (const t of m.tracks)
     for (const d of [-1, 1]) {
       for (let z = t.start + 6; z < t.end; z += 7) {
-        const x = -(t.y + d * (10 + rand() * 3))
-        if (space(z, -x, 3.4)) {
-          if (d === -1 && rand() < 0.65) tree(plants, x, z, 7 + rand() * 9, true)
-          if (rand() < 0.65) shrubs(plants, x + d, z, 1 + rand() * 1.2)
+        const p = plan(t, z, t.y + d * (10 + rand() * 3)),
+          x = -p.y
+        if (space(p.x, p.y, 3.4)) {
+          if (d === -1 && rand() < 0.65) tree(plants, x, p.x, 7 + rand() * 8, true)
+          if (rand() < 0.65) shrubs(plants, x + d, p.x, 1.1 + rand() * 1.2)
         }
       }
     }
@@ -267,24 +337,65 @@ export function scenery(scene: T.Scene, g: Shift) {
         scene.add(bus)
       }
     }
+  for (const arc of bends)
+    for (const side of signs) {
+      for (let d = 4; d < arc.length; d += 7 + rand() * 4) {
+        const p = arc.at(d, side * (12 + rand() * 4))
+        if (!space(p.z, -p.x, 3.8)) continue
+        if (side === 1 && rand() < 0.72) tree(plants, p.x, p.z, 7 + rand() * 7, true)
+        if (rand() < 0.74) shrubs(plants, p.x, p.z, 1.3 + rand())
+      }
+    }
   const cover = new Triangles()
-  const density = Math.min(72, Math.round(39000 / m.tracks.reduce((sum, t) => sum + t.end - t.start, 0)))
+  const density = Math.min(
+    72,
+    Math.round(
+      39000 /
+        m.tracks.reduce(
+          (sum, t) => sum + t.end - t.start,
+          bends.reduce((total, c) => total + c.length, 0),
+        ),
+    ),
+  )
   for (const t of m.tracks) {
     for (let j = 0; j < (t.end - t.start) * density; j++) {
       const z = t.start + rand() * (t.end - t.start),
         dx = (j % 2 ? 1 : -1) * (1.85 + rand() ** 1.6 * 5.7),
-        x = -t.y + dx
-      if (!clear(z, -x, 0.27)) continue
+        p = plan(t, z, t.y - dx)
+      if (!clear(p.x, p.y, 0.27)) continue
       const h = (0.22 + 0.37 * rand() ** 2) * Math.min(1, Math.abs(dx) - 1.15)
-      grass(cover, x, z, h, j % 14 === 0)
+      grass(cover, -p.y, p.x, h, j % 14 === 0)
     }
   }
+  for (const arc of bends)
+    for (let j = 0; j < arc.length * density; j++) {
+      const dx = (j % 2 ? 1 : -1) * (2.06 + rand() ** 1.6 * 5.7)
+      const p = arc.at(rand() * arc.length, dx)
+      if (clear(p.z, -p.x, 0.28)) grass(cover, p.x, p.z, 0.19 + 0.34 * rand() ** 2, j % 14 === 0)
+    }
   cover.build(scene, true)
   const updates = m.sites.map((s) => factory(scene, s, g))
+  for (const arc of bends) yardBend(scene, arc)
+  for (const gate of m.gates ?? []) {
+    if (!gate.shed) continue
+    const box = shedBox(m, gate)
+    const set = shedModel(scene, -box.y, box.x, gate.shed, gate.id, false, world(m, gate).yaw)
+    let open = +g.s.openGates.includes(gate.id),
+      last = g.s.elapsed
+    set(open)
+    updates.push(() => {
+      const dt = (g.s.elapsed - last) / 1.2
+      last = g.s.elapsed
+      open += T.MathUtils.clamp(+g.s.openGates.includes(gate.id) - open, -dt, dt)
+      set(open)
+    })
+  }
   for (const p of m.switches) {
     const nodes = g.net.nodes.filter((k) => k.id === p.id)
     for (const q of nodes) {
-      const base = child(scene, -q.rail.y, 0, q.x)
+      const location = plan(q.rail, q.x)
+      const base = child(scene, -location.y, 0, location.x)
+      base.rotation.y = -angle(q.rail)
       const other = nodes.find((k) => k !== q)!
       base.scale.set(Math.sign(other.rail.y - q.rail.y), 1, q.dir)
       const toggle = yardJunction(base, curveEnd / 2, q.stub, p.id)
@@ -303,19 +414,26 @@ export function scenery(scene: T.Scene, g: Shift) {
     }
   }
   for (const t of m.tracks) {
+    const group = child(scene)
+    group.rotation.y = -angle(t)
     const nodes = g.net.nodes.filter((q) => q.rail === t)
     let x = t.start
     for (const n of nodes.filter((q) => !q.stub).sort((a, b) => a.x - b.x)) {
-      yardStraight(scene, -t.y, x, n.x - (n.dir === 1 ? 0 : 17))
+      yardStraight(group, -t.y, x, n.x - (n.dir === 1 ? 0 : 17))
       x = n.x + (n.dir === 1 ? 17 : 0)
     }
-    yardStraight(scene, -t.y, x, t.end)
+    yardStraight(group, -t.y, x, t.end)
     for (const d of [-1, 1]) {
       const at = d === 1 ? t.end : t.start
-      if (nodes.some((c) => c.stub && c.x === at)) continue
-      bufferStop(ground, -t.y, at, d)
-      pole(ground, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
+      if (
+        nodes.some((c) => c.stub && c.x === at) ||
+        m.gates?.some((gate) => gate.rail === t.id && gate.shed === -d)
+      )
+        continue
+      bufferStop(group, -t.y, at, d)
+      pole(group, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
     }
+    group.finish()
   }
   for (const r of m.roads) {
     const along = r.x !== r.x2,
@@ -329,9 +447,10 @@ export function scenery(scene: T.Scene, g: Shift) {
   }
   const controls = equipment(g)
   for (const p of controls) {
-    if (p.kind !== 'gate') continue
+    if (p.kind !== 'gate' || m.gates?.some((a) => a.id === p.id && a.shed)) continue
     const side = p.side!
     const post = child(scene, p.x, 0, p.z)
+    post.rotation.y = world(m, get(m.gates!, p.id)).yaw
     post.box(iron, 0, 0.93, 0, 0.16, 2.04, 0.16)
     post.box(yellow, 0, 1.12, 0, 0.32, 0.53, 0.35)
     for (const d of [-1, 1]) post.cyl(black, 0, 1.12, d * 0.2, 0.098, 0.1, 'z')
@@ -353,29 +472,37 @@ export function scenery(scene: T.Scene, g: Shift) {
     })
   }
   for (const c of g.net.crossings) {
-    const x = world(m, c).x
+    const crossing = child(scene),
+      r = get(m.tracks, c.rail)
+    crossing.rotation.y = -angle(r)
+    const x = -r.y
     // Keep the running surfaces exposed with a dark flangeway inside each rail.
-    ground.box(0x535353, x, -0.073, c.x, 5.9, 0.108, 7.7)
+    crossing.box(0x535353, x, -0.073, c.x, 5.9, 0.108, 7.7)
     for (let i = -3; i <= 3; i++) {
       const z = c.x + i * 1.1
-      ground.box(0x706f69, x, -0.034, z, 2 * (gauge - 0.115), 0.056, 1.085)
+      crossing.box(0x706f69, x, -0.034, z, 2 * (gauge - 0.115), 0.056, 1.085)
       for (const d of signs) {
-        ground.box(0x716e69, x + d * (gauge + 1.111), -0.034, z, 2.12, 0.056, 1.085)
-        ground.box(black, x + d * (gauge - 0.08), -0.031, z, 0.07, 0.032, 1.1)
+        crossing.box(0x716e69, x + d * (gauge + 1.111), -0.034, z, 2.12, 0.056, 1.085)
+        crossing.box(black, x + d * (gauge - 0.08), -0.031, z, 0.07, 0.032, 1.1)
       }
     }
     for (const side of signs) {
       const { rail, road, cabinet } = crossingPlaces(g, c, side)
-      const train = railRepeater(scene, rail.x, rail.z, -side)
-      const traffic = roadSignal(scene, road.x, road.z, -side)
-      crossingCabinet(scene, cabinet.x, cabinet.z, c.id)
-      ground.box(ivory, road.x - side * 0.58, -0.056, c.x + side * 1.76, 0.3, 0.013, 3.26)
+      const at = (p: { x: number; z: number }) => v(p.x, 0, p.z).applyAxisAngle(v(0, 1, 0), angle(r))
+      const a = at(rail),
+        b = at(road),
+        d = at(cabinet)
+      const traffic = roadSignal(crossing, b.x, b.z, -side)
+      const train = railRepeater(crossing, a.x, a.z, -side)
+      crossingCabinet(crossing, d.x, d.z, c.id)
+      crossing.box(ivory, b.x - side * 0.58, -0.056, c.x + side * 1.76, 0.3, 0.013, 3.26)
       updates.push(() => {
         const held = g.s.closed.includes(c.id)
         train(held)
         traffic(held, g.s.elapsed)
       })
     }
+    crossing.finish()
   }
   ground.finish()
   plants.finish()

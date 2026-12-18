@@ -9,6 +9,7 @@ import {
   accepts,
   size,
   project,
+  local,
   type Layout,
   type Unit,
   type Side,
@@ -159,13 +160,16 @@ export class Shift {
     s.points = s.points.includes(id) ? s.points.filter((a) => a !== id) : [...s.points, id]
     return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
   }
+  // A buffer may still cover a control when its vehicle centre is
+  // already on a neighbouring arc.
+  private straddles(p: Position, margin: number) {
+    return this.s.stock.some((u) => Math.abs(this.net.pathDistance(u, p, this.s.points)) < size(u) / 2 + margin)
+  }
   road(id: string) {
     if (!this.net.crossings.some((r) => r.id === id)) return 'Unknown crossing.'
     const s = this.s
     if (s.closed.includes(id)) {
-      const busy = this.net.crossings.some(
-        (p) => p.id === id && s.stock.some((u) => u.rail === p.rail && Math.abs(u.x - p.x) < size(u) / 2 + 4.7),
-      )
+      const busy = this.net.crossings.some((p) => p.id === id && this.straddles(p, 4.7))
       if (busy) return 'Clear the whole crossing first.'
       s.closed = s.closed.filter((a) => a !== id)
       return id + ' · Road open'
@@ -178,18 +182,21 @@ export class Shift {
     const s = this.s,
       gate = get(this.map.gates ?? [], id)
     if (s.openGates.includes(id)) {
-      if (s.stock.some((u) => u.rail === gate.rail && Math.abs(u.x - gate.x) < size(u) / 2 + 0.95))
-        return 'Clear the gate first.'
-      const x = -get(this.map.tracks, gate.rail).y
+      if (this.straddles(gate, 0.95)) return 'Clear the gate first.'
+      const t = get(this.map.tracks, gate.rail)
       if (
-        [s.crew.flagman, s.crew.driver].some((w) => w && Math.abs(w.x - x) < 3.25 && Math.abs(w.z - gate.x) < 0.45)
+        [s.crew.flagman, s.crew.driver].some((w) => {
+          if (!w) return false
+          const p = local(t, { x: w.z, y: -w.x })
+          return Math.abs(p.y - t.y) < 3.25 && Math.abs(p.x - gate.x) < 0.45
+        })
       )
         return 'Step clear of the gate.'
       s.openGates = s.openGates.filter((g) => g !== id)
-      return id + ' · Gate closed'
+      return id + (gate.shed ? ' · Shed doors closed' : ' · Gate closed')
     }
     s.openGates.push(id)
-    return id + ' · Gate open'
+    return id + (gate.shed ? ' · Shed doors open' : ' · Gate open')
   }
   held(cut: string[]) {
     return cut.find((id) => this.s.handbrakes.includes(id))
@@ -359,7 +366,7 @@ export class Shift {
     if (a.target === 'couple') {
       delta = ahead.contact ? ahead.distance * dir : Infinity
       label = ahead.contact ? 'Couple · ' + ahead.contact : 'Buffer contact'
-      if (!ahead.contact && ahead.stop.startsWith('Buffers · ')) {
+      if (!ahead.contact && (!ahead.stop || ahead.stop.startsWith('Buffers · '))) {
         checkOpposite = true
         reason = 'No wagon ahead'
         limit = 0

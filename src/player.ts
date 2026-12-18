@@ -179,6 +179,25 @@ export class Player {
     }
     return nearest
   }
+  // Inspection and orbit cameras never move the crew member's ears.
+  listener(s: Sim) {
+    const onStep = this.isFlagman && s.signalling
+    const cab = this.seated && !this.isFlagman
+    const p = this.busy
+      ? this.camera.position
+      : onStep
+        ? this.stepEye()
+        : cab
+          ? point(this.engine, this.headX, 3.49, 3.087)
+          : this.pos
+    return {
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      yaw: this.yaw + (onStep ? this.stepCar.rotation.y : cab ? this.engine.rotation.y : 0),
+      cab: cab ? 1 - ease(clamp((Math.abs(this.headX) - 1.08) / 0.4, 0, 1)) : 0,
+    }
+  }
   private stepEye() {
     const { vehicle, side, end } = this.corner
     return point(this.stepCar, side * 1.99, stepY + 1.621, end * (stepAlong(lengthOf(vehicle)) + 0.192))
