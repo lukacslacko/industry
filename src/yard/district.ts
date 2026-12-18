@@ -1,0 +1,134 @@
+import {
+  allParts,
+  boundary,
+  ends,
+  geometry,
+  get,
+  heading,
+  joins,
+  lineAt,
+  nextName,
+  plan,
+  rotate,
+  type Layout,
+  type MainSignal,
+  type Point,
+  type Rail,
+  type Side,
+  type Station,
+} from './layout'
+
+// Station coordinates and terrain share the yard's metre grid. A legacy yard
+// becomes the first station only when a boundary or a second yard is added.
+export function groupYard(m: Layout) {
+  if (m.stations?.length || !m.tracks.length) return
+  const ends = m.tracks.flatMap((r) => [plan(r, r.start), plan(r, r.end)])
+  const centre = (k: keyof Point) =>
+    Math.round((Math.min(...ends.map((p) => p[k])) + Math.max(...ends.map((p) => p[k]))) / 2)
+  const id = nextName(allParts(m), 'ST')
+  m.stations = [{ id, name: m.name, x: centre('x'), y: centre('y') }]
+  for (const a of [...m.tracks, ...m.roads, ...(m.fences ?? [])]) a.station = id
+}
+
+export function port(m: Layout, s: MainSignal) {
+  const r = get(m.tracks, s.rail)
+  return plan(r, boundary(r, s.end))
+}
+export function mainSignal(m: Layout, t: Rail, end: Side) {
+  if (
+    joins(m).some((c) => ends(m, c).some((e) => e.rail === t && e.stub && e.dir === end)) ||
+    m.signals?.some((s) => s.rail === t.id && s.end === end) ||
+    m.gates?.some((g) => g.rail === t.id && g.shed === -end)
+  )
+    throw Error('Choose a free end without a signal or shed.')
+  groupYard(m)
+  const id = nextName(allParts(m), 'S')
+  ;(m.signals ??= []).push({ id, rail: t.id, end })
+  return id
+}
+
+export function placeStation(m: Layout, p: Point, h = 0) {
+  groupYard(m)
+  const id = nextName(allParts(m), 'ST')
+  ;(m.stations ??= []).push({ id, name: 'Station ' + id.slice(2), ...p })
+  const { x, y } = rotate(-h, p.x, p.y)
+  const t = { id: nextName(allParts(m), 'T'), heading: h, start: x - 80, end: x + 80, y, station: id }
+  m.tracks.push(t)
+  mainSignal(m, t, -1)
+  mainSignal(m, t, 1)
+  return id
+}
+export function moveStation(m: Layout, s: Station, p: Point) {
+  const dx = p.x - s.x,
+    dy = p.y - s.y
+  for (const t of m.tracks.filter((r) => r.station === s.id)) {
+    const delta = rotate(-heading(t), dx, dy)
+    t.start += delta.x
+    t.end += delta.x
+    t.y += delta.y
+    for (const a of [...m.sites, ...(m.gates ?? []), ...m.tasks.flatMap((t) => [...t.stock, ...t.goals])])
+      if (a.rail === t.id && a.x !== undefined) a.x += delta.x
+    for (const sw of m.switches) if (sw.from === t.id) sw.at += delta.x
+  }
+  for (const r of [...m.roads, ...(m.fences ?? [])])
+    if (r.station === s.id) {
+      r.x += dx
+      r.x2 += dx
+      r.y += dy
+      r.y2 += dy
+    }
+  s.x = p.x
+  s.y = p.y
+}
+export function linkStations(m: Layout, a: MainSignal, b: MainSignal) {
+  const [out, back] = a.end === 1 ? [a, b] : [b, a]
+  if (a.end === b.end || get(m.tracks, a.rail).station === get(m.tracks, b.rail).station)
+    throw Error('Connect a + end to a − end at another station.')
+  if (lineAt(m, a) || lineAt(m, b)) throw Error('Each main signal can serve one line. Choose a free end.')
+  const c = { id: nextName(allParts(m), 'L'), from: out.rail, to: back.rail, line: true as const }
+  const reason = geometry(m, c).reason
+  if (reason) throw Error(reason)
+  ;(m.curves ??= []).push(c)
+  return c.id
+}
+
+// Bring across only the permanent way and equipment. A copied yard cannot
+// silently add a second engine or change the current service's objectives.
+export function copyStation(m: Layout, source: Layout, station: string, at: Point) {
+  groupYard(m)
+  const src = structuredClone(source)
+  const base = get(src.stations ?? [], station)
+  const id = nextName(allParts(m), 'ST')
+  const s = { ...base, id }
+  ;(m.stations ??= []).push(s)
+  const used = allParts(m).map((v) => ({ id: v.id }))
+  const unique = (old: string, prefix: string) => {
+    const id = used.some((c) => c.id === old) ? nextName(used, prefix) : old
+    used.push({ id })
+    return id
+  }
+  const names = new Map<string, string>()
+  for (const t of src.tracks.filter((t) => t.station === station)) {
+    const rail = unique(t.id, 'T')
+    names.set(t.id, rail)
+    m.tracks.push({ ...t, id: rail, station: id })
+  }
+  if (!names.size) throw Error('Choose a station with tracks.')
+  for (const p of src.switches)
+    if (names.has(p.from) && names.has(p.to))
+      m.switches.push({ ...p, id: unique(p.id, 'P'), from: names.get(p.from)!, to: names.get(p.to)! })
+  for (const c of src.curves ?? [])
+    if (!c.line && names.has(c.from) && names.has(c.to))
+      (m.curves ??= []).push({ ...c, id: unique(c.id, 'C'), from: names.get(c.from)!, to: names.get(c.to)! })
+  for (const a of src.sites)
+    if (names.has(a.rail)) m.sites.push({ ...a, id: unique(a.id, 'I'), rail: names.get(a.rail)! })
+  for (const a of src.gates ?? [])
+    if (names.has(a.rail)) (m.gates ??= []).push({ ...a, id: unique(a.id, 'K'), rail: names.get(a.rail)! })
+  for (const a of src.signals ?? [])
+    if (names.has(a.rail)) (m.signals ??= []).push({ ...a, id: unique(a.id, 'S'), rail: names.get(a.rail)! })
+  for (const a of src.roads) if (a.station === station) m.roads.push({ ...a, id: unique(a.id, 'R'), station: id })
+  for (const a of src.fences ?? [])
+    if (a.station === station) (m.fences ??= []).push({ ...a, id: unique(a.id, 'F'), station: id })
+  moveStation(m, s, at)
+  return id
+}

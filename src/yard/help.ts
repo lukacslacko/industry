@@ -41,7 +41,8 @@ const drive = section('Driver', [
   key('Space', 'stop', 'Cut power and brake fully'),
   key('KeyB', 'horn', 'Sound the horn'),
   key('KeyX', 'reverse', 'Reverse at a stop'),
-  key('KeyR', 'service', 'Transfer a load or fill one hatch'),
+  key('KeyR', 'service', 'Transfer cargo or open platform doors'),
+  key('KeyJ', 'request', 'Request departure at the next main signal'),
 ])
 const flag = section('Flagman · on foot or riding', [
   ...flags
@@ -68,6 +69,8 @@ const crew = section('Crew and view', [
   key('KeyK', 'send', 'Send flagman to selected move'),
   key('KeyU', 'side', 'As driver, move rider across at rest'),
   key('KeyV', 'zoom', 'Zoom to flagman or return'),
+])
+const camera = section('View', [
   key('KeyC', 'view', 'Change camera'),
   key('KeyF', 'turn', 'Look the other way'),
   key('KeyA', 'window:-1', 'Lean left in the cab'),
@@ -78,7 +81,7 @@ const panels = section('Panels', [
   key('KeyO', 'order', 'View order and progress'),
   key('KeyM', 'map', 'Show or hide plan'),
   key('KeyI', 'immersive', 'Full screen with keys, hide keys, restore panels'),
-  key('Tab', 'crew', 'Show or hide crew panel'),
+  key('Tab', 'crew', 'Show or hide side panel'),
   key('KeyL', 'rules', 'Yard rulebook'),
   key('KeyH', 'help', 'Show or hide controls'),
   key('Escape', 'pause', 'Pause or close panel'),
@@ -114,7 +117,7 @@ const mouse = section(
   ],
   false,
 )
-export function shiftHelp(showRules: boolean, walking: boolean) {
+export function shiftHelp(showRules: boolean, walking: boolean, solo = false) {
   const text = showRules
     ? rules
         .slice(rules.indexOf('## Yard editor'))
@@ -123,10 +126,21 @@ export function shiftHelp(showRules: boolean, walking: boolean) {
         .map((p) => (p.startsWith('## ') ? '<h2>' + esc(p.slice(3)) + '</h2>' : '<p>' + esc(p) + '</p>'))
         .join('')
     : '<div class="keyGuide">' +
-      (walking ? foot + flag + drive : drive + flag + foot) +
-      crew +
+      (walking ? foot + drive : drive + foot) +
+      (solo
+        ? section(
+            'One driver',
+            [
+              ['J', 'Wait for green. The block releases when the last buffer leaves.'],
+              ['X', 'Change ends when stopped.'],
+              ['R', 'Stop on the centre mark with at least half brake. Allow six seconds.'],
+            ],
+            false,
+          )
+        : flag + crew) +
+      camera +
       work +
-      mouse +
+      (solo ? '' : mouse) +
       panels +
       '</div>'
   const panel = dialog(showRules ? 'Yard rulebook' : 'Open shift controls', text)
@@ -135,7 +149,7 @@ export function shiftHelp(showRules: boolean, walking: boolean) {
   panel.querySelector('footer')!.prepend(other)
   other.onclick = () => {
     panel.close()
-    shiftHelp(!showRules, walking)
+    shiftHelp(!showRules, walking, solo)
   }
   panel.onkeydown = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !['KeyH', 'KeyL'].includes(e.code)) return
@@ -191,7 +205,21 @@ export function editorHelp() {
       section(
         'Tasks and saves',
         [
-          ['Vehicle', 'Place one diesel and any wagons. Touching buffers start coupled.'],
+          ['Main signal', 'Click a free track end to expose it in Network.'],
+          [
+            'Network',
+            'Place stations or drag their names. Select a station to edit its yard. Click Line and join + to −. Both directions use one block.',
+          ],
+          ['Landscape', 'Pick both river ends or opposite corners of woods and hills.'],
+          [
+            'Vehicle',
+            'Choose one diesel or electric engine with wagons, or one passenger set. Touching buffers start coupled.',
+          ],
+          [
+            'Cable factory',
+            'Set the start load to plastic granulate on a hopper and iron sheets on a flatbed. Unload both and load the reels onto an empty flatbed.',
+          ],
+          ['Passenger', 'Add platforms. Select the train under Tasks and add calls in order.'],
           ['Tasks', 'Set a vehicle’s load, operations and destination. Leave goals empty for free shunting.'],
           ['Group', 'Give wagons a shared ID to finish coupled.'],
           ['Save JSON', 'Export the layout and all starting tasks. Shift progress saves in this browser.'],

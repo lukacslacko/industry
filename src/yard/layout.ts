@@ -1,4 +1,4 @@
-import { curveEnd, ENGINE, WAGON, track, yardMark } from '../track'
+import { curveEnd, ENGINE, ELECTRIC, WAGON, track, yardMark } from '../track'
 
 // Screen right is world +Z, screen down is -X, as on the order diagram.
 // A link uses the same paired circular arcs as the works lead.
@@ -7,7 +7,7 @@ export const spacing = 18,
 export type Side = 1 | -1
 // Heading is the clockwise quarter-turn from the original horizontal grid.
 // Keep chainage increasing through every curve, even after a half turn.
-export type Rail = { id: string; start: number; end: number; y: number; heading?: number }
+export type Rail = { station?: string; id: string; start: number; end: number; y: number; heading?: number }
 export const heading = (t: Rail) => t.heading ?? 0
 export const angle = (t: Rail) => (heading(t) * Math.PI) / 2
 export function rotate(h: number, x: number, y: number): Point {
@@ -35,10 +35,19 @@ export function localLine(r: Rail, l: Road) {
 export type Position = { rail: string; x: number }
 export type Switch = { id: string; from: string; to: string; at: number; dir: Side }
 // A curve permanently joins the end of "from" to the start of "to".
-export type Curve = Pick<Switch, 'id' | 'from' | 'to'>
-export type Road = { id: string; x: number; y: number; x2: number; y2: number }
+export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & { line?: true }
+export type Station = Point & { id: string; name: string }
+export type MainSignal = { id: string; rail: string; end: Side }
+export type Landscape = Road & { kind: 'river' | 'woods' | 'hill' }
+export const boundary = (r: Rail, end: Side) => (end === 1 ? r.end : r.start)
+export const lineAt = (m: Layout, s: MainSignal) =>
+  m.curves?.find((c) => c.line && (s.end === 1 ? c.from : c.to) === s.rail)
+export const stationOf = (m: Layout, rail: string) =>
+  m.stations?.find((st) => st.id === m.tracks.find((t) => t.id === rail)?.station)
+export type Road = { station?: string; id: string; x: number; y: number; x2: number; y2: number }
 export const sites = {
   grain: 'Grain elevator',
+  cable: 'Cable factory',
   warehouse: 'Warehouse',
   timber: 'Timber crane',
   oil: 'Oil depot',
@@ -46,9 +55,11 @@ export const sites = {
 }
 export const vehicles = {
   diesel: 'Diesel',
-  hopper: 'Grain hopper',
+  electric: 'Electric locomotive',
+  passenger: 'Passenger train',
+  hopper: 'Hopper',
   box: 'Boxcar',
-  flat: 'Timber wagon',
+  flat: 'Flatbed',
   tank: 'Tank wagon',
 }
 export type Vehicle = keyof typeof vehicles
@@ -71,15 +82,31 @@ export const accepts: Record<Facility, Vehicle | null> = {
   warehouse: 'box',
   timber: 'flat',
   oil: 'tank',
-  platform: null,
+  platform: 'passenger',
+  cable: 'flat',
 }
-export type Unit = Position & { id: string; kind: Vehicle; loaded: boolean }
-export type Work = { site: string; action: 'load' | 'unload' }
+export const serves = (s: Site, kind: Vehicle) =>
+  accepts[s.kind] === kind || (s.kind === 'cable' && kind === 'hopper')
+export type Cargo = 'plastic' | 'iron' | 'cable'
+export const cargoNames = { plastic: 'Plastic granulate', iron: 'Iron sheets', cable: 'Cable reels' }
+const commonLoads: Partial<Record<Vehicle, string>> = {
+  flat: 'Timber',
+  hopper: 'Grain',
+  tank: 'Oil',
+  box: 'Goods',
+}
+export const cargoLabel = (c: Unit) =>
+  c.loaded ? (c.cargo ? cargoNames[c.cargo] : (commonLoads[c.kind] ?? 'Loaded')) : 'Empty'
+export type Unit = Position & { cargo?: Cargo; id: string; kind: Vehicle; loaded: boolean }
+export type Work = { site: string; action: 'load' | 'unload' | 'stop' }
 export type Goal = { car: string; work: Work[]; rail?: string; x?: number; loaded?: boolean; group?: string }
 export type Task = { name: string; stock: Unit[]; goals: Goal[] }
 export type Layout = {
   version: 1
   name: string
+  stations?: Station[]
+  signals?: MainSignal[]
+  terrain?: Landscape[]
   tracks: Rail[]
   switches: Switch[]
   roads: Road[]
@@ -90,7 +117,9 @@ export type Layout = {
   tasks: Task[]
 }
 export type Point = { x: number; y: number }
-export const size = (u: Unit) => (u.kind === 'diesel' ? ENGINE : WAGON)
+export const powered = (u: Pick<Unit, 'kind'>) => ['diesel', 'electric', 'passenger'].includes(u.kind)
+export const size = (u: Pick<Unit, 'kind'>) =>
+  u.kind === 'diesel' ? ENGINE : u.kind === 'electric' ? ELECTRIC : u.kind === 'passenger' ? 35.2 : WAGON
 export function get<T extends { id: string }>(list: T[], id: string) {
   const o = list.find((item) => item.id === id)
   if (!o) throw Error('Unknown reference “' + id + '”.')
@@ -127,7 +156,7 @@ export function bend(x: number, y: number, x2: number, y2: number) {
   }
   return { radius, length, reason, at }
 }
-export function joinShape(l: Rail, r: Rail) {
+export function joinShape(l: Rail, r: Rail, line = false) {
   const b = local(l, plan(r, r.start)),
     diff = (heading(r) - heading(l) + 4) % 4
   const dx = b.x - l.end,
@@ -135,25 +164,38 @@ export function joinShape(l: Rail, r: Rail) {
     sign = diff === 1 ? 1 : -1
   const quarter = diff !== 0
   const offset = bend(l.end, l.y, b.x, b.y)
-  const radius = quarter ? Math.abs(dy) : offset.radius
-  const length = quarter ? (radius * Math.PI) / 2 : offset.length
-  const reason = quarter
-    ? diff === 2 || Math.abs(dx - sign * dy) > 0.001 || dx < 0
-      ? 'A 90° turn needs equal distances on both axes.'
-      : radius < 50
-        ? 'A 90° turn needs at least 50 m radius.'
-        : ''
-    : offset.reason
+  const straight = line && !quarter && !dy
+  const radius = quarter ? (line ? Math.max(0, Math.min(dx, Math.abs(dy), 180)) : Math.abs(dy)) : offset.radius
+  const before = quarter && line ? dx - radius : 0,
+    after = quarter && line ? Math.abs(dy) - radius : 0
+  const length = quarter ? before + (radius * Math.PI) / 2 + after : straight ? Math.max(dx, 0) : offset.length
+  const reason =
+    line && (dx < 20 || (quarter && sign * dy <= 0))
+      ? 'Place facing station ends at least 20 m apart.'
+      : quarter
+        ? diff === 2 || (!line && Math.abs(dx - sign * dy) > 0.001) || dx < 0
+          ? 'A 90° turn needs equal distances on both axes.'
+          : radius < 50
+            ? 'A 90° turn needs at least 50 m radius.'
+            : ''
+        : straight || (line && Math.abs(dy) < 6 && radius >= 50)
+          ? ''
+          : offset.reason
   const at = (d: number, side = 0) => {
     if (reason) {
       const t = d / (length || 1)
       const p = plan(l, l.end + dx * t, l.y + dy * t)
       return { x: -p.y, z: p.x, yaw: -angle(l) }
     }
-    const a = quarter ? d / radius : 0
+    if (straight || d < before || d > length - after) {
+      const last = quarter && d > length - after
+      const p = last ? plan(r, r.start + d - length, r.y - side) : plan(l, l.end + d, l.y - side)
+      return { x: -p.y, z: p.x, yaw: -angle(last ? r : l) }
+    }
+    const a = quarter ? (d - before) / radius : 0
     const u = quarter
       ? {
-          z: l.end + radius * Math.sin(a) - side * Math.sin(-sign * a),
+          z: l.end + before + radius * Math.sin(a) - side * Math.sin(-sign * a),
           x: -l.y - sign * radius * (1 - Math.cos(a)) + side * Math.cos(a),
           yaw: -sign * a,
         }
@@ -166,7 +208,7 @@ export function joinShape(l: Rail, r: Rail) {
 export function geometry(m: Layout, p: Curve) {
   const l = get(m.tracks, p.from),
     r = get(m.tracks, p.to)
-  return joinShape(l, r)
+  return joinShape(l, r, p.line)
 }
 export function ends(m: Layout, p: Switch | Curve) {
   const a = get(m.tracks, p.from),
@@ -224,7 +266,12 @@ export function nextName(items: { id: string }[], prefix: string) {
   while (items.some((t) => t.id === prefix + i)) i++
   return prefix + i
 }
-export const allParts = (m: Layout): (Rail | Switch | Curve | Site | Gate | Road)[] => [
+export const allParts = (
+  m: Layout,
+): (Rail | Switch | Curve | Site | Gate | Road | MainSignal | Station | Landscape)[] => [
+  ...(m.stations ?? []),
+  ...(m.signals ?? []),
+  ...(m.terrain ?? []),
   ...m.tracks,
   ...joins(m),
   ...(m.fences ?? []),
@@ -254,6 +301,7 @@ export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side,
       end: Math.max(x, x + dir * length),
       y,
       heading: from.heading,
+      station: from.station,
     }
     m.tracks.push(to)
   }
@@ -279,6 +327,7 @@ export function designCurve(m: Layout, from: Rail, dir: Side, p: Point, extensio
   const to = existing ?? {
     id: nextName(allParts(m), 'T'),
     heading: h,
+    station: from.station,
     y: z.y,
     start: z.x + (dir === 1 ? 0 : -extension),
     end: z.x + (dir === 1 ? extension : 0),
@@ -307,8 +356,14 @@ export function footprint(m: Layout, s: Site) {
   const deep = s.kind === 'platform' ? 6 : 13
   return oriented(get(m.tracks, s.rail), { x: s.x, y: y + s.side * (3 + deep / 2), w: siteLength(s), h: deep })
 }
-export const actions = (s: Site): Work['action'][] =>
-  s.kind === 'platform' ? [] : s.kind === 'grain' ? ['load'] : ['load', 'unload']
+export const actions = (s: Site, kind?: Vehicle): Work['action'][] =>
+  s.kind === 'platform'
+    ? ['stop']
+    : s.kind === 'cable' && kind === 'hopper'
+      ? ['unload']
+      : s.kind === 'grain'
+        ? ['load']
+        : ['load', 'unload']
 // Sections between fouling bars, crossing approaches and gate leaves.
 // Distances here refer to the outside of the buffers.
 export function parkingSections(m: Layout, t: Rail) {
@@ -478,10 +533,29 @@ export function problems(m: Layout, task: Task) {
     for (const c of task.stock)
       if (close(c, size(c) / 2 + 1)) reject('Move ' + c.id + ' clear of gate ' + gate.id + '.')
   }
+  for (const s of m.signals ?? []) {
+    const t = get(m.tracks, s.rail)
+    if (
+      !t.station ||
+      m.signals!.some((b) => s !== b && s.rail === b.rail && s.end === b.end) ||
+      cuts.some((c) => c.rail === t && !c.sw.line && Math.abs(c.x - boundary(t, s.end)) < (c.stub ? 1 : 22)) ||
+      m.gates?.some((g) => g.rail === t.id && g.shed === -s.end)
+    )
+      reject(s.id + ' needs a free station track end.')
+  }
+  for (const c of joins(m)) {
+    const same = get(m.tracks, c.from).station === get(m.tracks, c.to).station
+    if (c.line) {
+      if (same || ![1, -1].every((d) => m.signals?.some((s) => s.end === d && lineAt(m, s) === c)))
+        reject(c.id + ' needs a main signal at each of two different stations.')
+    } else if (!same) reject('Use a line between stations instead of ' + c.id + '.')
+  }
   validateEdges(m, reject)
-  const diesel = task.stock.filter((c) => c.kind === 'diesel')
-  if (diesel.length !== 1) reject('Place one diesel for this task.')
-  const reachable = new Set(diesel.map((u) => u.rail))
+  const engines = task.stock.filter(powered)
+  if (engines.some((c) => c.kind === 'passenger') && task.stock.length > 1)
+    reject('Run the passenger set on its own.')
+  if (engines.length !== 1) reject('Place one diesel, electric locomotive or passenger train for this task.')
+  const reachable = new Set(engines.map((u) => u.rail))
   const links = joins(m)
   for (let i = 0; i < links.length; i++)
     for (const p of links)
@@ -491,7 +565,7 @@ export function problems(m: Layout, task: Task) {
       }
   for (const c of task.stock) {
     const t = get(m.tracks, c.rail)
-    if (!reachable.has(t.id) && diesel.length) reject('Connect ' + c.rail + ' to the diesel.')
+    if (!reachable.has(t.id) && engines.length) reject('Connect ' + c.rail + ' to the engine.')
     if (
       c.x - size(c) / 2 < t.start ||
       c.x + size(c) / 2 > t.end ||
@@ -503,25 +577,45 @@ export function problems(m: Layout, task: Task) {
       if (u !== c && u.rail === c.rail && Math.abs(u.x - c.x) < (size(c) + size(u)) / 2 - 0.001)
         reject(c.id + ' overlaps ' + u.id + '.')
   }
+  const cableLoads = task.goals.reduce(
+    (n, g) => n + g.work.filter((a) => a.action === 'load' && get(m.sites, a.site).kind === 'cable').length,
+    0,
+  )
+  for (const kind of ['plastic', 'iron'] as const)
+    if (task.stock.filter((c) => c.cargo === kind).length < cableLoads)
+      reject('Supply ' + cableLoads + ' load(s) of ' + cargoNames[kind].toLowerCase() + ' for the cable work.')
   for (const g of task.goals) {
     const c = get(task.stock, g.car)
     let full = c.loaded
+    let cargo = c.cargo
     // A load goal can deliberately leave the choice of industry to the driver.
     const canChange = (loaded: boolean) =>
       m.sites.some(
         (s) =>
-          reachable.has(s.rail) && accepts[s.kind] === c.kind && actions(s).includes(loaded ? 'load' : 'unload'),
+          reachable.has(s.rail) && serves(s, c.kind) && actions(s, c.kind).includes(loaded ? 'load' : 'unload'),
       )
     for (const op of g.work) {
       const s = get(m.sites, op.site)
-      if (accepts[s.kind] !== c.kind || !actions(s).includes(op.action))
+      if (!serves(s, c.kind) || !actions(s, c.kind).includes(op.action))
         reject(c.id + ' cannot ' + op.action + ' at ' + s.id + '.')
+      if (!reachable.has(s.rail)) reject('Connect ' + s.id + ' to the engine.')
+      if (op.action === 'stop') {
+        const t = get(m.tracks, s.rail)
+        if (s.x - t.start < size(c) / 2 || t.end - s.x < size(c) / 2)
+          reject('Allow room for the full train at ' + s.id + '.')
+        continue
+      }
+      if (op.action === 'unload') {
+        if (s.kind === 'cable' && cargo !== 'iron' && cargo !== 'plastic')
+          reject(c.id + ' needs iron sheets or plastic granulate for ' + s.id + '.')
+        if (cargo && s.kind !== 'cable') reject(c.id + ' has the wrong cargo for ' + s.id + '.')
+        cargo = undefined
+      } else cargo = s.kind === 'cable' ? 'cable' : undefined
       if (full === (op.action === 'load') && !canChange(!full))
         reject(c.id + ' is already ' + (full ? 'loaded' : 'empty') + ' before ' + s.id + '.')
       full = op.action === 'load'
-      if (!reachable.has(s.rail)) reject('Connect ' + s.id + ' to the diesel.')
     }
-    if (g.rail && !reachable.has(g.rail)) reject('Connect destination ' + g.rail + ' to the diesel.')
+    if (g.rail && !reachable.has(g.rail)) reject('Connect destination ' + g.rail + ' to the engine.')
     if (g.rail) {
       const r = get(m.tracks, g.rail)
       const required = task.goals
@@ -537,7 +631,7 @@ export function problems(m: Layout, task: Task) {
     }
     if (g.loaded !== undefined && g.loaded !== full && !canChange(g.loaded))
       reject('Check the final load for ' + c.id + '.')
-    if (c.kind === 'diesel' && g.group) reject('Only wagons can form a parked group.')
+    if (powered(c) && g.group) reject('Only wagons can form a parked group.')
     if (g.group && task.goals.some((a) => a.group === g.group && a.rail && g.rail && a.rail !== g.rail))
       reject('Set the same track for group ' + g.group + '.')
   }

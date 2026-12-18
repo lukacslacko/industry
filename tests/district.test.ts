@@ -1,0 +1,281 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { blank, geometry, get, plan, problems, size, stationOf, world, type Position } from '../src/yard/layout'
+import {
+  copyStation,
+  groupYard,
+  linkStations,
+  mainSignal,
+  moveStation,
+  placeStation,
+  port,
+} from '../src/yard/district'
+import { readLayout, output, saveId } from '../src/yard/files'
+import { Shift, transferTime } from '../src/yard/shift'
+import { Ground } from '../src/yard/ground'
+import { STEP } from '../src/track'
+
+const district = () => readLayout(readFileSync('yards/district.json', 'utf8'))
+const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
+const wait = (g: Shift, time = transferTime) => {
+  for (let i = 0; i < Math.ceil(time / STEP) + 1; i++) g.tick()
+}
+
+test('build stations in either click order, reject a branch and expose only free endpoints', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  placeStation(m, { x: 380, y: 0 })
+  const [a, b, c, d] = m.signals!
+  assert.throws(() => linkStations(m, a, b), /another station/)
+  assert.throws(() => linkStations(m, b, d), /another station/)
+  const id = linkStations(m, c, b)
+  assert.equal(geometry(m, m.curves![0]).length, 220)
+  assert.throws(() => linkStations(m, b, c), /one line/)
+  assert.throws(() => mainSignal(m, m.tracks[0], 1), /free end/)
+  assert.deepEqual(port(m, c), { x: 300, y: 0 })
+  m.tasks[0].stock.push({ id: 'V', kind: 'electric', x: 0, rail: 'T1', loaded: false })
+  assert.deepEqual(problems(m, m.tasks[0]), [])
+  const g = new Shift(m, m.tasks[0])
+  assert.equal(g.net.links[0], id)
+  assert.equal(g.limit().stop, 'Signal S2')
+  assert.match(g.points(id), /No switch/)
+  assert.match(g.request(), /Station 2/)
+  assert.equal(g.limit().stop, 'Signal S4')
+  assert.equal(g.reverse(), '')
+  assert.equal(g.s.authority, undefined)
+  assert.match(g.request(), /No line/)
+  const bad = structuredClone(m)
+  bad.signals?.splice(1, 1)
+  assert.ok(problems(bad, bad.tasks[0]).some((s) => s.includes('main signal')))
+  const branch = structuredClone(m)
+  branch.switches.push({ id: 'P1', from: 'T1', to: 'T2', at: 10, dir: 1 })
+  assert.ok(problems(branch, branch.tasks[0]).some((s) => s.includes('between stations')))
+})
+test('copy a legacy yard without its rolling stock, keeping local connections and remapping IDs', () => {
+  const existing = readLayout(readFileSync('yards/bend.json', 'utf8'))
+  const old = saveId(existing, 0)
+  groupYard(existing)
+  assert.equal(saveId(existing, 0), old)
+  const m = district()
+  const original = output(existing)
+  const id = copyStation(m, existing, existing.stations![0].id, { x: 330, y: 450 })
+  assert.equal(original, output(existing))
+  assert.equal(m.tracks.filter((r) => r.station === id).length, existing.tracks.length)
+  assert.equal(m.tasks.length, 2)
+  assert.equal(m.gates?.length, existing.gates?.length)
+  assert.equal(m.curves?.length, existing.curves!.length + 1)
+  assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
+  const second = copyStation(m, m, id, { x: 600, y: 450 })
+  assert.notEqual(id, second)
+  assert.doesNotThrow(() => readLayout(output(m)))
+})
+test('right angle station links include tangent approaches, translation keeps vehicles and goals local', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  placeStation(m, { x: 300, y: 180 }, 1)
+  linkStations(m, m.signals![1], m.signals![2])
+  const c = m.curves![0]
+  const arc = geometry(m, c)
+  assert.equal(arc.reason, '')
+  assert.ok(Math.abs(arc.length - 120 - 50 * Math.PI) < 1e-6)
+  assert.ok(arc.at(10).x === 0 && arc.at(10).z === 90 && arc.at(10).yaw === 0)
+  assert.ok(Math.abs(arc.at(arc.length).x + 100) < 1e-6)
+  const t = m.tasks[0]
+  t.stock.push({ kind: 'passenger', id: 'M', rail: 'T2', x: 180, loaded: false })
+  t.goals.push({ car: 'M', work: [{ action: 'stop', site: 'P' }], rail: 'T2', x: 190 })
+  m.sites.push({ kind: 'platform', rail: 'T2', side: 1, id: 'P', x: 190 })
+  m.roads.push({ id: 'R', station: m.stations![1].id, x: 350, x2: 390, y: 200, y2: 200 })
+  moveStation(m, m.stations![1], { x: 285, y: 200 })
+  assert.deepEqual(plan(m.tracks[1], t.stock[0].x), { x: 285, y: 200 })
+  assert.equal(t.goals[0].x, 210)
+  assert.equal(m.sites[0].x, 210)
+  assert.equal(m.roads[0].x, 335)
+  assert.deepEqual(problems(readLayout(output(m)), t), [])
+  const g = new Shift(m, t)
+  const end = world(m, g.net.offset(g.engine, -120, g.s.points))
+  assert.ok(Number.isFinite(end.yaw))
+})
+
+test('district saves validate references, cargo, geometry and the single driving role', () => {
+  const m = district()
+  for (const t of m.tasks) assert.deepEqual(problems(m, t), [])
+  const bad = structuredClone(m)
+  bad.tasks[0].stock[1].cargo = 'iron'
+  assert.throws(() => readLayout(output(bad)), /Invalid vehicle/)
+  bad.tasks[0].stock[1].cargo = undefined
+  assert.ok(problems(bad, bad.tasks[0]).some((s) => s.includes('plastic granulate')))
+  const id = saveId(m, 0)
+  m.terrain![0].x += 6
+  assert.notEqual(saveId(m, 0), id)
+  m.tasks[1].stock.push(m.tasks[0].stock[1])
+  assert.ok(problems(m, m.tasks[1]).some((s) => s.includes('on its own')))
+  m.signals![0].rail = 'L1'
+  assert.throws(() => readLayout(output(m)), /Unknown reference/)
+})
+
+test('red protects the leading end, green expires on entry, rear overhang holds the station gap through a save', () => {
+  const m = district()
+  let g = new Shift(m, m.tasks[0])
+  assert.equal(g.train.length, 3)
+  assert.equal(g.limit().stop, 'Signal S1')
+  g.throttle(5)
+  wait(g, 20)
+  assert.ok(Math.abs(g.engine.x + size(g.engine) / 2 - 179) < 0.001)
+  assert.ok(g.s.penalty > 0)
+  g.request()
+  assert.equal(g.clearSignal(m.signals![0]), true)
+  g.throttle(3)
+  wait(g, 8)
+  assert.equal(g.s.block, 'L1')
+  assert.ok(m.signals!.every((s) => !g.clearSignal(s)))
+  g = resume(g)
+  assert.equal(g.s.block, 'L1')
+  assert.match(g.request(), /whole train/)
+  for (let i = 0; i < 6000 && g.unit('F1').rail !== 'B1'; i++) g.tick()
+  assert.equal(g.unit('F1').rail, 'B1')
+  assert.equal(g.s.block, 'L1')
+  assert.ok(g.distanceToClear() > 0 && g.distanceToClear() <= size(g.unit('F1')) / 2)
+  wait(g, 1)
+  assert.equal(g.s.block, undefined)
+  assert.equal(g.distanceToClear(), 0)
+  assert.equal(stationOf(m, g.engine.rail)?.name, 'Sajó Works')
+})
+
+// Drive by the same throttle and brake used in play. Predict the stop using
+// a copy of the running shift, without teleporting the train to a marker.
+function drive(g: Shift, id: string, p: Position) {
+  const remaining = () => g.s.dir * g.net.pathDistance(g.unit(id), p, g.s.points)
+  const d = remaining()
+  assert.ok(d > 0 && Number.isFinite(d))
+  assert.equal(g.throttle(d > 100 ? 4 : 2), '')
+  for (let n = 0; n < 20000; n++) {
+    if (n % 4 === 0 && remaining() < 140) {
+      const clone = resume(g)
+      clone.brake()
+      for (let j = 0; j < 1800 && !clone.stopped; j++) clone.tick()
+      if (Math.abs(clone.s.travel - g.s.travel) >= remaining() - 0.36) {
+        g.brake()
+        wait(g, 24)
+        assert.ok(g.stopped && Math.abs(remaining()) < 1.25, String(remaining()))
+        assert.equal(g.s.penalty, 0)
+        return
+      }
+    }
+    g.tick()
+  }
+  assert.fail('missed destination')
+}
+
+test('electric freight delivers both inputs, returns on the same flatbed and parks the secured cut', () => {
+  const m = district()
+  let g = new Shift(m, m.tasks[0])
+  const crew = new Ground(g)
+  crew.select('flagman')
+  assert.equal(crew.driver, true)
+  const site = get(m.sites, 'C1')
+  g.request()
+  drive(g, 'H1', site)
+  assert.equal(g.available()[0]?.action, 'unload')
+  g.start()
+  wait(g)
+  assert.deepEqual(g.inputs('C1'), { plastic: 1, iron: 0 })
+  g = resume(g)
+  drive(g, 'F1', site)
+  g.start()
+  wait(g)
+  assert.equal(g.unit('F1').loaded, false)
+  assert.deepEqual(g.inputs('C1'), { plastic: 1, iron: 1 })
+  g.start()
+  wait(g, 2)
+  g = resume(g)
+  wait(g, 4)
+  assert.equal(g.unit('F1').cargo, 'cable')
+  assert.deepEqual(g.inputs('C1'), { plastic: 0, iron: 0 })
+  assert.equal(g.available().length, 0)
+  assert.equal(g.reverse(), '')
+  assert.equal(g.limit().stop, 'Signal S2')
+  g.request()
+  g.throttle(3)
+  for (let i = 0; i < 5000 && !g.s.block; i++) g.tick()
+  assert.equal(g.s.block, 'L1')
+  const left = g.distanceToClear()
+  assert.ok(left > geometry(m, m.curves![0]).length)
+  wait(g, 1)
+  assert.ok(g.distanceToClear() < left)
+  drive(g, 'V1', { rail: 'A1', x: 130 })
+  assert.equal(g.complete, false)
+  assert.match(g.split(2), /handbrake/)
+  g.handbrake('H1')
+  g.split(2)
+  assert.equal(g.complete, true)
+})
+test('a through train needs fresh clearance at the middle station in either direction', () => {
+  const m = blank()
+  for (const x of [0, 340, 680]) placeStation(m, { x, y: 0 })
+  const [, out1, back2, out2, back3] = m.signals!
+  linkStations(m, out1, back2)
+  linkStations(m, out2, back3)
+  const t = m.tasks[0]
+  t.stock.push({ id: 'M1', kind: 'passenger', x: 0, rail: 'T1', loaded: false })
+  assert.deepEqual(problems(m, t), [])
+  const g = new Shift(m, t)
+  for (const [signal, rail, x] of [
+    [out1, 'T2', 340],
+    [out2, 'T3', 680],
+    [back3, 'T2', 340],
+    [back2, 'T1', 0],
+  ] as const) {
+    assert.equal(g.limit().stop, 'Signal ' + signal.id)
+    g.request()
+    assert.ok(g.clearSignal(signal))
+    drive(g, 'M1', { rail, x })
+    assert.equal(g.s.block, undefined)
+    assert.ok(!g.clearSignal(signal))
+    if (rail === 'T3') assert.equal(g.reverse(), '')
+  }
+})
+
+test('factories keep their inputs separate and cannot issue reels against one input', () => {
+  const m = district()
+  const t = m.tasks[0]
+  const works = get(m.sites, 'C1')
+  m.sites.push({ ...works, id: 'C2', rail: 'A1', x: 125 })
+  // Unload the iron before the plastic. Only the works that received it has stock.
+  for (const car of t.stock) car.x += 125 - 86.1
+  t.goals = []
+  assert.deepEqual(problems(m, t), [])
+  const g = new Shift(m, t)
+  assert.match(g.start(), /unload at C2/)
+  wait(g)
+  assert.deepEqual(g.inputs('C2'), { plastic: 0, iron: 1 })
+  assert.deepEqual(g.inputs('C1'), { plastic: 0, iron: 0 })
+  assert.match(g.start(), /Needs plastic granulate/)
+  assert.equal(g.s.service, undefined)
+})
+
+test('passenger calls run in order with a door dwell, return authority and one driver', () => {
+  const m = district()
+  const g = new Shift(m, m.tasks[1])
+  assert.equal(g.nextCall(), 'P1')
+  g.start()
+  assert.equal(g.s.service?.action, 'stop')
+  assert.match(g.throttle(1), /Wait/)
+  wait(g)
+  assert.equal(g.nextCall(), 'P2')
+  assert.match(g.start(), /Next call/)
+  g.request()
+  drive(g, 'M1', m.sites[1])
+  g.start()
+  wait(g)
+  assert.equal(g.nextCall(), 'P1')
+  g.reverse()
+  assert.equal(g.limit().stop, 'Signal S2')
+  g.request()
+  drive(g, 'M1', m.sites[0])
+  assert.equal(g.complete, false)
+  g.start()
+  wait(g)
+  assert.equal(g.complete, true)
+  assert.equal(g.engine.loaded, false)
+})

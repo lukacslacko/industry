@@ -1,3 +1,5 @@
+import districtExample from '../../yards/district.json'
+import { groupYard, copyStation, moveStation, placeStation, mainSignal, linkStations, port } from './district'
 import bendExample from '../../yards/bend.json'
 import example from '../../yards/sajo.json'
 import { clamp } from '../track'
@@ -20,7 +22,11 @@ import {
   addFence,
   type Rail,
   problems,
-  accepts,
+  serves,
+  powered,
+  lineAt,
+  type Station,
+  type Cargo,
   actions,
   sites,
   vehicles,
@@ -48,6 +54,12 @@ import { play } from './play'
 import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
+  signal: ['Main signal', 'M12 15v7M8 22h8M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM11 6h2m-2 5h2'],
+  station: ['Station', 'M2 21h20M4 20V9l8-6 8 6v11M9 20v-6h6v6M12 8v2h2'],
+  link: ['Line', 'M4 8v8m16-8v8M4 12h16M8 5h8M8 19h8'],
+  river: ['River', 'M2 7q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 17q5-4 10 0t10 0'],
+  woods: ['Woods', 'M10 19H2l5-8H4L9 3l5 8h-3l5 8H9v3M16 8l2-4 4 7h-3l4 8h-5v3'],
+  hill: ['Hill', 'M2 19L10 6l5 8 3-5 5 10zM7 11h6'],
   track: ['Track', 'M2 8h20M2 16h20M5 5v14M12 5v14M19 5v14'],
   curve: ['Curve', 'M2 19C13 19 11 8 22 8M2 14C11 14 9 3 22 3M5 12v8M17 2v8M9 8l6 6'],
   turn: ['90° turn', 'M2 21C2 10 10 2 21 2M8 21C8 14 14 8 21 8M1 17h9M17 1v9M5 6l7 7'],
@@ -62,6 +74,12 @@ const tools = {
 } as const
 type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
+  signal: 'Click a free track end. Connect it to another station under Network.',
+  station: 'Zoom out for space. Click the centre of a new 160 m station. Edit its tracks in Layout.',
+  link: 'Pick a + signal and a − signal at different stations. Lines run both ways.',
+  river: 'Click the two ends of the river. A bridge spans each line crossing.',
+  woods: 'Click two opposite corners of the wood.',
+  hill: 'Click two opposite corners. Leave room beside the railway.',
   select: 'Click to edit. Drag a site, gate or vehicle to move it. Drag empty space to pan.',
   track: 'Click two points in order of increasing distance. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
@@ -106,13 +124,22 @@ export function editor() {
     length = 74,
     facility: Facility = 'grain',
     kind: Vehicle = 'hopper'
+  let template: Layout | undefined,
+    source = '',
+    stationUpload = false
+  let owner = m.stations?.[0]?.id,
+    firstSignal = '',
+    axis = 0
+  const networkTools = ['station', 'link', 'river', 'woods', 'hill']
+  const network = () => tab === 'network'
   let focus = bounds(m),
     scale = 1
   const undo: string[] = [],
     redo: string[] = []
   const task = () => m.tasks[n]
   const resetSelection = () => {
-    part = selected = ''
+    part = selected = firstSignal = source = ''
+    template = undefined
     tool = 'select'
     start = undefined
   }
@@ -128,6 +155,7 @@ export function editor() {
     btn('new', 'New') +
     btn('example', 'Sajó') +
     btn('bend', 'Gömöri') +
+    btn('district', 'Sajó valley') +
     btn('import', 'Open JSON') +
     btn('export', 'Save JSON') +
     btn('help', '?', 'mini', 'Editor help (H)') +
@@ -157,6 +185,7 @@ export function editor() {
     '<div id="strip"><span id="hint"></span><span id="coords"></span></div></section>' +
     '<aside><div class="tabs">' +
     btn('layout', 'Layout') +
+    btn('network', 'Network') +
     btn('tasks', 'Tasks') +
     '</div><div id="inspector"></div><div id="launch"></div></aside></div>'
   const svg = root.querySelector<SVGSVGElement>('#map')!
@@ -192,6 +221,7 @@ export function editor() {
   function load(raw: string) {
     const data = JSON.parse(raw)
     m = data.m
+    owner = m.stations?.[0]?.id
     n = data.n
     resetSelection()
     fit()
@@ -204,6 +234,10 @@ export function editor() {
     try {
       const posts = (m.gates ?? []).map((g) => ({ g, old: postsFor(m, g) }))
       fn()
+      if (m.stations?.length) {
+        if (!m.stations.some((v) => v.id === owner)) owner = m.stations[0].id
+        for (const a of [...m.tracks, ...m.roads, ...(m.fences ?? [])]) a.station ??= owner
+      }
       for (const { g, old } of posts) {
         if (!m.gates?.includes(g)) continue
         if (g.shed) {
@@ -246,17 +280,88 @@ export function editor() {
   function replace(data: Layout) {
     edit(() => {
       m = data
+      owner = m.stations?.[0]?.id
       n = 0
       tab = 'layout'
       resetSelection()
     })
     fit()
   }
-  const tracks = () => m.tracks.map((r) => [r.id, r.id])
+  const tracks = () =>
+    m.tracks.map((r) => [r.id, r.id + (r.station ? ' · ' + get(m.stations!, r.station).name : '')])
+  const chooser = () =>
+    m.stations?.length
+      ? select(
+          'owner',
+          'Edit station',
+          m.stations.map((s) => [s.id, s.name]),
+          owner ?? '',
+        )
+      : ''
+  function zoomStation(id: string) {
+    owner = id
+    if (network()) {
+      tab = 'layout'
+      resetSelection()
+    }
+    focus = bounds({
+      ...m,
+      tracks: m.tracks.filter((t) => t.station === owner),
+      roads: m.roads.filter((t) => t.station === owner),
+      fences: m.fences?.filter((f) => f.station === owner),
+      terrain: [],
+    })
+    scale = 1
+    view()
+    draw()
+  }
   const num = (key: string, name: string, x: number) => field(key, name, x, 'number')
   function settings() {
     const place = () => select('side', 'Side', sideOptions, String(side))
     switch (tool) {
+      case 'station':
+        return (
+          select(
+            'template',
+            'Station layout',
+            [['', 'New straight'], ...((template ?? m).stations ?? []).map((s) => [s.id, s.name + ' · ' + s.id])],
+            source,
+          ) +
+          (source
+            ? '<p>Copies the tracks and equipment. Tasks and trains stay in the original yard.</p>'
+            : select(
+                'axis',
+                'Track direction',
+                [
+                  ['0', '→'],
+                  ['1', '↓'],
+                  ['2', '←'],
+                  ['3', '↑'],
+                ],
+                String(axis),
+              )) +
+          btn('useStation', 'Use yard JSON…', 'pale')
+        )
+      case 'link':
+        return (m.signals ?? [])
+          .map((s) =>
+            row(
+              'port:' + s.id,
+              s.id + (s.end === 1 ? ' +' : ' −'),
+              get(m.tracks, s.rail).station +
+                ' · ' +
+                s.rail +
+                ' · ' +
+                (lineAt(m, s)?.id ?? (firstSignal === s.id ? 'Selected' : 'Free')),
+            ),
+          )
+          .join('')
+      case 'track':
+      case 'road':
+        return chooser()
+      case 'fence':
+        return chooser() + '<p>Click a fence end to continue it. Press Esc to finish.</p>'
+
       case 'turn':
         return (
           num('length', 'New straight (m)', length) +
@@ -267,8 +372,7 @@ export function editor() {
           num('length', 'New straight (m)', length) +
           '<p>Two circular arcs leave and join the tracks tangentially. Minimum radius 50 m.</p>'
         )
-      case 'fence':
-        return '<p>Click a fence end to continue it. Press Esc to finish.</p>'
+
       case 'shed':
         return '<p>Use E at the yellow chain to open both doors. Park the diesel about 9 m from the buffers.</p>'
       case 'switch':
@@ -297,7 +401,11 @@ export function editor() {
             'Site',
             options(sites).filter((a) => a[0] !== 'platform'),
             facility,
-          ) + place()
+          ) +
+          place() +
+          (facility === 'cable'
+            ? '<p>One hopper of plastic granulate and one flatbed of iron sheets supply one flatbed of cable reels.</p>'
+            : '')
         )
       case 'car':
         return (
@@ -314,6 +422,26 @@ export function editor() {
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
+    if ('name' in p)
+      return (
+        field('stationName', 'Station name', p.name) +
+        pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
+        btn('zoom:' + p.id, 'Edit yard', 'gold') +
+        '<p>Drag the station name to move all its tracks and vehicles.</p>' +
+        btn('remove', 'Delete station', 'remove')
+      )
+    if ('end' in p && 'rail' in p)
+      return (
+        text +
+        '<p>Main signal · ' +
+        esc(p.rail) +
+        (p.end === 1 ? ' +' : ' −') +
+        ' · ' +
+        esc(lineAt(m, p)?.id ?? 'Free end') +
+        '</p>' +
+        btn('network', 'Network') +
+        btn('remove', 'Delete signal', 'remove')
+      )
     if ('start' in p)
       text +=
         pair(num('start', 'Start (m)', p.start), num('end', 'End (m)', p.end)) +
@@ -345,6 +473,18 @@ export function editor() {
         '. Both ends use the same control.</p>'
     else if ('from' in p) {
       const curve = geometry(m, p)
+      if (p.line)
+        return (
+          text +
+          '<p>' +
+          esc(p.from) +
+          ' ↔ ' +
+          esc(p.to) +
+          ' · ' +
+          format(curve.length) +
+          '</p><p>One block. Move either station to change the route.</p>' +
+          btn('remove', 'Remove line', 'remove')
+        )
       text +=
         pair(select('from', 'From', tracks(), p.from), select('to', 'To', tracks(), p.to)) +
         '<p>' +
@@ -382,7 +522,7 @@ export function editor() {
         pair(num('x2', 'To X', p.x2), num('y2', 'To Y', p.y2))
     return text + btn('remove', 'Delete ' + esc(p.id), 'remove')
   }
-  const workSites = (c: Unit) => m.sites.filter((s) => accepts[s.kind] === c.kind)
+  const workSites = (c: Unit) => m.sites.filter((s) => serves(s, c.kind))
   function vehicleFields(c: Unit, g?: Goal) {
     let h =
       pair(field('unit', 'Vehicle ID', c.id), select('vehicle', 'Type', options(vehicles), c.kind)) +
@@ -391,9 +531,27 @@ export function editor() {
       ['0', 'Empty'],
       ['1', 'Loaded'],
     ]
-    if (c.kind !== 'diesel') h += select('loaded', 'Start load', load, c.loaded ? '1' : '0')
-    h += '<hr><h3>Work at industries</h3>'
-    if (c.kind !== 'diesel') {
+    if (!powered(c)) {
+      const loads =
+        c.kind === 'flat'
+          ? [
+              ['0', 'Empty'],
+              ['1', 'Timber'],
+              ['iron', 'Iron sheets'],
+              ['cable', 'Cable reels'],
+            ]
+          : c.kind === 'hopper'
+            ? [
+                ['0', 'Empty'],
+                ['1', 'Grain'],
+                ['plastic', 'Plastic granulate'],
+              ]
+            : load
+      h += select('loaded', 'Start load', loads, c.cargo ?? (c.loaded ? '1' : '0'))
+    }
+    const passenger = c.kind === 'passenger'
+    h += passenger ? '<hr><h3>Platform calls in order</h3>' : '<hr><h3>Work at industries</h3>'
+    if (!powered(c) || passenger) {
       const avail = workSites(c)
       for (const [i, a] of (g?.work ?? []).entries()) {
         const s = get(m.sites, a.site)
@@ -402,24 +560,33 @@ export function editor() {
           select(
             'action:' + i,
             'Operation',
-            actions(s).map((v) => [v, v]),
+            actions(s, c.kind).map((v) => [v, v]),
             a.action,
           ) +
           select(
             'site:' + i,
             'At',
-            avail.map((o) => [o.id, o.id]),
+            avail.map((o) => [
+              o.id,
+              o.id +
+                ' · ' +
+                (m.stations?.find((st) => st.id === get(m.tracks, o.rail).station)?.name ?? sites[o.kind]),
+            ]),
             a.site,
           ) +
           btn('drop:' + i, '×', 'mini', 'Remove operation') +
           '</div>'
       }
-      h += avail.length ? btn('work', '+ Add operation', 'pale') : '<p>Add a compatible industry on the plan.</p>'
-    } else h += '<p>The diesel can have a parking position.</p>'
+      h += avail.length
+        ? btn('work', passenger ? '+ Add call' : '+ Add operation', 'pale')
+        : passenger
+          ? '<p>Add a platform on the plan.</p>'
+          : '<p>Add a compatible industry on the plan.</p>'
+    } else h += '<p>The engine can have a parking position.</p>'
     h +=
       '<h3>Final state</h3>' + select('goalRail', 'Destination', [['', 'Any track'], ...tracks()], g?.rail ?? '')
     if (g?.rail) h += field('goalX', 'Centre (m) · blank for anywhere', g.x ?? '', 'number')
-    if (c.kind !== 'diesel')
+    if (!powered(c))
       h +=
         pair(
           select(
@@ -430,7 +597,7 @@ export function editor() {
           ),
           field('group', 'Coupled group', g?.group ?? ''),
         ) +
-        '<p>Use the same group ID to require wagons coupled together in any order. Goal wagons finish detached from the diesel.</p>'
+        '<p>Use the same group ID to require wagons coupled together in any order. Goal wagons finish detached from the engine.</p>'
     return (
       h + (g ? btn('resetGoal', 'Clear goal', 'pale') : '') + btn('removeUnit', 'Remove ' + esc(c.id), 'remove')
     )
@@ -443,7 +610,7 @@ export function editor() {
       m.tasks.map((t, i) => [String(i), t.name]),
       String(n),
     )
-    if (tab === 'layout') return header
+    if (tab !== 'tasks') return header
     return (
       header +
       '<div class="controls">' +
@@ -481,6 +648,33 @@ export function editor() {
               task().goals.find((g) => g.car === selected),
             ))
       )
+    if (network())
+      return (
+        taskControls() +
+        '<h3>Stations</h3>' +
+        (m.stations ?? [])
+          .map((s) =>
+            row(
+              'piece:' + s.id,
+              s.name,
+              s.id +
+                ' · ' +
+                m.tracks
+                  .filter((t) => t.station === s.id)
+                  .map((t) => t.id)
+                  .join(', '),
+            ),
+          )
+          .join('') +
+        btn('tool:station', '+ Add station', 'pale') +
+        '<h3>Lines</h3>' +
+        (m.curves ?? [])
+          .filter((c) => c.line)
+          .map((c) => row('piece:' + c.id, c.id, c.from + ' ↔ ' + c.to + ' · ' + format(geometry(m, c).length)))
+          .join('') +
+        '<p>Add main signals in Layout. Join opposite ends with Line. Place a station for each branch.</p>' +
+        (m.terrain ?? []).map((a) => row('piece:' + a.id, a.id, a.kind)).join('')
+      )
     if (tab === 'tasks')
       return (
         taskControls() +
@@ -503,6 +697,19 @@ export function editor() {
       )
     return (
       taskControls() +
+      chooser() +
+      (m.signals?.length
+        ? '<h3>Main signals</h3>' +
+          m.signals
+            .map((s) =>
+              row(
+                'piece:' + s.id,
+                s.id,
+                s.rail + (s.end === 1 ? ' +' : ' −') + ' · ' + (lineAt(m, s)?.id ?? 'Free'),
+              ),
+            )
+            .join('')
+        : '') +
       '<h3>Tracks</h3>' +
       m.tracks.map((t) => row('piece:' + t.id, t.id, format(t.end - t.start))).join('') +
       (!m.tracks.length ? btn('tool:track', '+ Draw track', 'pale') : '') +
@@ -540,9 +747,17 @@ export function editor() {
   function draw() {
     by('ghost').replaceChildren()
     by<HTMLInputElement>('yardName').value = m.name
-    by('art').innerHTML = diagram(m, task(), part, selected)
-    by('hint').textContent = start ? 'Pick the second end. Esc cancels.' : help[tool]
+    by('art').innerHTML = diagram(m, task(), firstSignal || part, selected, undefined, network())
+    by('hint').textContent = firstSignal
+      ? firstSignal + ' · Pick the other station’s signal.'
+      : network() && tool === 'select'
+        ? 'Drag a station name to move it. Select a station to edit its yard.'
+        : start
+          ? 'Pick the second end. Esc cancels.'
+          : help[tool]
     for (const b of root.querySelectorAll<HTMLButtonElement>('#toolbar button,.tabs button')) {
+      const k = b.dataset.act?.split(':')[1]
+      if (k && k !== 'select') b.hidden = networkTools.includes(k) !== network()
       b.classList.toggle('active', b.dataset.act === tab || b.dataset.act === 'tool:' + tool)
       if (b.dataset.act === 'undo') b.disabled = !undo.length
       if (b.dataset.act === 'redo') b.disabled = !redo.length
@@ -564,7 +779,9 @@ export function editor() {
     resetSelection()
     part = id
     selected = car
-    tab = car ? 'tasks' : 'layout'
+    if (!network() || car) tab = car ? 'tasks' : 'layout'
+    const st = ownerAt(id)
+    if (st) owner = st.id
     by('inspector').scrollTop = 0
   }
   function changeId(old: string, id: string) {
@@ -573,7 +790,8 @@ export function editor() {
       if (p.from === old) p.from = id
       if (p.to === old) p.to = id
     }
-    for (const site of [...m.sites, ...(m.gates ?? [])]) if (site.rail === old) site.rail = id
+    for (const site of [...m.sites, ...(m.gates ?? []), ...(m.signals ?? [])])
+      if (site.rail === old) site.rail = id
     for (const t of m.tasks) {
       for (const c of t.stock) if (c.rail === old) c.rail = id
       for (const g of t.goals) {
@@ -598,6 +816,19 @@ export function editor() {
     const val = el.value.trim(),
       v = Number(val),
       t = task()
+    if (key === 'owner') {
+      zoomStation(val)
+      return
+    }
+    if (key === 'template') {
+      source = val
+      draw()
+      return
+    }
+    if (key === 'axis') {
+      axis = v
+      return
+    }
     if (key === 'index') {
       n = v
       resetSelection()
@@ -616,7 +847,10 @@ export function editor() {
         if (key === 'facility') facility = val as Facility
       } else if (part) {
         const p = get(allParts(m), part)
-        if (key === 'id') changeId(part, val)
+        if ('name' in p) {
+          if (key === 'stationName') p.name = val
+          else moveStation(m, p, { x: key === 'stationX' ? v : p.x, y: key === 'stationY' ? v : p.y })
+        } else if (key === 'id') changeId(part, val)
         else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind'].includes(key) ? val : v })
       } else if (selected) {
         const c = get(t.stock, selected)
@@ -626,11 +860,15 @@ export function editor() {
         } else if (key === 'vehicle') {
           c.kind = val as Vehicle
           c.loaded = false
+          delete c.cargo
           t.goals = t.goals.filter((g) => g.car !== selected)
         } else if (key === 'rail') c.rail = val
         else if (key === 'x') c.x = v
-        else if (key === 'loaded') c.loaded = !!v
-        else {
+        else if (key === 'loaded') {
+          c.loaded = val !== '0'
+          if (['0', '1'].includes(val)) delete c.cargo
+          else c.cargo = val as Cargo
+        } else {
           const g = goal(t),
             idx = Number(key.split(':')[1])
           if (key === 'goalRail') {
@@ -641,7 +879,12 @@ export function editor() {
           if (key === 'group') g.group = val || undefined
           if (key === 'goalLoad') g.loaded = val ? !!v : undefined
           if (key.startsWith('action:')) g.work[idx].action = val as 'load' | 'unload'
-          if (key.startsWith('site:')) g.work[idx].site = val
+          if (key.startsWith('site:')) {
+            const a = g.work[idx]
+            a.site = val
+            const ops = actions(get(m.sites, val), c.kind)
+            if (!ops.includes(a.action)) a.action = ops[0]
+          }
         }
       }
     })
@@ -654,7 +897,14 @@ export function editor() {
     if (!f) return
     try {
       if (f.size > 1000000) throw Error('Choose a JSON file under 1 MB.')
-      replace(readLayout(await f.text()))
+      const data = readLayout(await f.text())
+      if (stationUpload) {
+        groupYard(data)
+        if (!data.stations?.length) throw Error('No station tracks found.')
+        template = data
+        source = data.stations[0].id
+        draw()
+      } else replace(data)
     } catch (e) {
       message('Could not open file. ' + (e as Error).message)
     }
@@ -675,13 +925,30 @@ export function editor() {
         tool = 'track'
         draw()
         return
+      case 'district':
+        replace(readLayout(JSON.stringify(districtExample)))
+        return
+      case 'network':
+        tab = 'network'
+        resetSelection()
+        edit(() => groupYard(m))
+        fit()
+        return
+      case 'zoom':
+        zoomStation(id)
+        return
+      case 'port':
+        connect(id)
+        return
       case 'bend':
         replace(readLayout(JSON.stringify(bendExample)))
         return
       case 'example':
         replace(starter())
         return
+      case 'useStation':
       case 'import':
+        stationUpload = cmd === 'useStation'
         file.click()
         return
       case 'export': {
@@ -713,8 +980,8 @@ export function editor() {
       case 'tool':
         resetSelection()
         tool = id as Tool
-        if (tool === 'car' && !t.stock.some((u) => u.kind === 'diesel')) kind = 'diesel'
-        tab = tool === 'car' ? 'tasks' : 'layout'
+        if (tool === 'car' && !t.stock.some(powered)) kind = 'diesel'
+        if (!network()) tab = tool === 'car' ? 'tasks' : 'layout'
         break
       case 'cancel':
         resetSelection()
@@ -732,9 +999,31 @@ export function editor() {
         break
       case 'remove':
         edit(() => {
+          const signal = m.signals?.find((s) => s.id === part)
+          if (signal && lineAt(m, signal)) throw Error('Remove the connected line first.')
+          if (m.stations?.some((s) => s.id === part)) {
+            const tracks = m.tracks.filter((t) => t.station === part)
+            if (
+              tracks.length > 1 ||
+              tracks.some(
+                (t) =>
+                  joins(m).some((c) => c.from === t.id || c.to === t.id) ||
+                  m.sites.some((s) => s.rail === t.id) ||
+                  m.gates?.some((g) => g.rail === t.id) ||
+                  m.tasks.some(
+                    (k) => k.stock.some((u) => u.rail === t.id) || k.goals.some((g) => g.rail === t.id),
+                  ),
+              ) ||
+              [...m.roads, ...(m.fences ?? [])].some((r) => r.station === part)
+            )
+              throw Error('Remove connections and yard equipment first.')
+            m.tracks = m.tracks.filter((t) => t.station !== part)
+            m.signals = m.signals?.filter((s) => !tracks.some((t) => s.rail === t.id))
+          }
           if (
             m.tracks.some((r) => r.id === part) &&
-            (joins(m).some((q) => q.from === part || q.to === part) ||
+            (m.signals?.some((s) => s.rail === part) ||
+              joins(m).some((q) => q.from === part || q.to === part) ||
               m.gates?.some((s) => s.rail === part) ||
               m.sites.some((s) => s.rail === part) ||
               m.tasks.some((t) => t.stock.some((u) => u.rail === part) || t.goals.some((g) => g.rail === part)))
@@ -750,6 +1039,9 @@ export function editor() {
             m.gates ?? [],
             m.curves ?? [],
             m.fences ?? [],
+            m.stations ?? [],
+            m.signals ?? [],
+            m.terrain ?? [],
           ]) {
             const i = list.findIndex((p) => p.id === part)
             if (i >= 0) list.splice(i, 1)
@@ -780,7 +1072,8 @@ export function editor() {
             g = goal(t),
             s = workSites(c)[0]
           const full = g.work.length ? g.work.at(-1)!.action === 'load' : c.loaded
-          g.work.push({ site: s.id, action: full && s.kind !== 'grain' ? 'unload' : 'load' })
+          const ops = actions(s, c.kind)
+          g.work.push({ site: s.id, action: full && ops.includes('unload') ? 'unload' : ops[0] })
         })
         return
       case 'copy':
@@ -931,7 +1224,7 @@ export function editor() {
       x = Math.round(bestMatch.p.x)
       y = rail.y
       if (tool === 'car' || moving) {
-        const half = moving ? size(moving) / 2 : kind === 'diesel' ? 5.8 : 6.2
+        const half = size(moving ?? { kind }) / 2
         let best = Infinity
         for (const u of task().stock.filter((c) => c !== moving && c.rail === rail.id))
           for (const sign of [1, -1]) {
@@ -946,7 +1239,84 @@ export function editor() {
     }
     return { x, y, rail }
   }
+  const grid = (p: Point) => ({ x: Math.round(p.x / 6) * 6, y: Math.round(p.y / 18) * 18 })
+  const ownerAt = (id?: string) => {
+    const part = allParts(m).find((t) => t.id === id)
+    if (!part) return
+    if ('name' in part) return part
+    if ('line' in part || ('kind' in part && 'x2' in part) || ('end' in part && 'rail' in part)) return
+    const station =
+      'station' in part
+        ? part.station
+        : 'from' in part
+          ? get(m.tracks, part.from).station
+          : 'rail' in part
+            ? get(m.tracks, part.rail).station
+            : undefined
+    return m.stations?.find((t) => t.id === station)
+  }
+  function connect(id: string) {
+    const signal = m.signals?.find((s) => s.id === id)
+    if (!signal || lineAt(m, signal)) {
+      message('Pick a free main signal.')
+      return
+    }
+    if (!firstSignal || firstSignal === id) {
+      firstSignal = firstSignal ? '' : id
+      draw()
+      return
+    }
+    edit(() => choose(linkStations(m, get(m.signals!, firstSignal), signal)))
+  }
   function place(p: Point, hit?: string, unit?: string) {
+    if (network()) {
+      const q = grid(p)
+      if (tool === 'select') {
+        choose(ownerAt(hit)?.id ?? hit ?? '')
+        draw()
+        return
+      }
+      if (tool === 'station') {
+        edit(() => {
+          owner = source ? copyStation(m, template ?? m, source, q) : placeStation(m, q, axis)
+          choose(owner)
+        })
+        fit()
+        return
+      }
+      if (tool === 'link') {
+        connect(hit ?? '')
+        return
+      }
+      if (tool === 'hill' || tool === 'woods' || tool === 'river') {
+        if (!start) {
+          start = q
+          draw()
+          return
+        }
+        const a = start,
+          kind = tool
+        if (Math.hypot(q.x - a.x, q.y - a.y) < 12 || (kind !== 'river' && (q.x === a.x || q.y === a.y))) {
+          message('Choose a larger area.')
+          return
+        }
+        edit(() => {
+          const id = nextName(allParts(m), { hill: 'Hill', river: 'Riv', woods: 'Wood' }[kind])
+          ;(m.terrain ??= []).push({ id, kind, ...a, x2: q.x, y2: q.y })
+          choose(id)
+        })
+        return
+      }
+    }
+    if (tool === 'signal') {
+      const end = trackEnd(p)
+      if (!end) {
+        message('Pick the end of a straight track.')
+        return
+      }
+      edit(() => choose(mainSignal(m, end.rail, end.dir)))
+      return
+    }
     const { x, y, rail } = snap(p)
     if (tool === 'select') {
       if (unit) choose('', unit)
@@ -1031,6 +1401,7 @@ export function editor() {
       message('Click near the centre of a straight track.')
       return
     }
+    if (rail.station) owner = rail.station
     edit(() => {
       if (tool === 'switch') {
         const id = siding(m, rail, x, dir, side, length)
@@ -1046,18 +1417,57 @@ export function editor() {
         m.gates.push({ id, rail: rail.id, x })
         choose(id)
       } else if (tool === 'car') {
-        const id = nextName(task().stock, { diesel: 'D', box: 'B', tank: 'T', flat: 'G', hopper: 'H' }[kind])
+        const id = nextName(
+          task().stock,
+          { diesel: 'D', electric: 'V', passenger: 'M', box: 'B', tank: 'T', flat: 'G', hopper: 'H' }[kind],
+        )
         task().stock.push({ id, rail: rail.id, x, kind, loaded: false })
-        if (kind === 'diesel') kind = 'hopper'
+        if (powered({ kind })) kind = 'hopper'
       } else {
         const k = tool === 'platform' ? 'platform' : facility
-        const id = nextName(allParts(m), { grain: 'M', platform: 'S', warehouse: 'W', oil: 'L', timber: 'F' }[k])
+        const id = nextName(
+          allParts(m),
+          { grain: 'M', cable: 'C', platform: 'S', warehouse: 'W', oil: 'L', timber: 'F' }[k],
+        )
         m.sites.push({ id, kind: k, rail: rail.id, x, side })
         choose(id)
       }
     })
   }
   function preview(p: Point) {
+    if (network()) {
+      const q = grid(p)
+      by('coords').textContent = format(q.x) + ' / ' + format(q.y)
+      const a = firstSignal ? port(m, get(m.signals!, firstSignal)) : start
+      if (tool === 'station' && source) {
+        const src = template ?? m,
+          st = get(src.stations!, source)
+        by('ghost').innerHTML =
+          `<g transform="translate(${q.x - st.x} ${q.y - st.y})">` +
+          src.tracks
+            .filter((r) => r.station === source)
+            .map((r) => way(pathLine(plan(r, r.start), plan(r, r.end)), true))
+            .join('') +
+          '</g>'
+        return
+      }
+      by('ghost').innerHTML =
+        tool === 'station'
+          ? `<path d="M-80 0h160" transform="translate(${q.x} ${q.y}) rotate(${90 * axis})" stroke="#1b6658" stroke-width="6"/>`
+          : !a
+            ? ''
+            : tool === 'link' || tool === 'river'
+              ? `<path d="${pathLine(a, q)}" stroke="${tool === 'link' ? '#146256' : '#609cc5'}" stroke-width="${tool === 'link' ? 5 : 14}"/>`
+              : `<rect x="${Math.min(a.x, q.x)}" y="${Math.min(a.y, q.y)}" width="${Math.abs(a.x - q.x)}" height="${Math.abs(a.y - q.y)}" rx="6" fill="#739763"/>`
+      return
+    }
+    if (tool === 'signal') {
+      const end = trackEnd(p)
+      by('ghost').innerHTML = end
+        ? `<circle cx="${end.x}" cy="${end.y}" r="3" fill="#ba3718" stroke="white"/>`
+        : ''
+      return
+    }
     const { x, y, rail } = snap(p)
     by('coords').textContent =
       (rail && tool !== 'road' ? rail.id + ' · ' : '') +
@@ -1120,7 +1530,18 @@ export function editor() {
   }
   type Move = { piece: Unit | Layout['sites'][number] | Gate; dx: number; dy: number }
   let down:
-    | { x: number; y: number; cx: number; cy: number; drag: boolean; hit?: string; unit?: string; move?: Move }
+    | {
+        x: number
+        y: number
+        cx: number
+        cy: number
+        drag: boolean
+        hit?: string
+        unit?: string
+        move?: Move
+        station?: Station
+        at: Point
+      }
     | undefined
   const drop = (ev: PointerEvent, mv: Move, commit = false) => {
     const p = point(ev),
@@ -1173,14 +1594,25 @@ export function editor() {
     const hit = el.closest<SVGElement>('[data-piece]')?.dataset.piece,
       unit = el.closest<SVGElement>('[data-unit]')?.dataset.unit
     const piece =
-      tool === 'select'
+      tool === 'select' && !network()
         ? unit
           ? task().stock.find((c) => c.id === unit)
           : (m.sites.find((c) => c.id === hit) ?? m.gates?.find((c) => c.id === hit))
         : undefined
     const at = piece && plan(get(m.tracks, piece.rail), piece.x)
     const move = piece && at ? { piece, dx: p.x - at.x, dy: p.y - at.y } : undefined
-    down = { x: e.clientX, y: e.clientY, cx: focus.x, cy: focus.y, drag: false, hit, unit, move }
+    down = {
+      x: e.clientX,
+      y: e.clientY,
+      cx: focus.x,
+      cy: focus.y,
+      drag: false,
+      hit,
+      unit,
+      move,
+      station: network() && tool === 'select' ? ownerAt(hit) : undefined,
+      at: p,
+    }
     svg.setPointerCapture(e.pointerId)
   }
   svg.onpointermove = (e) => {
@@ -1189,6 +1621,15 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (down.station) {
+          const q = point(e),
+            dx = Math.round(q.x - down.at.x),
+            dy = Math.round(q.y - down.at.y)
+          by('ghost').innerHTML =
+            `<path d="M${down.station.x} ${down.station.y}l${dx} ${dy}" stroke="#386852" stroke-width="2"/><circle cx="${down.station.x + dx}" cy="${down.station.y + dy}" r="6" fill="#1e6b62"/>`
+          by('coords').textContent = format(dx) + ' / ' + format(dy)
+          return
+        }
         if (down.move) {
           drop(e, down.move)
           return
@@ -1204,6 +1645,14 @@ export function editor() {
     if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
+    } else if (down?.station) {
+      const s = down.station,
+        p = point(e),
+        q = grid({ x: p.x - down.at.x, y: p.y - down.at.y })
+      edit(() => {
+        moveStation(m, s, { x: s.x + q.x, y: s.y + q.y })
+        choose(s.id)
+      })
     } else if (down?.move) drop(e, down.move, true)
     down = undefined
   }

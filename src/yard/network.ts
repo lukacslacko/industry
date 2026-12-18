@@ -134,7 +134,8 @@ export class Network {
     // Protect the complete wheelbase, including the space between axles.
     // A linked crossover has two protected zones, one at each live end.
     return stock.find((c) => {
-      const axle = c.kind === 'diesel' ? dieselAxle : wagonAxle
+      const axle =
+        c.kind === 'diesel' ? dieselAxle : c.kind === 'electric' ? 5.65 : c.kind === 'passenger' ? 15.5 : wagonAxle
       return this.nodes.some((n) => {
         if (n.id !== p.id) return false
         const gap = gapAt(n, c)

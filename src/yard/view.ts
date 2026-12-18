@@ -3,14 +3,16 @@ import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
 import { lighting } from '../landscape'
-import { engine, boxcar, tanker } from '../stock'
-import { timberWagon } from '../freight'
+import { engine, boxcar, tanker, fitHandbrake, type Handwheel } from '../stock'
+import { passengerUnit } from '../passenger'
+import { flatCargo } from './cable'
+import { electricLoco, timberWagon } from '../freight'
 import { grainHopper } from '../grain'
 import { hatchOffset } from '../sim'
 import { worker } from '../worker'
-import { stepAlong, stepX } from '../steps'
+import { stepAlong, stepX, dieselBrakeZ } from '../steps'
 import { clamp } from '../track'
-import { child, v, PI } from '../kit'
+import { child, v, PI, iron, ivory, black } from '../kit'
 import { world, size, get, type Unit } from './layout'
 import { scenery } from './scenery'
 import { makeWaypoint } from '../waypoint'
@@ -26,9 +28,36 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   const illuminate = lighting(scene, renderer)
   const decor = scenery(scene, g)
-  const loco = engine(g.engine.id),
-    controls = desk(loco.m)
-  const driver = child(loco.m)
+  const diesel = g.solo ? undefined : engine(g.engine.id)
+  const electric = g.engine.kind === 'electric' ? electricLoco() : undefined
+  const localTrain = g.engine.kind === 'passenger' ? passengerUnit(scene, g.engine.id) : undefined
+  const loco = diesel ?? electric ?? { m: localTrain!.unit }
+  const parking: Handwheel[] = []
+  if (electric) {
+    for (const side of [-1, 1]) fitHandbrake(electric.m, side, parking, dieselBrakeZ)
+    electric.m.finish()
+  }
+  const cab = diesel?.m ?? child(scene)
+  const controls = desk(cab, g.solo)
+  if (g.solo) {
+    // Put the working desk behind the leading windscreen at either end.
+    cab.box(iron, 0, 1.81, 2.65, 3, 0.18, 2.95)
+    cab.box(0x244962, 0, 2.25, 1.27, 3, 1.05, 0.15)
+    cab.box(ivory, 0, 4.14, 2.66, 3, 0.17, 2.95)
+    cab.box(iron, 0, 3.38, 1.27, 0.065, 1.42, 0.09)
+    cab.box(black, 0, 3.97, 1.27, 3, 0.1, 0.11)
+    cab.box(0x33536a, 0, 2.94, 4.06, 3, 2.24, 0.15)
+    for (const d of [-1, 1]) {
+      cab.box(0x33536a, d * 1.45, 2.28, 2.61, 0.14, 1.11, 2.82)
+      cab.box(ivory, d * 1.41, 3.42, 1.28, 0.173, 1.29, 0.21)
+      cab.box(black, d * 1.416, 3.42, 1.62, 0.085, 1.29, 0.12)
+      cab.box(iron, d * 1.42, 3.42, 3.93, 0.137, 1.29, 0.24)
+      cab.line(black, v(d * 0.98, 2.78, 1.149), v(d * 1.19, 3.35, 1.149), 0.024)
+      cab.box(black, d * 1.22, 3.32, 1.149, 0.028, 0.79, 0.029)
+    }
+    cab.finish(false)
+  }
+  const driver = child(cab)
   const figure = worker(driver, 0, -0.84, 0, false)
   const drawWorker = signaller(scene),
     drawDriver = signaller(scene, false)
@@ -38,13 +67,45 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const box = u.kind === 'box' ? boxcar(u.id) : null,
       hopper = u.kind === 'hopper' ? grainHopper(u.id) : null,
       flat = u.kind === 'flat' ? timberWagon(u.id) : null
-    const obj = box ?? hopper ?? flat ?? (u.kind === 'diesel' ? loco : tanker(u.id))
+    if (localTrain && u === g.engine) {
+      const { unit, cars, doors, steps, bogies } = localTrain
+      vehicles.set(u.id, unit)
+      return () => {
+        const centre = bodyPose(g, u)
+        unit.position.set(centre.x, 0, centre.z)
+        unit.rotation.y = centre.yaw
+        for (const [i, car] of cars.entries()) {
+          const offset = i === 0 ? -8.8 : 8.8
+          const p = bodyPose(g, u, offset)
+          car.position.set(p.x - centre.x, 0, p.z - centre.z).applyAxisAngle(up, -centre.yaw)
+          car.rotation.y = p.yaw - centre.yaw
+          for (const [j, z] of [-7, -5, 5, 7].entries()) {
+            const wheel = bogies[4 * i + j]
+            const at = world(g.map, g.net.offset(u, offset + z, s.points))
+            wheel.position.set(at.x - p.x, 0.442, at.z - p.z).applyAxisAngle(up, -p.yaw)
+            wheel.rotation.set(s.travel / 0.442, at.yaw - p.yaw, 0, 'YXZ')
+          }
+        }
+        for (const lamp of localTrain.lamps) lamp.light.visible = lamp.end === s.dir
+        const call = s.service
+        const platform = call ? -get(g.map.sites, call.site).side : 0
+        const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0
+        for (const { door, side, dir, z } of doors)
+          door.position.z = z + dir * (0.385 + (side === platform ? 0.699 * open : 0))
+        for (const { tread, side } of steps) {
+          tread.visible = side === platform && open > 0
+          tread.scale.x = open
+        }
+      }
+    }
+    const cargo = flat ? flatCargo(flat.m, g, u) : undefined
+    const obj = box ?? hopper ?? flat ?? (u === g.engine ? (diesel ?? electric!) : tanker(u.id))
     const m = obj.m
     vehicles.set(u.id, m)
     scene.add(m)
     // Lift only one screw per joint, from the negative-Z end towards the
     // preceding vehicle. The diesel's usual link is on its opposite end.
-    const link = u.kind === 'diesel' ? m.getObjectByName('Hood coupling')! : obj.link
+    const link = u === g.engine ? m.getObjectByName('Hood coupling')! : obj.link
     let first = true
     return (dt: number) => {
       const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
@@ -64,7 +125,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         part.rotation.x = first ? goal : x + clamp(goal - x, -dt * rate, dt * rate)
       }
       turn(link, cut.indexOf(u.id) > 0 ? PI / 2 : 0, 5)
-      for (const set of obj.handwheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
+      if ('handwheels' in obj) for (const set of obj.handwheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
       first = false
       const service = s.service?.car === u.id ? s.service : null
       const motion = service ? Math.min(1, service.time, transferTime - service.time) : 0
@@ -83,8 +144,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         }
       if (flat) {
         const sawn = s.history.some((a) => a.car === u.id && a.action === 'load')
-        flat.logs.visible = u.loaded && !sawn
-        flat.boards.visible = u.loaded && sawn
+        cargo!()
+        flat.logs.visible = u.loaded && !u.cargo && !sawn
+        flat.boards.visible = u.loaded && !u.cargo && sawn
       }
     }
   })
@@ -108,8 +170,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     flagZoom = 1,
     zoom = 30,
     pitch = 0.34,
-    yaw = -2.33,
-    look = PI,
+    yaw = g.solo ? 1.09 : -2.33,
+    look = s.dir === 1 ? PI : 0,
+    lastDir = s.dir,
     tilt = -0.21,
     lean = 0.69,
     eye = 0.69,
@@ -242,7 +305,23 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     driverLean += clamp(targetLean - driverLean, -dt * 3.5, dt * 3.5)
     driver.position.set(driverLean * (windowX - 0.56), 2.62, windowZ)
     driver.rotation.z = -driverLean * 0.884
-    for (const [i, pane] of loco.panes.entries())
+    if (g.solo) {
+      for (const set of parking) set(s.handbrakes.includes(g.engine.id), dt)
+      if (lastDir !== s.dir) {
+        lastDir = s.dir
+        look = s.dir === 1 ? PI : 0
+      }
+      const lead = bodyPose(g, g.engine, localTrain ? s.dir * 8.8 : 0)
+      cab.rotation.y = lead.yaw + (s.dir === 1 ? PI : 0)
+      cab.position
+        .set(0, -0.57, -((localTrain ? 8.8 : 7.3) + 1.28))
+        .applyAxisAngle(up, cab.rotation.y)
+        .add(v(lead.x, 0, lead.z))
+      cab.visible = style === 1 && !w
+      loco.m.visible = !cab.visible
+      electric?.lights(s.dir === 1)
+    }
+    for (const [i, pane] of (diesel?.panes ?? []).entries())
       pane.position.y = 3.201 - clamp((i ? 1 : -1) * driverLean * 1.8, 0, 1) * 1.15
     controls.update({
       ...s,
@@ -252,9 +331,13 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       battery: true,
       parked: s.handbrakes.includes(g.engine.id),
     })
-    loco.lights(true)
-    loco.hose.visible = g.train.at(-1) !== g.engine.id
-    const u = rider(dt, flag)
+    diesel?.lights(true)
+    if (diesel) diesel.hose.visible = g.train.at(-1) !== g.engine.id
+    const u = g.solo
+      ? g.train.length > 1
+        ? g.unit(g.train.find((id) => id !== g.engine.id)!)
+        : g.engine
+      : rider(dt, flag)
     const toFlag = pos.clone().sub(loco.m.position).applyAxisAngle(up, -loco.m.rotation.y)
     figure.rotation.y = (ground.driver ? s.dir > 0 : toFlag.z > windowZ) ? -PI / 2 : PI / 2
     let centre = loco.m.position
@@ -278,7 +361,15 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
           g.engine,
           0,
           0,
-          g.train.length > 1 ? (g.train.indexOf(g.engine.id) < g.train.length / 2 ? 5 : -5) : 0,
+          g.train.length > 1
+            ? g.train.indexOf(g.engine.id) < g.train.length / 2
+              ? g.solo
+                ? 10
+                : 5
+              : g.solo
+                ? -10
+                : -5
+            : 0,
         )
       camera.position
         .set(
@@ -294,8 +385,16 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     } else if (style === 1) {
       eye += (lean - eye) * (1 - Math.exp(-10 * dt))
       const out = clamp((Math.abs(eye) - 0.77) / 1.24, 0, 1)
-      camera.position.copy(local(g.engine, eye, 3.49 - 0.29 * out, 3.087 + out * 0.29))
-      camera.rotation.set(tilt, loco.m.rotation.y + look, 0, 'YXZ')
+      camera.position
+        .set(g.solo ? -eye * s.dir : eye, 3.49 - 0.29 * out, 3.087 + out * 0.29)
+        .applyQuaternion(cab.quaternion)
+        .add(cab.position)
+      camera.rotation.set(
+        tilt,
+        g.solo ? cab.rotation.y + look - (s.dir === 1 ? PI : 0) : loco.m.rotation.y + look,
+        0,
+        'YXZ',
+      )
     } else {
       centre = pos
       camera.position.copy(pos).setY(1.69 + 0.573 * lift)
@@ -315,7 +414,11 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const head = w
       ? v(w.x, 1.69, w.z)
       : ground.driver
-        ? local(g.engine, eye, 3.49, 3.087)
+        ? g.solo
+          ? v(-eye * s.dir, 3.49, 3.087)
+              .applyQuaternion(cab.quaternion)
+              .add(cab.position)
+          : local(g.engine, eye, 3.49, 3.087)
         : pos.clone().setY(1.69 + 0.573 * lift)
     const ear = {
       x: head.x,
@@ -332,13 +435,17 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       if (kind !== 'platform' && (kind !== 'grain' || Math.min(t, transferTime - t) >= 1.5)) {
         const p = world(g.map, site)
         work.push({
-          kind,
+          kind: kind === 'cable' ? (g.unit(s.service.car).kind === 'hopper' ? 'grain' : 'timber') : kind,
           at: { ...beside(p, kind === 'grain' ? 0 : -site.side * 3.1, 0), y: kind === 'grain' ? 4.24 : 2 },
           speed: kind === 'timber' || kind === 'warehouse' ? 0.92 + 0.16 * Math.sin(2 * t) : 1,
         })
       }
     }
-    sound.update({ running: true, starter: 0, power: s.power, v: s.v, pressure: s.pressure }, ear, work)
+    sound.update(
+      { electricDrive: g.solo, running: true, starter: 0, power: s.power, v: s.v, pressure: s.pressure },
+      ear,
+      work,
+    )
   }
   let drag: { x: number; y: number; moved: boolean } | undefined
   let lever: ((l: Lever) => void) | undefined
@@ -390,6 +497,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       lever = fn
     },
     camera(i: number) {
+      if (g.solo && i === 2) return
       watching = false
       if (i === 1 || i === 2) ground.select(i === 1 ? 'driver' : 'flagman')
       style = i
@@ -401,9 +509,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         yaw = s.side * 1.31
       }
       if (i === 0) {
-        zoom = ground.walker ? 8 : 30
-        pitch = 0.34
-        yaw = -2.33
+        zoom = ground.walker ? 8 : localTrain ? 33 : 30
+        pitch = 0.31
+        yaw = g.solo ? 1.09 : -2.33
       }
     },
     get mode() {
@@ -413,6 +521,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       return watching
     },
     watchFlag() {
+      if (g.solo) return false
       watching = !watching
       flagZoom = 1
       return watching

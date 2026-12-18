@@ -30,7 +30,7 @@ export type Lever =
   | 'Diesel'
 const face = 0x246052,
   top = 0x367768
-function dial(m: Model, x: number, y: number, r: number, speed = false) {
+function dial(m: Model, x: number, y: number, r: number, speed = false, electric = false) {
   const map = surface(384, 384, (c) => {
     c.translate(192, 192)
     c.fillStyle = '#171e23'
@@ -52,7 +52,7 @@ function dial(m: Model, x: number, y: number, r: number, speed = false) {
       c.moveTo(dx * l, dy * l)
       c.lineTo(dx * 180, dy * 180)
       c.stroke()
-      if (i % 10 === 0) c.fillText(String(i / (speed ? 2 : 5)), dx * 123, dy * 123)
+      if (i % 10 === 0) c.fillText(String(i / (speed ? (electric ? 0.5 : 2) : 5)), dx * 123, dy * 123)
     }
     c.font = '22px Arial'
     c.fillStyle = '#ffdeb9'
@@ -67,7 +67,7 @@ function dial(m: Model, x: number, y: number, r: number, speed = false) {
   return needle.finish(false)
 }
 
-export function desk(engine: Model) {
+export function desk(engine: Model, electric = false) {
   const keys = new Map<T.Object3D, Lever>()
   function hit(m: Model, name: Lever, x: number, y: number, z: number, w: number, h: number, d: number) {
     const q = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ visible: false }))
@@ -108,7 +108,7 @@ export function desk(engine: Model) {
       for (const j of [-1, 1])
         gauges.cyl(0xe3ad63, x + i * (h / 2 - 0.016), y + j * (h / 2 - 0.016), 0.032, 0.011, 0.015, 'z', 6)
   }
-  const speed = dial(gauges, -0.071, 0.005, 0.154, true)
+  const speed = dial(gauges, -0.071, 0.005, 0.154, true, electric)
   const air = dial(gauges, 0.231, 0.047, 0.092)
   const cylinder = dial(gauges, 0.457, 0.047, 0.092)
   for (const [i, c] of [ivory, red, yellow].entries()) {
@@ -206,7 +206,7 @@ export function desk(engine: Model) {
     return { job, sheet }
   })
   hit(m, 'Order', 0.635, 0.055, 0.003, 0.188, 0.042, 0.296)
-  label(m, 'D 07', -0.152, -0.117, 0.279, 0.112, 0.037, 0, '#253834', '#f1e6cd')
+  label(m, electric ? 'V 43' : 'D 07', -0.152, -0.117, 0.279, 0.112, 0.037, 0, '#253834', '#f1e6cd')
   m.box(ink, 0, -0.425, 0.204, 0.217, 0.391, 0.093)
   m.finish(false)
   const targets = Array.from(keys.keys())
@@ -227,7 +227,7 @@ export function desk(engine: Model) {
       power.rotation.x = 0.81 - s.power * 0.28
       brake.rotation.y = (s.brake - 0.6) * 1.42
       direction.position.x = -0.032 - 0.081 * s.dir
-      speed.rotation.z = (0.5 - Math.abs(s.v) * 0.18) * 1.52 * PI
+      speed.rotation.z = (0.5 - Math.abs(s.v) * (electric ? 0.045 : 0.18)) * 1.52 * PI
       air.rotation.z = (0.5 - Math.max(0, 5 * s.air - 1.5 * s.pressure) / 8) * 1.52 * PI
       cylinder.rotation.z = (0.5 - 0.48 * s.pressure) * 1.52 * PI
     },

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "Sajó valley",
+  "stations": [
+    { "id": "ST1", "name": "Gömöri", "x": 90, "y": 0 },
+    { "id": "ST2", "name": "Sajó Works", "x": 600, "y": -36 }
+  ],
+  "tracks": [
+    { "id": "A1", "station": "ST1", "start": 0, "end": 180, "y": 0 },
+    { "id": "B1", "station": "ST2", "start": 500, "end": 700, "y": -36 }
+  ],
+  "signals": [
+    { "id": "S1", "rail": "A1", "end": 1 },
+    { "id": "S2", "rail": "B1", "end": -1 }
+  ],
+  "curves": [{ "id": "L1", "from": "A1", "to": "B1", "line": true }],
+  "terrain": [
+    { "id": "Wood1", "kind": "woods", "x": 173, "y": 17, "x2": 302, "y2": 63 },
+    { "id": "Wood2", "kind": "woods", "x": 383, "y": -89, "x2": 520, "y2": -46 },
+    { "id": "Hill1", "kind": "hill", "x": 176, "y": -113, "x2": 287, "y2": -22 },
+    { "id": "Hill2", "kind": "hill", "x": 397, "y": 1, "x2": 512, "y2": 86 },
+    { "id": "Riv1", "kind": "river", "x": 298, "y": -140, "x2": 396, "y2": 134 }
+  ],
+  "switches": [],
+  "roads": [],
+  "sites": [
+    { "id": "P1", "kind": "platform", "rail": "A1", "x": 80, "side": 1 },
+    { "id": "P2", "kind": "platform", "rail": "B1", "x": 565, "side": -1 },
+    { "id": "C1", "kind": "cable", "rail": "B1", "x": 635, "side": 1 }
+  ],
+  "tasks": [
+    {
+      "name": "Cable reels for Gömöri",
+      "stock": [
+        { "id": "V1", "kind": "electric", "rail": "A1", "x": 112, "loaded": false },
+        { "id": "H1", "kind": "hopper", "rail": "A1", "x": 98.5, "loaded": true, "cargo": "plastic" },
+        { "id": "F1", "kind": "flat", "rail": "A1", "x": 86.1, "loaded": true, "cargo": "iron" }
+      ],
+      "goals": [
+        { "car": "H1", "work": [{ "site": "C1", "action": "unload" }], "loaded": false, "rail": "A1", "group": "Return" },
+        { "car": "F1", "work": [{ "site": "C1", "action": "unload" }, { "site": "C1", "action": "load" }], "loaded": true, "rail": "A1", "group": "Return" }
+      ]
+    },
+    {
+      "name": "Gömöri – Sajó Works return",
+      "stock": [{ "id": "M1", "kind": "passenger", "rail": "A1", "x": 80, "loaded": false }],
+      "goals": [{ "car": "M1", "work": [
+        { "site": "P1", "action": "stop" },
+        { "site": "P2", "action": "stop" },
+        { "site": "P1", "action": "stop" }
+      ], "rail": "A1" }]
+    }
+  ]
+}

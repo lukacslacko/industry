@@ -7,7 +7,9 @@ import { worker } from './worker'
 
 // A double-ended two-car local. Both services open only the island side.
 // Folding treads fill the step clearance once the train has stopped.
-export function passengerService(scene: Scene) {
+export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
+  const cars: Group[] = []
+  const lamps: { end: number; light: Group }[] = []
   const unit = child(scene)
   const doors: { door: Group; side: number; dir: number; z: number }[] = [],
     steps: { tread: Group; side: number }[] = [],
@@ -42,10 +44,14 @@ export function passengerService(scene: Scene) {
     m.box(ochre, 0, 2.36, end * 8.572, 2.914, 2.38, 0.123)
     m.box(windowBand, 0, 2.902, end * 8.655, 2.808, 1.265, 0.083)
     m.box(black, 0, 1.01, end * 8.688, 1.011, 0.31, 0.21)
-    label(m, 'GÖMÖRI', 0, 3.42, end * 8.711, 1.496, 0.256, end > 0 ? 0 : PI, '#142131', '#ffce4f')
+    label(m, destination, 0, 3.42, end * 8.711, 1.496, 0.256, end > 0 ? 0 : PI, '#142131', '#ffce4f')
     for (const side of [-1, 1]) {
       m.box(glass, side * 0.668, 2.82, end * 8.71, 1.205, 0.854, 0.04)
-      m.cyl(end > 0 ? ivory : red, side * 1.045, 1.862, end * 8.676, 0.165, 0.099, 'z')
+      m.cyl(red, side * 1.045, 1.862, end * 8.676, 0.165, 0.099, 'z')
+      const head = child(m, side * 1.045, 1.862, end * 8.73)
+      head.cyl(ivory, 0, 0, 0, 0.165, 0.027, 'z')
+      head.visible = end > 0
+      lamps.push({ end, light: head.finish() })
       for (const j of [-7.77, -6.52, -3.22, -1.61, 0, 1.61, 3.22, 6.52, 7.77]) {
         m.box(
           j === 1.61 || j === -3.22 ? 0x668395 : glass,
@@ -83,9 +89,13 @@ export function passengerService(scene: Scene) {
       }
       m.box(black, 0, 5.71, 1.31, 2.1, 0.106, 0.221)
     }
-    m.finish()
+    cars.push(m.finish())
   }
   unit.finish()
+  return { unit, cars, doors, steps, bogies, lamps }
+}
+export function passengerService(scene: Scene) {
+  const { unit, doors, steps, bogies } = passengerUnit(scene)
   return (s: Sim) => {
     const trip = passenger(s)
     unit.visible = !!trip

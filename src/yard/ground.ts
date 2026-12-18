@@ -10,6 +10,7 @@ import {
   local,
   shedFront,
   gatePost,
+  boundary,
   footprint,
   size,
   world,
@@ -54,7 +55,7 @@ function lookAt(w: Walker, p: Place) {
 // Use the same two axle centres for the body, the steps and the walkable
 // envelope. The centre of a chord is inside the rail curve.
 export function bodyPose(g: Shift, u: Unit, d = 0) {
-  const base = u.kind === 'diesel' ? 2.93 : 3.75
+  const base = u.kind === 'diesel' ? 2.93 : u.kind === 'passenger' ? 5.7 : u.kind === 'electric' ? 4.6 : 3.75
   const at = (z: number) => world(g.map, g.net.offset(u, d + z, g.s.points))
   const a = at(-base),
     b = at(base)
@@ -194,6 +195,13 @@ export class Ground {
         const { rail, road } = crossingPlaces(g, c, side)
         this.posts.push({ ...rail, radius: 0.49 }, { ...road, radius: 0.49 })
       }
+    for (const s of g.map.signals ?? []) {
+      const t = get(g.map.tracks, s.rail)
+      this.posts.push({
+        ...beside(world(g.map, { rail: t.id, x: boundary(t, s.end) }), -3.4 * s.end, 0),
+        radius: 0.46,
+      })
+    }
     const pts = g.map.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
     const xs = pts.map((p) => -p.y)
     this.limits = {
@@ -216,6 +224,7 @@ export class Ground {
     return this.driver ? 'Driver' : 'Flagman'
   }
   select(role: Role) {
+    if (this.g.solo && role === 'flagman') return
     this.moving = false
     if (role === 'driver') {
       delete this.crew.signal
@@ -232,6 +241,13 @@ export class Ground {
   private canUseStep(id: string) {
     return !this.g.train.includes(id) || canStep(this.g.s.v)
   }
+  private cabPosition(side: number) {
+    const g = this.g,
+      d = g.s.dir
+    const passenger = g.engine.kind === 'passenger'
+    const p = bodyPose(g, g.engine, passenger ? d * 8.8 : 0)
+    return beside(p, side, passenger ? d * 4.91 : g.solo ? d * 4.7 : stepZ)
+  }
   get canDismount() {
     return this.driver ? !this.g.s.v : this.canUseStep(assignment(this.g).id)
   }
@@ -244,7 +260,7 @@ export class Ground {
     const u = this.driver ? g.engine : g.unit(id)
     const p = bodyPose(g, u)
     const x = footX * (this.driver ? side : s.side)
-    const at = (!this.driver && walking) || beside(p, x, this.driver ? stepZ : end * stepAlong(size(u)))
+    const at = this.driver ? this.cabPosition(x) : walking || beside(p, x, end * stepAlong(size(u)))
     if (!this.driver && this.obstacles()(at)) return 'Move the step clear of the obstruction.'
     if (!s.v) g.brake()
     const guidance = g.guidance(),
@@ -294,7 +310,11 @@ export class Ground {
   }
   private obstacles(w?: Point) {
     const g = this.g
-    const bodies = g.s.stock.map((u) => ({ p: bodyPose(g, u), len: size(u) }))
+    const bodies = g.s.stock.flatMap((u) =>
+      u.kind === 'passenger'
+        ? [-8.8, 8.8].map((d) => ({ p: bodyPose(g, u, d), len: 17.6 }))
+        : [{ p: bodyPose(g, u), len: size(u) }],
+    )
     const gates = (g.map.gates ?? [])
       .filter((p) => !g.s.openGates.includes(p.id))
       .map((a) => ({ t: get(g.map.tracks, a.rail), x: a.x }))
@@ -331,7 +351,7 @@ export class Ground {
         const next = cut[i + 1] ?? (edge.distance <= 0.02 ? edge.contact : '')
         for (const side of signs) {
           if (this.driver && u === g.engine)
-            places.push({ kind: 'cab', id, side, label: 'Board cab', ...beside(p, side * 1.62, stepZ) })
+            places.push({ kind: 'cab', id, side, label: 'Board cab', ...this.cabPosition(side * 1.62) })
           if (!this.driver)
             for (const end of signs)
               places.push({
@@ -342,13 +362,14 @@ export class Ground {
                 label: 'Board ' + id,
                 ...beside(p, side * stepX, end * stepAlong(size(u))),
               })
-          places.push({
-            kind: 'brake',
-            id,
-            side,
-            label: (s.handbrakes.includes(id) ? 'Release ' : 'Apply ') + id + ' brake',
-            ...beside(p, side * 1.55, u === g.engine ? dieselBrakeZ : wagonBrakeZ),
-          })
+          if (u.kind !== 'passenger')
+            places.push({
+              kind: 'brake',
+              id,
+              side,
+              label: (s.handbrakes.includes(id) ? 'Release ' : 'Apply ') + id + ' brake',
+              ...beside(p, side * 1.55, u === g.engine ? dieselBrakeZ : wagonBrakeZ),
+            })
           if (next)
             places.push({
               kind: 'joint',

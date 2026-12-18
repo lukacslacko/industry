@@ -2,6 +2,21 @@
 
 [Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Sajó](../yards/sajo.json) · [Gömöri bend](../yards/bend.json) · [Operating rules](rules.md#open-shifts)
 
+## Connect stations
+
+1. Open a yard and place **Main signal** at each free straight end you want to expose. Choose **Network**. Zoom out to leave room for the line.
+2. Choose **Station**. Click its centre to place a 160 m straight with signals at both ends. You can also choose an existing station layout or **Use yard JSON…**. These options copy trackwork, main signals, sites, gates, roads and fences. Set up rolling stock and tasks for the combined network separately.
+3. Drag the station name or enter coordinates. Select **Edit yard** to work on that station. Tracks, roads and fences belong to the selected station. Sites and vehicles follow their track. Moving the station also moves the relevant starting positions and goal coordinates.
+4. Choose **Line**. Pick a + and a − signal on different stations, in either order. The ends must face along the route. Lines can be straight, use paired arcs or make a 90° turn with straight approaches. Allow at least 20 m of forward separation and 50 m radius on bends. Each end takes one bidirectional line. Add a station for a junction. There are no open-line switches or intermediate signals.
+5. For **River**, click both ends. A bridge spans each line crossing. For **Hill** or **Woods**, click opposite corners of the area. Keep hills away from trackwork.
+6. In **Tasks**, select a single powered vehicle per task. The diesel has a flagman. The electric engine and two-car passenger set have one driver. Use **J** for departure clearance in the selected direction. Both ends of the line show red until the tail has cleared the occupied section. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
+
+## Sajó valley
+
+The [sample](../yards/district.json) has two tasks. For freight, set **Start load** to plastic granulate on a hopper and iron sheets on a flatbed. Add **unload** at a cable factory for each wagon. Add **load** there for the flatbed. Each pair of inputs supplies one flatbed of four cable reels. Press **R** at each centre mark with power off and at least 50% brake. Reuse the flatbed without moving between unloading and loading. Return, secure the wagons and detach the engine.
+
+For passenger service, place the train on its own and attach platforms to the station tracks. Select the train, **Add call** for each stop and choose the platforms in order. Include the starting platform for boarding there. Leave room for the full 35.2 m train. **R** opens the platform-side doors for a six-second dwell at the marked centre.
+
 ## Build a first yard
 
 1. Save the existing draft with **Save JSON**, then choose **New**. Click the two ends of a straight track about 220 m long. The strip below the plan reports metres. Drag blank paper to pan and use the wheel to zoom.
@@ -61,18 +76,21 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 
 | Collection | Fields and meaning |
 | --- | --- |
-| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks` |
+| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `terrain?` |
+| Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
+| Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
+| Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of woods or hill. |
 | Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. Parallel rows are 18 m apart. |
-| Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. |
+| Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |
 | Switch | `id`, `from`, `to`, `at`, `dir`. A link runs from X = at to X = at + 59 × dir. Use 1 for increasing distance and −1 for decreasing. A link to a through track controls both ends. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. A crossing control holds the whole segment. |
 | Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
 | Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |
-| Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Choose grain, warehouse, timber, oil or platform. |
+| Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Choose grain, warehouse, timber, oil, cable or platform. |
 | Task | `name`, `stock`, `goals`. Tasks share geometry. Each has its own vehicles. |
-| Vehicle | `id`, `kind`, `rail`, `x`, `loaded`. One diesel, 11.6 m long. Wagons are 12.4 m long. Choose hopper, box, flat or tank. Loaded is a boolean. |
+| Vehicle | `id`, `kind`, `rail`, `x`, `loaded`. Choose diesel (11.6 m), electric (14.6 m) or passenger (35.2 m). Wagons are 12.4 m long. Choose hopper, box, flat or tank. Loaded is a boolean. Optional loaded `cargo` is plastic for a hopper, iron or cable for a flat. |
 | Goal | `car`, `work`, `rail?`, `x?`, `loaded?`, `group?`. One goal per vehicle. The centre tolerance is 1.25 m. Without an X, the whole vehicle must fit on the named straight clear of points. |
-| Work entry | `site`, `action`. The action is load or unload. Grain accepts load only. Platforms have no transfer action. |
+| Work entry | `site`, `action`. Use load or unload for goods. Grain accepts load only. Use stop for a platform call. |
 
 A boxcar goal can require unloading, reloading and leaving with a specific group.
 
@@ -89,12 +107,12 @@ A boxcar goal can require unloading, reloading and leaving with a specific group
 }
 ```
 
-The game counts completed work in list order per car. Other moves and operations can intervene. For a load requirement with a free choice of site, set the end load and leave the work list empty. A named group must contain exactly its assigned wagons, in any order. Every goal wagon must finish detached from the diesel. A diesel goal can specify a parking position. Work takes six seconds per wagon. Goals look at the actual completed transfers and current state, independent of the flagman’s target.
+The game counts completed work in list order per car. Other moves and operations can intervene. For a load requirement with a free choice of site, set the end load and leave the work list empty. A named group must contain exactly its assigned wagons, in any order. Every goal wagon must finish detached from the engine. A powered vehicle goal can specify a parking position. Work takes six seconds per wagon. Goals look at the actual completed transfers and current state, independent of the flagman’s target.
 
 ## Limits and storage
 
 - IDs allow 1–10 letters or digits, with hyphens and underscores after the first character. Infrastructure IDs are unique across the layout. Vehicle IDs are unique per task. Names allow up to 60 characters.
-- Files are limited to 1 MB, 40 tracks, 48 switches, 40 curves, 64 roads, 160 fence segments (under 5 km), 40 gates including sheds, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
+- Files are limited to 1 MB, 24 stations, 100 main signals, 64 landscape elements, 80 tracks, 48 switches, 40 curves, 64 roads, 160 fence segments (under 5 km), 40 gates including sheds, 40 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±1000 m and total straight length below 6 km.
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
-- Custom layouts use horizontal and vertical straights, quarter circles and paired arcs. Couplings and wagon brakes require ground work. Route controls also work aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor currently builds independent yards.
+- Custom layouts use horizontal and vertical straights, quarter circles and paired arcs. Couplings and wagon brakes require ground work. Route controls also work aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor runs one player-controlled train at a time. Each interstation line is a single block.

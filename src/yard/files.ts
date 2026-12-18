@@ -1,4 +1,4 @@
-import { sites, vehicles, get, allParts, type Layout } from './layout'
+import { sites, vehicles, powered, get, allParts, type Layout } from './layout'
 
 // Validate the whole document before replacing an open yard. Geometry and
 // incomplete orders are editable drafts. Bad references aren't.
@@ -32,16 +32,40 @@ export function readLayout(data: string): Layout {
   check(data.length < 1_000_000, 'Choose a yard JSON under 1 MB.')
   const m: Layout = JSON.parse(data)
   check(m?.version === 1 && name(m.name), 'Expected a version 1 yard with a name.')
-  list(m.tracks, 40)
+  list(m.tracks, 80)
+  if (m.stations !== undefined) {
+    list(m.stations, 24)
+    for (const s of m.stations) check(name(s.name) && number(s.x) && number(s.y), 'Invalid station.')
+  }
+  if (m.signals !== undefined) {
+    list(m.signals, 100)
+    for (const s of m.signals) {
+      get(m.tracks, s.rail)
+      check([1, -1].includes(s.end), 'Invalid signal end.')
+    }
+  }
+  if (m.terrain !== undefined) {
+    list(m.terrain, 64)
+    for (const a of m.terrain)
+      check(
+        ['river', 'woods', 'hill'].includes(a.kind) && [a.x, a.y, a.x2, a.y2].every(number),
+        'Invalid scenery.',
+      )
+  }
   list(m.switches, 48)
   list(m.roads, 64)
   list(m.sites, 40)
+  for (const part of [...m.tracks, ...m.roads])
+    if (m.stations?.length || part.station !== undefined) get(m.stations ?? [], part.station!)
   if (m.curves !== undefined) {
     list(m.curves, 40)
     for (const c of m.curves) {
       get(m.tracks, c.from)
       get(m.tracks, c.to)
-      check(c.from !== c.to && !('at' in c), 'Invalid curve ' + c.id + '.')
+      check(
+        c.from !== c.to && !('at' in c) && (c.line === undefined || c.line === true),
+        'Invalid curve ' + c.id + '.',
+      )
     }
   }
   if (m.fences !== undefined) {
@@ -49,6 +73,7 @@ export function readLayout(data: string): Layout {
     let length = 0
     for (const f of m.fences) {
       check([f.x, f.x2, f.y, f.y2].every(number), 'Invalid fence ' + f.id + '.')
+      if (m.stations?.length || f.station !== undefined) get(m.stations ?? [], f.station!)
       length += Math.hypot(f.x2 - f.x, f.y2 - f.y)
     }
     check(length < 5000, 'Keep total fencing under 5 km.')
@@ -80,7 +105,10 @@ export function readLayout(data: string): Layout {
   for (const p of m.switches) {
     get(m.tracks, p.from)
     get(m.tracks, p.to)
-    check(p.from !== p.to && number(p.at) && [1, -1].includes(p.dir), 'Invalid switch ' + p.id + '.')
+    check(
+      !('line' in p) && p.from !== p.to && number(p.at) && [1, -1].includes(p.dir),
+      'Invalid switch ' + p.id + '.',
+    )
   }
   for (const r of m.roads) check([r.x, r.y, r.x2, r.y2].every(number), 'Invalid road ' + r.id + '.')
   for (const s of m.sites) {
@@ -103,7 +131,11 @@ export function readLayout(data: string): Layout {
           typeof c.loaded === 'boolean' &&
           typeof c.kind === 'string' &&
           Object.hasOwn(vehicles, c.kind) &&
-          !(c.kind === 'diesel' && c.loaded),
+          !(powered(c) && c.loaded) &&
+          (c.cargo === undefined ||
+            (c.loaded &&
+              ((c.kind === 'hopper' && c.cargo === 'plastic') ||
+                (c.kind === 'flat' && ['iron', 'cable'].includes(c.cargo))))),
         'Invalid vehicle ' + c.id + '.',
       )
     }
@@ -119,7 +151,7 @@ export function readLayout(data: string): Layout {
       list(g.work, 32)
       for (const op of g.work) {
         get(m.sites, op.site)
-        check(['load', 'unload'].includes(op.action), 'Expected load or unload at ' + op.site + '.')
+        check(['load', 'unload', 'stop'].includes(op.action), 'Expected load, unload or stop at ' + op.site + '.')
       }
     }
   }
@@ -128,15 +160,22 @@ export function readLayout(data: string): Layout {
 export const output = (m: Layout) => JSON.stringify(m, null, 2) + '\n'
 export const storageKey = 'industry/yard/v1'
 export const saveId = (m: Layout, n: number) => {
+  // Simply inspecting Network should preserve resumable legacy shifts.
+  const legacy = m.stations?.length === 1 && !m.signals?.length && !m.terrain?.length
+  const parts = <T extends { station?: string }>(items: T[]) =>
+    legacy ? items.map(({ station, ...rest }) => rest) : items
   const source = JSON.stringify([
-    m.tracks,
+    parts(m.tracks),
     m.switches,
-    m.roads,
+    parts(m.roads),
     m.sites,
     m.tasks[n],
     ...(m.gates?.length ? [m.gates] : []),
     ...(m.curves?.length ? [m.curves] : []),
-    ...(m.fences?.length ? [m.fences] : []),
+    ...(!legacy && m.stations?.length ? [m.stations] : []),
+    ...(m.signals?.length ? [m.signals] : []),
+    ...(m.terrain?.length ? [m.terrain] : []),
+    ...(m.fences?.length ? [parts(m.fences)] : []),
   ])
   let hash = 2166136261
   for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)

@@ -3,6 +3,7 @@
 // of the crank fire eight cylinders. Give each a different valve and exhaust note.
 export type Voice =
   | 'diesel'
+  | 'electric'
   | 'knock'
   | 'fan'
   | 'starter'
@@ -51,6 +52,14 @@ export function sample(name: Voice) {
     const puff = strength * Math.exp(-phase * 4)
     let v = 0
     switch (name) {
+      case 'electric':
+        v =
+          0.47 * sin(98 * t) +
+          0.18 * sin(196 * t) +
+          0.09 * sin(392 * t + 0.09 * sin(7 * t)) +
+          0.22 * bass +
+          0.09 * rumble
+        break
       case 'diesel':
         // Exhaust pressure pulse, two manifold resonances and block vibration.
         v =

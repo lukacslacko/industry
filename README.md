@@ -8,6 +8,10 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Use **Curve** for an offset between parallel tracks or **90° turn** for a perpendicular siding. Add roads, gates, fences, sheds, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
 
+**Sajó valley** opens [two connected stations](yards/district.json). Choose **Cable reels for Gömöri** for electric freight or **Gömöri – Sajó Works return** for the two-car passenger train. Press **J** to request departure. Green clears the whole line to the next station. At a platform or factory, stop on the centre mark and press **R**. Use **X** at a stop to reverse.
+
+To connect your own stations, place **Main signal** at a free track end. In **Network**, place another station or import its layout from a yard JSON. Use **Line** to join a + and a − end. Select a station to edit its yard. [Network and service guide](design/yards.md#connect-stations)
+
 **Gömöri** opens [Gömöri bend](yards/bend.json). Open the shed doors at SH1, take H1 around the 56 m radius curve, protect R1, open K1 and fill both hatches at M. Leave H1 secured and return D1 to the shed. The layout is inspired by the industrial approaches to Gömöri station.
 
 **Sajó** opens [Sajó industrial sidings](yards/sajo.json). Try **Warehouse delivery** for one move, **Timber and oil exchange** for mixed loads or **Four hoppers, two spaces** for a short elevator siding. Press **O** to check the order. Select a wagon and a destination to send the flagman. You decide where to split, park and reassemble the train.

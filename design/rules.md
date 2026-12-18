@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 16 · Orders 07–14 and open shifts. These rules apply only to the game. The last two sections cover custom yards.
+Edition 17 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -122,7 +122,7 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 
 ## Yard editor
 
-Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
+Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
 Track takes two clicks. Draw a horizontal or vertical straight. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
 
@@ -132,15 +132,33 @@ Shed fits at a free end with 25 m clear. The doors start closed. At a stop, pres
 
 Use Track from an existing end to extend it. Rows are 18 m apart. Choose Switch, direction and side, then click a track. The curve runs 59 m to the adjacent row. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
-Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. In Tasks, place one diesel and any wagons. Touching buffers start coupled. Select a vehicle to set its load, work and destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
+Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. In Tasks, place a diesel or electric engine with wagons, or one passenger set. Touching buffers start coupled. Select a vehicle to set its load, work and destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
+
+## Stations and main signals
+
+Main signal marks a free straight end. In Network, place a station and use Line between a + end and a − end at different stations. Both directions share the same line. A junction needs a station. Only the station editor has switches and signals.
+
+A tall two-light main signal on the right governs departure. Red holds the leading buffers inside the station. An unconnected signal stays red. Set the route, choose the direction and press J from the cab. Green clears the whole section to the next station. Selecting reverse cancels an unused clearance.
+
+The first buffer entering the line puts the signal back to red. Both ends stay red until the last buffer leaves. There are no intermediate signals. Finish the movement through the section before uncoupling or requesting another departure. The service panel shows the occupied line.
+
+## Electric freight and passenger services
+
+The electric locomotive and the two-car passenger train have one driver. X changes ends when stopped and braked. Use G to climb down and board. Use E on foot at brakes and couplings. The diesel retains its two-person crew.
+
+Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron sheets per batch. At each wagon centre mark, stop with power off and at least 50% brake. Press R to unload. Either input can arrive first. When both are in stock, align an empty flatbed and press R for four cable reels. The same flatbed can unload iron and take the reels.
+
+In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
+
+For a passenger service, add platform calls in Tasks. Stop with the centre of the two-car set within 1.25 m of the marked platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
 
 ## Open shifts
 
-Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates. The arrow beside X follows the diesel’s direction of travel on the plan.
+Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates. The arrow beside X follows the train’s direction of travel on the plan.
 
 Sound follows the crew member you control. The cab muffles sounds. Lean out to hear more, or press T to listen from the other crew position. The air hiss tracks pressure changes and each axle sounds as it crosses a turnout frog. Use B for the horn in an open shift.
 
-T switches crew members at any time. Each keeps their own location. At rest, press G to climb down and set full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
+With a diesel, T switches crew members at any time. Each keeps their own location. At rest, press G to climb down and set full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
 
 On foot, face a fitting and press E for the action shown below the view. To find a handwheel, select its vehicle. Select ↔ between two vehicles to mark their joint. Route buttons mark a lever, gate or cabinet. Use Q to face the mark. Walk there and press Q again to line up the view.
 
@@ -176,7 +194,7 @@ Couple by hand. Bring buffers together at up to 3 km/h. Stop and climb down. Fac
 
 Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
 
-Each loading point has marks on both sides. Line up the white stripe on the wagon with the white line between the yellow limits. The warehouse, crane and oil depot accept the wagon centre within 1.25 m. Stop, cut power, apply at least 50% brake and let pressure build. Press R from either role, on foot or aboard. Each transfer takes six seconds.
+Each loading point has marks on both sides. Line up the white stripe on the wagon with the white line between the yellow limits. The warehouse, crane, cable factory and oil depot accept the wagon centre within 1.25 m. Stop, cut power, apply at least 50% brake and let pressure build. Press R from either role, on foot or aboard. Each transfer takes six seconds.
 
 At an elevator, line up the stripe below an empty numbered gauge within 0.55 m of the spout. Stop and press R when prompted. The gauge fills yellow on both sides of the hopper. Move 5.5 m to the other hatch, stop and press R again. Either hatch can go first. Half-filled hoppers keep their load when saved. Both halves must be full for the order to count the load.
 

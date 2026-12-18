@@ -16,6 +16,9 @@ import {
   rand,
   Model,
 } from '../kit'
+import { cableWorks } from './cable'
+import { country, lineEquipment, riverDistance } from './line'
+import { stationOf } from './layout'
 import { worker } from '../worker'
 import { tree, shrubs, Triangles, grass } from '../landscape'
 import { vehicle } from '../street'
@@ -71,6 +74,14 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
     const face = label(m, title, x, y, 0, w, h, -PI / 2, bg)
     face.scale.x *= m.scale.x
   }
+  if (s.kind === 'cable') {
+    m.box(0xbfb49b, 9.5, -0.24, 0, 13, 0.35, 19.9)
+    const update = cableWorks(m, s, g)
+    panel(s.id + ' · Cable factory', 3.76, 5.84, 5.52, 0.83, '#185169')
+    loadingMarks(m, tolerance)
+    m.finish()
+    return update
+  }
   if (deck) {
     const platform = s.kind === 'platform',
       h = platform ? 0.65 : 1.366,
@@ -93,7 +104,9 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
         for (const a of [-1, 1]) m.box(iron, 5, 0.86, z + a, 0.26, 0.59, 0.1)
         worker(m, 4.45, h + 0.067, z + 2.28).rotation.y = PI
       }
-      panel(s.id, 2.866, 5.486, 2.47, 0.77, '#135d7b')
+      const st = stationOf(g.map, s.rail)
+      panel(st ? st.name + ' · ' + s.id : s.id, 2.866, 5.486, st ? 6.6 : 2.47, 0.77, '#135d7b')
+      loadingMarks(m, tolerance)
     } else {
       m.box(0xac5031, 11.85, 3.37, 0, 6.11, 7.02, 19.7)
       m.box(iron, 11.84, 6.98, 0, 6.45, 0.235, 20)
@@ -291,6 +304,7 @@ export function scenery(scene: T.Scene, g: Shift) {
     })
   }
   const clear = (x: number, y: number, margin: number) =>
+    !m.terrain?.some((a) => a.kind === 'river' && riverDistance(a, x, y) < 8 + margin) &&
     !reserved.some((f) => Math.abs(f.x - x) < f.w / 2 + margin && Math.abs(f.y - y) < f.h / 2 + margin)
   const trackBoxes = m.tracks.map(railBox)
   // Follow the arcs when planting the verge. A rectangular exclusion
@@ -311,7 +325,7 @@ export function scenery(scene: T.Scene, g: Shift) {
         const p = plan(t, z, t.y + d * (10 + rand() * 3)),
           x = -p.y
         if (space(p.x, p.y, 3.4)) {
-          if (d === -1 && rand() < 0.65) tree(plants, x, p.x, 7 + rand() * 8, true)
+          if (d === -1 && rand() < 0.65 && !m.stations?.length) tree(plants, x, p.x, 7 + rand() * 8, true)
           if (rand() < 0.65) shrubs(plants, x + d, p.x, 1.1 + rand() * 1.2)
         }
       }
@@ -342,7 +356,7 @@ export function scenery(scene: T.Scene, g: Shift) {
       for (let d = 4; d < arc.length; d += 7 + rand() * 4) {
         const p = arc.at(d, side * (12 + rand() * 4))
         if (!space(p.z, -p.x, 3.8)) continue
-        if (side === 1 && rand() < 0.72) tree(plants, p.x, p.z, 7 + rand() * 7, true)
+        if (side === 1 && rand() < 0.72 && !m.stations?.length) tree(plants, p.x, p.z, 7 + rand() * 7, true)
         if (rand() < 0.74) shrubs(plants, p.x, p.z, 1.3 + rand())
       }
     }
@@ -374,7 +388,9 @@ export function scenery(scene: T.Scene, g: Shift) {
       if (clear(p.z, -p.x, 0.28)) grass(cover, p.x, p.z, 0.19 + 0.34 * rand() ** 2, j % 14 === 0)
     }
   cover.build(scene, true)
+  country(plants, g, space)
   const updates = m.sites.map((s) => factory(scene, s, g))
+  updates.push(lineEquipment(scene, g, space))
   for (const arc of bends) yardBend(scene, arc)
   for (const gate of m.gates ?? []) {
     if (!gate.shed) continue
@@ -431,7 +447,8 @@ export function scenery(scene: T.Scene, g: Shift) {
       )
         continue
       bufferStop(group, -t.y, at, d)
-      pole(group, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
+      if (!m.signals?.some((s) => s.rail === t.id && s.end === d))
+        pole(group, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
     }
     group.finish()
   }

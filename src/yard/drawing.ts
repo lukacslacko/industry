@@ -1,6 +1,8 @@
 import { yardMark } from '../track'
 import {
   project,
+  lineAt,
+  lineBox,
   joins,
   shedBox,
   gatePost,
@@ -17,7 +19,9 @@ import {
   type Point,
   type Task,
   type Facility,
+  type Landscape,
 } from './layout'
+import { port } from './district'
 import type { Shift } from './shift'
 export const esc = (v: unknown) =>
   String(v)
@@ -26,16 +30,25 @@ export const esc = (v: unknown) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
-export const paint = { diesel: '#ce4129', hopper: '#18779c', box: '#a6472e', flat: '#207563', tank: '#cc8922' }
+export const paint = {
+  electric: '#2a5490',
+  passenger: '#375e76',
+  diesel: '#ce4129',
+  hopper: '#18779c',
+  box: '#a6472e',
+  flat: '#207563',
+  tank: '#cc8922',
+}
 export const siteColor = {
   grain: '#d58b24',
+  cable: '#924933',
   warehouse: '#ac5238',
   timber: '#33785f',
   oil: '#28728a',
   platform: '#5c6d6a',
 }
 export function bounds(m: Layout) {
-  const lines = [...m.roads, ...(m.fences ?? [])]
+  const lines = [...m.roads, ...(m.fences ?? []), ...(m.terrain ?? [])]
   const ends = m.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
   const xs = ends.map((t) => t.x).concat(lines.flatMap((r) => [r.x, r.x2]))
   const ys = ends.map((t) => t.y).concat(lines.flatMap((r) => [r.y, r.y2]))
@@ -87,28 +100,32 @@ export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
   const p = project(m, u),
     w = size(u)
   const cargo =
-    u.kind === 'diesel'
-      ? '<rect x=".8" y="-1.78" width="3" height="3.56" rx=".3" fill="#fff6d8"/><path d="M-4 -1.5v3m1-3v3" stroke="#fef8e5" stroke-width=".5"/>'
-      : u.kind === 'hopper'
-        ? [0, 1]
-            .map((i) => {
-              const x = i ? -4.8 : 0.7
-              const fill = shift ? shift.fillLevel(u, i) : +u.loaded
-              return (
-                '<rect x="' +
-                x +
-                '" y="-1" width="4.1" height="2" rx=".3" fill="#163746" stroke="white" stroke-width=".22"/>' +
-                '<rect x="' +
-                x +
-                '" y="-1" width="' +
-                4.1 * fill +
-                '" height="2" rx=".3" fill="#ffce65"/>'
-              )
-            })
-            .join('')
-        : u.loaded
-          ? '<path d="M-4 -1h8v2h-8z" fill="#ffce65"/>'
-          : '<path d="M-4 0h8" stroke="white" stroke-width=".4" stroke-dasharray="1 .5"/>'
+    u.kind === 'electric'
+      ? '<path d="M-5 -1L-2 0 -5 1M5 -1L2 0 5 1" stroke="#ffe0a0" stroke-width=".7" fill="none"/>'
+      : u.kind === 'passenger'
+        ? '<path d="M-15 0h30" stroke-width="2" stroke="#fff4d5" stroke-dasharray="2 .6"/><path d="M0 -2v4" stroke="#102b37"/>'
+        : u.kind === 'diesel'
+          ? '<rect x=".8" y="-1.78" width="3" height="3.56" rx=".3" fill="#fff6d8"/><path d="M-4 -1.5v3m1-3v3" stroke="#fef8e5" stroke-width=".5"/>'
+          : u.kind === 'hopper'
+            ? [0, 1]
+                .map((i) => {
+                  const x = i ? -4.8 : 0.7
+                  const fill = shift ? shift.fillLevel(u, i) : +u.loaded
+                  return (
+                    '<rect x="' +
+                    x +
+                    '" y="-1" width="4.1" height="2" rx=".3" fill="#163746" stroke="white" stroke-width=".22"/>' +
+                    '<rect x="' +
+                    x +
+                    '" y="-1" width="' +
+                    4.1 * fill +
+                    '" height="2" rx=".3" fill="#ffce65"/>'
+                  )
+                })
+                .join('')
+            : u.loaded
+              ? '<path d="M-4 -1h8v2h-8z" fill="#ffce65"/>'
+              : '<path d="M-4 0h8" stroke="white" stroke-width=".4" stroke-dasharray="1 .5"/>'
   return (
     '<g data-unit="' +
     u.id +
@@ -165,6 +182,8 @@ export function curve(x: number, y: number, dx: number, dy: number) {
 }
 function sign(kind: Facility) {
   switch (kind) {
+    case 'cable':
+      return '<path d="M-8 -3h16v6h-16Z" stroke="#eca362" stroke-width="2"/>'
     case 'grain':
       return '<g fill="#fbf0c7" stroke="#77462d" stroke-width=".3"><circle cx="-5" cy="0" r="2.3"/><circle cx="0" cy="0" r="2.3"/><circle cx="5" cy="0" r="2.3"/></g>'
     case 'oil':
@@ -177,7 +196,39 @@ function sign(kind: Facility) {
       return '<path stroke="#fbbb66" stroke-width="1.5" d="M-8 0h16m-16 2.5h16M-8 -2.5h16"/>'
   }
 }
-export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift) {
+function terrainPlan(a: Landscape) {
+  const b = lineBox(a)
+  if (a.kind === 'river') {
+    const d = pathLine(a, { x: a.x2, y: a.y2 })
+    return (
+      '<path d="' +
+      d +
+      '" stroke="#76b7ce" stroke-width="14" stroke-linecap="round"/>' +
+      '<path d="' +
+      d +
+      '" stroke="#bce3e5" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="7 4 2 17"/>'
+    )
+  }
+  if (a.kind === 'hill')
+    return [1, 0.7, 0.4]
+      .map(
+        (f) =>
+          `<ellipse cx="${b.x}" cy="${b.y}" rx="${(f * b.w) / 2}" ry="${(f * b.h) / 2}" fill="#b5bd77" stroke="#8f9b57" stroke-width=".8"/>`,
+      )
+      .join('')
+  const cols = Math.min(9, Math.floor(b.w / 14)),
+    rows = Math.min(6, Math.floor(b.h / 14))
+  let trees = ''
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const x = b.x - b.w / 2 + (b.w * (j + (i % 2 ? 0.62 : 0.38))) / cols
+      const y = b.y - b.h / 2 + (b.h * (i + 0.5)) / rows
+      trees += 'M' + x + ' ' + y + 'm0 -5l-4 7h3v2h2v-2h3Z'
+    }
+  }
+  return `<rect x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" rx="7" fill="#a5c99a"/><path fill="#63966b" d="${trees}"/>`
+}
+export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift, network = false) {
   let rails = '',
     top = '',
     yards = '',
@@ -185,6 +236,7 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     stock = ''
   const group = (id: string, inner: string) =>
     '<g data-piece="' + id + '" ' + (chosen === id ? 'class="picked"' : '') + '>' + inner + '</g>'
+  const land = (m.terrain ?? []).map((a) => group(a.id, terrainPlan(a))).join('')
   for (const r of m.roads) {
     const d = 'M' + r.x + ' ' + r.y + 'L' + r.x2 + ' ' + r.y2
     roads += group(
@@ -199,7 +251,7 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
   for (const r of m.tracks) {
     rails += group(r.id, way(pathLine(plan(r, r.start), plan(r, r.end))))
     const label = plan(r, r.start - 6)
-    top += group(r.id, tag(r.id, label.x, label.y))
+    if (!network) top += group(r.id, tag(r.id, label.x, label.y))
     for (const x of [r.start, r.end]) {
       if (!joins(m).some((p) => ends(m, p).some((n) => n.rail === r && x === n.x && n.stub)))
         rails += group(
@@ -218,10 +270,22 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
       return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
     }).join('')
     const set = !a.stub || !b.stub ? g?.s.points.includes(p.id) : false
-    rails += group(p.id, way(path, set))
+    rails += group(
+      p.id,
+      (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') + way(path, set),
+    )
     if (!('at' in p) && !g) {
       const q = project(m, { rail: p.id, x: a.length / 2 })
-      top += group(p.id, tag(p.id, q.x, q.y - 5, '#426d66', 5))
+      top += group(
+        p.id,
+        tag(
+          p.line ? p.id + ' · ' + Math.round(a.length) + ' m' : p.id,
+          q.x,
+          q.y - (p.line ? 10 : 5),
+          '#426d66',
+          p.line ? 10 : 5,
+        ),
+      )
     }
     for (const n of [a, b])
       if (!n.stub) {
@@ -320,7 +384,39 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         fill +
         '"><path d="M0 -1.4L4.8 0 0 1.4Z"/><circle r="1.8"/></g>'
     }
-  return roads + yards + rails + top + stock + target
+  let badges = ''
+  for (const st of m.stations ?? []) {
+    const ts = m.tracks.filter((r) => r.station === st.id)
+    const ys = ts.flatMap((t) => [plan(t, t.start).y, plan(t, t.end).y])
+    badges += group(
+      st.id,
+      tag(
+        st.name,
+        st.x,
+        Math.min(st.y, ...ys) - (network ? 32 : 22),
+        st.id === chosen ? '#905024' : '#173e40',
+        network ? 12 : 7,
+      ),
+    )
+  }
+  for (const s of m.signals ?? []) {
+    const p = port(m, s),
+      linked = lineAt(m, s)
+    const color = g
+      ? g.clearSignal(s)
+        ? '#107554'
+        : '#af341f'
+      : s.id === chosen
+        ? '#cc682b'
+        : linked
+          ? '#135e54'
+          : '#8c4923'
+    badges += group(
+      s.id,
+      `<g transform="translate(${p.x} ${p.y})"><circle r="${network ? 5.2 : 2.3}" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + (network ? (s.end === 1 ? ' +' : ' −') : ''), 0, network ? 12 : 7, color, network ? 10 : 5.7)}</g>`,
+    )
+  }
+  return land + roads + yards + rails + top + (network ? '' : stock) + target + badges
 }
 export function shedPlan(x: number, y: number, dir: number) {
   return `<g transform="translate(${x} ${y}) scale(${dir} 1)"><rect x="-11" y="-3.8" width="22" height="7.6" fill="#efd4ab"/><path d="M10.7 -3.4h-21v6.8h21" stroke="#994735" stroke-width="1.3" fill="none"/><path d="M-9 -3.4h18M-9 3.4h18" stroke="#f8eaca" stroke-width=".76" stroke-dasharray="2 2"/></g>`

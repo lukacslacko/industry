@@ -171,6 +171,30 @@
   flex: none;
   border-bottom: 1px solid var(--line);
 }
+#cameraButtons button[hidden],
+#toolbar button[hidden] {
+  display: none;
+}
+.serviceRow {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.departure {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+#team .reading {
+  color: #144e49;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#team .reading span {
+  font-variant-numeric: tabular-nums;
+}
+#toolbar {
+  flex-wrap: wrap;
+}
 #toolbar button {
   white-space: nowrap;
   display: flex;

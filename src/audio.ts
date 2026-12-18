@@ -4,7 +4,15 @@ import { sample, sampleRate, type Voice } from './samples'
 
 type Place = { x: number; y: number; z: number }
 export type Ear = Place & { yaw: number; cab: number }
-type Drive = { running: boolean; starter: number; v: number; power: number; pressure: number; air?: number }
+type Drive = {
+  electricDrive?: boolean
+  running: boolean
+  starter: number
+  v: number
+  power: number
+  pressure: number
+  air?: number
+}
 type Layer = { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode }
 type Wheel = { axle: Object3D; last?: Place }
 export type WorkSound = { kind: 'grain' | 'oil' | 'warehouse' | 'timber'; at: Place; speed?: number }
@@ -190,9 +198,20 @@ export class Sound {
     this.continuous.clear()
     const air = new Vector3(0, 1.14, 2.4).applyMatrix4(this.loco.matrixWorld)
     const { rate, diesel, knock, fan, starter } = engineNote(s)
-    this.loop('diesel', motor, diesel, rate, 0.11, 0.34)
-    this.loop('knock', motor, knock, rate, 0.1, 0.34)
-    this.loop('starter', motor, starter, rate * 2.7, 0.05)
+    if (s.electricDrive)
+      this.loop(
+        'electric',
+        motor,
+        0.085 + 0.055 * s.power + 0.04 * Math.min(1, Math.abs(s.v)),
+        0.84 + 0.16 * Math.abs(s.v),
+        0.08,
+        0.14,
+      )
+    else {
+      this.loop('diesel', motor, diesel, rate, 0.11, 0.34)
+      this.loop('knock', motor, knock, rate, 0.1, 0.34)
+      this.loop('starter', motor, starter, rate * 2.7, 0.05)
+    }
     this.loop('fan', motor, fan, 0.6 + 0.42 * rate, 0.2, 0.6)
     // Brake hiss follows actual cylinder movement, including a partial application.
     const delta = s.pressure - (this.lastPressure ?? s.pressure)

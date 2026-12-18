@@ -6,7 +6,18 @@ import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
-import { local, get, sites, vehicles, accepts, directionArrow, type Layout } from './layout'
+import {
+  local,
+  get,
+  sites,
+  vehicles,
+  serves,
+  powered,
+  cargoLabel,
+  stationOf,
+  directionArrow,
+  type Layout,
+} from './layout'
 import { buildYard } from './view'
 
 const cameras = ['External', 'Driver', 'Flagman', 'Wagon']
@@ -43,7 +54,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     '</strong></div><span class="stretch"></span>' +
     btn('order', 'Order · O') +
     btn('map', 'Plan · M') +
-    btn('crew', 'Crew · Tab') +
+    btn('crew', g.solo ? 'Service · Tab' : 'Crew · Tab') +
     btn('immersive', 'Full screen · I', '', 'Full screen with keys, hide keys, restore panels (I)') +
     btn('mute', 'Sound') +
     btn('help', '?', 'mini', 'Controls (H)') +
@@ -71,7 +82,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     '</div></div><div id="actions"></div><div id="plan"><svg id="live" aria-label="Live yard plan" viewBox="' +
     railFrame(map) +
     '"></svg><span id="planNote"></span></div></section>' +
-    '<aside id="crewPanel"><div id="flag"></div><div id="team"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
+    '<aside id="crewPanel"><div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
   document.body.append(root)
   const canvas = by<HTMLCanvasElement>('custom')
   let yard: ReturnType<typeof buildYard>
@@ -91,6 +102,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     frame = 0,
     until = 0
   const control = (name: string) => root.querySelector<HTMLButtonElement>('[data-act="' + name + '"]')!
+  if (g.solo) {
+    control('zoom').hidden = true
+    control('cam:2').hidden = true
+    control('cam:3').hidden = g.engine.kind === 'passenger'
+  }
   const show = (msg: string) => {
     if (!msg) return
     const status = by('status')
@@ -100,7 +116,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   }
   const loadName = (id: string) => {
     const half = s.half[id]
-    return half !== undefined ? 'Hatch ' + (half + 1) + ' full · ½' : g.unit(id).loaded ? 'Loaded' : 'Empty'
+    return half !== undefined ? 'Hatch ' + (half + 1) + ' full · ½' : cargoLabel(g.unit(id))
   }
   function save() {
     try {
@@ -159,8 +175,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         ? ['W S Power', '[ ] Brake', 'X Reverse', 'A D Lean', 'Z Desk', 'G Dismount']
         : ['G Dismount']
     if (!ground.driver) hints.push('1–3 Toward', '4–6 Away', 'U Window')
-    else hints.push('V Flagman')
-    hints.push('Space Stop', 'R Transfer', ground.driver ? 'T Flagman' : 'T Driver', 'I Hide')
+    else if (!g.solo) hints.push('V Flagman')
+    if (map.signals?.length) hints.push('J Departure')
+    hints.push('Space Stop', g.engine.kind === 'passenger' ? 'R Doors' : 'R Transfer')
+    if (!g.solo) hints.push(ground.driver ? 'T Flagman' : 'T Driver')
+    hints.push('I Hide')
     fill(
       'bindings',
       hints
@@ -238,7 +257,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           goal.work
             .map((op, i) =>
               line(
-                (op.action === 'load' ? 'Load' : 'Unload') +
+                (op.action === 'stop' ? 'Call' : op.action === 'load' ? 'Load' : 'Unload') +
                   ' at ' +
                   op.site +
                   (i === p.count && s.half[goal.car] !== undefined ? ' · ' + loadName(goal.car) : ''),
@@ -251,7 +270,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
             : '') +
           (goal.loaded !== undefined ? line(goal.loaded ? 'Loaded' : 'Empty', p.load) : '') +
           (goal.group ? line('Coupled group ' + goal.group, p.grouped) : '') +
-          (g.unit(goal.car).kind !== 'diesel' ? line('Detached and secured', p.detached) : '')
+          (!powered(g.unit(goal.car)) ? line('Detached and secured', p.detached) : '')
         )
       })
       .join('')
@@ -303,12 +322,11 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     }
   }
   function crewForm(car = s.command.car, target = s.command.target + ':' + s.command.id) {
+    if (g.solo) return
     const list = g.train.map((id) => [id, id])
     const u = g.unit(car)
     const targets = [
-      ...map.sites
-        .filter((a) => accepts[a.kind] === u.kind)
-        .map((a) => ['site:' + a.id, a.id + ' · ' + sites[a.kind]]),
+      ...map.sites.filter((a) => serves(a, u.kind)).map((a) => ['site:' + a.id, a.id + ' · ' + sites[a.kind]]),
       ['couple:', 'Buffer contact'],
       ...map.tracks.map((r) => ['track:' + r.id, 'Spot on ' + r.id]),
       ...map.switches.filter((p) => !g.net.links.includes(p.id)).map((p) => ['clear:' + p.id, 'Clear ' + p.id]),
@@ -355,7 +373,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       w = ground.walker
     root.classList.toggle('onFoot', !!w)
     root.classList.toggle('aiming', !!options.multiple && !yard.watching && (yard.mode === 1 || yard.mode === 2))
-    const toggle = btn('swap', 'T · ' + (ground.driver ? 'Flagman' : 'Driver'), 'swap')
+    const toggle = g.solo ? '' : btn('swap', 'T · ' + (ground.driver ? 'Flagman' : 'Driver'), 'swap')
     const who = '<strong>' + ground.role + '</strong>'
     if (w) {
       const fitting = target && (target.kind === 'joint' || target.kind === 'brake') ? ' ' + target.kind : ''
@@ -414,11 +432,13 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     }
   }
   const serviceLabel = (op: Service) =>
-    (op.action === 'load' ? 'Load ' : 'Unload ') +
-    op.car +
-    (op.hatch === undefined ? '' : ' · Hatch ' + (op.hatch + 1)) +
-    ' at ' +
-    op.site
+    op.action === 'stop'
+      ? 'Doors · ' + op.site
+      : (op.action === 'load' ? 'Load ' : 'Unload ') +
+        op.car +
+        (op.hatch === undefined ? '' : ' · Hatch ' + (op.hatch + 1)) +
+        ' at ' +
+        op.site
   function loadingPrompt() {
     const nearby = g.transfers()
     const a = s.service
@@ -449,7 +469,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         ' · ' +
         (can
           ? where + ' at ' + op.site + ' · ' + offset + (delta * s.dir < 0 ? ' · Reverse' : '')
-          : 'Both hatches full') +
+          : esc(nearby[0].reason)) +
         '</span>'
     }
     fill('operation', message)
@@ -462,6 +482,60 @@ export function play(map: Layout, index: number, saved: string, back: () => void
             .join(''),
     )
   }
+  function routePanel(limit: ReturnType<Shift['limit']>) {
+    const location = stationOf(map, g.engine.rail)
+    const tasks = t.goals
+      .map((goal) => {
+        const c = g.unit(goal.car),
+          p = g.progress(goal),
+          op = goal.work[p.count]
+        const target = op ? get(map.sites, op.site) : goal.rail ? { rail: goal.rail, x: goal.x } : undefined
+        const d =
+          target?.x !== undefined ? g.net.pathDistance(c, { rail: target.rail, x: target.x }, s.points) : Infinity
+        const gap = Number.isFinite(d) ? directionArrow(map, c, d) + ' ' + format(Math.abs(d)) : ''
+        const station = target ? stationOf(map, target.rail)?.name : ''
+        const label = op
+          ? op.action === 'stop'
+            ? 'Call at ' + op.site
+            : op.action === 'load'
+              ? 'Load at ' + op.site
+              : 'Unload at ' + op.site
+          : !p.place
+            ? 'Park on ' + goal.rail
+            : !p.detached
+              ? s.block
+                ? 'Clear ' + s.block
+                : 'Secure and uncouple'
+              : !p.grouped
+                ? 'Form group ' + goal.group
+                : p.done
+                  ? 'Complete'
+                  : 'Check final load'
+        return (
+          '<div class="serviceRow"><div class="reading"><b>' +
+          c.id +
+          (powered(c) ? '' : ' · ' + loadName(c.id)) +
+          '</b><span>' +
+          (!p.done ? gap : '✓') +
+          '</span></div>' +
+          esc(label) +
+          (station && !p.done ? ' · ' + esc(station) : '') +
+          '</div>'
+        )
+      })
+      .join('')
+    fill('team', tasks)
+    return (
+      '<div class="reading"><b>' +
+      esc(vehicles[g.engine.kind]) +
+      '</b><span>' +
+      esc(location?.name ?? g.engine.rail) +
+      '</span></div><strong>' +
+      esc(limit.stop || 'Open circuit') +
+      (Number.isFinite(limit.distance) ? ' · ' + format(limit.distance) : '') +
+      '</strong>'
+    )
+  }
   function hud(options = ground.choices()) {
     const h = g.guidance(),
       service = s.service,
@@ -470,7 +544,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     root.classList.toggle('signalling', !ground.driver)
     const sideButton = root.querySelector<HTMLButtonElement>('.crewSide')!
     const sideLabel = ground.driver ? 'Other side' : 'Other window'
-    if (sideButton.textContent !== sideLabel) sideButton.textContent = sideButton.title = sideLabel
+    if (sideButton && sideButton.textContent !== sideLabel) sideButton.textContent = sideButton.title = sideLabel
     if (!ground.driver) {
       const blocked = driverSight(g)
       const status = by('visibility')
@@ -502,15 +576,17 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       : h.reason || (limit.stop ? 'Limit · ' + limit.stop + ' · ' + format(limit.distance) : 'Open circuit')
     fill(
       'flag',
-      '<div class="reading"><b>⚑ ' +
-        name +
-        '</b><span>' +
-        esc(gap) +
-        '</span></div><strong>' +
-        esc(label) +
-        '</strong><div>' +
-        esc(reason) +
-        '</div>',
+      g.solo
+        ? routePanel(limit)
+        : '<div class="reading"><b>⚑ ' +
+            name +
+            '</b><span>' +
+            esc(gap) +
+            '</span></div><strong>' +
+            esc(label) +
+            '</strong><div>' +
+            esc(reason) +
+            '</div>',
     )
     fill(
       'readout',
@@ -529,43 +605,88 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     for (const b of root.querySelectorAll('[data-act="reverse"]'))
       b.textContent = 'X · ' + (s.dir === 1 ? 'REV ' : 'FWD ') + directionArrow(map, g.engine, s.dir)
     control('stop').textContent = 'Brake ' + Math.round(s.brake * 100) + '%'
+    const next = map.signals?.length ? g.nextSignal() : undefined
+    const block = s.block
+      ? 'Line ' + s.block + ' · ' + format(g.distanceToClear()) + ' to clear'
+      : next
+        ? next.signal.id +
+          ' · ' +
+          (g.clearSignal(next.signal) ? 'Clear' : 'Stop') +
+          (next.destination ? ' · ' + next.destination : ' · No connection')
+        : ''
+    const departure = block
+      ? '<h3>Departure</h3><div class="departure">' +
+        esc(block) +
+        '</div>' +
+        (!s.block && next?.line && !g.clearSignal(next.signal) && !ground.walker
+          ? btn('request', 'J · Request departure', 'gold')
+          : '')
+      : ''
+    const bins =
+      g.engine.kind === 'passenger'
+        ? ''
+        : map.sites
+            .filter((a) => a.kind === 'cable')
+            .map((a) => {
+              const b = g.inputs(a.id)
+              return (
+                '<h3>' +
+                a.id +
+                ' · Cable factory</h3><div>Plastic ' +
+                b.plastic +
+                ' · Iron ' +
+                b.iron +
+                ' · Ready ' +
+                Math.min(b.plastic, b.iron) +
+                '</div>'
+              )
+            })
+            .join('')
+    fill('dispatch', departure)
     fill(
       'controls',
-      '<h3>Route' +
-        (ground.walker ? ' · Mark a control' : '') +
-        '</h3><div class="routes">' +
-        map.switches
-          .filter((p) => !g.net.links.includes(p.id))
-          .map((p) => {
-            const active = s.points.includes(p.id),
-              block = g.net.occupied(p, s.stock)
-            return btn(
-              'point:' + p.id,
-              '<b>' + p.id + '</b> ' + (active ? '↗ ' + p.to : '┃ ' + p.from) + (block ? ' · ' + block.id : ''),
-              active ? 'lined' : '',
-              block ? 'Locked by ' + block.id : 'Switch ' + p.from + ' / ' + p.to,
-            )
-          })
-          .join('') +
-        (map.gates ?? [])
-          .map((a) =>
-            btn(
-              'gate:' + a.id,
-              a.id + (s.openGates.includes(a.id) ? ' · Close ' : ' · Open ') + (a.shed ? 'shed' : 'gate'),
-              s.openGates.includes(a.id) ? 'lined' : '',
-            ),
-          )
-          .join('') +
-        [...new Set(g.net.crossings.map((r) => r.id))]
-          .map((id) =>
-            btn(
-              'road:' + id,
-              id + (s.closed.includes(id) ? ' · Open road' : ' · Hold road'),
-              s.closed.includes(id) ? 'lined' : '',
-            ),
-          )
-          .join('') +
-        '</div>',
+      bins +
+        (map.switches.length || map.gates?.length || g.net.crossings.length
+          ? '<h3>Route' +
+            (ground.walker ? ' · Mark a control' : '') +
+            '</h3><div class="routes">' +
+            map.switches
+              .filter((p) => !g.net.links.includes(p.id))
+              .map((p) => {
+                const active = s.points.includes(p.id),
+                  block = g.net.occupied(p, s.stock)
+                return btn(
+                  'point:' + p.id,
+                  '<b>' +
+                    p.id +
+                    '</b> ' +
+                    (active ? '↗ ' + p.to : '┃ ' + p.from) +
+                    (block ? ' · ' + block.id : ''),
+                  active ? 'lined' : '',
+                  block ? 'Locked by ' + block.id : 'Switch ' + p.from + ' / ' + p.to,
+                )
+              })
+              .join('') +
+            (map.gates ?? [])
+              .map((a) =>
+                btn(
+                  'gate:' + a.id,
+                  a.id + (s.openGates.includes(a.id) ? ' · Close ' : ' · Open ') + (a.shed ? 'shed' : 'gate'),
+                  s.openGates.includes(a.id) ? 'lined' : '',
+                ),
+              )
+              .join('') +
+            [...new Set(g.net.crossings.map((r) => r.id))]
+              .map((id) =>
+                btn(
+                  'road:' + id,
+                  id + (s.closed.includes(id) ? ' · Open road' : ' · Hold road'),
+                  s.closed.includes(id) ? 'lined' : '',
+                ),
+              )
+              .join('') +
+            '</div>'
+          : ''),
     )
     const line = (cut: string[]) =>
       '<div class="cut">' +
@@ -641,8 +762,12 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   function action(input: string) {
     sound.start()
     const [a, id] = input.split(':')
+    if (g.solo && ['signal', 'swap', 'side', 'send', 'zoom'].includes(a)) return
     let msg = ''
     switch (a) {
+      case 'request':
+        msg = g.request()
+        break
       case 'exit':
         leave()
         return
@@ -661,7 +786,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         return
       case 'help':
       case 'rules':
-        shiftHelp(a === 'rules', !!ground.walker)
+        shiftHelp(a === 'rules', !!ground.walker, g.solo)
         return
       case 'zoom':
         yard.watchFlag()
@@ -701,7 +826,21 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         }
         break
       case 'view':
-        camera(ground.walker ? (yard.mode === 0 ? (ground.driver ? 1 : 2) : 0) : (yard.mode + 1) % 4)
+        camera(
+          ground.walker
+            ? yard.mode === 0
+              ? ground.driver
+                ? 1
+                : 2
+              : 0
+            : g.solo
+              ? yard.mode === 0
+                ? 1
+                : yard.mode === 1 && g.engine.kind !== 'passenger'
+                  ? 3
+                  : 0
+              : (yard.mode + 1) % 4,
+        )
         break
       case 'turn':
         yard.flip()
@@ -728,11 +867,15 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         msg = ground.walker ? ground.aim('gate', id) : g.gate(id)
         break
       case 'watch':
+        if (g.engine.kind === 'passenger' && id === g.engine.id && ground.walker) {
+          msg = ground.aim('cab', id)
+          break
+        }
         if (ground.walker) {
           msg = ground.aim('brake', id)
           break
         }
-        if (g.train.includes(id)) {
+        if (!g.solo && g.train.includes(id)) {
           crewForm(id)
           root.classList.remove('noCrew')
           by('crewPanel').scrollTop = 0
@@ -847,7 +990,9 @@ export function play(map: Layout, index: number, saved: string, back: () => void
   }
   planSvg.onpointermove = (e) => {
     const p = spot(e)
-    by('planNote').textContent = p ? value('car') + ' → ' + p.rail + ' · ' + format(p.x) : ''
+    by('planNote').textContent = p
+      ? (g.solo ? g.engine.id : value('car')) + ' → ' + p.rail + ' · ' + format(p.x)
+      : ''
   }
   planSvg.onpointerleave = () => {
     by('planNote').textContent = ''
@@ -866,12 +1011,16 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       if (map.switches.some((p) => p.id === piece)) action('point:' + piece)
       else if (map.gates?.some((q) => q.id === piece)) action('gate:' + piece)
       else if (g.net.crossings.some((r) => r.id === piece)) action('road:' + piece)
+      else if (map.signals?.some((s) => s.id === piece)) {
+        if (g.nextSignal()?.signal.id === piece) action('request')
+        else show('Select the departure in your direction.')
+      } else if (g.solo) return
       else if (map.tracks.some((t) => t.id === piece)) {
         const p = spot(e)
         if (p) show(send({ car: value('car'), target: 'track', id: p.rail, x: p.x }))
       } else if (map.sites.some((a) => a.id === piece)) {
         const site = get(map.sites, piece)
-        const car = [value('car'), ...g.train].find((id) => g.unit(id).kind === accepts[site.kind])
+        const car = [value('car'), ...g.train].find((id) => serves(site, g.unit(id).kind))
         if (car) {
           crewForm(car, 'site:' + site.id)
           action('send')
