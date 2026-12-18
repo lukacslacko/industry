@@ -1,3 +1,4 @@
+import { ladders, ladderProblem } from './ladder'
 import { sites, vehicles, powered, get, allParts, type Layout } from './layout'
 
 // Validate the whole document before replacing an open yard. Geometry and
@@ -88,6 +89,8 @@ export function readLayout(data: string): Layout {
       )
     }
   }
+  for (const r of [...m.tracks, ...m.switches, ...(m.curves ?? [])])
+    check(r.wired === undefined || typeof r.wired === 'boolean', 'Invalid electrification on ' + r.id + '.')
   list(m.tasks, 32)
   check(m.tasks.length, 'Include at least one task.')
   unique(allParts(m).map((t) => t.id))
@@ -95,7 +98,8 @@ export function readLayout(data: string): Layout {
   for (const r of m.tracks) {
     check(
       [r.start, r.end, r.y].every(number) &&
-        r.end > r.start &&
+        (r.end > r.start ||
+          (r.end === r.start && !!m.curves?.some((c) => !c.line && (r.id === c.from || r.id === c.to)))) &&
         (r.heading === undefined || [0, 1, 2, 3].includes(r.heading)),
       'Invalid track ' + r.id + '. Use metres between −1000 and 1000.',
     )
@@ -106,10 +110,15 @@ export function readLayout(data: string): Layout {
     get(m.tracks, p.from)
     get(m.tracks, p.to)
     check(
-      !('line' in p) && p.from !== p.to && number(p.at) && [1, -1].includes(p.dir),
+      (p.ladder === undefined || id(p.ladder)) &&
+        !('line' in p) &&
+        p.from !== p.to &&
+        number(p.at) &&
+        [1, -1].includes(p.dir),
       'Invalid switch ' + p.id + '.',
     )
   }
+  for (const rows of ladders(m)) check(!ladderProblem(m, rows), 'Invalid ladder ' + rows[0].ladder + '.')
   for (const r of m.roads) check([r.x, r.y, r.x2, r.y2].every(number), 'Invalid road ' + r.id + '.')
   for (const s of m.sites) {
     get(m.tracks, s.rail)
@@ -184,11 +193,24 @@ export const saveId = (m: Layout, n: number) => {
 
 // Only migrate the unedited sample. The old 20 m beyond G would put
 // the leading buffers past the end when spotting the second hopper.
-export function restoreDraft(data: string, sample: Layout, storage: Pick<Storage, 'getItem' | 'setItem'>) {
+export function restoreDraft(
+  data: string,
+  sample: Layout,
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  valley?: Layout,
+) {
   const draft = readLayout(data)
   const previous = structuredClone(sample)
   get(previous.tracks, 'M').end = 254
-  if (output(previous) !== output(draft)) return draft
+  if (output(previous) !== output(draft)) {
+    if (!valley) return draft
+    // Edition 17 wired every route in the valley. Only migrate the
+    // unchanged example. An edited layout remains the player's decision.
+    const old = structuredClone(valley)
+    for (const t of old.tracks) delete t.wired
+    if (output(old) !== output(draft)) return draft
+    sample = valley
+  }
   try {
     for (const i of draft.tasks.keys()) {
       const save = storage.getItem(saveId(draft, i))

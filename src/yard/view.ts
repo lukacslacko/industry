@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tailboard } from '../tailboard'
 import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
@@ -13,7 +14,7 @@ import { worker } from '../worker'
 import { stepAlong, stepX, dieselBrakeZ } from '../steps'
 import { clamp } from '../track'
 import { child, v, PI, iron, ivory, black } from '../kit'
-import { world, size, get, type Unit } from './layout'
+import { world, size, get, powered, type Unit } from './layout'
 import { scenery } from './scenery'
 import { makeWaypoint } from '../waypoint'
 import { bodyPose, assignment, driverWindow, type Ground } from './ground'
@@ -63,6 +64,13 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     drawDriver = signaller(scene, false)
   const waypoint = makeWaypoint(scene, camera)
   const vehicles = new Map<string, T.Group>()
+  function markers(u: Unit, parents: T.Group[], half: number) {
+    const boards = [-1, 1].map((d, i) => tailboard(parents[i] ?? parents[0], half, d))
+    return () => {
+      for (const [i, b] of boards.entries())
+        b.visible = s.boards.some((a) => a.car === u.id && a.end === (i ? 1 : -1))
+    }
+  }
   const trackers = s.stock.map((u) => {
     const box = u.kind === 'box' ? boxcar(u.id) : null,
       hopper = u.kind === 'hopper' ? grainHopper(u.id) : null,
@@ -70,7 +78,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     if (localTrain && u === g.engine) {
       const { unit, cars, doors, steps, bogies } = localTrain
       vehicles.set(u.id, unit)
+      const board = markers(u, cars, 8.8)
       return () => {
+        board()
         const centre = bodyPose(g, u)
         unit.position.set(centre.x, 0, centre.z)
         unit.rotation.y = centre.yaw
@@ -99,13 +109,31 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       }
     }
     const cargo = flat ? flatCargo(flat.m, g, u) : undefined
-    const obj = box ?? hopper ?? flat ?? (u === g.engine ? (diesel ?? electric!) : tanker(u.id))
+    const spare =
+      u === g.engine
+        ? undefined
+        : u.kind === 'electric'
+          ? electricLoco()
+          : u.kind === 'diesel'
+            ? engine(u.id)
+            : undefined
+    const wheels: Handwheel[] = []
+    if (spare) {
+      if (u.kind === 'electric') {
+        for (const side of [-1, 1]) fitHandbrake(spare.m, side, wheels, dieselBrakeZ)
+        spare.m.finish()
+      }
+      if ('back' in spare && u.kind === 'electric') spare.lights(false, false, false)
+      else spare.lights(false)
+    }
+    const obj = box ?? hopper ?? flat ?? spare ?? (u === g.engine ? (diesel ?? electric!) : tanker(u.id))
     const m = obj.m
     vehicles.set(u.id, m)
     scene.add(m)
     // Lift only one screw per joint, from the negative-Z end towards the
     // preceding vehicle. The diesel's usual link is on its opposite end.
-    const link = u === g.engine ? m.getObjectByName('Hood coupling')! : obj.link
+    const board = markers(u, [m], size(u) / 2)
+    const link = powered(u) ? m.getObjectByName('Hood coupling')! : obj.link
     let first = true
     return (dt: number) => {
       const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
@@ -124,6 +152,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         const x = part.rotation.x
         part.rotation.x = first ? goal : x + clamp(goal - x, -dt * rate, dt * rate)
       }
+      board()
+      for (const set of wheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
       turn(link, cut.indexOf(u.id) > 0 ? PI / 2 : 0, 5)
       if ('handwheels' in obj) for (const set of obj.handwheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
       first = false
@@ -319,7 +349,11 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         .add(v(lead.x, 0, lead.z))
       cab.visible = style === 1 && !w
       loco.m.visible = !cab.visible
-      electric?.lights(s.dir === 1)
+      electric?.lights(
+        s.dir === 1,
+        (s.dir === 1 ? g.train.at(-1) : g.train[0]) === g.engine.id,
+        g.tail.car === g.engine.id,
+      )
     }
     for (const [i, pane] of (diesel?.panes ?? []).entries())
       pane.position.y = 3.201 - clamp((i ? 1 : -1) * driverLean * 1.8, 0, 1) * 1.15

@@ -1,6 +1,6 @@
 # Yard editor and open shifts
 
-[Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Sajó](../yards/sajo.json) · [Gömöri bend](../yards/bend.json) · [Operating rules](rules.md#open-shifts)
+[Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Sajó](../yards/sajo.json) · [Gömöri bend](../yards/bend.json) · [Ladder yard](../yards/ladder.json) · [Operating rules](rules.md#open-shifts)
 
 ## Connect stations
 
@@ -9,7 +9,7 @@
 3. Drag the station name or enter coordinates. Select **Edit yard** to work on that station. Tracks, roads and fences belong to the selected station. Sites and vehicles follow their track. Moving the station also moves the relevant starting positions and goal coordinates.
 4. Choose **Line**. Pick a + and a − signal on different stations, in either order. The ends must face along the route. Lines can be straight, use paired arcs or make a 90° turn with straight approaches. Allow at least 20 m of forward separation and 50 m radius on bends. Each end takes one bidirectional line. Add a station for a junction. There are no open-line switches or intermediate signals.
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill** or **Woods**, click opposite corners of the area. Keep hills away from trackwork.
-6. In **Tasks**, select a single powered vehicle per task. The diesel has a flagman. The electric engine and two-car passenger set have one driver. Use **J** for departure clearance in the selected direction. Both ends of the line show red until the tail has cleared the occupied section. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
+6. Place locomotives in separate consists. Select each station track and set **Overhead wires** for electric running. New station tracks start bare and interstation lines start wired. A curve or switch normally takes power from both ends. Override individual routes in **Layout**. The diesel has a flagman. The electric engine and two-car passenger set have one driver. At a braked stop, use **Y** to fit or move the tail board, then **J** to request departure. In the yard, shunting needs no board. Both ends of the line show red until the tail has cleared the occupied section. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
 
 ## Sajó valley
 
@@ -20,10 +20,18 @@ For passenger service, place the train on its own and attach platforms to the st
 ## Build a first yard
 
 1. Save the existing draft with **Save JSON**, then choose **New**. Click the two ends of a straight track about 220 m long. The strip below the plan reports metres. Drag blank paper to pan and use the wheel to zoom.
-2. Select **Switch**, choose a side and direction, then click about 75 m along the track. Allow 59 m for the curve. A new 74 m siding continues from its far end. If the curve meets an existing parallel track, the editor connects it. Use two such links to build a run-around loop.
+2. Select **Switch**, choose a side and direction, then click about 75 m along the track. Allow 43 m for the 9 m branch or 59 m for 18 m spacing. A new 74 m siding continues from its far end. If the curve meets an existing parallel track, the editor connects it. Use two such links to build a run-around loop.
 3. Use **Industry** to place a warehouse near the far end of the siding. Choose a point with 10 m clear on both sides. Attach a platform to the first track if desired. Draw a road across a clear straight with two clicks. Roads join at intersections and a road crossing rails gains a crew control. Use **Gate** to place a separate manual gate on a clear straight. Click or drag it to change its position.
 4. Place a diesel near the left end. Add a boxcar about 12 m farther right to snap the buffers together. Select the car, set **Start load** to **Loaded**, add **unload** at the warehouse and set the siding as **Destination**. For an exact delivery, specify the warehouse centre. Use **Tasks** to duplicate or add another task on this map.
 5. Select and drag sites and vehicles to move them. Edit numbers in the inspector for fine adjustments. Drawing from the end of a track extends it. Use Undo and Redo for changes, including replacing a layout. **Start shift** uses the selected task. An empty goal list offers **Free shunt**.
+
+## Ladder yard
+
+Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Select **P3 · A ↔ T3**, reverse and approach B1. Couple and release B1’s brake by hand. Pull both vehicles back onto A past the ladder. Set **P1 · A ↔ T1**, push in, brake the wagon and uncouple. **P2** connects the two wired tracks, A and T2. **P4** joins T2 to T3.
+
+To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
+
+Choose **Ladder** and set the side and direction. Add two to five rows at 9 m centres. Choose **Exit only** for a siding extending along the selected direction, **Entry only** for the opposite arm, or **Through** to retain the horizontal track across the diagonal. Choose one or both slips at each intermediate through row. Click the starting track at the first toe. Select a route to edit its wires or remove the ladder as a group. The parallel tracks remain.
 
 ## Gömöri bend
 
@@ -33,9 +41,9 @@ Choose **Gömöri** to open the [example](../yards/bend.json). It takes a siding
 2. Select **H1** and **M** for the flagman. Hold **R1** before the leading buffers enter the crossing. Open **K1** at a stop. The road control and the gate work separately.
 3. At M, align a hatch, stop with the brakes applied and press **R**. Move 5.5 m for the second hatch. Secure H1 and uncouple. Return D1 to 9 m on A. Close the gate and doors once clear and reopen the road before finishing.
 
-To make your own, choose **90° turn**, click a free end and move toward the intended exit. The preview shows the circular arc, its radius and the new straight. Click to accept. Set the straight length before placement. To use an existing straight, aim at the opposite free end. Its tangent must be perpendicular and its end the same distance from the start on each axis. **Curve** instead makes a lateral shift with two opposite arcs between parallel tracks. Both tools use a minimum radius of 50 m.
+To make your own, choose **90° turn**, click a free end and move toward the intended exit. The preview shows the arc and its radius. Click to accept. Set **Exit straight** only if you want one. With the default of 0, select **Continue to 180°** for a matching second quarter. You can also start another turn or a straight directly at the tip. Deleting a free exit straight leaves the curve. To use an existing straight, aim at the opposite free end. Its tangent must be perpendicular and its end the same distance from the start on each axis. **Curve** instead makes a lateral shift with two opposite arcs between parallel tracks. Both tools use a minimum radius of 50 m.
 
-For a new straight, **Track** measures increasing distance from the first click toward the second. Extend a straight from either end. **Switch** branches along increasing or decreasing track distance. Select a track to see its direction and usable lengths. The clearance measurements use the outer buffers. **Shed** snaps to a free end with at least 25 m of clear track. A diesel centred 9 m inside the end fits. **Fence** follows successive clicks until Esc. Draw across an existing gate or snap to its posts. Moving that gate also moves attached fence ends.
+**Snap** toggles the 3 m grid, on by default. For a new straight, **Track** measures increasing distance from the first click toward the second. Extend a straight from either end. **Switch** branches along increasing or decreasing track distance. Select a track to see its direction and usable lengths. The clearance measurements use the outer buffers. **Shed** snaps to a free end with at least 25 m of clear track. A diesel centred 9 m inside the end fits. **Fence** follows successive clicks until Esc. Draw across an existing gate or snap to its posts. Moving that gate also moves attached fence ends.
 
 ## Four hoppers, two spaces
 
@@ -80,9 +88,9 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of woods or hill. |
-| Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. Parallel rows are 18 m apart. |
+| Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip or joint. Tracks, curves and switches accept an optional `wired` boolean. |
 | Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |
-| Switch | `id`, `from`, `to`, `at`, `dir`. A link runs from X = at to X = at + 59 × dir. Use 1 for increasing distance and −1 for decreasing. A link to a through track controls both ends. |
+| Switch | `id`, `from`, `to`, `at`, `dir`. The run is 43 m at 9 m spacing and 59 m at 18 m spacing. Routes sharing a `ladder` ID use one 1 in 3 diagonal with tangent circular end arcs. Use 1 for increasing distance and −1 for decreasing. A link to a through track controls both ends. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. A crossing control holds the whole segment. |
 | Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
 | Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |

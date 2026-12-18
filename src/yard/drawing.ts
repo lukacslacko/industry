@@ -1,6 +1,9 @@
+import type { Switch } from './layout'
 import { yardMark } from '../track'
 import {
   project,
+  wired,
+  ladderZones,
   lineAt,
   lineBox,
   joins,
@@ -156,6 +159,10 @@ export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
     '</g>'
   )
 }
+const wire = (path: string) =>
+  '<path d="' +
+  path +
+  '" stroke="#177dbe" stroke-width="1.25" fill="none" stroke-dasharray="4 2" pointer-events="none"/>'
 export function way(path: string, active = false) {
   return (
     '<path d="' +
@@ -249,7 +256,17 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     )
   }
   for (const r of m.tracks) {
-    rails += group(r.id, way(pathLine(plan(r, r.start), plan(r, r.end))))
+    const path = pathLine(plan(r, r.start), plan(r, r.end))
+    if (r.start === r.end) {
+      const p = plan(r, r.start)
+      if (!g && !network && !m.curves?.some((c) => c.from === r.id && m.curves?.some((d) => d.to === r.id)))
+        rails += group(
+          r.id,
+          `<circle cx="${p.x}" cy="${p.y}" r="2" fill="#faf6dd" stroke="#1b6262" stroke-width=".79"/>`,
+        )
+      continue
+    }
+    rails += group(r.id, way(path) + (!g && r.wired ? wire(path) : ''))
     const label = plan(r, r.start - 6)
     if (!network) top += group(r.id, tag(r.id, label.x, label.y))
     for (const x of [r.start, r.end]) {
@@ -262,18 +279,46 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         )
     }
   }
-  for (const p of joins(m)) {
+  for (const z of ladderZones(m))
+    for (const b of z.marks) {
+      top +=
+        '<g transform="translate(' +
+        b.x +
+        ' ' +
+        b.y +
+        ') rotate(' +
+        (-b.yaw * 180) / Math.PI +
+        ')"><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>'
+    }
+  for (const p of joins(m).sort(
+    (a, b) => Number(g?.s.points.includes(a.id) ?? false) - Number(g?.s.points.includes(b.id) ?? false),
+  )) {
     const [a, b] = ends(m, p)
     const steps = Math.max(30, Math.min(240, Math.ceil(a.length / 3)))
     const path = Array.from({ length: steps + 1 }, (_, i) => {
       const pt = project(m, { rail: p.id, x: (i * a.length) / steps })
       return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
     }).join('')
-    const set = !a.stub || !b.stub ? g?.s.points.includes(p.id) : false
+    const set = !a.stub || !b.stub || (p as Switch).ladder ? g?.s.points.includes(p.id) : false
     rails += group(
       p.id,
-      (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') + way(path, set),
+      (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') +
+        way(path, set) +
+        (!g && wired(m, p.id) ? wire(path) : ''),
     )
+    if ((p as Switch).ladder) {
+      const r = p as Switch,
+        peers = m.switches.filter((k) => r.ladder === k.ladder && r.from === k.from)
+      const t = get(m.tracks, r.from)
+      const step = Math.max(9, ...peers.map((v) => v.id.length * 1.85 + 4))
+      const u = plan(
+        t,
+        r.at + r.dir * (peers.indexOf(r) - (peers.length - 1) / 2) * step,
+        t.y + Math.sign(t.y - get(m.tracks, r.to).y) * 4.5,
+      )
+      top += group(p.id, tag(p.id, u.x, u.y, set ? '#00744e' : '#445760', 4.4))
+      continue
+    }
     if (!('at' in p) && !g) {
       const q = project(m, { rail: p.id, x: a.length / 2 })
       top += group(

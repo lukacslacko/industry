@@ -42,6 +42,9 @@ const drive = section('Driver', [
   key('KeyB', 'horn', 'Sound the horn'),
   key('KeyX', 'reverse', 'Reverse at a stop'),
   key('KeyR', 'service', 'Transfer cargo or open platform doors'),
+  key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
+  key('KeyN', 'nextEngine', 'Change engine after parking at a station'),
+  key('KeyY', 'tail', 'Fit, move or remove the tail board before departure'),
   key('KeyJ', 'request', 'Request departure at the next main signal'),
 ])
 const flag = section('Flagman · on foot or riding', [
@@ -60,7 +63,7 @@ const foot = section('On foot', [
   ['← ↑ ↓ →', 'Look around'],
   key('KeyQ', 'face', 'Face the marked target'),
   key('KeyE', 'use', 'Use a switch, cabinet or gate'),
-  ['E', 'Apply or release a handbrake'],
+  ['E', 'Apply or release a handbrake, fit or remove the tail board'],
   ['E', 'Couple or uncouple at buffers'],
   ['G', 'Board at a ladder or step'],
 ])
@@ -188,12 +191,21 @@ export function editorHelp() {
             'Track',
             'Pick both ends to lay a horizontal or vertical straight. Start at an existing end to extend it.',
           ],
+          ['Snap', '3 m grid by default. Click Snap to place freely.'],
+          [
+            'Wires',
+            'Select a track or connection and set Overhead wires. Station tracks start bare. Lines start wired.',
+          ],
+          [
+            'Ladder',
+            'Choose the direction, side and arms for each row. Click the first track. In play, set one route by its two track names.',
+          ],
           ['Switch', 'Choose a side and direction. Click a track to branch or join the next row.'],
           ['Road', 'Pick both ends. Cross a straight track to add a crossing.'],
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
           [
             '90° turn',
-            'Click a free end and move to either side. Click again to lay a quarter circle and a new straight.',
+            'Click a free end and move to either side. Click again to lay the arc. Leave Exit straight at 0 to continue to 180°.',
           ],
           ['Shed', 'Click near the end of a straight. Use E by the yellow door chain in play.'],
           ['Gate', 'Click a straight for a manual gate.'],
@@ -213,7 +225,7 @@ export function editorHelp() {
           ['Landscape', 'Pick both river ends or opposite corners of woods and hills.'],
           [
             'Vehicle',
-            'Choose one diesel or electric engine with wagons, or one passenger set. Touching buffers start coupled.',
+            'Choose Start load before placing a wagon. Keep engines in separate cuts. The diesel includes a flagman. Run passenger sets alone.',
           ],
           [
             'Cable factory',

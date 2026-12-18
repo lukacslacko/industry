@@ -1,3 +1,4 @@
+import { tailboard } from './tailboard'
 import { Group, Scene } from 'three'
 import { black, steel, green, red, iron, ivory, glass, child, PI, label, board, v } from './kit'
 import { outerX, platformX } from './gauge'
@@ -95,7 +96,8 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
   return { unit, cars, doors, steps, bogies, lamps }
 }
 export function passengerService(scene: Scene) {
-  const { unit, doors, steps, bogies } = passengerUnit(scene)
+  const { unit, cars, doors, steps, bogies } = passengerUnit(scene)
+  tailboard(cars[0], 8.8, -1)
   return (s: Sim) => {
     const trip = passenger(s)
     unit.visible = !!trip

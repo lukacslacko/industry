@@ -135,6 +135,17 @@ export function desk(engine: Model, electric = false) {
   for (let j = 0; j < 20; j++)
     m.torus(black, -0.83 + 0.041 * Math.sin(j * 0.22), 0.045, -0.118 + j * 0.014, 0.021, 0.006)
   hit(gauges, 'Radio', -0.817, 0.013, 0.106, 0.15, 0.315, 0.124)
+  // A separate parking telltale remains readable with the battery isolated.
+  const park = child(gauges, -0.51, 0.293, -0.004)
+  park.box(iron, 0, -0.078, -0.027, 0.179, 0.048, 0.105)
+  for (const a of [-1, 1]) park.cyl(steel, a * 0.067, -0.051, -0.026, 0.009, 0.012, 'y', 6)
+  park.box(black, 0, 0, 0, 0.152, 0.172, 0.037)
+  park.cyl(iron, 0, 0, 0.021, 0.073, 0.023, 'z', 20)
+  const lens = new T.Mesh(new T.CircleGeometry(0.064, 24), new T.MeshBasicMaterial())
+  lens.position.z = 0.035
+  park.add(lens)
+  const glyph = label(park, 'P', 0, 0, 0.038, 0.087, 0.09, 0, '#e82416', '#fff6da')
+  park.finish(false)
   gauges.finish(false)
 
   m.box(iron, 0.369, 0.035, 0.046, 0.234, 0.06, 0.331)
@@ -220,6 +231,8 @@ export function desk(engine: Model, electric = false) {
       > & { job?: string },
     ) {
       wheel.rotation.z += Math.max(-0.45, Math.min(0.45, (s.parked ? 7.8 : 0) - wheel.rotation.z))
+      lens.material.color.setHex(s.parked ? 0xe82416 : 0x421913)
+      glyph.visible = s.parked
       status[0].setHex(s.battery ? 0xfff5ae : 0x70634f)
       status[1].setHex(s.starter ? 0xffaa14 : s.running ? 0x45ea87 : 0x7a2c21)
       for (const { job, sheet } of sheets) sheet.visible = job === s.job

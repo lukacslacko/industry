@@ -1,3 +1,4 @@
+import { routeStand } from './ladder'
 import { beside, cabSight } from '../sight'
 export { beside } from '../sight'
 import { clamp, stepZ } from '../track'
@@ -25,7 +26,7 @@ export type Role = 'driver' | 'flagman'
 type Point = { x: number; z: number }
 type Pose = Point & { yaw: number }
 type Perch = { id: string; end: Side }
-type Kind = 'point' | 'gate' | 'road' | 'cab' | 'step' | 'brake' | 'joint'
+type Kind = 'board' | 'point' | 'gate' | 'road' | 'cab' | 'step' | 'brake' | 'joint'
 type Aim = { kind: Kind; id: string }
 export type Walker = Pose & { pitch: number; aim?: Aim }
 export type CrewState = {
@@ -45,7 +46,16 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 // the face of a buffer lies well inboard of where the worker stands.
 function lookAt(w: Walker, p: Place) {
   const t = p.sight ?? p
-  const height = p.kind === 'step' ? 0.57 : p.kind === 'point' ? 0.9 : p.kind === 'road' ? 1.24 : 1.04
+  const height =
+    p.kind === 'board'
+      ? 1.86
+      : p.kind === 'step'
+        ? 0.57
+        : p.kind === 'point'
+          ? 0.9
+          : p.kind === 'road'
+            ? 1.24
+            : 1.04
   return {
     yaw: Math.atan2(w.x - t.x, w.z - t.z),
     pitch: Math.atan2(height - 1.69, distance(w, t)),
@@ -144,6 +154,25 @@ export function crossingPlaces(g: Shift, c: Position, side: Side) {
 export function equipment(g: Shift) {
   const list: Place[] = []
   for (const node of g.net.nodes) {
+    if (node.ladder) {
+      if (node.dir === 1) {
+        const sw = get(g.map.switches, node.id),
+          at = routeStand(g.map, sw)
+        list.push({
+          kind: 'point',
+          id: node.id,
+          ...beside(world(g.map, at), at.offset, 0),
+          label:
+            node.id +
+            ' · ' +
+            sw.from +
+            ' ↔ ' +
+            sw.to +
+            (g.s.points.includes(node.id) ? ' · Reset' : ' · Set route'),
+        })
+      }
+      continue
+    }
     if (node.stub) continue
     const other = g.net.nodes.find((q) => q.id === node.id && q !== node)!
     list.push({
@@ -362,13 +391,29 @@ export class Ground {
                 label: 'Board ' + id,
                 ...beside(p, side * stepX, end * stepAlong(size(u))),
               })
+          const tail = g.tail
+          const end = s.boards.find((b) => b.car === id)?.end ?? (tail.car === id ? tail.end : undefined)
+          if (end && g.map.signals?.length) {
+            const passenger = u.kind === 'passenger'
+            const body = passenger ? bodyPose(g, u, end * 8.8) : p
+            const z = end * ((passenger ? 8.8 : size(u) / 2) - 0.19)
+            places.push({
+              kind: 'board',
+              id,
+              end,
+              side,
+              label: (s.boards.some((b) => b.car === id) ? 'Remove' : 'Fit') + ' tail board · ' + id,
+              ...beside(body, side * 1.83, z),
+              sight: beside(body, end * (passenger ? 0.61 : 1.17), z),
+            })
+          }
           if (u.kind !== 'passenger')
             places.push({
               kind: 'brake',
               id,
               side,
               label: (s.handbrakes.includes(id) ? 'Release ' : 'Apply ') + id + ' brake',
-              ...beside(p, side * 1.55, u === g.engine ? dieselBrakeZ : wagonBrakeZ),
+              ...beside(p, side * 1.55, u.kind === 'electric' || u.kind === 'diesel' ? dieselBrakeZ : wagonBrakeZ),
             })
           if (next)
             places.push({
@@ -466,6 +511,8 @@ export class Ground {
           return g.s.openGates.includes(id)
         case 'point':
           return g.s.points.includes(id)
+        case 'board':
+          return g.s.boards.find((b) => b.car === id)?.end
         case 'brake':
           return g.s.handbrakes.includes(id)
         case 'joint':
@@ -478,7 +525,8 @@ export class Ground {
       const cut = g.cut(id),
         i = cut.indexOf(id) + 1
       result = i < cut.length ? g.split(i, cut) : g.join(1, cut)
-    } else if (kind === 'brake') result = g.handbrake(id)
+    } else if (kind === 'board') result = g.board(id, p.end)
+    else if (kind === 'brake') result = g.handbrake(id)
     else if (kind === 'road') result = g.road(id)
     else if (kind === 'point') result = g.points(id)
     else if (kind === 'gate') result = g.gate(id)

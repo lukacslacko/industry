@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "name": "Four-track ladder",
+  "tracks": [
+    {
+      "id": "A",
+      "start": 0,
+      "end": 366,
+      "y": 0,
+      "wired": true
+    },
+    {
+      "id": "T1",
+      "y": -9,
+      "start": 96.84815286275881,
+      "end": 225.8481528627588
+    },
+    {
+      "id": "T2",
+      "y": -18,
+      "start": 69.84815286275881,
+      "end": 345,
+      "wired": true
+    },
+    {
+      "id": "T3",
+      "y": -27,
+      "start": 42.84815286275881,
+      "end": 171.8481528627588
+    }
+  ],
+  "switches": [
+    {
+      "id": "P1",
+      "from": "A",
+      "to": "T1",
+      "at": 270,
+      "dir": -1,
+      "ladder": "LD1"
+    },
+    {
+      "id": "P2",
+      "from": "A",
+      "to": "T2",
+      "at": 270,
+      "dir": -1,
+      "ladder": "LD1"
+    },
+    {
+      "id": "P3",
+      "from": "A",
+      "to": "T3",
+      "at": 270,
+      "dir": -1,
+      "ladder": "LD1"
+    },
+    {
+      "id": "P4",
+      "from": "T2",
+      "to": "T3",
+      "at": 216,
+      "dir": -1,
+      "ladder": "LD1"
+    }
+  ],
+  "roads": [],
+  "sites": [],
+  "tasks": [
+    {
+      "name": "Transfer B1 from T3 to T1",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 324,
+          "loaded": false
+        },
+        {
+          "id": "V43",
+          "kind": "electric",
+          "rail": "T2",
+          "x": 306,
+          "loaded": false
+        },
+        {
+          "id": "B1",
+          "kind": "box",
+          "rail": "T3",
+          "x": 132,
+          "loaded": true
+        }
+      ],
+      "goals": [
+        {
+          "car": "B1",
+          "rail": "T1",
+          "work": [],
+          "loaded": true
+        }
+      ]
+    }
+  ]
+}

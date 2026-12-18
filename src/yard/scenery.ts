@@ -1,3 +1,5 @@
+import { slipTrack } from './slips'
+import { ladders } from './ladder'
 import * as T from 'three'
 import {
   board,
@@ -29,7 +31,7 @@ import { HATCH_TOLERANCE } from '../sim'
 import { loadingMarks } from '../loading'
 import { shedModel } from '../shed'
 import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
-import { curveEnd } from '../track'
+import { turnoutShape } from './layout'
 import {
   get,
   plan,
@@ -406,15 +408,26 @@ export function scenery(scene: T.Scene, g: Shift) {
       set(open)
     })
   }
+  const cuts = ladders(m).flatMap((routes) => slipTrack(scene, g, routes, updates))
   for (const p of m.switches) {
+    if (p.ladder) continue
+    const shape = turnoutShape(m, p)
     const nodes = g.net.nodes.filter((k) => k.id === p.id)
+    if (shape.middle > 0.001)
+      yardBend(scene, {
+        length: shape.middle,
+        at: (d, offset) => {
+          const w = world(m, { rail: p.id, x: shape.arc + d })
+          return { ...w, x: w.x + offset * Math.cos(w.yaw), z: w.z - offset * Math.sin(w.yaw) }
+        },
+      })
     for (const q of nodes) {
       const location = plan(q.rail, q.x)
       const base = child(scene, -location.y, 0, location.x)
       base.rotation.y = -angle(q.rail)
       const other = nodes.find((k) => k !== q)!
       base.scale.set(Math.sign(other.rail.y - q.rail.y), 1, q.dir)
-      const toggle = yardJunction(base, curveEnd / 2, q.stub, p.id)
+      const toggle = yardJunction(base, shape.arc, q.stub, p.id)
       if (toggle) {
         let throwAt = +g.s.points.includes(p.id)
         let last = g.s.elapsed
@@ -434,15 +447,19 @@ export function scenery(scene: T.Scene, g: Shift) {
     group.rotation.y = -angle(t)
     const nodes = g.net.nodes.filter((q) => q.rail === t)
     let x = t.start
-    for (const n of nodes.filter((q) => !q.stub).sort((a, b) => a.x - b.x)) {
-      yardStraight(group, -t.y, x, n.x - (n.dir === 1 ? 0 : 17))
-      x = n.x + (n.dir === 1 ? 17 : 0)
+    const spans = nodes
+      .filter((q) => !q.stub && !q.ladder)
+      .map((n) => ({ start: n.x - (n.dir === 1 ? 0 : 17), end: n.x + (n.dir === 1 ? 17 : 0) }))
+      .concat(cuts.filter((c) => c.id === t.id))
+    for (const n of spans.sort((a, b) => a.start - b.start)) {
+      yardStraight(group, -t.y, x, n.start)
+      x = n.end
     }
     yardStraight(group, -t.y, x, t.end)
     for (const d of [-1, 1]) {
       const at = d === 1 ? t.end : t.start
       if (
-        nodes.some((c) => c.stub && c.x === at) ||
+        nodes.some((c) => c.stub && c.dir === d && Math.abs(c.x - at) < 1e-6) ||
         m.gates?.some((gate) => gate.rail === t.id && gate.shed === -d)
       )
         continue

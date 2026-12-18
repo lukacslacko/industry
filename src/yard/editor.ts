@@ -1,3 +1,6 @@
+import ladderExample from '../../yards/ladder.json'
+import { layLadder, type Arm } from './ladder'
+import { project } from './layout'
 import districtExample from '../../yards/district.json'
 import { groupYard, copyStation, moveStation, placeStation, mainSignal, linkStations, port } from './district'
 import bendExample from '../../yards/bend.json'
@@ -31,6 +34,9 @@ import {
   sites,
   vehicles,
   spacing,
+  turnoutShape,
+  wired,
+  cargoLabel,
   nextName,
   allParts,
   get,
@@ -64,6 +70,7 @@ const tools = {
   curve: ['Curve', 'M2 19C13 19 11 8 22 8M2 14C11 14 9 3 22 3M5 12v8M17 2v8M9 8l6 6'],
   turn: ['90° turn', 'M2 21C2 10 10 2 21 2M8 21C8 14 14 8 21 8M1 17h9M17 1v9M5 6l7 7'],
   switch: ['Switch', 'M2 17h20M2 17C14 17 12 6 22 6M5 14v6M16 14v6M15 5l4 6'],
+  ladder: ['Ladder', 'M1 4h22M1 12h22M1 20h22M3 20Q6 20 9 15L15 7Q18 4 21 4'],
   road: ['Road', 'M2 6h20M2 18h20M2 12h4m4 0h4m4 0h4'],
   gate: ['Gate', 'M3 5v15M21 5v15M3 8h18v9H3M3 17l9-9 9 9'],
   fence: ['Fence', 'M2 9h20M2 16h20M5 20V5l2-2 2 2v15H5M15 20V5l2-2 2 2v15h-4'],
@@ -86,6 +93,7 @@ const help: Record<Tool, string> = {
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
+  ladder: 'Click the first track at the start of the diagonal. Rows are 9 m apart.',
   switch: 'Click a track to branch off. A second track one row away connects automatically.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   gate: 'Click a straight track to add a manual gate. It starts closed.',
@@ -103,7 +111,7 @@ const starter = () => readLayout(JSON.stringify(example))
 function remember() {
   try {
     const value = localStorage.getItem(storageKey)
-    if (value) return restoreDraft(value, starter(), localStorage)
+    if (value) return restoreDraft(value, starter(), localStorage, readLayout(JSON.stringify(districtExample)))
   } catch {}
   return starter()
 }
@@ -119,9 +127,16 @@ export function editor() {
     selected = '',
     start: Point | undefined,
     tab = 'layout'
+  const arms: Arm[] = ['out', 'through', 'out', 'through', 'out']
+  let rows = 3
+  const exits = () => arms.slice(0, rows)
   let side: Side = 1,
     dir: Side = 1,
     length = 74,
+    extension = 0,
+    gridOn = true,
+    gap = spacing,
+    startLoad = '0',
     facility: Facility = 'grain',
     kind: Vehicle = 'hopper'
   let template: Layout | undefined,
@@ -156,6 +171,7 @@ export function editor() {
     btn('example', 'Sajó') +
     btn('bend', 'Gömöri') +
     btn('district', 'Sajó valley') +
+    btn('fan', 'Ladder yard') +
     btn('import', 'Open JSON') +
     btn('export', 'Save JSON') +
     btn('help', '?', 'mini', 'Editor help (H)') +
@@ -177,10 +193,11 @@ export function editor() {
     btn('undo', '↶', 'mini', 'Undo') +
     btn('redo', '↷', 'mini', 'Redo') +
     '</div>' +
-    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6V0H6" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M0 0H18" stroke="#9caea1" stroke-width=".4"/></pattern></defs><rect x="-4000" y="-3000" width="8000" height="6000" fill="url(#grid)"/><rect x="-4000" y="-2988" width="8000" height="6000" fill="url(#rows)"/><g id="art"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
+    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><rect x="-4000" y="-3000" width="8000" height="6000" fill="url(#grid)"/><rect x="-4000" y="-2988" width="8000" height="6000" fill="url(#rows)"/><g id="art"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
     btn('out', '−', 'mini', 'Zoom out') +
     btn('fit', 'Fit') +
     btn('in', '+', 'mini', 'Zoom in') +
+    btn('snap', 'Snap · 3 m', '', 'Toggle grid snapping') +
     '</div><div id="mapNote" hidden></div><div id="ruler"></div></div>' +
     '<div id="strip"><span id="hint"></span><span id="coords"></span></div></section>' +
     '<aside><div class="tabs">' +
@@ -316,6 +333,23 @@ export function editor() {
     draw()
   }
   const num = (key: string, name: string, x: number) => field(key, name, x, 'number')
+  function loads(k: Vehicle) {
+    return [
+      ['0', 'Empty'],
+      ...(k === 'flat'
+        ? [
+            ['1', 'Timber'],
+            ['iron', 'Iron sheets'],
+            ['cable', 'Cable reels'],
+          ]
+        : k === 'hopper'
+          ? [
+              ['1', 'Grain'],
+              ['plastic', 'Plastic granulate'],
+            ]
+          : [['1', k === 'tank' ? 'Oil' : 'Goods']]),
+    ]
+  }
   function settings() {
     const place = () => select('side', 'Side', sideOptions, String(side))
     switch (tool) {
@@ -364,17 +398,63 @@ export function editor() {
 
       case 'turn':
         return (
-          num('length', 'New straight (m)', length) +
-          '<p>Minimum radius 50 m. Choose a free end or lay a new straight at right angles. Zoom out for more room.</p>'
+          num('extension', 'Exit straight (m)', extension) +
+          '<p>Use 0 for an arc alone. Start a second 90° turn at its tip for a half circle, or extend with Track. Minimum radius 50 m.</p>'
         )
       case 'curve':
         return (
-          num('length', 'New straight (m)', length) +
+          num('extension', 'Exit straight (m)', extension) +
           '<p>Two circular arcs leave and join the tracks tangentially. Minimum radius 50 m.</p>'
         )
 
       case 'shed':
         return '<p>Use E at the yellow chain to open both doors. Park the diesel about 9 m from the buffers.</p>'
+      case 'ladder': {
+        return (
+          pair(
+            select(
+              'dir',
+              'Direction',
+              [
+                ['1', 'Increasing'],
+                ['-1', 'Decreasing'],
+              ],
+              String(dir),
+            ),
+            place(),
+          ) +
+          pair(
+            select(
+              'rows',
+              'Added rows',
+              ['2', '3', '4', '5'].map((x) => [x, x]),
+              String(rows),
+            ),
+            num('length', 'Arm length (m)', length),
+          ) +
+          exits()
+            .map((arm, k) =>
+              select(
+                'arm' + k,
+                'Track ' + (k + 2),
+                [
+                  ['out', 'Exit only'],
+                  ['through', k === rows - 1 ? 'Through track' : 'Through + both slips'],
+                  ...(k === rows - 1
+                    ? []
+                    : [
+                        ['in', 'Entry only'],
+                        ['throughIn', 'Through + entry slip'],
+                        ['throughOut', 'Through + exit slip'],
+                      ]),
+                ],
+                arm,
+              ),
+            )
+            .join('') +
+          '<p>Exit continues in the chosen direction. Entry extends back toward the start. Use Through to join an existing row.</p>'
+        )
+      }
       case 'switch':
         return (
           pair(
@@ -389,8 +469,19 @@ export function editor() {
             ),
             place(),
           ) +
+          select(
+            'gap',
+            'Track spacing',
+            [
+              ['9', '9 m'],
+              ['18', '18 m'],
+            ],
+            String(gap),
+          ) +
           num('length', 'New siding length (m)', length) +
-          '<p>Sides refer to increasing distance. Allow 6 m behind the points and 59 m for the branch. Extend either end in Select.</p>'
+          '<p>Allow 6 m behind the points and ' +
+          (gap === 18 ? 59 : run) +
+          ' m for the branch. Extend either end in Select.</p>'
         )
       case 'platform':
         return place()
@@ -410,7 +501,16 @@ export function editor() {
       case 'car':
         return (
           select('kind', 'Vehicle', options(vehicles), kind) +
-          '<p>Touching buffers couple at the start. Use Tasks to edit loads and destinations.</p>'
+          (powered({ kind })
+            ? '<p>' +
+              (kind === 'diesel'
+                ? 'Includes a flagman. T switches roles.'
+                : kind === 'electric'
+                  ? 'Select a track in Layout to electrify it.'
+                  : 'Place the train on its own and add platform calls.') +
+              '</p>'
+            : select('startLoad', 'Start load', loads(kind), startLoad)) +
+          '<p>Touching buffers start coupled. Select the vehicle to edit its work.</p>'
         )
       default:
         return ''
@@ -422,6 +522,17 @@ export function editor() {
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
+    if ('start' in p || 'from' in p)
+      text += select(
+        'wired',
+        'Overhead wires',
+        [
+          ['0', 'No'],
+          ['1', 'Electrified'],
+          ...('from' in p && !('line' in p && p.line) ? [['auto', 'Follow both tracks']] : []),
+        ],
+        'from' in p && !('line' in p && p.line) && p.wired === undefined ? 'auto' : wired(m, p.id) ? '1' : '0',
+      )
     if ('name' in p)
       return (
         field('stationName', 'Station name', p.name) +
@@ -455,7 +566,22 @@ export function editor() {
         (parkingSections(m, p)
           .map(([a, b]) => '<p>' + digits(a) + ' – ' + format(b) + ' · ' + format(b - a) + ' clear</p>')
           .join('') || '<p>No clear space</p>')
-    else if ('at' in p)
+    else if ('at' in p && p.ladder) {
+      const group = m.switches.filter((r) => r.ladder === p.ladder)
+      return (
+        text +
+        '<h3>' +
+        esc(p.ladder) +
+        ' · ' +
+        p.from +
+        ' ↔ ' +
+        p.to +
+        '</h3>' +
+        group.map((r) => row('piece:' + r.id, r.id, r.from + ' ↔ ' + r.to)).join('') +
+        '<p>One diagonal route at a time. Reset it for straight running.</p>' +
+        btn('remove', 'Remove ladder, keep tracks', 'remove')
+      )
+    } else if ('at' in p)
       text +=
         pair(select('from', 'From', tracks(), p.from), select('to', 'To', tracks(), p.to)) +
         num('at', 'First toe (m)', p.at) +
@@ -469,7 +595,7 @@ export function editor() {
           String(p.dir),
         ) +
         '<p>Second toe at ' +
-        format(p.at + p.dir * run) +
+        format(p.at + p.dir * turnoutShape(m, p).dx) +
         '. Both ends use the same control.</p>'
     else if ('from' in p) {
       const curve = geometry(m, p)
@@ -493,6 +619,7 @@ export function editor() {
         ' · Radius ' +
         format(curve.radius) +
         '</p><p>Move the connected track ends to change the curve.</p>'
+      if (curve.quarter && !curve.reason && freeTip(p)) text += btn('half', 'Continue to 180°', 'pale')
     } else if ('shed' in p && p.shed) {
       text +=
         pair(
@@ -527,28 +654,7 @@ export function editor() {
     let h =
       pair(field('unit', 'Vehicle ID', c.id), select('vehicle', 'Type', options(vehicles), c.kind)) +
       locationFields(c)
-    const load = [
-      ['0', 'Empty'],
-      ['1', 'Loaded'],
-    ]
-    if (!powered(c)) {
-      const loads =
-        c.kind === 'flat'
-          ? [
-              ['0', 'Empty'],
-              ['1', 'Timber'],
-              ['iron', 'Iron sheets'],
-              ['cable', 'Cable reels'],
-            ]
-          : c.kind === 'hopper'
-            ? [
-                ['0', 'Empty'],
-                ['1', 'Grain'],
-                ['plastic', 'Plastic granulate'],
-              ]
-            : load
-      h += select('loaded', 'Start load', loads, c.cargo ?? (c.loaded ? '1' : '0'))
-    }
+    if (!powered(c)) h += select('loaded', 'Start load', loads(c.kind), c.cargo ?? (c.loaded ? '1' : '0'))
     const passenger = c.kind === 'passenger'
     h += passenger ? '<hr><h3>Platform calls in order</h3>' : '<hr><h3>Work at industries</h3>'
     if (!powered(c) || passenger) {
@@ -592,7 +698,11 @@ export function editor() {
           select(
             'goalLoad',
             'End load',
-            [['', 'Either'], ...load],
+            [
+              ['', 'Either'],
+              ['0', 'Empty'],
+              ['1', 'Loaded'],
+            ],
             g?.loaded === undefined ? '' : String(+g.loaded),
           ),
           field('group', 'Coupled group', g?.group ?? ''),
@@ -685,7 +795,12 @@ export function editor() {
             return row(
               'unit:' + c.id,
               c.id,
-              [c.rail + ' · ' + format(c.x), ...(g?.work.map((o) => o.action + ' ' + o.site) ?? []), g?.rail]
+              [
+                c.rail + ' · ' + format(c.x),
+                powered(c) ? vehicles[c.kind] : cargoLabel(c),
+                ...(g?.work.map((o) => o.action + ' ' + o.site) ?? []),
+                g?.rail,
+              ]
                 .filter(Boolean)
                 .join(' → '),
               paint[c.kind],
@@ -711,7 +826,10 @@ export function editor() {
             .join('')
         : '') +
       '<h3>Tracks</h3>' +
-      m.tracks.map((t) => row('piece:' + t.id, t.id, format(t.end - t.start))).join('') +
+      m.tracks
+        .filter((t) => t.start !== t.end)
+        .map((t) => row('piece:' + t.id, t.id, format(t.end - t.start) + (t.wired ? ' · Wired' : '')))
+        .join('') +
       (!m.tracks.length ? btn('tool:track', '+ Draw track', 'pale') : '') +
       (m.curves?.length
         ? '<h3>Curves</h3>' +
@@ -746,6 +864,9 @@ export function editor() {
   }
   function draw() {
     by('ghost').replaceChildren()
+    const snapBtn = root.querySelector<HTMLButtonElement>('[data-act="snap"]')!
+    snapBtn.textContent = gridOn ? 'Snap · 3 m' : 'Snap off'
+    snapBtn.setAttribute('aria-pressed', String(gridOn))
     by<HTMLInputElement>('yardName').value = m.name
     by('art').innerHTML = diagram(m, task(), firstSignal || part, selected, undefined, network())
     by('hint').textContent = firstSignal
@@ -783,6 +904,16 @@ export function editor() {
     const st = ownerAt(id)
     if (st) owner = st.id
     by('inspector').scrollTop = 0
+  }
+  function freeTip(p: { from: string; to: string }) {
+    for (const dir of [1, -1] as Side[]) {
+      const track = get(m.tracks, dir === 1 ? p.to : p.from)
+      if (
+        track.start === track.end &&
+        !joins(m).some((q) => (dir === 1 ? q.from === track.id : q.to === track.id))
+      )
+        return { track, dir }
+    }
   }
   function changeId(old: string, id: string) {
     get(allParts(m), old).id = id
@@ -843,7 +974,18 @@ export function editor() {
         if (key === 'dir') dir = v as Side
         if (key === 'side') side = v as Side
         if (key === 'length') length = clamp(v, 14, 500)
-        if (key === 'kind') kind = val as Vehicle
+        if (key === 'kind') {
+          kind = val as Vehicle
+          startLoad = '0'
+        }
+        if (key === 'extension') extension = v <= 0 ? 0 : clamp(v, 14, 500)
+        if (key === 'gap') gap = v
+        if (key === 'rows') {
+          rows = v
+          if (!['out', 'through'].includes(arms[rows - 1])) arms[rows - 1] = 'out'
+        }
+        if (key.startsWith('arm')) arms[Number(key.slice(3))] = val as Arm
+        if (key === 'startLoad') startLoad = val
         if (key === 'facility') facility = val as Facility
       } else if (part) {
         const p = get(allParts(m), part)
@@ -851,7 +993,10 @@ export function editor() {
           if (key === 'stationName') p.name = val
           else moveStation(m, p, { x: key === 'stationX' ? v : p.x, y: key === 'stationY' ? v : p.y })
         } else if (key === 'id') changeId(part, val)
-        else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind'].includes(key) ? val : v })
+        else if (key === 'wired' && ('start' in p || 'from' in p)) {
+          if (val === 'auto') delete p.wired
+          else p.wired = !!v
+        } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind'].includes(key) ? val : v })
       } else if (selected) {
         const c = get(t.stock, selected)
         if (key === 'unit') {
@@ -914,6 +1059,10 @@ export function editor() {
       t = task()
     message()
     switch (cmd) {
+      case 'snap':
+        gridOn = !gridOn
+        draw()
+        return
       case 'home':
         location.search = ''
         return
@@ -940,8 +1089,23 @@ export function editor() {
       case 'port':
         connect(id)
         return
+      case 'half': {
+        const c = get(m.curves!, part)
+        const tip = freeTip(c)
+        if (!tip) return
+        const { track, dir } = tip
+        const r = geometry(m, c).radius
+        const sense = (heading(get(m.tracks, c.to)) - heading(get(m.tracks, c.from)) + 4) % 4 === 1 ? 1 : -1
+        const end = plan(track, track.end + dir * r, track.y + sense * dir * r)
+        edit(() => choose(connectCurve(m, track, dir, end, 0, true)))
+        fit()
+        return
+      }
       case 'bend':
         replace(readLayout(JSON.stringify(bendExample)))
+        return
+      case 'fan':
+        replace(readLayout(JSON.stringify(ladderExample)))
         return
       case 'example':
         replace(starter())
@@ -1020,6 +1184,26 @@ export function editor() {
             m.tracks = m.tracks.filter((t) => t.station !== part)
             m.signals = m.signals?.filter((s) => !tracks.some((t) => s.rail === t.id))
           }
+          const t = m.tracks.find((r) => r.id === part)
+          if (t && t.start !== t.end) {
+            const linked = joins(m).filter((c) => c.from === part || c.to === part)
+            if (
+              linked.length === 1 &&
+              !('at' in linked[0]) &&
+              !linked[0].line &&
+              ![
+                ...m.sites,
+                ...(m.gates ?? []),
+                ...(m.signals ?? []),
+                ...m.tasks.flatMap((a) => [...a.stock, ...a.goals]),
+              ].some((p) => p.rail === part)
+            ) {
+              if (linked[0].from === t.id) t.start = t.end
+              else t.end = t.start
+              resetSelection()
+              return
+            }
+          }
           if (
             m.tracks.some((r) => r.id === part) &&
             (m.signals?.some((s) => s.rail === part) ||
@@ -1031,6 +1215,8 @@ export function editor() {
             throw Error('Move or delete connections, gates, sites and vehicle references to ' + part + ' first.')
           if (m.tasks.some((t) => t.goals.some((g) => g.work.some((op) => op.site === part))))
             throw Error('Remove the operations at ' + part + ' from Tasks first.')
+          const group = m.switches.find((r) => r.id === part)?.ladder
+          if (group) m.switches = m.switches.filter((r) => r.ladder !== group)
           for (const list of [
             m.tracks,
             m.sites,
@@ -1046,6 +1232,9 @@ export function editor() {
             const i = list.findIndex((p) => p.id === part)
             if (i >= 0) list.splice(i, 1)
           }
+          m.tracks = m.tracks.filter(
+            (t) => t.start !== t.end || m.curves?.some((c) => c.from === t.id || c.to === t.id),
+          )
           resetSelection()
         })
         return
@@ -1140,13 +1329,20 @@ export function editor() {
       ([1, -1] as const).map((dir) => ({ rail, dir, ...plan(rail, dir === 1 ? rail.end : rail.start) })),
     )
     const dist = (q: Point) => Math.hypot(q.x - pos.x, q.y - pos.y)
-    return candidates.filter((q) => dist(q) <= 7).sort((a, b) => dist(a) - dist(b))[0]
+    return candidates
+      .filter(
+        (q) =>
+          dist(q) <= 4.3 &&
+          (q.rail.end !== q.rail.start ||
+            !m.curves?.some((c) => (q.dir === 1 ? c.from === q.rail.id : c.to === q.rail.id))),
+      )
+      .sort((a, b) => dist(a) - dist(b))[0]
   }
   function curvePreview(a: Point, b: Point) {
     const from = trackEnd(a)!
     const dir = from.dir
     const to = trackEnd(b)
-    const d = designCurve(m, from.rail, dir, b, length, tool === 'turn')
+    const d = designCurve(m, from.rail, dir, b, extension, tool === 'turn')
     const shape = d.shape
     const error = to && to.dir !== -dir ? 'Choose the opposite end of the other track.' : d.error
     const path = Array.from({ length: 61 }, (_, i) => {
@@ -1158,9 +1354,10 @@ export function editor() {
       : way(path, true) + (d.existing ? '' : way(pathLine(plan(d.to, d.to.start), plan(d.to, d.to.end)), true))
     return { from, shape, error, html }
   }
+  const snapValue = (x: number) => (gridOn ? Math.round(x / 3) * 3 : digits(x))
   const snap = (pos: Point, moving?: Unit): { x: number; y: number; rail?: Rail } => {
-    let x = Math.round(pos.x),
-      y = spacing * Math.round(pos.y / spacing)
+    let x = snapValue(pos.x),
+      y = snapValue(pos.y)
     if (tool === 'fence') {
       const anchors = [
         ...fencePosts(m),
@@ -1172,7 +1369,7 @@ export function editor() {
       const d = (p: Point) => Math.hypot(pos.x - p.x, pos.y - p.y)
       const anchor = anchors.sort((a, b) => d(a) - d(b))[0]
       if (anchor && d(anchor) < 2.75) return anchor
-      y = Math.round(pos.y)
+      y = snapValue(pos.y)
       for (const gate of m.gates ?? [])
         if (!gate.shed) {
           const [u, v] = postsFor(m, gate)
@@ -1188,24 +1385,24 @@ export function editor() {
     if (tool === 'curve' || tool === 'turn') {
       const end = trackEnd(pos)
       if (end) return end
-      if (!start || tool === 'turn') return { x, y: Math.round(pos.y) }
+      if (!start || tool === 'turn') return { x, y: snapValue(pos.y) }
       const r = trackEnd(start)!.rail,
         a = local(r, pos)
-      return plan(r, Math.round(a.x), r.y + spacing * Math.round((a.y - r.y) / spacing))
+      return plan(r, snapValue(a.x), snapValue(a.y))
     }
     if (tool === 'track') {
       if (!start) return trackEnd(pos) ?? { x, y }
       const existing = trackEnd(start)
       if (existing) {
         const r = existing.rail
-        return plan(r, Math.round(local(r, pos).x))
+        return plan(r, snapValue(local(r, pos).x))
       }
       return Math.abs(pos.y - start.y) > Math.abs(pos.x - start.x)
-        ? { x: start.x, y: Math.round(pos.y) }
+        ? { x: start.x, y: snapValue(pos.y) }
         : { x, y: start.y }
     }
     if (tool === 'road') {
-      y = Math.round(pos.y / 3) * 3
+      y = snapValue(pos.y)
       for (const r of m.roads)
         if (r.x === r.x2 && Math.abs(x - r.x) < 3) x = r.x
         else if (r.y === r.y2 && Math.abs(y - r.y) < 3) y = r.y
@@ -1221,7 +1418,7 @@ export function editor() {
     const bestMatch = matches.sort((a, b) => Math.abs(a.p.y - a.rail.y) - Math.abs(b.p.y - b.rail.y))[0]
     const rail = bestMatch?.rail
     if (rail) {
-      x = Math.round(bestMatch.p.x)
+      x = snapValue(bestMatch.p.x)
       y = rail.y
       if (tool === 'car' || moving) {
         const half = size(moving ?? { kind }) / 2
@@ -1239,7 +1436,7 @@ export function editor() {
     }
     return { x, y, rail }
   }
-  const grid = (p: Point) => ({ x: Math.round(p.x / 6) * 6, y: Math.round(p.y / 18) * 18 })
+  const grid = (p: Point) => ({ x: snapValue(p.x), y: snapValue(p.y) })
   const ownerAt = (id?: string) => {
     const part = allParts(m).find((t) => t.id === id)
     if (!part) return
@@ -1343,7 +1540,7 @@ export function editor() {
         return
       }
       const quarter = tool === 'turn'
-      edit(() => choose(connectCurve(m, from.rail, from.dir, { x, y }, length, quarter)))
+      edit(() => choose(connectCurve(m, from.rail, from.dir, { x, y }, extension, quarter)))
       fit()
       return
     }
@@ -1403,8 +1600,10 @@ export function editor() {
     }
     if (rail.station) owner = rail.station
     edit(() => {
-      if (tool === 'switch') {
-        const id = siding(m, rail, x, dir, side, length)
+      if (tool === 'ladder') {
+        choose(layLadder(m, rail, x, dir, side, exits(), length)[0].id)
+      } else if (tool === 'switch') {
+        const id = siding(m, rail, x, dir, side, length, gap)
         choose(id)
       } else if (tool === 'shed') {
         const id = nextName(allParts(m), 'SH')
@@ -1421,7 +1620,14 @@ export function editor() {
           task().stock,
           { diesel: 'D', electric: 'V', passenger: 'M', box: 'B', tank: 'T', flat: 'G', hopper: 'H' }[kind],
         )
-        task().stock.push({ id, rail: rail.id, x, kind, loaded: false })
+        task().stock.push({
+          id,
+          rail: rail.id,
+          x,
+          kind,
+          loaded: startLoad !== '0',
+          cargo: ['1', '0'].includes(startLoad) ? undefined : (startLoad as Cargo),
+        })
         if (powered({ kind })) kind = 'hopper'
       } else {
         const k = tool === 'platform' ? 'platform' : facility
@@ -1496,10 +1702,31 @@ export function editor() {
           : '<path d="' + pathLine(start, { x, y }) + '" stroke="#39585c" stroke-width="7"/>'
         : '<circle cx="' + x + '" cy="' + y + '" r="2" fill="#ce4328"/>'
     else if (rail && tool !== 'select') {
-      if (tool === 'switch') {
-        const xx = x + dir * run,
-          yy = y + side * spacing
-        h = way(curve(x, y, dir * run, side * spacing), true)
+      if (tool === 'ladder') {
+        const ghost = { ...m, tracks: [...m.tracks], switches: [...m.switches] }
+        try {
+          const group = layLadder(ghost, rail, x, dir, side, exits(), length)
+          for (const row of ghost.tracks.slice(m.tracks.length))
+            h += way(pathLine(plan(row, row.start), plan(row, row.end)), true)
+          for (const r of group) {
+            const l = turnoutShape(ghost, r).length
+            h += way(
+              Array.from({ length: 45 }, (_, i) => {
+                const a = project(ghost, { rail: r.id, x: (i * l) / 44 })
+                return (i ? 'L' : 'M') + a.x + ' ' + a.y
+              }).join(''),
+              true,
+            )
+          }
+        } catch {
+          const a = plan(rail, x)
+          h = '<circle fill="#bd4124" cx="' + a.x + '" cy="' + a.y + '" r="3"/>'
+        }
+      } else if (tool === 'switch') {
+        const distance = gap === 18 ? 59 : run
+        const xx = x + dir * distance,
+          yy = y + side * gap
+        h = way(curve(x, y, dir * distance, side * gap), true)
         if (!m.tracks.some((t) => heading(t) === heading(rail) && t.y === yy && xx >= t.start && xx <= t.end))
           h += way('M' + xx + ' ' + yy + 'h' + dir * length, true)
       } else if (tool === 'shed') {
@@ -1524,7 +1751,7 @@ export function editor() {
       }
     }
     by('ghost').innerHTML =
-      rail && heading(rail) && tool !== 'track' && tool !== 'curve' && tool !== 'turn'
+      rail && heading(rail) && tool !== 'ladder' && tool !== 'track' && tool !== 'curve' && tool !== 'turn'
         ? `<g transform="rotate(${90 * heading(rail)})">${h}</g>`
         : h
   }

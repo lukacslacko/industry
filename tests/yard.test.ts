@@ -188,8 +188,8 @@ test('drawing a turnout creates a usable branch and snapping a second one closes
   m.roads = []
   m.tracks.splice(1)
   m.switches = []
-  const p = siding(m, m.tracks[0], 90, 1, 1, 76)
-  const q = siding(m, m.tracks[0], 282, -1, 1, 56)
+  const p = siding(m, m.tracks[0], 90, 1, 1, 76, 18)
+  const q = siding(m, m.tracks[0], 282, -1, 1, 56, 18)
   assert.equal(m.tracks.length, 2)
   m.tracks[0].end = 305
   m.tracks[1].end = 282 - 59

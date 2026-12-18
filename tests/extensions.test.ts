@@ -132,7 +132,7 @@ test('quarter turns from both ends of all headings preserve gauge, tangency, arc
         assert.equal(net.offset(origin, dir * 22, []).rail, id)
         assert.throws(() => connectCurve(m, r, dir, dest, 85, true), /free track end/)
         assert.deepEqual(problems(m, m.tasks[0]), [
-          'Place one diesel, electric locomotive or passenger train for this task.',
+          'Place a diesel, electric locomotive or passenger train for this task.',
         ])
       }
 })

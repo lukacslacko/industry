@@ -114,9 +114,25 @@ export function copyStation(m: Layout, source: Layout, station: string, at: Poin
     m.tracks.push({ ...t, id: rail, station: id })
   }
   if (!names.size) throw Error('Choose a station with tracks.')
+  const groups = new Map<string, string>()
   for (const p of src.switches)
-    if (names.has(p.from) && names.has(p.to))
-      m.switches.push({ ...p, id: unique(p.id, 'P'), from: names.get(p.from)!, to: names.get(p.to)! })
+    if (names.has(p.from) && names.has(p.to)) {
+      if (p.ladder && !groups.has(p.ladder))
+        groups.set(
+          p.ladder,
+          nextName(
+            m.switches.map((r) => ({ id: r.ladder ?? '' })),
+            'LD',
+          ),
+        )
+      m.switches.push({
+        ...p,
+        ladder: p.ladder ? groups.get(p.ladder) : undefined,
+        id: unique(p.id, 'P'),
+        from: names.get(p.from)!,
+        to: names.get(p.to)!,
+      })
+    }
   for (const c of src.curves ?? [])
     if (!c.line && names.has(c.from) && names.has(c.to))
       (m.curves ??= []).push({ ...c, id: unique(c.id, 'C'), from: names.get(c.from)!, to: names.get(c.to)! })

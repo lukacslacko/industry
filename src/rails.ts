@@ -45,7 +45,7 @@ const rail = 0x784632
 const roadZ = track(CROSSING).z
 
 type Point = { x: number; z: number }
-function railSegment(m: Model, a: Point, b: Point, w = headWidth) {
+export function railSegment(m: Model, a: Point, b: Point, w = headWidth) {
   const l = Math.hypot(b.x - a.x, b.z - a.z) + 0.003
   const yaw = Math.atan2(b.x - a.x, b.z - a.z)
   const x = (a.x + b.x) / 2,

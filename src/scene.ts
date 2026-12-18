@@ -1,4 +1,5 @@
 import { makeWaypoint } from './waypoint'
+import { tailboard } from './tailboard'
 import { passengerService } from './passenger'
 import { electricPath, electricForward, electricVisible, serviceWait, passenger } from './service'
 import { farCoupling, grainState, transferState } from './sim'
@@ -48,6 +49,8 @@ export function build(canvas: HTMLCanvasElement) {
   scene.add(hopper.m)
   const flat = timberWagon(),
     electric = electricLoco()
+  const markers = [car.m, flat.m, hopper.m].map((body) => [-1, 1].map((d) => tailboard(body, WAGON / 2, d)))
+  const lightEngine = [-1, 1].map((d) => tailboard(electric.m, 14.6 / 2, d))
   const timber = timberYard(scene, flat)
   scene.add(flat.m, electric.m)
   const worker = flagman(scene)
@@ -92,11 +95,17 @@ export function build(canvas: HTMLCanvasElement) {
       roll(flat, s.tail, tailRoute(s))
       flat.link.position.x = s.paired ? 0.14 : 0
     }
+    const linked = electric.m.visible && freightLinked(s)
+    const rear = farCoupling(s) ? 0 : 1
+    for (const [i, boards] of markers.entries())
+      for (const [j, plate] of boards.entries())
+        plate.visible = linked && j === rear && i === (grainJob(s) ? 2 : rear)
+    for (const [i, plate] of lightEngine.entries()) plate.visible = !linked && i === (electricForward(s) ? 0 : 1)
     if (electric.m.visible) {
       const path = electricPath(s)
       place(electric.m, s.electric, path, 4.04)
       roll(electric, s.electric, path)
-      electric.lights(electricForward(s))
+      electric.lights(electricForward(s), true, !linked)
       electric.link.rotation.x = freightLinked(s) && !farCoupling(s) ? -Math.PI / 2 : 0
       electric.back.position.x = freightLinked(s) && farCoupling(s) ? 0.14 : 0
       flat.back.rotation.x = freightLinked(s) && farCoupling(s) ? -Math.PI / 2 : 0

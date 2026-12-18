@@ -2,6 +2,7 @@ import { dieselAxle, wagonAxle, yardMark } from '../track'
 import { switchEnd } from '../points'
 import {
   ends,
+  ladderZones,
   joins,
   get,
   intersections,
@@ -53,13 +54,17 @@ export function follow(route: Route, travel: number): Position {
 }
 export class Network {
   readonly crossings
+  readonly zones
   readonly nodes
   readonly links
   constructor(readonly map: Layout) {
-    this.nodes = joins(map).flatMap((p) => ends(map, p).map((e) => ({ ...e, id: p.id })))
+    this.zones = ladderZones(map)
+    this.nodes = joins(map).flatMap((p) =>
+      ends(map, p).map((e) => ({ ...e, id: p.id, ladder: (p as Switch).ladder })),
+    )
     this.crossings = intersections(map)
     this.links = joins(map)
-      .filter((p) => ends(map, p).every((e) => e.stub))
+      .filter((p) => !(p as Switch).ladder && ends(map, p).every((e) => e.stub))
       .map((p) => p.id)
   }
   // No reversing inside a trace. A trailing movement may only take the
@@ -105,11 +110,21 @@ export class Network {
         const dx = dir * (n.x - x)
         if (dx < -eps || dx > d + eps || (dx <= eps && n.dir !== dir)) continue
         const lined = points.includes(n.id) || this.links.includes(n.id)
+        // Alternative routes can share exactly the same blade or stub.
+        if (
+          n.ladder &&
+          !lined &&
+          n.stub &&
+          this.nodes.some(
+            (k) => k.rail === t && k.dir === dir && Math.abs(k.x - n.x) < eps && points.includes(k.id),
+          )
+        )
+          continue
         if (dir === n.dir && (lined || n.stub)) {
           d = Math.max(0, dx)
           // A plain joint has no blades. A wheel can still straddle it
           // after the lever at the distant end has been reset.
-          next = lined || physical ? n.id : undefined
+          next = lined || (physical && !n.ladder) ? n.id : undefined
           stop = n.id
         } else if (!physical && dir !== n.dir && lined && !n.stub && dx - trailingStop < d) {
           // Stop clear of the convergence, leaving space to change the points.
@@ -134,6 +149,16 @@ export class Network {
     // Protect the complete wheelbase, including the space between axles.
     // A linked crossover has two protected zones, one at each live end.
     return stock.find((c) => {
+      if (p.ladder)
+        return (
+          this.zones.some(
+            (z) =>
+              z.id === p.ladder &&
+              c.rail === z.rail.id &&
+              c.x + size(c) / 2 > z.start + eps &&
+              c.x - size(c) / 2 < z.end - eps,
+          ) || this.nodes.some((n) => n.ladder === p.ladder && n.id === c.rail)
+        )
       const axle =
         c.kind === 'diesel' ? dieselAxle : c.kind === 'electric' ? 5.65 : c.kind === 'passenger' ? 15.5 : wagonAxle
       return this.nodes.some((n) => {
@@ -149,7 +174,10 @@ export class Network {
       !!rail &&
       u.x >= rail.start + size(u) / 2 - eps &&
       u.x <= rail.end - size(u) / 2 + eps &&
-      !this.nodes.some((n) => fouls(n, u))
+      !this.zones.some(
+        (z) => z.rail === rail && u.x + size(u) / 2 > z.start + eps && u.x - size(u) / 2 < z.end - eps,
+      ) &&
+      !this.nodes.some((n) => !n.ladder && fouls(n, u))
     )
   }
   // Find the trailing buffer's clearance point along the selected path.
@@ -163,7 +191,13 @@ export class Network {
       const past = tail.rail === n.rail.id && (tail.x - n.x) * dir > 0
       const crossing = tail.rail === id || points.includes(id)
       if (!past && (crossing ? dir === n.dir : n.stub)) continue
-      const x = n.x + dir * ((n.dir === dir ? yardMark.straight : 0) + size(tail) / 2 + 0.8)
+      const zone = n.ladder && this.zones.find((z) => z.id === n.ladder && z.rail === n.rail)
+      const limit = zone
+        ? dir === 1
+          ? zone.end
+          : zone.start
+        : n.x + dir * (n.dir === dir ? yardMark.straight : 0)
+      const x = limit + dir * (size(tail) / 2 + 0.8)
       const d = this.pathDistance(tail, { rail: n.rail.id, x }, points)
       if (Number.isFinite(d) && Math.abs(d) < Math.abs(best)) best = d
     }
@@ -187,9 +221,20 @@ export class Network {
       let next: Node | undefined
       let distance = Infinity
       for (const n of this.nodes) {
-        if (n === after || n.rail.id !== rail) continue
+        if (
+          n === after ||
+          n.rail.id !== rail ||
+          (n.ladder && after?.ladder === n.ladder && Math.abs(after.x - n.x) < eps)
+        )
+          continue
         const d = (n.x - x) * dir
-        if (d < -eps || (d <= eps && n.dir !== dir) || d >= distance) continue
+        if (
+          d < -eps ||
+          (d <= eps && n.dir !== dir) ||
+          d > distance + eps ||
+          (Math.abs(d - distance) < eps && !points.includes(n.id))
+        )
+          continue
         next = n
         distance = d
       }
@@ -203,17 +248,28 @@ export class Network {
       if (!next) return
       if (visited.has(next)) return advance(visited.get(next), distance)
       visited.set(next, undefined)
+      const choices = next.ladder
+        ? this.nodes.filter(
+            (n) => n.ladder === next!.ladder && n.rail === next!.rail && Math.abs(n.x - next!.x) < eps,
+          )
+        : [next]
       const lined = points.includes(next.id) || this.links.includes(next.id)
       let result: Result
-      for (const diverging of [lined, !lined]) {
-        if (diverging ? next.dir !== dir : next.stub) continue
-        const exit = diverging ? other(next.id) : next
+      const paths = [...choices.filter((n) => n.dir === dir), ...(next.stub ? [] : [undefined])]
+      // Try the selected route first. A horizontal through road has no route ID.
+      paths.sort(
+        (a, b) =>
+          Number(b ? points.includes(b.id) || this.links.includes(b.id) : !lined) -
+          Number(a ? points.includes(a.id) || this.links.includes(a.id) : !lined),
+      )
+      for (const path of paths) {
+        const exit = path ? other(path.id) : next
         const rest = visit(exit.rail.id, exit.x, exit)
         if (rest === undefined) continue
-        result =
-          diverging === lined
-            ? advance(rest, diverging ? next.length : 0)
-            : { id: next.id, diverging, distance: next.dir === dir ? -0.8 : -trailingStop }
+        const selected = path ? points.includes(path.id) || this.links.includes(path.id) : !lined
+        result = selected
+          ? advance(rest, path ? path.length : 0)
+          : { id: (path ?? next).id, diverging: !!path, distance: next.dir === dir ? -0.8 : -trailingStop }
         break
       }
       visited.set(next, result)

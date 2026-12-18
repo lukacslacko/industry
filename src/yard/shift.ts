@@ -8,6 +8,7 @@ import {
   actions,
   serves,
   powered,
+  wired,
   lineAt,
   boundary,
   stationOf,
@@ -40,6 +41,9 @@ type State = {
   closed: string[]
   openGates: string[]
   handbrakes: string[]
+  activeEngine: string
+  drivers: Record<string, { dir: Side; side: Side }>
+  boards: { car: string; end: Side }[]
   crew: CrewState
   elapsed: number
   power: number
@@ -75,7 +79,7 @@ function initial(t: Task): State {
     else cuts.push([c.id])
     previous = c
   }
-  const engine = stock.find(powered)!
+  const engine = t.stock.find(powered)!
   const train = cuts.find((c) => c.includes(engine.id))!
   const next = t.goals.find((g) => g.work.length && train.includes(g.car))
   return {
@@ -84,7 +88,10 @@ function initial(t: Task): State {
     points: [],
     closed: [],
     openGates: [],
-    handbrakes: cuts.filter((c) => c !== train).map((c) => c[0]),
+    activeEngine: engine.id,
+    drivers: Object.create(null),
+    boards: [],
+    handbrakes: cuts.filter((c) => c !== train).map((c) => c.find((id) => powered(get(stock, id))) ?? c[0]),
     crew: { active: 'driver' },
     elapsed: 0,
     power: 0,
@@ -117,6 +124,11 @@ export class Shift {
     this.s = saved ? JSON.parse(saved) : initial(task)
     if (!saved) this.s.points = [...this.net.links]
     if (saved) {
+      this.s.activeEngine ??= task.stock.find(powered)!.id
+      this.s.drivers = Object.assign(Object.create(null), this.s.drivers)
+      this.s.boards ??= []
+      if (!powered(this.engine)) throw Error('Missing engine.')
+      if (this.s.authority && !this.marked) delete this.s.authority
       if (
         this.s.stock.length !== task.stock.length ||
         this.s.cuts.flat().length !== task.stock.length ||
@@ -146,13 +158,57 @@ export class Shift {
     return cut
   }
   get engine() {
-    return this.s.stock.find(powered)!
+    return this.unit(this.s.activeEngine)
   }
   get train() {
     return this.cut(this.engine.id)
   }
   get solo() {
     return this.engine.kind !== 'diesel'
+  }
+  // Hand over between crews only after the driver has secured the current cut.
+  // The other engine's brake must be released deliberately after taking charge.
+  takeOver(id: string) {
+    const s = this.s,
+      u = this.unit(id)
+    if (!powered(u) || id === this.engine.id) return 'Select a different engine.'
+    if (this.free) return this.free
+    if (s.block) return 'Clear the line before changing engines.'
+    if (s.crew.driver || s.crew.flagman || s.crew.active !== 'driver')
+      return 'Return both crew to the train and select the driver first.'
+    if (!s.handbrakes.includes(this.engine.id)) return 'Set the engine handbrake with P first.'
+    s.drivers[this.engine.id] = { dir: s.dir, side: s.side }
+    s.activeEngine = id
+    s.dir = s.drivers[id]?.dir ?? 1
+    s.side = s.drivers[id]?.side ?? -1
+    s.crew = { active: 'driver' }
+    s.pressure = s.brake = 1
+    delete s.authority
+    const next = this.task.goals.find((a) => this.train.includes(a.car) && this.progress(a).count < a.work.length)
+    s.command = next
+      ? { car: next.car, target: 'site', id: next.work[this.progress(next).count].site }
+      : { car: id, target: 'couple', id: '' }
+    return ''
+  }
+  get tail() {
+    return { car: this.s.dir === 1 ? this.train[0] : this.train.at(-1)!, end: -this.s.dir as Side }
+  }
+  get marked() {
+    const a = this.tail
+    return this.s.boards.some((b) => a.car === b.car && a.end === b.end)
+  }
+  board(car = this.tail.car, end = this.tail.end) {
+    const s = this.s
+    if (this.free) return this.free
+    if (s.block) return 'Clear the line before changing the tail board.'
+    const cut = this.cut(car)
+    if (car !== (end === 1 ? cut.at(-1) : cut[0])) return 'Choose an exposed end.'
+    const remove = s.boards.some((b) => b.car === car && b.end === end)
+    if (!remove && (car !== this.tail.car || end !== this.tail.end)) return 'Mark the rear of the active train.'
+    delete s.authority
+    s.boards = s.boards.filter((b) => !cut.includes(b.car))
+    if (!remove) s.boards.push({ car, end })
+    return car + (remove ? ' · Tail board removed' : ' · Tail board fitted')
   }
   // A station-gap authority covers the entire line in one direction. Once
   // entered, both departures stay red until the last buffer leaves the line.
@@ -180,7 +236,7 @@ export class Shift {
     return best
   }
   clearSignal(signal: MainSignal) {
-    return this.s.authority === signal.id && !this.s.block
+    return this.s.authority === signal.id && !this.s.block && signal.end === this.s.dir && this.marked
   }
   // Measure from the trailing buffer. Its centre may already be in the
   // receiving station, or still at the departure station when we reverse.
@@ -198,6 +254,7 @@ export class Shift {
     if (this.s.crew.driver) return 'Board the cab to request departure.'
     if (this.s.block) return 'Clear the whole train from ' + this.s.block + ' first.'
     if (!a?.line) return a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
+    if (!this.marked) return 'Fit the tail board on ' + this.tail.car + ' with Y before departure.'
     this.s.authority = a.signal.id
     return a.signal.id + ' · Clear to ' + a.destination
   }
@@ -223,6 +280,16 @@ export class Shift {
   limit(dir = this.s.dir) {
     const s = this.s
     const limit = this.net.limit(s.stock, this.train, s.points, s.closed, dir, s.openGates)
+    // Traction ends at the engine itself. A diesel can push wagons under
+    // the wires and an electric can leave wagons beyond the wire end.
+    if (this.engine.kind === 'electric') {
+      const route = this.net.trace(this.engine, dir, s.points)
+      const off = route.spans.find((span) => span.length > 0 && !wired(this.map, span.rail))
+      if (off) {
+        const distance = Math.max(0, off.offset - size(this.engine) / 2 - 0.2)
+        if (distance < limit.distance) return { ...limit, stop: 'Wire ends · ' + off.rail, distance, contact: '' }
+      }
+    }
     const a = this.map.signals?.length ? this.nextSignal(dir, true) : undefined
     if (a && a.distance - 1 < limit.distance)
       return { ...limit, stop: 'Signal ' + a.signal.id, contact: '', distance: Math.max(0, a.distance - 1) }
@@ -233,8 +300,15 @@ export class Shift {
     const s = this.s,
       p = get(this.map.switches, id)
     const locked = this.net.occupied(p, s.stock)
-    if (locked) return locked.id + ' axles must clear ' + id + '.'
-    s.points = s.points.includes(id) ? s.points.filter((a) => a !== id) : [...s.points, id]
+    if (locked) return locked.id + (p.ladder ? ' must clear ladder ' + p.ladder : ' axles must clear ' + id) + '.'
+    s.points = s.points.includes(id)
+      ? s.points.filter((a) => a !== id)
+      : [
+          ...s.points.filter(
+            (a) => !p.ladder || !this.map.switches.some((r) => r.id === a && r.ladder === p.ladder),
+          ),
+          id,
+        ]
     if (s.authority && this.nextSignal()?.signal.id !== s.authority) delete s.authority
     return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
   }
@@ -304,6 +378,7 @@ export class Shift {
       const id = part.includes(b) ? b : a
       return 'Apply a handbrake on ' + id + ' first.'
     }
+    delete this.s.authority
     this.s.cuts.push(train.splice(index))
     if (!this.train.includes(this.s.command.car))
       this.s.command = { car: this.engine.id, target: 'couple', id: '' }
@@ -316,6 +391,12 @@ export class Shift {
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
     const other = this.cut(contact)
     if (other === this.train) return this.join(dir === 1 ? -1 : 1, other)
+    if ([...train, ...other].filter((id) => powered(this.unit(id))).length > 1)
+      return 'Keep the two engines in separate consists.'
+    const near = dir === 1 ? train.at(-1)! : train[0]
+    if (s.boards.some((b) => (b.car === near && b.end === dir) || (b.car === contact && b.end === -dir)))
+      return 'Remove the tail board at this joint first.'
+    delete s.authority
     if (distance > 0 && train === this.train) this.move(dir * distance)
     s.cuts = s.cuts.filter((c) => c !== other)
     if (dir === 1) train.push(...other)
@@ -350,6 +431,7 @@ export class Shift {
     const result = []
     for (const c of this.s.stock)
       for (const site of this.map.sites) {
+        if (powered(c) && c !== this.engine) continue
         if (c.rail !== site.rail || Math.abs(c.x - site.x) > 10 || !serves(site, c.kind)) continue
         const action: Work['action'] = site.kind === 'platform' ? 'stop' : c.loaded ? 'unload' : 'load'
         const { delta, tolerance, hatch } = this.spot(c, site.x - c.x)
@@ -423,7 +505,7 @@ export class Shift {
       (this.task.goals.filter((goal) => goal.group === g.group).every((goal) => cut.includes(goal.car)) &&
         cut.every((car) => this.task.goals.some((goal) => goal.group === g.group && goal.car === car)))
     const load = g.loaded === undefined || (g.loaded === c.loaded && this.s.half[c.id] === undefined)
-    const detached = powered(c) || cut !== this.train
+    const detached = powered(c) || !cut.some((id) => powered(this.unit(id)))
     const place =
       (!g.rail || (g.rail === c.rail && this.net.parked(c))) &&
       (g.x === undefined || Math.abs(g.x - c.x) <= tolerance)
@@ -592,6 +674,7 @@ export class Shift {
       const reason = this.throttle(1)
       if (reason) return reason
       // Hold the command through the stop. Never flip a moving consist.
+      if (direction !== s.dir) delete s.authority
       if (direction !== s.dir && s.v) this.brake()
       else s.dir = direction
       s.crew.signalDir = direction

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 17 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 18 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -122,33 +122,47 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 
 ## Yard editor
 
-Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
+Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. Ladder yard opens a four-track transfer with D07 and V43. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
-Track takes two clicks. Draw a horizontal or vertical straight. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
+Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
 
-Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend and the next straight. Both tools need at least 50 m radius. A curve between free ends has no lever.
+Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever.
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Use Track from an existing end to extend it. Rows are 18 m apart. Choose Switch, direction and side, then click a track. The curve runs 59 m to the adjacent row. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
+Use Track from an existing end to extend it. Choose Switch, direction and side, then click a track. A switch spans 43 m to a row 9 m away. Choose 18 m spacing for the longer 59 m branch. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
-Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. In Tasks, place a diesel or electric engine with wagons, or one passenger set. Touching buffers start coupled. Select a vehicle to set its load, work and destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
+Ladder lays a shared 1 in 3 diagonal. Choose direction, side and two to five additional rows. An exit continues in the chosen direction. An entry extends back toward the start. Through retains the straight, with a choice of one or both connecting curves on intermediate rows. Use the same route in either direction.
+
+Choose a pair under Route or press E at its numbered lever beside the first track. One diagonal route can be set at a time. Reset it for straight running. Clear the whole ladder before changing routes. In Ladder yard, select P3 for A to T3. Pull B1 back clear on A, then select P1 to push it onto T1.
+
+Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. Place engines in separate consists or run a passenger set alone. Touching buffers start coupled. Choose Start load when placing a wagon. In Tasks, select it to change its load, work or destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
 
 ## Stations and main signals
 
 Main signal marks a free straight end. In Network, place a station and use Line between a + end and a − end at different stations. Both directions share the same line. A junction needs a station. Only the station editor has switches and signals.
 
-A tall two-light main signal on the right governs departure. Red holds the leading buffers inside the station. An unconnected signal stays red. Set the route, choose the direction and press J from the cab. Green clears the whole section to the next station. Selecting reverse cancels an unused clearance.
+New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. Curves and switch routes normally follow both end tracks. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. The diesel and passenger set can use either type.
+
+A tall two-light main signal on the right governs departure. Red holds the leading buffers inside the station. An unconnected signal stays red. Set the route and direction, fit the tail board and press J from the cab. Green clears the whole section to the next station. Selecting reverse cancels an unused clearance.
+
+Mark the last vehicle before every station departure, including a light engine or passenger set. At a stop, cut power and apply at least half brake. Press Y or select Fit tail board. On foot, use E at the rear buffer beam. Look for a white plate with two red triangles. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
+
+The board stays on its vehicle. Reverse or change the consist and check the new rear. Use Y to move the board if needed, or remove and refit it on foot. Remove a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
+
+On the V43 the high lamp and the two outer lamps show white at a leading cab. The inner pair show red at an exposed trailing cab. Red lamps alone do not replace the board.
 
 The first buffer entering the line puts the signal back to red. Both ends stay red until the last buffer leaves. There are no intermediate signals. Finish the movement through the section before uncoupling or requesting another departure. The service panel shows the occupied line.
 
 ## Electric freight and passenger services
 
+The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line, stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk. Use N to cycle engines or select one under Engines. Release its handbrake with P before moving. Only one train moves at a time.
+
 The electric locomotive and the two-car passenger train have one driver. X changes ends when stopped and braked. Use G to climb down and board. Use E on foot at brakes and couplings. The diesel retains its two-person crew.
 
 Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron sheets per batch. At each wagon centre mark, stop with power off and at least 50% brake. Press R to unload. Either input can arrive first. When both are in stock, align an empty flatbed and press R for four cable reels. The same flatbed can unload iron and take the reels.
 
-In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
+In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse, move the board to V1 with Y and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
 
 For a passenger service, add platform calls in Tasks. Stop with the centre of the two-car set within 1.25 m of the marked platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
 

@@ -6,8 +6,8 @@
     { "id": "ST2", "name": "Sajó Works", "x": 600, "y": -36 }
   ],
   "tracks": [
-    { "id": "A1", "station": "ST1", "start": 0, "end": 180, "y": 0 },
-    { "id": "B1", "station": "ST2", "start": 500, "end": 700, "y": -36 }
+    { "id": "A1", "wired": true, "station": "ST1", "start": 0, "end": 180, "y": 0 },
+    { "id": "B1", "wired": true, "station": "ST2", "start": 500, "end": 700, "y": -36 }
   ],
   "signals": [
     { "id": "S1", "rail": "A1", "end": 1 },

@@ -8,9 +8,13 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Use **Curve** for an offset between parallel tracks or **90° turn** for a perpendicular siding. Add roads, gates, fences, sheds, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
 
-**Sajó valley** opens [two connected stations](yards/district.json). Choose **Cable reels for Gömöri** for electric freight or **Gömöri – Sajó Works return** for the two-car passenger train. Press **J** to request departure. Green clears the whole line to the next station. At a platform or factory, stop on the centre mark and press **R**. Use **X** at a stop to reverse.
+**Sajó valley** opens [two connected stations](yards/district.json). Choose **Cable reels for Gömöri** for electric freight or **Gömöri – Sajó Works return** for the two-car passenger train. Set the direction, fit the tail board with **Y** and press **J** to request departure. Green clears the whole line to the next station. At a platform or factory, stop on the centre mark and press **R**. Use **X** at a stop to reverse.
 
-To connect your own stations, place **Main signal** at a free track end. In **Network**, place another station or import its layout from a yard JSON. Use **Line** to join a + and a − end. Select a station to edit its yard. [Network and service guide](design/yards.md#connect-stations)
+**Ladder yard** opens [a four-track transfer](yards/ladder.json). Set P3 to take D07 to B1 on T3. After coupling, pull the whole cut clear onto A and set P1 to reach T1. The parked V43 is also playable. Stop, brake, bring the crew aboard, select the driver and press **P**, **N**, then **P** to change engines. **T** switches between the diesel driver and flagman.
+
+The editor snaps to 3 m by default. **Switch** offers 9 m or 18 m spacing. **Ladder** connects up to five additional rows on one shallow diagonal. Select a 90° turn with zero exit length and choose **Continue to 180°**. Choose **Start load** while placing wagons or when editing them in **Tasks**.
+
+To connect your own stations, place **Main signal** at a free track end. In **Network**, place another station or import its layout from a yard JSON. Use **Line** to join a + and a − end. Select a station to edit its yard. Use **Overhead wires** on each track or connection. New station tracks start bare and interstation lines start wired. [Network and service guide](design/yards.md#connect-stations)
 
 **Gömöri** opens [Gömöri bend](yards/bend.json). Open the shed doors at SH1, take H1 around the 56 m radius curve, protect R1, open K1 and fill both hatches at M. Leave H1 secured and return D1 to the shed. The layout is inspired by the industrial approaches to Gömöri station.
 

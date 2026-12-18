@@ -42,15 +42,23 @@ export function electricLoco() {
       for (const d of [-0.54, 0.54]) m.cyl(steel, b * 1.59, 1.82, a * 4.592 + d, 0.024, 1.57)
       for (const h of [0.6, 0.905, 1.21]) m.box(steel, 1.41 * b, h, a * 4.592, 0.249, 0.068, 0.82)
     }
-    for (const [x, y] of [
-      [-1.02, 1.983],
-      [1.02, 1.983],
-      [0, 3.801],
+    for (const d of [-1, 1]) {
+      m.box(dark, d * 0.894, 1.58, z + a * 0.074, 0.72, 0.36, 0.15)
+      m.box(steel, d * 0.894, 1.58, z + a * 0.152, 0.672, 0.333, 0.032)
+    }
+    for (const [x, y, diameter] of [
+      [-1.04, 1.58, 0.298],
+      [1.04, 1.58, 0.298],
+      [0, 3.8, 0.38],
+      [-0.747, 1.58, 0.219],
+      [0.747, 1.58, 0.219],
     ]) {
-      m.cyl(iron, x, y, z + a * 0.083, 0.19, 0.25, 'z', 12)
+      const r = diameter / 2
+      m.cyl(iron, x, y, z + a * 0.113, r, 0.236, 'z', 20)
+      m.cyl(steel, x, y, z + a * 0.236, r * 0.93, 0.039, 'z', 20)
       const light = new T.MeshBasicMaterial()
-      const lens = new T.Mesh(new T.CircleGeometry(0.138, 12), light)
-      lens.position.set(x, y, z + a * 0.219)
+      const lens = new T.Mesh(new T.CircleGeometry(r * 0.78, 20), light)
+      lens.position.set(x, y, z + a * 0.26)
       lens.rotation.y = a > 0 ? 0 : PI
       m.add(lens)
       faces.push(light)
@@ -85,10 +93,18 @@ export function electricLoco() {
     wheels,
     link: links[0],
     back: m.getObjectByName('Hood coupling')!,
-    lights(positive: boolean) {
+    lights(positive: boolean, front = true, rear = true) {
       lamps.forEach((arr, i) =>
         arr.forEach((mat, j) =>
-          mat.color.setHex((i === 1) === positive ? 0xfff5b7 : j === 2 ? 0x353639 : 0xf22111),
+          mat.color.setHex(
+            j < 3
+              ? (i === 1) === positive && front
+                ? 0xfff5b7
+                : 0x626267
+              : (i === 1) !== positive && rear
+                ? 0xff2112
+                : 0x651819,
+          ),
         ),
       )
     },

@@ -21,7 +21,13 @@ import {
 import { buildYard } from './view'
 
 const cameras = ['External', 'Driver', 'Flagman', 'Wagon']
-export function play(map: Layout, index: number, saved: string, back: () => void) {
+export function play(
+  map: Layout,
+  index: number,
+  saved: string,
+  back: () => void,
+  handover?: { immersive: number; ownsScreen: boolean; mode: number; muted: boolean; classes: string[] },
+) {
   const t = map.tasks[index],
     key = saveId(map, index)
   let g: Shift
@@ -177,6 +183,8 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     if (!ground.driver) hints.push('1–3 Toward', '4–6 Away', 'U Window')
     else if (!g.solo) hints.push('V Flagman')
     if (map.signals?.length) hints.push('J Departure')
+    if (!ground.walker && ground.driver)
+      hints.push('P Handbrake', ...(t.stock.filter(powered).length > 1 ? ['N Engine'] : []))
     hints.push('Space Stop', g.engine.kind === 'passenger' ? 'R Doors' : 'R Transfer')
     if (!g.solo) hints.push(ground.driver ? 'T Flagman' : 'T Driver')
     hints.push('I Hide')
@@ -190,14 +198,17 @@ export function play(map: Layout, index: number, saved: string, back: () => void
         .join(''),
     )
   }
-  function leave() {
-    screen(0)
+  function detach(changing = false) {
+    if (!changing) screen(0)
     save()
     abort.abort()
     cancelAnimationFrame(frame)
     sound.close()
     yard.dispose()
     root.remove()
+  }
+  function leave() {
+    detach()
     back()
   }
   function pause() {
@@ -622,6 +633,25 @@ export function play(map: Layout, index: number, saved: string, back: () => void
           ? btn('request', 'J · Request departure', 'gold')
           : '')
       : ''
+    const plate = s.boards.find((b) => g.train.includes(b.car))
+    const board =
+      map.signals?.length && !s.block
+        ? '<div class="tail">' +
+          (ground.walker
+            ? btn(
+                'findBoard:' + (plate?.car ?? g.tail.car),
+                'Find tail board · ' + (plate?.car ?? g.tail.car),
+                'pale',
+              )
+            : btn(
+                'tail',
+                g.marked
+                  ? 'Y · Remove board · ' + g.tail.car
+                  : 'Y · ' + (plate ? 'Move' : 'Fit') + ' tail board · ' + g.tail.car,
+                g.marked ? 'pale' : 'gold',
+              )) +
+          '</div>'
+        : ''
     const bins =
       g.engine.kind === 'passenger'
         ? ''
@@ -642,7 +672,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
               )
             })
             .join('')
-    fill('dispatch', departure)
+    fill('dispatch', board + departure)
     fill(
       'controls',
       bins +
@@ -660,7 +690,7 @@ export function play(map: Layout, index: number, saved: string, back: () => void
                   '<b>' +
                     p.id +
                     '</b> ' +
-                    (active ? '↗ ' + p.to : '┃ ' + p.from) +
+                    (p.ladder ? p.from + ' ↔ ' + p.to : active ? '↗ ' + p.to : '┃ ' + p.from) +
                     (block ? ' · ' + block.id : ''),
                   active ? 'lined' : '',
                   block ? 'Locked by ' + block.id : 'Switch ' + p.from + ' / ' + p.to,
@@ -713,11 +743,33 @@ export function play(map: Layout, index: number, saved: string, back: () => void
       '</div>'
     const loose = s.cuts.filter((c) => c !== g.train)
     const canJoin = ground.walker ? ([1, -1] as const) : []
+    const engines = t.stock.filter(powered)
     fill(
       'stock',
-      (ground.walker
-        ? '<h3>Mark a brake or joint</h3>' + btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
-        : '<h3>Consist</h3>') +
+      (engines.length > 1
+        ? '<h3>Engines · N</h3><div class="routes">' +
+          engines
+            .map((u) =>
+              btn(
+                'drive:' + u.id,
+                u.id + ' · ' + (u.kind === 'diesel' ? 'Diesel + flagman' : 'Electric'),
+                g.engine.id === u.id ? 'lined' : '',
+              ),
+            )
+            .join('') +
+          '</div>'
+        : '') +
+        (ground.driver && !ground.walker
+          ? btn(
+              'hand',
+              'P · ' + (s.handbrakes.includes(g.engine.id) ? 'Release' : 'Set') + ' ' + g.engine.id + ' handbrake',
+              s.handbrakes.includes(g.engine.id) ? 'gold' : 'pale',
+            )
+          : '') +
+        (ground.walker
+          ? '<h3>Mark a brake or joint</h3>' +
+            btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
+          : '<h3>Consist</h3>') +
         line(g.train) +
         canJoin
           .map((d) => {
@@ -765,6 +817,41 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     if (g.solo && ['signal', 'swap', 'side', 'send', 'zoom'].includes(a)) return
     let msg = ''
     switch (a) {
+      case 'drive':
+      case 'nextEngine': {
+        const engines = t.stock.filter(powered)
+        if (engines.length === 1) {
+          msg = 'Only one engine in this task.'
+          break
+        }
+        const next = id ?? engines[(engines.findIndex((u) => u.id === g.engine.id) + 1) % engines.length].id
+        msg = g.takeOver(next)
+        if (!msg) {
+          // Rebind the cab, sound source, crew and cameras to the new driver.
+          const save = JSON.stringify(s)
+          const prefs = {
+            immersive,
+            ownsScreen,
+            mode: yard.mode === 1 ? 1 : 0,
+            muted: sound.muted,
+            classes: ['noMap', 'noCrew'].filter((c) => root.classList.contains(c)),
+          }
+          detach(true)
+          play(map, index, save, back, prefs)
+          return
+        }
+        break
+      }
+      case 'findBoard':
+        msg = ground.aim('board', id)
+        break
+      case 'tail':
+        msg = !map.signals?.length
+          ? 'No station departures in this yard.'
+          : ground.walker
+            ? 'Use E at the rear buffer beam.'
+            : g.board()
+        break
       case 'request':
         msg = g.request()
         break
@@ -1114,13 +1201,23 @@ export function play(map: Layout, index: number, saved: string, back: () => void
     sound.pause(paused)
     frame = requestAnimationFrame(render)
   }
+  if (handover) {
+    root.classList.add(...handover.classes)
+    ownsScreen = handover.ownsScreen
+    screen(handover.immersive)
+    sound.muted = handover.muted
+    control('mute').textContent = sound.muted ? 'Muted' : 'Sound'
+  }
   sound.start()
   crewForm()
   camera(ground.walker || !ground.driver ? (ground.driver ? 1 : 2) : 0)
   plan()
   hud()
   frame = requestAnimationFrame(render)
-  if (saved) {
+  if (handover) {
+    camera(handover.mode)
+    show(g.engine.id + ' · ' + (g.solo ? 'Driver' : 'Driver + flagman') + ' · P to release handbrake')
+  } else if (saved) {
     yard.view(0, g.guidance().flag, ground.choices().target)
     sound.pause(true)
     pause()
