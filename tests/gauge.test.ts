@@ -441,6 +441,48 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
   }
 })
 
+test('open slip blades clear the stock rails from tip to heel on new and legacy diamonds', async () => {
+  const { junctions } = await import('../src/yard/layout')
+  const { diamondPlan } = await import('../src/yard/slips')
+  const { gauge: half, headWidth } = await import('../src/points')
+  for (const slope of [5, 3]) {
+    const rail = { id: 'A', start: -75, end: 75, y: 0 }
+    const [j] = junctions({
+      version: 1,
+      name: 'Crossing',
+      tracks: [rail],
+      diagonals: [{ ...rail, id: 'X', slope, origin: 0 }],
+      switches: [],
+      sites: [],
+      roads: [],
+      tasks: [],
+    })
+    const q = diamondPlan(j)
+    for (const curved of [true, false]) {
+      const open = curved ? 0 : 1
+      // Measure normal to the neighbouring straight or circular stock rail,
+      // accounting for both railhead widths, including the blade taper.
+      const clearance = (f: number, progress: number) => {
+        const { x, z, width } = q.blade(curved, f, progress)
+        const separation = curved
+          ? (x - q.straight(z, -1)) * q.c
+          : Math.hypot(j.radius / q.c - x, z) - (j.radius - half)
+        return separation - (width + headWidth) / 2
+      }
+      assert.ok(Math.abs(clearance(0, 1 - open)) < 0.001)
+      assert.ok(Math.abs(clearance(0, open) - 0.128) < 0.003)
+      assert.ok(clearance(1, open) > 0.11)
+      for (let i = 0; i <= 128; i++) {
+        const gap = clearance(i / 128, open)
+        assert.ok(gap > 0.09, `1:${slope} slip pinches to ${gap} m at ${i}/128`)
+      }
+      const heel = q.blade(curved, 1, open)
+      assert.deepEqual(heel, q.blade(curved, 1, 1 - open))
+      assert.ok(Math.abs(heel.x - (curved ? q.arc(q.heel, -1) : q.straight(q.heel, 1))) < 1e-8)
+    }
+  }
+})
+
 test('each slip lever drives its own weight, lantern, stretcher and paired blades over the full throw', async () => {
   const { readFileSync } = await import('node:fs')
   const { readLayout } = await import('../src/yard/files')
@@ -484,10 +526,6 @@ test('each slip lever drives its own weight, lantern, stretcher and paired blade
       assert.ok(!check(stock - 0.066 / q.c))
       assert.ok(check(0) && check(0.144) && !check(0.074))
     }
-  for (const curved of [true, false]) {
-    assert.deepEqual(q.blade(curved, 1, 0), q.blade(curved, 1, 1))
-    assert.ok(Math.abs(q.blade(curved, 0, 0).x - q.blade(curved, 0, 1).x) > 0.12)
-  }
   const pos = (pair: InstancedMesh, index: number) => {
     const mat = new Matrix4()
     pair.getMatrixAt(index, mat)

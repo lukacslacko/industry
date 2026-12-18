@@ -9,6 +9,8 @@ import { leverSite } from './ladder'
 import type { Shift } from './shift'
 
 const slipThrow = 0.128
+const tipWidth = 0.145 * headWidth
+const crossingSeparation = 0.144
 const signs = [-1, 1] as const
 type Updates = (() => void)[]
 export function animatePoints(g: Shift, id: string, update: (value: number) => void, updates: Updates) {
@@ -37,8 +39,9 @@ export function diamondPlan(j: Junction) {
     nose = noseAt(j) * c,
     outer = (r - gauge) * s,
     inner = (r + gauge) * s,
-    heel = outer * 0.28,
-    halfGap = 0.144 / (2 * k),
+    // Anchor the heels where the two gauge lines of the K crossing
+    // separate. Here even a full-width blade clears its stock rail.
+    heel = crossingSeparation / (2 * k),
     cut = j.cut
   const straight = (z: number, side: number) => k * z + side * G
   const arc = (z: number, side: number) => r / c - Math.sqrt((r - side * gauge) ** 2 - z * z)
@@ -48,21 +51,24 @@ export function diamondPlan(j: Junction) {
     const side = curved ? -1 : 1,
       tip = curved ? inner : outer
     const z = tip + (heel - tip) * f
-    const width = headWidth * (0.145 + 0.855 * Math.min(1, f * 1.35))
+    const width = tipWidth + (headWidth - tipWidth) * Math.min(1, f * 1.35)
     const line = straight(z, side),
       turn = arc(z, side)
     const seat = Math.max(0, (width + headWidth) / 2 - (turn - line))
-    const offset = seat + slipThrow * (curved ? 1 - progress : progress) * (1 - f) ** 2
+    // Shape the open blade from the running line. Keep it clear past
+    // the taper, then meet the closure rail at a fixed, tangent heel.
+    const open = (slipThrow + (tipWidth + headWidth) / 2) * (1 - f ** 4) ** 2
+    const offset = seat + (open - seat) * (curved ? 1 - progress : progress)
     return { x: (curved ? turn : line) - side * offset, z, width }
   }
-  return { s, c, k, G, nose, outer, inner, heel, halfGap, cut, straight, arc, blade }
+  return { s, c, k, G, nose, outer, inner, heel, cut, straight, arc, blade }
 }
 
 type Plan = ReturnType<typeof diamondPlan>
 function commonCrossing(m: Model, q: Plan, sign: number) {
   const { nose, k } = q,
     w = headWidth / 2,
-    separation = 0.144
+    separation = crossingSeparation
   // Both wing rails turn away before the theoretical intersection. The
   // two flangeways continue through the throat around a single solid V.
   const start = -1.24,
@@ -92,7 +98,7 @@ function commonCrossing(m: Model, q: Plan, sign: number) {
 }
 
 function diamondSteel(m: Model, j: Junction, q: Plan) {
-  const { s, c, k, G, cut, outer, heel, halfGap, nose, arc } = q
+  const { s, c, k, G, cut, outer, heel, nose, arc } = q
   for (const zSide of signs) {
     commonCrossing(m, q, zSide)
     for (const side of signs) {
@@ -115,18 +121,18 @@ function diamondSteel(m: Model, j: Junction, q: Plan) {
       // flange passes the K. The V at the far end replaces both railheads.
       const tip = (0.068 + 0.014) / (2 * k),
         w = headWidth / 2
-      const a = G - k * halfGap,
+      const a = G - k * heel,
         b = G - k * tip
       casting(
         m,
         [
-          [a - w, halfGap],
-          [a + w, halfGap],
+          [a - w, heel],
+          [a + w, heel],
           [b - w + 0.014, tip],
           [b - w, tip],
         ].map(([x, z]) => [side * x, zSide * z]),
       )
-      railSegment(m, inside(halfGap), inside(nose - 1.24))
+      railSegment(m, inside(heel), inside(nose - 1.24))
       railSegment(m, inside(nose + 1.48), inside(cut * c + gauge * s))
       if (!j.arms.some((p) => p.dir === -side)) {
         const check = (z: number) => ({
@@ -140,7 +146,14 @@ function diamondSteel(m: Model, j: Junction, q: Plan) {
         // towards the knuckle without filling either running flange channel.
         const back = (z: number) => -arc(z, -1)
         const xs = [0, heel * 0.45, heel * 0.75, heel]
-        const strip = [...xs.map((z) => [back(z) + 0.017, z]), ...xs.reverse().map((z) => [G - 0.101 - k * z, z])]
+        const strip = [
+          ...xs.map((z) => [back(z) + 0.017, z]),
+          [back(heel) + w, heel],
+          ...xs
+            .slice(0, -1)
+            .reverse()
+            .map((z) => [G - 0.101 - k * z, z]),
+        ]
         casting(
           m,
           strip.map(([x, z]) => [x * side, z * zSide]),
