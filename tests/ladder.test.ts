@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { readLayout, output, restoreDraft, saveId } from '../src/yard/files'
+import { clearShift, readLayout, output, restoreDraft, saveId, shiftStatus } from '../src/yard/files'
 import {
   blank,
   problems,
@@ -319,6 +319,73 @@ test('add one row, carry the diagonal through a second, add the other slip and w
   assert.equal(wired(m, arm.id), true)
   assert.throws(() => addSlip(m, m.tracks[1], d, 1), /already/)
 })
+const oldLadder = readFileSync('tests/fixtures/ladder-routes.json', 'utf8')
+function shiftStore() {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => entries.set(key, value),
+    removeItem: (key: string) => entries.delete(key),
+  }
+}
+
+test('a previously converted public Ladder recognises the old route save without applying P3', () => {
+  const storage = shiftStore()
+  const original = saveId(JSON.parse(oldLadder), 0)
+  const draft = readLayout(oldLadder)
+  const key = saveId(draft, 0)
+  assert.equal(original, 'industry/yard/v1/shift/u999zt')
+  assert.equal(key, 'industry/yard/v1/shift/1tangm5')
+  assert.deepEqual(shiftStatus(draft, 0, storage), { saved: '', restart: false })
+  const old = JSON.stringify({ points: ['P3'], finished: false })
+  storage.setItem(original, old)
+  const status = shiftStatus(draft, 0, storage)
+  assert.deepEqual(status, { saved: '', restart: true })
+  assert.equal(shiftStatus(example(), 0, storage).restart, false)
+  assert.equal(storage.getItem(key), null)
+  const fresh = new Shift(draft, draft.tasks[0], status.saved)
+  assert.deepEqual(fresh.s.points, ['P5'])
+  const saved = JSON.stringify(fresh.s)
+  storage.setItem(key, saved)
+  assert.deepEqual(shiftStatus(draft, 0, storage), { saved, restart: false })
+  clearShift(key, storage)
+  assert.deepEqual(shiftStatus(readLayout(oldLadder, storage), 0, storage), { saved: '', restart: false })
+  assert.equal(storage.getItem(original), old)
+})
+
+test('custom ladder notices follow the exact converted task through import, draft reload and edits', () => {
+  const raw = JSON.parse(oldLadder)
+  raw.tasks.push({ ...raw.tasks[0], name: 'Another transfer' })
+  const original = saveId(raw, 1)
+  for (const load of [
+    readLayout,
+    (data: string, s: ReturnType<typeof shiftStore>) => restoreDraft(data, example('sajo'), s),
+  ]) {
+    const storage = shiftStore()
+    const old = JSON.stringify({ points: ['P3'], elapsed: 72 })
+    storage.setItem(original, old)
+    const draft = load(output(raw), storage)
+    assert.equal(output(draft), output(readLayout(output(raw))))
+    assert.equal(shiftStatus(draft, 0, storage).restart, false)
+    assert.deepEqual(shiftStatus(draft, 1, storage), { saved: '', restart: true })
+    assert.equal(storage.getItem(saveId(draft, 1)), null)
+    const converted = restoreDraft(output(draft), example('sajo'), storage)
+    assert.equal(shiftStatus(converted, 1, storage).restart, true)
+    converted.tasks[1].name += ' (edited)'
+    assert.equal(shiftStatus(converted, 1, storage).restart, false)
+    assert.equal(storage.getItem(original), old)
+    storage.removeItem(original)
+    assert.equal(shiftStatus(draft, 1, storage).restart, false)
+  }
+})
+
+test('storage restrictions cannot block an old layout import', () => {
+  const blocked = () => {
+    throw Error('Storage disabled')
+  }
+  assert.deepEqual(readLayout(oldLadder, { getItem: blocked, setItem: blocked }), readLayout(oldLadder))
+})
+
 test('legacy complete routes become individually lined connections without moving old sidings', () => {
   const m = example()
   const toe = tangent(3)

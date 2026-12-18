@@ -59,7 +59,7 @@ import {
   type Goal,
   type Task,
 } from './layout'
-import { readLayout, restoreDraft, output, storageKey, saveId } from './files'
+import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
 import { bounds, diagram, esc, way, curve, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
@@ -123,10 +123,12 @@ function remember() {
 }
 export function editor() {
   document.title = 'Industry · Yard editor'
+  let storage: Storage | undefined
   let m = remember(),
     n = 0
   try {
-    n = clamp(Number(localStorage.getItem(storageKey + '/index')) || 0, 0, m.tasks.length - 1)
+    storage = localStorage
+    n = clamp(Number(storage.getItem(storageKey + '/index')) || 0, 0, m.tasks.length - 1)
   } catch {}
   let tool: Tool = 'select',
     part = '',
@@ -925,12 +927,11 @@ export function editor() {
       m.roads.map((r) => row('piece:' + r.id, r.id, format(Math.hypot(r.x2 - r.x, r.y2 - r.y)))).join('')
     )
   }
-  function saved() {
+  function progress() {
     try {
-      return localStorage.getItem(saveId(m, n)) ?? ''
-    } catch {
-      return ''
-    }
+      if (storage) return shiftStatus(m, n, storage)
+    } catch {}
+    return { saved: '', restart: false }
   }
   function draw() {
     by('ghost').replaceChildren()
@@ -956,14 +957,26 @@ export function editor() {
     svg.style.cursor = tool === 'select' ? 'grab' : 'crosshair'
     by('inspector').innerHTML = form()
     const errors = problems(m, task())
+    const { saved, restart } = progress()
+    const label = saved
+      ? 'Resume shift'
+      : restart
+        ? 'Restart shift'
+        : task().goals.length
+          ? 'Start shift'
+          : 'Free shunt'
     by('launch').innerHTML =
       (errors.length
         ? '<p class="error">' + errors.slice(0, 2).map(esc).join('<br>') + '</p>'
         : '<small>' + esc(task().name) + '</small>') +
+      (restart
+        ? '<p id="ladderRestart" role="status">This shift used the old ladder routes and can’t resume with individual switches. Restarting keeps your old save.</p>'
+        : '') +
       '<button class="gold" data-act="run" ' +
+      (restart ? 'aria-describedby="ladderRestart" ' : '') +
       (errors.length ? 'disabled' : '') +
       '>' +
-      (saved() ? 'Resume shift' : task().goals.length ? 'Start shift' : 'Free shunt') +
+      label +
       '  →</button>'
   }
   function choose(id = '', car = '') {
@@ -1118,7 +1131,7 @@ export function editor() {
     if (!f) return
     try {
       if (f.size > 1000000) throw Error('Choose a JSON file under 1 MB.')
-      const data = readLayout(await f.text())
+      const data = readLayout(await f.text(), stationUpload ? undefined : storage)
       if (stationUpload) {
         groupYard(data)
         if (!data.stations?.length) throw Error('No station tracks found.')
@@ -1376,10 +1389,10 @@ export function editor() {
         return
       case 'run': {
         if (problems(m, t).length) return
-        const save = saved()
+        const { saved } = progress()
         persist()
         try {
-          const stop = play(m, n, save, () => {
+          const stop = play(m, n, saved, () => {
             root.hidden = false
             draw()
           })

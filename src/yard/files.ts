@@ -39,7 +39,9 @@ function unique(ids: string[]) {
     'Use distinct IDs of 1–10 letters or digits. Dashes and underscores are allowed after the first character.',
   )
 }
-export function readLayout(data: string): Layout {
+type DraftStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+export function readLayout(data: string, storage?: DraftStorage): Layout {
   check(data.length < 1_000_000, 'Choose a yard JSON under 1 MB.')
   const m: Layout = JSON.parse(data)
   check(m?.version === 1 && name(m.name), 'Expected a version 1 yard with a name.')
@@ -126,6 +128,9 @@ export function readLayout(data: string): Layout {
   for (const p of m.switches)
     if ('ladder' in p)
       check(id(p.ladder) && number(p.at) && [1, -1].includes(p.dir), 'Invalid ladder on ' + p.id + '.')
+  // Conversion replaces complete routes with independent slips. Capture
+  // the original task identities before those switch IDs change meaning.
+  const routeKeys = storage && m.switches.some((p) => 'ladder' in p) ? m.tasks.map((_, i) => saveId(m, i)) : []
   convertLadders(m)
   const slips = new Set<string>()
   for (const p of m.switches) {
@@ -195,10 +200,23 @@ export function readLayout(data: string): Layout {
       }
     }
   }
+  // Only associate validated imports. Keep browser metadata out of yard JSON.
+  if (storage) {
+    try {
+      for (const [i, old] of routeKeys.entries()) {
+        const key = saveId(m, i)
+        if (key !== old && storage.getItem(old) && storage.getItem(noticeKey(key)) === null)
+          storage.setItem(noticeKey(key), old)
+      }
+    } catch {
+      // A storage restriction must not prevent opening a yard.
+    }
+  }
   return m
 }
 export const output = (m: Layout) => JSON.stringify(m, null, 2) + '\n'
 export const storageKey = 'industry/yard/v1'
+const shiftPrefix = storageKey + '/shift/'
 export const saveId = (m: Layout, n: number) => {
   // Simply inspecting Network should preserve resumable legacy shifts.
   const legacy = m.stations?.length === 1 && !m.signals?.length && !m.terrain?.length
@@ -220,18 +238,34 @@ export const saveId = (m: Layout, n: number) => {
   ])
   let hash = 2166136261
   for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
-  return storageKey + '/shift/' + (hash >>> 0).toString(36)
+  return shiftPrefix + (hash >>> 0).toString(36)
+}
+
+const noticeKey = (key: string) => storageKey + '/ladder/' + key.slice(shiftPrefix.length)
+function previousRouteKey(key: string, storage: Pick<Storage, 'getItem'>) {
+  // The published d373aa0 example may already have been converted and
+  // re-saved before we recorded this association. Only match that exact task.
+  return storage.getItem(noticeKey(key)) ?? (key === shiftPrefix + '1tangm5' ? shiftPrefix + 'u999zt' : '')
+}
+
+export function shiftStatus(m: Layout, index: number, storage: Pick<Storage, 'getItem'>) {
+  const key = saveId(m, index)
+  const saved = storage.getItem(key) ?? ''
+  // A legacy entry is evidence of progress only. Never pass it to Shift.
+  const old = !saved && previousRouteKey(key, storage)
+  return { saved, restart: !!(old && storage.getItem(old)) }
+}
+
+export function clearShift(key: string, storage: DraftStorage & Pick<Storage, 'removeItem'>) {
+  storage.removeItem(key)
+  // A finished or explicitly reset shift shouldn't prompt again on reimport.
+  if (previousRouteKey(key, storage)) storage.setItem(noticeKey(key), '')
 }
 
 // Only migrate the unedited sample. The old 20 m beyond G would put
 // the leading buffers past the end when spotting the second hopper.
-export function restoreDraft(
-  data: string,
-  sample: Layout,
-  storage: Pick<Storage, 'getItem' | 'setItem'>,
-  valley?: Layout,
-) {
-  const draft = readLayout(data)
+export function restoreDraft(data: string, sample: Layout, storage: DraftStorage, valley?: Layout) {
+  const draft = readLayout(data, storage)
   const previous = structuredClone(sample)
   get(previous.tracks, 'M').end = 254
   if (output(previous) !== output(draft)) {

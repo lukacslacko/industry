@@ -3,7 +3,7 @@ import { clamp, STEP } from '../track'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, type Service, type Instruction } from './shift'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
-import { saveId } from './files'
+import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
 import { slipLabel } from './ladder'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
@@ -127,7 +127,7 @@ export function play(
   }
   function save() {
     try {
-      if (s.finished) localStorage.removeItem(key)
+      if (s.finished) clearShift(key, localStorage)
       else localStorage.setItem(key, JSON.stringify(s))
     } catch {
       show('Browser storage full. This shift could not be saved.')
