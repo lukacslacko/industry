@@ -10,6 +10,7 @@ import { daylight } from '../sky'
 import { scenery } from './scenery'
 import { rollingStock, releaseScene } from './view'
 import { btn, option } from './ui'
+import { twoFingers } from './gesture'
 
 // Build a fresh initial state. No shift is read, advanced or saved here.
 export function previewYard(
@@ -40,6 +41,7 @@ export function previewYard(
   const targets = viewpoints(m, task, focus, owner, part, selected, proposal, 'edit' in actions && actions.centre)
 
   const panel = document.createElement('dialog')
+  const touch = matchMedia('(pointer: coarse)').matches
   panel.className = 'yardPreview'
   panel.setAttribute('aria-label', '3D preview')
   panel.innerHTML =
@@ -53,9 +55,13 @@ export function previewYard(
     btn('reset', 'Reset view') +
     btn('hide', 'Hide controls', '', 'Hide or show controls (H)') +
     '</header><canvas aria-label="Drag to orbit, Shift-drag to pan and scroll to zoom"></canvas>' +
-    '<footer>Drag to orbit · Shift-drag to pan · Scroll to zoom' +
-    ('edit' in actions && map.town?.length ? ' · Click a town piece to edit' : '') +
-    ' · Esc to return</footer>'
+    '<footer>' +
+    (touch
+      ? 'Drag to orbit · Use two fingers to pan and zoom'
+      : 'Drag to orbit · Shift-drag to pan · Scroll to zoom') +
+    ('edit' in actions && map.town?.length ? ' · ' + (touch ? 'Tap' : 'Click') + ' a town piece to edit' : '') +
+    (touch ? '' : ' · Esc to return') +
+    '</footer>'
   const canvas = panel.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   const light = daylight(scene, renderer)
@@ -83,11 +89,14 @@ export function previewYard(
   const invalidate = () => {
     if (!frame) frame = requestAnimationFrame(render)
   }
+  const framing = () => clamp(Math.sqrt((1.22 * canvas.clientHeight) / canvas.clientWidth), 1, 1.8)
+  let aspectScale = 1
   const jump = () => {
     const p = targets[Number(panel.querySelector('select')!.value)].view
     yaw = p.yaw ?? -2.32
     pitch = p.pitch ?? 0.264
-    zoom = p.distance ?? 64
+    aspectScale = framing()
+    zoom = Math.min(235, (p.distance ?? 64) * aspectScale)
     eye = p.height ?? 1.7
     target.set(-p.y, eye, p.x)
     invalidate()
@@ -96,6 +105,9 @@ export function previewYard(
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
+    const scale = framing()
+    zoom = clamp((zoom * scale) / aspectScale, 5, 235)
+    aspectScale = scale
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3300000 / (w * h))))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
@@ -130,9 +142,24 @@ export function previewYard(
   canvas.onpointercancel = () => {
     drag = undefined
   }
+  twoFingers(
+    canvas,
+    () => {
+      drag = undefined
+    },
+    (a, b) => {
+      pan(b.clientX - a.clientX, b.clientY - a.clientY)
+      zoom = clamp((zoom * a.span) / b.span, 5, 235)
+      invalidate()
+    },
+  )
   canvas.onpointerup = (e) => {
     const click = drag && drag.distance < 5 && !drag.pan
     drag = undefined
+    if (click && e.pointerType === 'touch' && panel.classList.contains('clean')) {
+      toggle()
+      return
+    }
     if (!click || !('edit' in actions)) return
     const rect = canvas.getBoundingClientRect()
     const ray = new T.Raycaster()

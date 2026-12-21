@@ -1423,3 +1423,89 @@ dialog.yardPreview[open] {
     padding-inline: 7px;
   }
 }
+#launch .problemLink,
+.finder .matches button {
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  #editor .yardTop {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 4px;
+    padding: 5px 7px;
+  }
+  #editor .yardTop .stretch {
+    display: none;
+  }
+  #editor .yardTop button {
+    min-height: 34px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  #yardName {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    min-height: 34px;
+    font-size: 13px;
+  }
+  #editor .previewButton {
+    grid-area: 1 / 3;
+    justify-content: center;
+    gap: 5px;
+  }
+  #editor .yardTop [data-act='help'] {
+    grid-area: 1 / 4;
+    width: auto;
+  }
+  #toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: thin;
+    padding: 3px 6px;
+    min-height: 55px;
+  }
+  #toolbar button {
+    flex: none;
+  }
+  #editor #stationPicker:not(:empty) {
+    padding: 6px var(--pad);
+  }
+  #editor #stationPicker button {
+    font-size: 13px;
+  }
+  .yardPreview header {
+    left: 9px;
+    right: 9px;
+    top: 9px;
+  }
+  .yardPreview header .stretch {
+    display: none;
+  }
+  .yardPreview header select {
+    min-width: 106px;
+  }
+  .yardPreview footer {
+    font-size: 12px;
+    line-height: 1.4;
+    bottom: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .yardPreview.clean header {
+    pointer-events: none;
+  }
+  .yardPreview.clean header:hover {
+    opacity: 0;
+  }
+}
+@media (max-width: 420px) {
+  #ruler {
+    bottom: auto;
+    top: 17px;
+    right: 12px;
+    pointer-events: none;
+    text-shadow: 0 0 3px var(--paper);
+  }
+}

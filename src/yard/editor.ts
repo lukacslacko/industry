@@ -11,6 +11,7 @@ import { browseExamples, exampleYard } from './examples'
 import { previewYard } from './preview'
 import { findPlace, places, type Match } from './find'
 import { partView } from './places'
+import { twoFingers } from './gesture'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
@@ -1914,7 +1915,7 @@ export function editor() {
       if (selected) act('removeUnit')
     }
   })
-  const point = (ev: MouseEvent) => {
+  const point = (ev: Pick<MouseEvent, 'clientX' | 'clientY'>) => {
     const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
@@ -2600,20 +2601,25 @@ export function editor() {
     } else if (down?.move) drop(e, down.move, true)
     down = undefined
   }
-  svg.onpointercancel = () => {
+  const cancelDrag = () => {
     if (down?.lot) clearance = undefined
     down = undefined
     by('ghost').replaceChildren()
   }
+  svg.onpointercancel = cancelDrag
   svg.onpointerleave = () => by('ghost').replaceChildren()
-  svg.onwheel = (ev) => {
-    ev.preventDefault()
-    const before = point(ev)
-    zoomBy(Math.exp(-ev.deltaY * 0.002))
-    const after = point(ev)
+  function zoomAt(from: Pick<MouseEvent, 'clientX' | 'clientY'>, to: typeof from, factor: number) {
+    const before = point(from)
+    zoomBy(factor)
+    const after = point(to)
     focus.x += before.x - after.x
     focus.y += before.y - after.y
     view()
+  }
+  twoFingers(svg, cancelDrag, (a, b) => zoomAt(a, b, b.span / a.span))
+  svg.onwheel = (ev) => {
+    ev.preventDefault()
+    zoomAt(ev, ev, Math.exp(-ev.deltaY * 0.002))
   }
   draw()
   fit()
