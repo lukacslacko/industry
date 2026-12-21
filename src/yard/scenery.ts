@@ -76,30 +76,76 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
       w = platform ? 6 : 10,
       l = platform ? 34 : 20
     m.box(0xb6ab97, 3 + w / 2, h / 2 - 0.15, 0, w, h + 0.3, l)
-    m.box(0xdac9ac, 3 + w / 2, h, 0, w + 0.04, 0.13, l)
+    const canopy = platform ? 0x336565 : blue
+    const roof = platform ? 0x985446 : 0x2871aa
+    const edge = platform ? 0x593a30 : 0x234f73
+    for (let i = 0; i < l; i++) {
+      const z = i - l / 2 + 0.5
+      m.box(i % 3 === 0 ? 0xcbb9a1 : 0xd9c7ab, 3 + w / 2, h, z, w + 0.02, 0.13, 0.993)
+      m.box(i % 6 === 0 ? 0xe5d6c3 : 0xf2e5cf, 3.12, h - 0.022, z, 0.31, 0.16, 0.98)
+      if (platform && i % 2 === 0) m.box(0xaba08b, 3.015, h * 0.28, z - 0.5, 0.115, 0.54, 0.12)
+    }
     m.box(yellow, 3.35, h + 0.071, 0, 0.14, 0.01, l)
-    m.box(blue, 5.8, 5.48, 0, 5.77, 0.27, l - 0.3)
+    // Shallow pitched roof, standing seams, rolled fascia and brackets.
+    for (const d of [-1, 1]) {
+      m.box(roof, 5.83 + 1.431 * d, 5.47, 0, 2.947, 0.16, l - 0.24, 0, 0, -0.153 * d)
+      for (let j = 1; j < l; j++)
+        m.box(edge, 5.83 + 1.437 * d, 5.548, j - l / 2, 2.954, 0.05, 0.058, 0, 0, -0.153 * d)
+      m.box(edge, 5.83 + 2.874 * d, 5.21, 0, 0.137, 0.24, l - 0.09)
+      m.box(canopy, 5.83 + 2.35 * d, 5.09, 0, 0.143, 0.21, l - 0.68)
+    }
+    m.box(edge, 5.83, 5.77, 0, 0.23, 0.13, l - 0.18)
     for (let z = -l / 2 + 2; z < l / 2; z += 5.4) {
-      m.box(blue, 6.87, 2.87, z, 0.168, 5.22, 0.165)
-      m.box(blue, 5.52, 5.17, z, 4.51, 0.24, 0.165)
-      m.line(blue, v(6.86, 3.71, z), v(4.21, 5.14, z), 0.152, 0.152)
-      m.box(0xfff3bd, 4.59, 5.084, z, 1.63, 0.126, 0.29)
+      m.box(canopy, 6.87, 2.87, z, 0.168, 5.22, 0.165)
+      m.box(canopy, 6.87, h + 0.36, z, 0.32, 0.74, 0.36)
+      m.box(canopy, 6.87, h + 0.78, z, 0.39, 0.09, 0.43)
+      m.box(canopy, 5.77, 5.045, z, 5.27, 0.19, 0.165)
+      m.line(canopy, v(6.86, 3.71, z), v(4.21, 5.04, z), 0.142, 0.142)
+      m.line(canopy, v(6.86, 4.14, z), v(8.13, 5.04, z), 0.112, 0.112)
+      m.box(0xfff3bd, 4.59, 4.904, z, 1.63, 0.126, 0.29)
     }
     if (platform) {
       for (const z of [-10, -4, 7]) {
-        m.box(green, 5, 1.09, z, 0.72, 0.152, 2.91)
-        m.box(green, 5.36, 1.411, z, 0.108, 0.61, 2.91)
-        for (const a of [-1, 1]) m.box(iron, 5, 0.86, z + a, 0.26, 0.59, 0.1)
+        for (let i = 0; i < 4; i++) {
+          m.box(0xb56330, 4.73 + i * 0.177, 1.09, z, 0.158, 0.108, 2.91)
+          m.box(0x985029, 5.36, 1.19 + i * 0.16, z, 0.108, 0.138, 2.91)
+        }
+        for (const a of [-1, 1]) {
+          m.box(iron, 5, 0.86, z + a, 0.26, 0.59, 0.1)
+          m.box(iron, 5.43, 1.27, z + a, 0.094, 0.86, 0.086)
+        }
         worker(m, 4.45, h + 0.067, z + 2.28).rotation.y = PI
       }
+      for (const z of [-15.6, 15.6]) {
+        m.box(0xe4d5bb, 7.44, h + 0.28, z, 1.48, 0.46, 1.06)
+        m.box(0x886141, 7.44, h + 0.52, z, 1.35, 0.04, 0.96)
+        for (let i = 0; i < 7; i++) {
+          const x = 7.44 + 0.53 * Math.cos(i * 2.39),
+            a = z + 0.35 * Math.sin(i * 2.39)
+          m.stone(0x548231, x, h + 0.68, a, 0.33, 0.31, 0.34)
+          m.stone(i % 2 ? 0xe94925 : 0xfdaa26, x, h + 0.944, a, 0.127, 0.144, 0.123)
+        }
+      }
       const st = stationOf(g.map, s.rail)
-      panel(st ? st.name + ' · ' + s.id : s.id, 2.866, 5.486, st ? 6.6 : 2.47, 0.77, '#135d7b')
+      const width = st ? 6.6 : 2.47
+      for (const d of [-1, 1]) m.box(canopy, 3.04, 5.04, d * width * 0.39, 0.072, 0.46, 0.076)
+      m.box(0x224c57, 3.04, 4.49, 0, 0.16, 0.965, width + 0.18)
+      panel(st ? st.name + ' · ' + s.id : s.id, 2.941, 4.49, width, 0.77, '#135d7b')
       loadingMarks(m, tolerance)
     } else {
       m.box(0xac5031, 11.85, 3.37, 0, 6.11, 7.02, 19.7)
-      m.box(iron, 11.84, 6.98, 0, 6.45, 0.235, 20)
+      m.box(0x958272, 11.85, 0.46, 0, 6.32, 1.31, 19.86)
+      m.box(blue, 11.84, 6.98, 0, 6.45, 0.235, 20)
       m.box(black, 8.75, 3.11, 0, 0.13, 3.44, 4.58)
       for (const a of [-1, 1]) {
+        m.cyl(0x695447, 14.62, 3.38, a * 9.91, 0.102, 6.99)
+        for (const x of [10.51, 13.02]) {
+          m.box(0x936149, x, 3.97, a * 9.872, 2.111, 2.83, 0.113)
+          m.box(glass, x, 3.97, a * 9.944, 1.85, 2.6, 0.068)
+          m.box(steel, x, 3.97, a * 9.998, 0.071, 2.65, 0.078)
+          for (const dy of [-0.44, 0.44]) m.box(steel, x, 3.97 + dy, a * 9.998, 1.89, 0.068, 0.078)
+          m.box(0xab9480, x, 2.57, a * 9.954, 2.16, 0.11, 0.35)
+        }
         m.box(blue, 8.71, 3.115, a * 4.465, 0.14, 3.49, 4.25)
         for (let i = 0; i < 7; i++) m.box(glass, 8.73, 5.934, a * (i * 1.337 + 0.76), 0.2, 0.82, 1.198)
         for (let i = 0; i < 8; i++)

@@ -30,6 +30,11 @@ export function vehicle(type: number, variant = 0) {
     m.box(iron, 5.04, 2.83, 0, 0.05, 0.22, 1.62)
     for (let j = 0; j < 4; j++) m.box(iron, 5.034, 0.84 + j * 0.094, 0, 0.07, 0.043, 0.74)
     for (const a of [-1, 1]) {
+      m.box(glass, -5.015, 2.19, 0.522 * a, 0.049, 1.04, 1.01)
+      m.box(0xf89f24, 5.026, 0.883, 0.89 * a, 0.055, 0.157, 0.136)
+      m.box(0xe9d5a4, 5.026, 2.826, 0.976 * a, 0.051, 0.09, 0.21)
+      m.box(iron, 5.06, 1.76, 0.53 * a, 0.053, 0.032, 0.73, 0.19)
+      m.box(iron, 5.07, 1.596, 0.54 * a, 0.052, 0.036, 0.51, 0.47)
       m.box(iron, 4.76, 2.54, a * 1.3, 0.06, 0.065, 0.51)
       m.box(iron, 4.76, 2.31, a * 1.49, 0.12, 0.43, 0.22)
       m.box(0xcfd8d6, 4.69, 2.31, a * 1.49, 0.031, 0.37, 0.18)
@@ -40,7 +45,13 @@ export function vehicle(type: number, variant = 0) {
         m.box(glass, k * 1.205 - 4.2, 2.188, a * 1.17, 1.127, 1.09, 0.051)
         m.box(iron, k * 1.205 - 4.2, 2.429, a * 1.2, 1.123, 0.029, 0.024)
       }
-    for (const x of [-2.51, 3.686]) m.box(iron, x, 1.673, 1.213, 1.016, 2.369, 0.066)
+    for (const x of [-2.51, 3.686]) {
+      m.box(iron, x, 1.673, 1.213, 1.016, 2.369, 0.066)
+      for (const a of [-1, 1]) {
+        m.box(glass, x + a * 0.249, 1.81, 1.255, 0.388, 1.715, 0.027)
+        m.box(steel, x + a * 0.249, 0.728, 1.255, 0.388, 0.18, 0.027)
+      }
+    }
   } else if (truck) {
     const cover = [0xc9aa79, 0xbca077, 0x777851, 0xa69b80, 0xdec493, 0x747052][variant]
     m.box(cover, -1.039, 2.033, 0, 4, 2.08, 2.413)
@@ -53,6 +64,15 @@ export function vehicle(type: number, variant = 0) {
       }
     }
     m.box(cover, -1.039, 3.303, 0, 4, 0.131, 1.51)
+    m.box(body, -3.08, 1.327, 0, 0.098, 0.71, 2.47)
+    for (const a of [-1, 1]) {
+      m.box(iron, -3.147, 1.32, 1.07 * a, 0.051, 0.74, 0.092)
+      m.box(steel, -3.142, 1.016, 0.756 * a, 0.066, 0.074, 0.29)
+      m.box(0x413b30, -3.054, 2.37, 1.05 * a, 0.042, 1.44, 0.049)
+      m.box(0x705e43, -3.059, 2.328, 0.504 * a, 0.039, 1.695, 0.051, 0.671 * a)
+      m.box(iron, 2.69, 2.13, 1.25 * a, 0.079, 0.066, 0.41)
+      m.box(iron, 2.69, 2.015, 1.437 * a, 0.106, 0.39, 0.19)
+    }
     for (let i = 0; i < 4; i++) m.box(iron, 2.978, 0.96 + i * 0.117, 0, 0.082, 0.062, 1.26)
     m.box(body, 2.072, 1.571, 0, 1.77, 1.925, 2.314)
     for (const a of [-1, 1]) m.box(glass, 2.017, 1.97, a * 1.156, 1.396, 0.741, 0.037)
@@ -65,7 +85,8 @@ export function vehicle(type: number, variant = 0) {
   for (const a of [-1, 1]) {
     if (bus || truck) m.box(glass, len / 2, bus ? 2.122 : 1.987, 0.542 * a, 0.071, bus ? 1.192 : 0.726, 1.03)
     m.box(ivory, len / 2, 0.883, 0.632 * a, 0.055, 0.157, 0.314)
-    m.box(red, -len / 2, 0.929, 0.589 * a, 0.045, 0.167, 0.262)
+    m.box(red, -len / 2, 0.841, (bus || truck ? 0.86 : 0.589) * a, 0.056, 0.167, 0.262)
+    if (bus || truck) m.box(0xf89f24, -len / 2, 0.841, 1.06 * a, 0.051, 0.162, 0.114)
     for (const k of [-1, 1]) {
       const r = type === 2 ? 0.319 : 0.466,
         x = k * len * 0.318
@@ -74,6 +95,8 @@ export function vehicle(type: number, variant = 0) {
     }
   }
   m.box(iron, len / 2, 0.529, 0, 0.162, 0.142, d + 0.032)
+  if (bus || truck) m.box(iron, -len / 2, 0.529, 0, 0.162, 0.142, d + 0.032)
+  for (const a of [-1, 1]) m.box(0xeae3c9, (len / 2 + 0.048) * a, 0.682, 0, 0.048, 0.13, 0.49)
   shadow(m, 0, 0.009, 0, len * 1.423, d * 1.5)
   return m.finish()
 }

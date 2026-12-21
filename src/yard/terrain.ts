@@ -241,7 +241,9 @@ function verge(tile: Model, land: Land, x0: number, y0: number) {
       y = y0 + size * (rand() - 0.5)
     const gap = land.rail.distance(x, y)
     const built = land.hard.distance(x, y)
-    if (gap < -3.1 || built < 0.73 || land.banks.distance(x, y) < 2.9) continue
+    // The pavement extends 1.33 m past the road clearance. Allow room for
+    // the outer blades in a clump, including on north–south streets.
+    if (gap < -3.1 || built < 2.28 || land.banks.distance(x, y) < 2.9) continue
     const patch = noise(x / 7, y / 7)
     if (gap > 4 && built > 3 && patch < 0.74) continue
     const base = land.height(x, y)

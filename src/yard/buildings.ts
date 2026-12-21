@@ -95,9 +95,10 @@ function home(m: Model, p: TownPiece) {
     const face = x + (a * w) / 2
     for (let i = 0; i < floors; i++) {
       const y = 2.02 + i * 3.22
-      if (i) m.box(0xffdfae, x, y - 1.6, 0, w + 0.23, 0.18, l + 0.23)
+      if (i && a > 0) m.box(0xffdfae, x, y - 1.6, 0, w + 0.23, 0.18, l + 0.23)
       const n = station ? 4 : 1
       for (let j = -n; j <= n; j++) {
+        if (station && i && j === 0 && a > 0) continue
         const z = j * (station ? 2.68 : small ? 2.45 : 3.26)
         if (!i && (station ? j % 3 === 0 : j === 0)) {
           m.box(frames, face + 0.08 * a, 1.43, z, 0.19, 2.9, 1.83)
@@ -128,10 +129,24 @@ function home(m: Model, p: TownPiece) {
       m.box(0xa66737, face + 0.57, 0.95, z, 0.11, 0.63, 2.44)
       for (const d of sides) m.box(iron, face + 0.85, 0.29, z + d * 0.92, 0.47, 0.54, 0.11)
     }
-    m.cyl(iron, face + 0.32, 6.18, 0, 0.95, 0.31, 'x', 24)
-    m.cyl(ivory, face + 0.51, 6.18, 0, 0.83, 0.11, 'x', 24)
-    m.box(iron, face + 0.59, 6.44, 0, 0.06, 0.65, 0.074)
-    m.box(iron, face + 0.59, 6.23, 0.245, 0.07, 0.095, 0.57)
+    m.cyl(iron, face + 0.16, 5.79, 0, 0.95, 0.35, 'x', 32)
+    m.cyl(ivory, face + 0.35, 5.79, 0, 0.84, 0.11, 'x', 32)
+    for (let i = 0; i < 12; i++) {
+      const angle = (i * PI) / 6
+      m.box(
+        iron,
+        face + 0.42,
+        5.79 + 0.72 * Math.cos(angle),
+        0.72 * Math.sin(angle),
+        0.042,
+        i % 3 ? 0.112 : 0.19,
+        0.052,
+        angle,
+      )
+    }
+    m.box(iron, face + 0.44, 6.05, 0, 0.06, 0.65, 0.074)
+    m.box(iron, face + 0.44, 5.79, 0.211, 0.07, 0.095, 0.54)
+    m.cyl(iron, face + 0.49, 5.79, 0, 0.081, 0.08, 'x')
     for (const z of [-12.94, 12.94]) shrubs(m, face + 1.2, z, 1.05)
     return
   }
@@ -216,10 +231,13 @@ function factory(m: Model, p: TownPiece) {
     l = mill ? 29 : 21,
     h = mill ? 9 : 7
   const x = -1.24
-  const wall = mill ? 0xd4cbbc : [0xaf5635, 0xc76c45, 0xa96448][k % 3]
-  const blue = [0x2873af, 0x427876, 0x4c758e][k % 3]
+  const wall = mill
+    ? [0xd4cbbc, 0xdcbf9b, 0xc9c5b7, 0xb7bdba, 0xd6cbbc, 0xe7d0ac][k]
+    : [0xaf5635, 0xc76c45, 0xa96448, 0xce9161, 0xab6952, 0xc9845e][k]
+  const blue = [0x2873af, 0x427876, 0x4c758e, 0x4a697e, 0x2d6798, 0x3c7368][k]
   m.box(0xaaa18e, 0, -0.15, 0, w + 5.9, 0.15, l + 2.9)
   m.box(wall, x, h / 2, 0, w, h, l)
+  m.box(plinth, x, 0.36, 0, w + 0.13, 0.98, l + 0.12)
   const n = mill ? 5 : 1
   const pitch = l / n
   for (let i = 0; i < n; i++) {
@@ -273,10 +291,16 @@ function factory(m: Model, p: TownPiece) {
       m.box(steel, face + a * 0.23, h - 1.94, z + 1.74, 0.081, 0.072, 3)
     }
     for (let j = -2; j <= 2; j++) {
-      m.box(glass, x + (j * (w - 1)) / 5, h * 0.54, (a * l) / 2, (w - 1) / 5 - 0.36, 2.75, 0.22)
-      m.box(steel, x + (j * (w - 1)) / 5, h * 0.54, a * (l / 2 + 0.12), 0.065, 2.78, 0.14)
+      const cx = x + (j * (w - 1)) / 5,
+        z = (a * l) / 2,
+        span = (w - 1) / 5 - 0.36
+      m.box(glass, cx, h * 0.54, z, span, 2.75, 0.22)
+      m.box(steel, cx, h * 0.54, z + a * 0.12, 0.065, 2.78, 0.14)
+      for (const d of sides) m.box(steel, cx, h * 0.54 + d * 0.48, z + a * 0.12, span, 0.069, 0.14)
+      m.box(plinth, cx, h * 0.54 - 1.42, z + a * 0.1, span + 0.28, 0.152, 0.38)
     }
     for (const d of sides) {
+      m.cyl(0x736359, face + 0.16 * a, h / 2, d * (l / 2 - 0.28), 0.094, h)
       const z = d * l * 0.226
       m.box(blue, face + a * 0.33, 2.08, z, 0.28, 4.21, 5.51)
       m.box(iron, face + a * 0.49, 2.08, z, 0.089, 4.14, 0.074)
@@ -295,16 +319,28 @@ function factory(m: Model, p: TownPiece) {
 function industry(m: Model, p: TownPiece) {
   if (p.building === 'chimney') {
     m.box(0xb36a44, 0, 2.16, 0, 5.8, 4.61, 5.8)
+    const height = [33, 25.5, 19, 41, 28, 22][p.variant]
+    const stripe = height / 9
     for (let i = 0; i < 9; i++) {
       const r = 2.31 - i * 0.117
-      m.cyl(i % 2 ? 0xefe1c9 : 0xb44832, 0, 5.71 + i * 3.67, 0, r, 3.69, 'y', 18, (r - 0.117) / r)
+      m.cyl(
+        i % 2 ? 0xefe1c9 : 0xb44832,
+        0,
+        4.32 + (i + 0.5) * stripe,
+        0,
+        r,
+        stripe + 0.02,
+        'y',
+        18,
+        (r - 0.117) / r,
+      )
     }
-    m.cyl(iron, 0, 37.02, 0, 1.39, 0.24, 'y', 18)
-    m.cyl(black, 0, 37.16, 0, 1.11, 0.07, 'y', 18)
+    m.cyl(iron, 0, height + 4.42, 0, 1.39, 0.24, 'y', 18)
+    m.cyl(black, 0, height + 4.56, 0, 1.11, 0.07, 'y', 18)
   } else if (p.building === 'tanks') {
     m.box(0xadaba2, 0, -0.06, 0, 14.95, 0.28, 23.98)
     for (const z of [-7.3, 0, 7.3]) {
-      const h = 12 + 2 * (p.variant % 3)
+      const h = [12, 14, 16, 10, 9, 18][p.variant]
       m.cyl(0xf6e9d8, 0, h / 2, z, 3.21, h, 'y', 20)
       m.cyl(0xe4d6c6, 0, h + 0.5, z, 3.27, 1, 'y', 20, 0.13)
       m.torus(0xd69932, 0, h + 0.82, z, 3.23, 0.061, 'y')
@@ -344,8 +380,12 @@ function garden(m: Model, p: TownPiece) {
       fence(m, 0, a * 6.8, 16.7, 0)
       fence(m, a * 8.28, 0, 0, 13.68)
     }
-    m.box(0x537550, -5, 1.14, -3, 4, 2.52, 4.6)
+    m.box([0x537550, 0x697948, 0x985241, 0x426876, 0x866441, 0x538368][p.variant], -5, 1.14, -3, 4, 2.52, 4.6)
     roof(m, 0x714534, -5, 2.46, 4, 4.7, 1.1)
+    windowBay(m, -3, 1.37, -4.01, 1, 1.2, 0.84)
+    m.box(0x704831, -2.96, 0.96, -2.11, 0.16, 2.08, 1.26)
+    for (const y of [0.26, 1.71]) m.box(0xa37047, -2.85, y, -2.11, 0.092, 0.14, 1.25)
+    m.line(0xa37047, v(-2.85, 0.28, -2.66), v(-2.85, 1.69, -1.54), 0.113)
     for (let i = 0; i < 6; i++) {
       const z = 1.94 * i - 5
       m.box(0x866342, 2.5, -0.05, z, 8.7, 0.29, 1.63)
@@ -365,14 +405,14 @@ function garden(m: Model, p: TownPiece) {
       for (const d of sides) m.box(iron, a * 4 + d, 0.2, 1.46, 0.11, 0.55, 0.47)
     }
   } else if (p.building === 'lamp') {
-    m.cyl(green, 0, 0.72, 0, 0.19, 1.77)
+    m.cyl([green, 0x295a4b, 0x46525b, 0x24587e, 0x6a6645, 0xaab3b4][p.variant], 0, 0.72, 0, 0.19, 1.77)
     m.cyl(steel, 0, 3.62, 0, 0.101, 7.44, 'y', 8, 0.65)
     m.line(steel, v(0, 7.24, 0), v(1.43, 7.92, 0), 0.087)
     m.box(0xe6e1d8, 1.78, 7.88, 0, 1.32, 0.19, 0.61)
     m.box(0xffedb5, 1.78, 7.71, 0, 0.97, 0.17, 0.48)
   } else if (p.building === 'bus') {
     m.box(0x968d83, 0, -0.14, 0, 5.98, 0.19, 15.95)
-    const bus = vehicle(0)
+    const bus = vehicle(0, p.variant)
     bus.rotation.y = PI / 2
     bus.position.set(0.9, -0.04, 0)
     m.add(bus)
