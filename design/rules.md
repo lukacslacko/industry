@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 22 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 23 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -199,6 +199,8 @@ Read the lantern along the rails. A vertical bar and white on top of the weight 
 You can throw a switch while the train rolls. The last axle must clear the section from the blade tips to the end of the check rails. A crossover has one control. Both ends must be clear of wheels.
 
 The low white–black–white bar marks where the two loading gauges separate. Leave the entire wagon, including its buffers, beyond it when parking on the fork. A wagon inside the bar can obstruct the other route even with the lever unlocked. Clear guides the whole cut to a stopping place.
+
+When approaching a switch from the fork, you can pass the bar and stop short of the switchwork to throw the lever. If the first axle would enter from a route the switch is set against, the train stops and you lose 30 points.
 
 Select a vehicle and a loading point or track position, then press K or Send flagman. You can also pick a vehicle and click a site or spot on the plan. Use Buffer contact to watch the leading end or Clear to watch the rear at a switch. A rider moves to the chosen wagon at a stop. A flagman on foot stays in place when you change the target.
 

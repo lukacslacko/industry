@@ -24,22 +24,28 @@ export type Route = {
   distance: number
   stop: string
   dir: Side
+  axleStop?: boolean
   loop?: { start: number; length: number }
 }
 const eps = 1e-7
 const trailingStop = yardMark.straight + 0.2
 const branchStop = yardMark.curved + 0.2
 // The crossing nose lies at the intersection of the two gauge lines.
-// Stop before the flared check rail, including on an approach from the stub.
 export const noseAt = (j: Junction) => gauge / Math.tan(j.theta / 2)
-const facingRoom = (n: Node) =>
-  n.junction?.through
-    ? noseAt(n.junction) + guardLength / 2 + 0.35 - n.junction.toe
-    : n.junction && n.stub
-      ? n.junction.reach - n.junction.toe + 0.2
-      : 0.8
-const trailingRoom = (n: Node) => (n.junction ? n.junction.reach + n.junction.toe + 0.2 : trailingStop)
 type Node = Network['nodes'][number]
+const diamondRoom = (j: Junction) => noseAt(j) + guardLength / 2
+const straightRoom = (n: Node) =>
+  !n.junction
+    ? switchEnd(false)
+    : n.junction.through
+      ? diamondRoom(n.junction) + n.junction.toe
+      : Math.max(switchEnd(false), 2 * n.junction.toe) + 0.5
+const stubRoom = (n: Node) =>
+  n.junction?.through
+    ? diamondRoom(n.junction) - n.junction.toe
+    : Math.max(0, switchEnd(true) + 0.5 - n.length)
+const axleOffset = (u: Unit) =>
+  u.kind === 'diesel' ? dieselAxle : u.kind === 'electric' ? 5.65 : u.kind === 'passenger' ? 15.5 : wagonAxle
 // Local distance from a set of blades towards the fork, in metres along
 // the vehicle's own rail. A plain continuation has no mechanism to lock.
 function gapAt(n: Node, c: Unit) {
@@ -129,8 +135,8 @@ export class Network {
         const exit = this.nodes.find((n) => n.id === rail && n.dir === -dir)!
         const remaining = dir === 1 ? exit.length - x : x
         if (!physical && !exit.stub && !this.isDiverging(points, rail)) {
-          span(Math.max(0, remaining - branchStop))
-          return { spans, distance, dir, stop: this.leverId(rail) }
+          span(Math.max(0, remaining - switchEnd(true)))
+          return { spans, distance, dir, stop: this.leverId(rail), axleStop: true }
         }
         span(remaining)
         rail = exit.rail.id
@@ -140,6 +146,7 @@ export class Network {
       let d = dir === 1 ? t.end - x : x - t.start
       let next: string | undefined,
         hold = 0,
+        axleStop = false,
         stop = 'Buffers · ' + t.id
       for (const n of this.nodes) {
         if (n.rail !== t) continue
@@ -148,12 +155,16 @@ export class Network {
         const lined = this.isDiverging(points, n.id) || this.links.includes(n.id)
         if (dir === n.dir && (lined || n.stub)) {
           d = Math.max(0, dx)
-          hold = !physical && !lined && n.junction ? facingRoom(n) : 0
-          next = lined || physical ? n.id : undefined
+          // A plain stub leads into the fixed part of the curve. The live
+          // switch at the other end governs entry into its switchwork.
+          axleStop = !physical && !lined && !!n.junction
+          hold = axleStop ? stubRoom(n) : 0
+          next = axleStop ? undefined : n.id
           stop = this.leverId(n.id)
         } else if (!physical && dir !== n.dir && lined && !n.stub) {
           d = Math.max(0, dx)
-          hold = trailingRoom(n)
+          hold = straightRoom(n)
+          axleStop = true
           next = undefined
           stop = this.leverId(n.id)
         }
@@ -161,7 +172,7 @@ export class Network {
       // Find the first set of blades before reserving stopping room. A
       // facing slip can bypass a trailing blade on the same diamond.
       span(Math.max(0, d - hold))
-      if (!next) return { spans, distance, dir, stop }
+      if (!next) return { spans, distance, dir, stop, axleStop }
       rail = next
       x = dir === 1 ? 0 : this.nodes.find((n) => n.id === rail)!.length
     }
@@ -169,15 +180,14 @@ export class Network {
   }
   offset(u: Position, delta: number, points: string[]) {
     // The limit governs new movement. It must never pull an existing
-    // wheel up to the fouling bar when a switch changes behind the car.
+    // wheel up to the switch limit when a switch changes behind the car.
     return follow(this.trace(u, delta < 0 ? -1 : 1, points, true), Math.abs(delta))
   }
   occupied(p: Switch, stock: Unit[]) {
     // Protect the complete wheelbase, including the space between axles.
     // A linked crossover has two protected zones, one at each live end.
     return stock.find((c) => {
-      const axle =
-        c.kind === 'diesel' ? dieselAxle : c.kind === 'electric' ? 5.65 : c.kind === 'passenger' ? 15.5 : wagonAxle
+      const axle = axleOffset(c)
       return this.nodes.some((n) => {
         if (n.id !== p.id) return false
         const j = n.junction
@@ -185,14 +195,14 @@ export class Network {
           if (j.arms.some((a) => a.id === c.rail)) return true
           const zone = j.zones.find((z) => z.rail.id === c.rail)
           if (!zone) return false
-          if (j.through) return Math.abs(c.x - zone.mid) <= noseAt(j) + guardLength / 2 + axle + eps
+          if (j.through) return Math.abs(c.x - zone.mid) < diamondRoom(j) + axle - eps
           if (zone.rail !== n.rail) return false
-          if (n.stub) return (n.x - c.x) * n.dir + n.length <= switchEnd(true) + axle + 0.5
+          if (n.stub) return (n.x - c.x) * n.dir < stubRoom(n) + axle - eps
           const dx = (c.x - n.x) * n.dir
-          return dx >= -axle - eps && dx <= Math.max(switchEnd(false), 2 * j.toe) + axle + 0.5
+          return dx >= -axle - eps && dx < straightRoom(n) + axle - eps
         }
         const gap = gapAt(n, c)
-        return gap >= -axle - eps && gap <= switchEnd(c.rail === n.id) + axle + eps
+        return gap >= -axle - eps && gap < switchEnd(c.rail === n.id) + axle - eps
       })
     })
   }
@@ -271,9 +281,9 @@ export class Network {
           next.dir !== dir &&
           !next.stub &&
           this.isDiverging(points, next.id) &&
-          goal > distance - trailingRoom(next)
+          goal > distance - straightRoom(next)
         )
-          return { id: this.leverId(next.id), diverging: false, distance: distance - trailingRoom(next) }
+          return { id: this.leverId(next.id), diverging: false, distance: distance - straightRoom(next) }
         return null
       }
       if (!next) return
@@ -299,41 +309,50 @@ export class Network {
           : {
               id: this.leverId((path ?? next).id),
               diverging: !!path,
-              distance: next.dir === dir ? -facingRoom(next) : -trailingRoom(next),
+              distance: next.dir === dir ? -(next.stub ? stubRoom(next) : 0.8) : -straightRoom(next),
             }
         break
       }
       visited.set(next, result)
       return advance(result, distance)
     }
+    const route = this.trace(lead, dir, points)
     const exit = this.nodes.find((n) => n.id === lead.rail && n.dir !== dir)
     if (exit && !exit.stub && !this.isDiverging(points, exit.id)) {
-      const remaining = dir === 1 ? exit.length - lead.x : lead.x
       return {
         id: this.leverId(exit.id),
         diverging: true,
-        distance: Math.max(0, remaining - branchStop - size(lead) / 2),
+        distance: Math.max(0, route.distance - axleOffset(lead)),
       }
     }
     const result = exit
       ? advance(visit(exit.rail.id, exit.x, exit), dir === 1 ? exit.length - lead.x : lead.x)
       : visit(lead.rail, lead.x)
-    if (result) return { ...result, distance: Math.max(0, result.distance - size(lead) / 2) }
+    if (result) {
+      const distance =
+        route.axleStop && route.stop === result.id
+          ? route.distance - axleOffset(lead)
+          : result.distance - size(lead) / 2
+      return { ...result, distance: Math.max(0, distance) }
+    }
   }
   // Determine the first obstruction by distance along the selected track,
   // not by projected distance or a mission waypoint.
   limit(stock: Unit[], train: string[], points: string[], closed: string[], dir: Side, openGates: string[] = []) {
     const lead = get(stock, dir === 1 ? train.at(-1)! : train[0])
     const route = this.trace(lead, dir, points)
-    let distance = route.distance,
+    const buffer = size(lead) / 2
+    let axleStop = !!route.axleStop,
+      distance = route.distance - (axleStop ? axleOffset(lead) : buffer),
       stop = route.stop,
       contact = ''
     for (const car of stock)
       if (!train.includes(car.id)) {
-        const gap = findDistance(route, car) - size(car) / 2
+        const gap = findDistance(route, car) - size(car) / 2 - buffer
         if (gap < distance) {
           distance = gap
           stop = contact = car.id
+          axleStop = false
         }
         // A wheel-clear car left inside the bar can still foul the other
         // route. Keep its buffers out of the other train's path.
@@ -351,11 +370,12 @@ export class Network {
           for (const z of j.zones) {
             if (car.rail === z.rail.id) continue
             const entry = dir > 0 ? z.start : z.end
-            const at = findDistance(route, { rail: z.rail.id, x: entry })
+            const at = findDistance(route, { rail: z.rail.id, x: entry }) - buffer
             if (at < distance) {
               distance = at
               stop = car.id + ' fouls ' + j.h.id + ' / ' + j.d.id
               contact = ''
+              axleStop = false
             }
           }
         }
@@ -364,32 +384,35 @@ export class Network {
             continue
           const fork = findDistance(route, { rail: n.rail.id, x: n.x })
           if (!Number.isFinite(fork)) continue
-          const room = dir === n.dir ? fork : fork - (points.includes(n.id) ? branchStop : trailingStop)
+          const room = (dir === n.dir ? fork : fork - (points.includes(n.id) ? branchStop : trailingStop)) - buffer
           if (room < distance) {
             distance = room
             stop = car.id + ' fouls ' + n.id
             contact = ''
+            axleStop = false
           }
         }
       }
     for (const r of this.crossings)
       if (!closed.includes(r.id)) {
-        const gap = findDistance(route, r) - 4.7
+        const gap = findDistance(route, r) - 4.7 - buffer
         if (gap < distance) {
           stop = 'Road ' + r.id
           distance = gap
           contact = ''
+          axleStop = false
         }
       }
     for (const gate of this.map.gates ?? []) {
       if (openGates.includes(gate.id)) continue
-      const gap = findDistance(route, gate) - 1
+      const gap = findDistance(route, gate) - 1 - buffer
       if (gap < distance) {
         stop = 'Gate ' + gate.id
         distance = gap
         contact = ''
+        axleStop = false
       }
     }
-    return { distance: Math.max(0, distance - size(lead) / 2), stop, contact, lead }
+    return { distance: Math.max(0, distance), stop, contact, lead, axleStop }
   }
 }

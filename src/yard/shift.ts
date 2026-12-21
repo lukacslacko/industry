@@ -325,12 +325,13 @@ export class Shift {
       const off = route.spans.find((span) => span.length > 0 && !wired(this.map, span.rail))
       if (off) {
         const distance = Math.max(0, off.offset - size(this.engine) / 2 - 0.2)
-        if (distance < limit.distance) return { ...limit, stop: 'Wire ends · ' + off.rail, distance, contact: '' }
+        if (distance < limit.distance)
+          return { ...limit, stop: 'Wire ends · ' + off.rail, distance, contact: '', axleStop: false }
       }
     }
     const a = this.map.signals?.length ? this.nextSignal(dir, true) : undefined
     if (a && a.distance - 1 < limit.distance)
-      return { ...limit, stop: 'Signal ' + a.signal.id, contact: '', distance: Math.max(0, a.distance - 1) }
+      return { ...limit, stop: 'Signal ' + a.signal.id, contact: '', distance: Math.max(0, a.distance - 1), axleStop: false }
     return limit
   }
   points(id: string) {
@@ -817,7 +818,8 @@ export class Shift {
     const drag = rollingResistance(v) + (s.pressure * 1.65) / (1 + 0.28 * n)
     const speed = Math.max(0, v + (traction - drag) * STEP)
     const limit = this.limit()
-    const d = Math.min(speed * STEP, limit.distance)
+    const travel = speed * STEP
+    const d = Math.min(travel, limit.distance)
     if (d && crewInPath(this, d * s.dir)) {
       this.brake()
       s.v = 0
@@ -826,7 +828,7 @@ export class Shift {
     }
     if (d) this.move(d * s.dir)
     s.v = speed * s.dir
-    if (speed && speed * STEP >= limit.distance) {
+    if (speed && (limit.axleStop ? travel > limit.distance : travel >= limit.distance)) {
       const points = limit.contact
         ? Math.ceil(Math.max(0, speed * 3.6 - 3)) * 2
         : limit.stop.startsWith('Road ')

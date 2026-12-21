@@ -121,14 +121,53 @@ test('a moving cut can restore either path behind it without pulling a wheel off
     assert.deepEqual(g.net.offset(g.engine, -dieselAxle, g.s.points), lastWheel)
     assert.ok(!g.net.parked(g.engine))
     assert.equal(g.limit(-1).stop, p.id)
-    assert.equal(g.limit(-1).distance, 0)
+    assert.ok(Math.abs(g.limit(-1).distance - (lastWheel.x - end)) < 1e-5)
     const here = g.engine.x
     g.tick()
     assert.ok(g.engine.x > here)
     const mark = (curved ? 0 : p.at) + (curved ? yardMark.curved : yardMark.straight)
     g.engine.x = mark + 5.8 + 1
-    assert.ok(Math.abs(g.limit(-1).distance - 0.8) < 1e-5)
+    assert.ok(Math.abs(g.limit(-1).distance - (g.engine.x - end - dieselAxle)) < 1e-5)
     if (!curved) assert.ok(g.net.parked(g.engine))
+  }
+})
+test('a wagon can lead past the fouling bar on an unlined branch until its first axle reaches the switchwork', () => {
+  for (const correctSwitch of [true, false]) {
+    const m = yard(),
+      g = new Shift(m, m.tasks[0]),
+      wagon = g.unit('H4')
+    Object.assign(wagon, { rail: 'B', x: 155 })
+    Object.assign(g.engine, { rail: 'B', x: 167 })
+    Object.assign(g.s, {
+      stock: [wagon, g.engine],
+      cuts: [[wagon.id, g.engine.id]],
+      dir: -1,
+      v: -2,
+      brake: 0,
+      pressure: 0,
+    })
+
+    for (let i = 0; i < 3600 && (wagon.rail !== 'P1' || wagon.x - wagonAxle >= yardMark.curved); i++) g.tick()
+    const axle = () => g.net.offset(wagon, -wagonAxle, g.s.points)
+    assert.equal(axle().rail, 'P1')
+    assert.ok(axle().x < yardMark.curved && axle().x > switchEnd(true))
+    assert.equal(g.s.penalty, 0)
+    assert.ok(g.s.v < 0)
+
+    if (correctSwitch) {
+      g.brake()
+      for (let i = 0; i < 360 && g.s.v; i++) g.tick()
+      assert.ok(!g.s.v)
+      assert.equal(g.s.penalty, 0)
+      assert.match(g.points('P1'), /Diverging/)
+      assert.notEqual(g.limit().stop, 'P1')
+    } else {
+      for (let i = 0; i < 3600 && g.s.v; i++) g.tick()
+      assert.equal(g.s.v, 0)
+      assert.equal(g.s.penalty, 30)
+      assert.ok(Math.abs(axle().x - switchEnd(true)) < 1e-5)
+      assert.match(g.points('P1'), /Diverging/)
+    }
   }
 })
 test('a fouling wagon blocks the other route even after the lever unlocks', () => {
@@ -509,14 +548,14 @@ test('flag advice distinguishes facing, trailing, reverse and unreachable routes
   g.points('P1')
   const h = g.guidance()
   assert.equal(h.reason, 'Set P1 straight')
-  assert.ok(Math.abs(h.distance - (g.engine.x - 5.8 - 86 - yardMark.straight - 0.2)) < 0.001)
+  assert.ok(Math.abs(h.distance - (g.engine.x - dieselAxle - 86 - switchEnd(false))) < 0.001)
   g.s.command.x = 96
   assert.equal(g.guidance().reason, 'Set P1 straight')
   const branch = { ...g.unit('H4'), rail: 'M', x: 245 }
   const change = g.net.nextChange(branch, { rail: 'A', x: 120 }, -1, [])
   assert.equal(change?.id, 'P2')
   assert.ok(change?.diverging)
-  assert.ok(Math.abs(change.distance - 14) < 0.001)
+  assert.ok(Math.abs(change.distance - (245 - 224 + curveEnd - switchEnd(true) - wagonAxle)) < 0.001)
 })
 
 test('no approach signal towards an empty buffer stop or an unreachable clearance point', () => {
