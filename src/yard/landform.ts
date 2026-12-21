@@ -18,8 +18,9 @@ import {
   type Point,
 } from './layout'
 
-import {hash,noise,smooth} from '../noise'
-export {hash,noise,smooth} from '../noise'
+import { hash, noise, smooth } from '../noise'
+export { hash, noise, smooth } from '../noise'
+export const waterLevel = -1.32
 
 export function hillHeight(a: Landscape) {
   return a.height ?? Math.round(clamp(Math.min(Math.abs(a.x - a.x2), Math.abs(a.y - a.y2)) * 0.23, 2, 160))
@@ -276,6 +277,11 @@ export class Land {
       hill = Math.min(hill, Math.max(0, d - 2) * 0.66)
     }
     const rise = (hill + Math.max(-0.18, roll)) * smooth((gap - 2) / 11) * smooth(bank / 8)
-    return -0.18 - 0.081 * smooth((-rail - 1.6) / 1.4) + rise - 1.65 * smooth((2.3 - bank) / 6)
+    // Let the two banks erode independently within the planting margin.
+    // The deeper bed leaves room for girders and a cap on each pier.
+    const shore =
+      Math.abs(bank) < 5 ? bank + 1.53 * (noise(x / 14, y / 14) - 0.5) + 0.65 * (noise(x / 4, y / 4) - 0.5) : bank
+    const channel = 2 * (waterLevel + 0.18) * smooth((3.45 - shore) / 6.9)
+    return -0.18 - 0.081 * smooth((-rail - 1.6) / 1.4) + rise + channel
   }
 }

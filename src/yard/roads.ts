@@ -83,6 +83,14 @@ export function streets(stream: Stream, roads: Road[], land: Land) {
           const c = at(d),
             rail = land.rail.distance(c.x, c.y),
             water = land.banks.distance(c.x, c.y)
+          if (water < 3.5) {
+            strip.box(0x948e84, 0, -0.33, z, 10.77, 0.41, l + 0.012)
+            for (const side of [-1, 1]) strip.box(0x54736f, 4.93 * side, -0.58, z, 0.35, 0.46, l + 0.012)
+            if ((i - a) % 12.5 === 0) {
+              strip.box(0xb8a894, 0, -0.75, z, 10.47, 0.33, 1.37)
+              for (const side of [-1, 1]) strip.cyl(0xaa9b88, side * 3.36, -1.66, z, 0.52, 1.95)
+            }
+          }
           if (rail < 0.25 || junctions.some((j) => Math.abs(j - d) < 5.4)) continue
           if ((i - a) % 5 === 0) strip.box(ivory, 0, 0.005, z, 0.125, 0.01, l * 0.82)
           for (const s of [-1, 1]) {

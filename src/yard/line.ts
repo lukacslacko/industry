@@ -1,12 +1,42 @@
 import * as T from 'three'
-import { child, v, black, iron, ivory, steel, green, label, PI } from '../kit'
+import { child, v, black, iron, ivory, steel, green, label, PI, type Model } from '../kit'
 import type { Land } from './landform'
 import type { Stream } from './stream'
 import { runningRails, wired, boundary, get, world, joins, ends } from './layout'
 import type { Shift } from './shift'
 
+type Frame = ReturnType<typeof world>
+
+// Each piece joins successive cross-sections of the track. Use the same
+// spans as the overhead so a streamed section never repeats a support.
+function bridge(m: Model, land: Land, a: Frame, b: Frame, pier: boolean, plain: boolean) {
+  const x = (a.x + b.x) / 2,
+    z = (a.z + b.z) / 2
+  const length = Math.hypot(b.x - a.x, b.z - a.z)
+  const yaw = Math.atan2(b.x - a.x, b.z - a.z)
+  m.box(0x736e61, x, -0.43, z, 5.18, 0.31, length + 0.24, 0, yaw)
+  if (pier) {
+    m.box(0x968a78, b.x, -1.66, b.z, 3.99, 2.32, 1.19, 0, b.yaw)
+    m.box(0xc3b297, b.x, -0.83, b.z, 5.12, 0.31, 1.63, 0, b.yaw)
+  }
+  for (const side of [-1, 1]) {
+    const at = (p: Frame, h: number, d = 2.48) =>
+      v(p.x + d * side * Math.cos(p.yaw), h, p.z - d * side * Math.sin(p.yaw))
+    const edge = at({ x, z, yaw }, -0.52)
+    m.box(0x28505b, edge.x, -0.51, edge.z, 0.24, 0.69, length + 0.06, 0, yaw)
+    m.box(0x406875, edge.x, -0.19, edge.z, 0.39, 0.11, length + 0.08, 0, yaw)
+    m.box(0x406875, edge.x, -0.82, edge.z, 0.37, 0.095, length + 0.08, 0, yaw)
+    // Keep railings out of junctions, adjacent tracks and roads.
+    const q = at(b, 0, 5.3)
+    if (!plain || land.rail.distance(q.z, -q.x) < -0.6 || land.hard.distance(z, -x) < 3) continue
+    for (const h of [0.39, 0.89]) m.line(steel, at(a, h), at(b, h), 0.042)
+    m.line(0x355766, at(b, -0.89), at(b, 0.89), 0.084, 0.092)
+  }
+}
+
 export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stream) {
   const m = g.map
+  const water = m.terrain?.some((a) => a.kind === 'river' || a.kind === 'lake')
   const signals = (m.signals ?? []).map((s) => {
     const t = get(m.tracks, s.rail)
     const p = world(m, { rail: s.rail, x: boundary(t, s.end) })
@@ -38,7 +68,7 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
   // keeps supports at adjacent wires consistent across camera changes.
   const piers = new Set<string>()
   const key = (x: number, z: number) => Math.floor(x / 8) + ',' + Math.floor(z / 8)
-  function run(rail: string, start: number, end: number, line = false) {
+  function run(rail: string, start: number, end: number, plain = true) {
     const power = wired(m, rail)
     const sample = (d: number) => world(m, { rail, x: d })
     const spans = Math.max(1, Math.ceil((end - start) / 34))
@@ -59,17 +89,8 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
         let prev = sample(start + ((end - start) * first) / steps)
         for (let j = first + 1; j <= last; j++) {
           const p = sample(start + ((end - start) * j) / steps)
-          const wet = line && land.banks.distance(p.z, -p.x) < 3
-          if (wet) {
-            for (const d of [-2.18, 2.18]) {
-              const at = (p: ReturnType<typeof sample>, y: number) =>
-                v(p.x + d * Math.cos(p.yaw), y, p.z - d * Math.sin(p.yaw))
-              roots.line(0x31535c, at(prev, 0.06), at(p, 0.06), 0.45, 0.38)
-              roots.line(steel, at(prev, 0.82), at(p, 0.82), 0.061)
-              roots.line(steel, at(prev, 0.38), at(p, 0.38), 0.044)
-              roots.line(0x355766, at(p, 0), at(p, 0.82), 0.079)
-            }
-          }
+          const wet = water && land.banks.distance((p.z + prev.z) / 2, -(p.x + prev.x) / 2) < 3.5
+          if (wet) bridge(roots, land, prev, p, j % 4 === 0, plain)
           if (power) {
             const at = (p: ReturnType<typeof sample>, h: number) => v(p.x, h, p.z)
             const height = (i: number) => 6.76 - 0.48 * Math.abs(Math.cos(PI * (i / 12)))
@@ -110,7 +131,7 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
       })
     }
   }
-  for (const t of runningRails(m)) if (t.wired && t.end > t.start) run(t.id, t.start, t.end)
-  for (const c of joins(m)) if (wired(m, c.id) || c.line) run(c.id, 0, ends(m, c)[0].length, !!c.line)
+  for (const t of runningRails(m)) if ((water || t.wired) && t.end > t.start) run(t.id, t.start, t.end)
+  for (const c of joins(m)) if (water || wired(m, c.id)) run(c.id, 0, ends(m, c)[0].length, !('at' in c))
   return () => signals.forEach((update) => update())
 }

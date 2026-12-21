@@ -151,11 +151,11 @@ test('red protects the leading end, green expires on entry, rear overhang holds 
 
 // Drive by the same throttle and brake used in play. Predict the stop using
 // a copy of the running shift, without teleporting the train to a marker.
-function drive(g: Shift, id: string, p: Position) {
+function drive(g: Shift, id: string, p: Position, maxNotch = 4) {
   const remaining = () => g.s.dir * g.net.pathDistance(g.unit(id), p, g.s.points)
   const d = remaining()
   assert.ok(d > 0 && Number.isFinite(d))
-  assert.equal(g.throttle(d > 100 ? 4 : 2), '')
+  assert.equal(g.throttle(d > 100 ? maxNotch : 2), '')
   for (let n = 0; n < 20000; n++) {
     if (n % 4 === 0 && remaining() < 140) {
       const clone = resume(g)
@@ -173,6 +173,38 @@ function drive(g: Shift, id: string, p: Position) {
   }
   assert.fail('missed destination')
 }
+
+test('both Riverside deliveries can be driven, unloaded and secured without penalties', () => {
+  const m = readLayout(readFileSync('yards/riverside.json', 'utf8'))
+  for (const [index, car, dock] of [
+    [1, 'T21', 'L'],
+    [2, 'B17', 'W'],
+  ] as const) {
+    const g = new Shift(m, m.tasks[index])
+    assert.deepEqual(g.train, ['D07', car])
+    assert.match(g.road('R2'), /held/)
+    if (dock === 'L') {
+      drive(g, car, { rail: 'A', x: 90 })
+      assert.match(g.road('R2'), /open/)
+      markForDeparture(g)
+      assert.match(g.request(), /Oil terminal/)
+      // Keep the stopping distance inside the 140 m prediction window.
+      drive(g, car, { rail: 'D', x: 2840 }, 2)
+      assert.equal(g.s.block, undefined)
+      assert.match(g.road('R8'), /held/)
+      assert.match(g.points('P4'), /Diverging/)
+    }
+    drive(g, car, get(m.sites, dock))
+    assert.match(g.road(dock === 'L' ? 'R8' : 'R2'), /open/)
+    assert.match(g.start(), /unload/)
+    wait(g)
+    assert.equal(g.unit(car).loaded, false)
+    assert.match(g.handbrake(car), /applied/)
+    assert.match(g.split(1), /Uncoupled/)
+    assert.equal(g.complete, true)
+    assert.equal(g.s.penalty, 0)
+  }
+})
 
 test('electric freight delivers both inputs, returns on the same flatbed and parks the secured cut', () => {
   const m = district()

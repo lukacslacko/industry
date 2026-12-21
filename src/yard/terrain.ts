@@ -3,11 +3,10 @@ import * as T from 'three'
 import { Model, rand, withSeed, choose } from '../kit'
 import { tree, shrubs } from '../planting'
 import { Triangles, grass } from '../landscape'
-import { hash, smooth, noise, Land, edgeDistance } from './landform'
+import { hash, smooth, noise, Land, edgeDistance, waterLevel } from './landform'
 import { release } from './stream'
 
 const size = 96
-const waterLevel = -0.62
 const cool = new T.Color(0x51752d)
 const dust = new T.Color(0xb69b72)
 const stone = new T.Color(0x93806a)

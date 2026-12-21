@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene, InstancedMesh } from 'three'
+import { Box3, Scene, InstancedMesh } from 'three'
 import { blank, geometry, problems, type Landscape } from '../src/yard/layout'
 import { readLayout, output } from '../src/yard/files'
 import { placeStation, linkStations } from '../src/yard/district'
 import { Stream } from '../src/yard/stream'
-import { Land, relief, riverPath } from '../src/yard/landform'
+import { Land, relief, riverPath, waterLevel } from '../src/yard/landform'
+import { lineEquipment } from '../src/yard/line'
 import { Shift } from '../src/yard/shift'
 
 const hill: Landscape = { id: 'Hill', kind: 'hill', x: -100, y: -100, x2: 100, y2: 100, height: 32 }
@@ -65,6 +66,25 @@ test('a multi-kilometre line and station tracks round-trip, validate and support
   assert.equal(g.limit().stop, 'Signal S2')
   m.tracks[0].start = -25001
   assert.throws(() => readLayout(output(m)), /25000/)
+})
+
+test('ordinary unwired track gets a supported deck only over water', () => {
+  for (const kind of ['river', 'lake', 'woods'] as const) {
+    const map = blank()
+    map.tracks.push({ id: 'A', start: -125, end: 125, y: 0 })
+    map.terrain = [kind === 'river' ? river : { ...river, kind, x: -40, x2: 40 }]
+    const scene = new Scene(),
+      stream = new Stream(scene)
+    lineEquipment(scene, new Shift(map, map.tasks[0]), new Land(map), stream)
+    stream.update(0, 0)
+    const b = new Box3().setFromObject(scene)
+    if (kind === 'woods') assert.ok(b.isEmpty())
+    else {
+      assert.ok(b.min.y < waterLevel && b.max.y > 0.8)
+      assert.ok(b.min.z > -60 && b.max.z < 60)
+      assert.ok(b.min.x > -2.8 && b.max.x < 2.8)
+    }
+  }
 })
 
 test('the scenery stream releases old buffers and only builds sections near the camera', () => {
