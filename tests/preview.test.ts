@@ -44,6 +44,23 @@ test('preview frames the plan before adding trains without relaxing shift checks
   assert.equal(first.view.x, 170)
   assert.equal(second.view.x, 210)
 })
+
+test('opening views look along the stock and frame the approach of an occupied shed', () => {
+  const m = blank()
+  const t = m.tasks[0]
+  m.tracks.push({ id: 'A', start: 0, end: 200, y: 0 })
+  t.stock.push({ id: 'D', kind: 'diesel', rail: 'A', x: 169, loaded: false })
+  const look = () => viewpoints(m, t, centre, undefined, '', '', [])[0].view
+  assert.ok(look().x < 169 && Math.cos(look().yaw!) > 0)
+  t.stock.push({ id: 'H', kind: 'hopper', rail: 'A', x: 181, loaded: false })
+  assert.ok(look().x > 169 && Math.cos(look().yaw!) < 0)
+  m.sites.push({ id: 'P', kind: 'platform', rail: 'A', x: 167, side: 1 })
+  assert.ok(Math.sin(look().yaw!) > 0)
+  t.stock[0].x = 9
+  m.gates = [{ id: 'Gate', rail: 'A', x: 19.9, shed: 1 }]
+  assert.ok(look().x > 20 && look().pitch! > 0.4)
+})
+
 test('3D preview follows the active station and respects explicit selections and proposed lots', () => {
   const map = blank(),
     task = map.tasks[0]

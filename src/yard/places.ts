@@ -1,18 +1,22 @@
 import { clamp } from '../track'
 import {
   allParts,
+  angle,
   ends,
   get,
   lineBox,
+  nearEnd,
   plan,
   powered,
   project,
   footprint,
   shedBox,
+  shedFront,
   type Box,
   type Layout,
   type Point,
   type Task,
+  type Unit,
 } from './layout'
 import { port } from './district'
 import { riverPath } from './landform'
@@ -88,6 +92,38 @@ export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Vie
   return { ...p, distance: 115 }
 }
 
+function vehicleView(m: Layout, task: Task, u: Unit, selected: boolean): Viewpoint {
+  const rail = get(m.tracks, u.rail)
+  const axis = angle(rail)
+  const platform = m.sites.find((s) => s.kind === 'platform' && s.rail === u.rail && Math.abs(s.x - u.x) < 70)
+  const side = platform?.side ?? -1
+  if (!powered(u) || selected) return { ...plan(rail, u.x), pitch: 0.225, yaw: side * 2.38 - axis, distance: 35 }
+
+  // Look along the consist, from the opposite side to a platform canopy.
+  // An isolated locomotive near a stop looks back into its own yard.
+  const neighbour = task.stock
+    .filter((c) => c !== u && c.rail === u.rail && Math.abs(c.x - u.x) < 40)
+    .sort((a, b) => Math.abs(a.x - u.x) - Math.abs(b.x - u.x))[0]
+  const dir = neighbour ? (neighbour.x > u.x ? 1 : -1) : nearEnd(rail, u.x)
+  const shed = m.gates?.find((g) => g.shed && g.rail === u.rail && Math.abs(u.x - (g.x - g.shed * shedFront)) < 11)
+  if (shed?.shed) {
+    // See the shed, its approach and the first siding from above the roof.
+    const span = Math.min(48, (rail.end - rail.start) * 0.47)
+    return {
+      ...plan(rail, u.x + span * shed.shed, rail.y + span * 0.22 * shed.shed),
+      pitch: 0.46,
+      yaw: (shed.shed === 1 ? -2.63 : 0.51) - axis,
+      distance: 40 + span * 1.33,
+    }
+  }
+  return {
+    ...plan(rail, u.x + dir * 17, rail.y - side * 3.1),
+    pitch: 0.225,
+    yaw: side * (dir === 1 ? 2.927 : Math.PI - 2.927) - axis,
+    distance: 52,
+  }
+}
+
 export function viewpoints(
   m: Layout,
   task: Task,
@@ -107,15 +143,9 @@ export function viewpoints(
   let local = false
   for (const u of vehicles) {
     const t = get(m.tracks, u.rail)
-    const lead = powered(u) && u.id !== selected
     const target = {
       name: 'Vehicle · ' + u.id,
-      view: {
-        ...plan(t, u.x + (lead ? 17 : 0), t.y + (lead ? 3.1 : 0)),
-        pitch: 0.225,
-        yaw: (lead ? -2.927 : -2.38) - ((t.heading ?? 0) * Math.PI) / 2,
-        distance: lead ? 52 : 35,
-      },
+      view: vehicleView(m, task, u, u.id === selected),
     }
     if (
       selected === u.id ||
