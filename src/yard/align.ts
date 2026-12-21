@@ -12,7 +12,7 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
   while (previous < group.size) {
     previous = group.size
     for (const j of joins(m))
-      if (group.has(j.from) || group.has(j.to)) {
+      if (!j.line && (group.has(j.from) || group.has(j.to))) {
         group.add(j.from)
         group.add(j.to)
       }
@@ -35,7 +35,12 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
       p.at = -p.at
       p.dir = back(p.dir)
     }
-  for (const c of m.curves ?? []) if (group.has(c.from)) [c.from, c.to] = [c.to, c.from]
+  for (const c of m.curves ?? []) {
+    if (c.line) {
+      if (group.has(c.from)) c.fromEnd = back(c.fromEnd ?? 1)
+      if (group.has(c.to)) c.toEnd = back(c.toEnd ?? -1)
+    } else if (group.has(c.from)) [c.from, c.to] = [c.to, c.from]
+  }
   for (const s of m.shunts ?? [])
     if (group.has(s.rail)) {
       s.x = -s.x

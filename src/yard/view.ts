@@ -517,7 +517,7 @@ export function rollingStock(scene: T.Scene, g: Shift) {
         }
         for (const lamp of train.lamps) lamp.light.visible = lamp.end === s.dir
         const call = s.service
-        const platform = call ? -get(g.map.sites, call.site).side : 0
+        const platform = call ? (u.reversed ? 1 : -1) * get(g.map.sites, call.site).side : 0
         const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0
         for (const { door, side, dir, z } of doors)
           door.position.z = z + dir * (0.385 + (side === platform ? 0.699 * open : 0))
@@ -580,7 +580,7 @@ export function rollingStock(scene: T.Scene, g: Shift) {
       const motion = service ? Math.min(1, service.time, transferTime - service.time) : 0
       if (box) {
         box.crates.visible = u.loaded
-        const side = service ? get(g.map.sites, service.site).side : 0
+        const side = service ? (u.reversed ? -1 : 1) * get(g.map.sites, service.site).side : 0
         box.door.position.z = side === 1 ? -3.13 * motion : 0
         box.otherDoor.position.z = side === -1 ? -3.13 * motion : 0
       }

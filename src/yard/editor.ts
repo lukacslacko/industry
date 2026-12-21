@@ -35,7 +35,8 @@ import {
   type Shape,
 } from './blocks'
 import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
-import { project } from './layout'
+import { project, centreline, fromPort, toPort } from './layout'
+import { LineTool, arrow, lineDistance } from './lineTool'
 import { cutDiagonal, diagonalStart, drawDiagonal, fitDiagonal, rowsOn, rowLabel } from './diagonal'
 import { removal } from './removal'
 import { lowHeads, shuntingSignal } from './signalling'
@@ -48,9 +49,9 @@ import {
   moveStation,
   placeStation,
   mainSignal,
-  lineChoice,
+  freeEnds,
+  alternative,
   linkStations,
-  port,
 } from './district'
 import { clamp } from '../track'
 import {
@@ -80,7 +81,6 @@ import {
   powered,
   lineAt,
   type Station,
-  type MainSignal,
   type ShuntSignal,
   shuntIssue,
   directionArrow,
@@ -157,14 +157,14 @@ type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
   signal: 'Click a track end for a main signal or along a track for a shunting signal.',
   station: `Click the map to place a station with a ${stationHalf * 2} m track, or enter its centre below.`,
-  link: 'Pick a + signal and a − signal at different stations. Lines run both ways.',
+  link: 'Drag between two free ends or click each arrow. Choose two ends of one station for a loop. Lines run both ways and add signals automatically.',
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
   lake: 'Click opposite corners of the lake. Keep the shoreline clear of buildings.',
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
   field: 'Click opposite corners. Choose the crop and row direction after placing the field.',
   select: 'Click to edit. Drag a switch, site, gate or vehicle to move it. Drag empty space to pan.',
-  track: 'Click two points in order of increasing distance. Start at a track end to extend it.',
+  track: 'Drag or click both ends. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
@@ -221,6 +221,7 @@ export function editor() {
   let template: Layout | undefined,
     source = '',
     stationUpload = false
+  let linker: LineTool | undefined
   let firstSignal = '',
     axis = 0
   let signalMode = 'auto',
@@ -337,11 +338,13 @@ export function editor() {
     const metres = w / svg.clientWidth
     paintLots?.({ x: focus.x, y: focus.y, w, h }, metres)
     const area = m.terrain?.find((a) => a.id === part) ?? m.roads.find((a) => a.id === part)
-    by('handles').innerHTML = area
-      ? handles(area, metres)
-      : part && railPlan() && !start
-        ? tipHandles(m, part, metres, tool === 'switch')
-        : ''
+    by('handles').innerHTML = linker
+      ? linker.handles(metres)
+      : area
+        ? handles(area, metres)
+        : part && railPlan() && !start
+          ? tipHandles(m, part, metres, tool === 'switch')
+          : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     const station = !district() && m.stations?.find((s) => s.id === owner)
@@ -693,50 +696,31 @@ export function editor() {
       (proposals.length ? '' : '<p>No space for this mix. Try a different road, type or density.</p>')
     )
   }
-  const lineDistance = (length: number) => (length >= 1000 ? (length / 1000).toFixed(2) + ' km' : format(length))
-  function lineControls() {
-    const free = (m.signals ?? []).filter((s) => !lineAt(m, s))
-    const label = (s: MainSignal) => s.id + (s.end === 1 ? ' +' : ' −')
-    const location = (s: MainSignal) => (stationOf(m, s.rail)?.name ?? '') + ' · ' + s.rail
-    const first = free.find((s) => s.id === firstSignal)
-    if (!first)
-      return free.length
-        ? '<h3>Free signals</h3>' + free.map((s) => row('port:' + s.id, label(s), location(s))).join('')
-        : '<p>No free signals. Use Signal at a free track end in Layout or add a station.</p>' +
-            btn('tool:station', '+ Add station', 'pale')
-    const choices = free
-      .filter((s) => s.end !== first.end && stationOf(m, s.rail) !== stationOf(m, first.rail))
-      .map((s) => ({ signal: s, ...lineChoice(m, first, s) }))
-    const valid = choices.filter((c) => !c.reason).sort((a, b) => a.length - b.length)
-    const invalid = choices.filter((c) => c.reason)
-    return (
-      '<h3>Selected end</h3>' +
-      row('port:' + first.id, label(first), location(first) + ' · Deselect') +
-      '<h3>Connect to</h3>' +
-      (valid.length
-        ? valid
-            .map(({ signal, length }) =>
-              row('port:' + signal.id, label(signal), location(signal) + ' · ' + lineDistance(length)),
-            )
-            .join('')
-        : '<p>No compatible free end at another station.</p>') +
-      invalid
-        .map(
-          ({ signal, reason }) =>
-            '<p><strong>' + esc(label(signal) + ' · ' + location(signal)) + '</strong><br>' + esc(reason) + '</p>',
-        )
-        .join('')
-    )
+  function routePreview(p?: Point, hit?: string) {
+    if (!linker) return
+    const metres = svg.viewBox.baseVal.width / svg.clientWidth
+    const to = p ? linker.nearest(p, metres, hit) : linker.ends.find((t) => t.id === hit)
+    const { html, text } = linker.preview(metres, to, p)
+    by('ghost').innerHTML = html
+    by('coords').textContent = text
+    const info = by('routePreview')
+    if (info) info.textContent = text
   }
+  const highlightEnd = (event: Event) => {
+    const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
+    if (act?.startsWith('port:')) routePreview(undefined, act.slice(5))
+  }
+  by('inspector').addEventListener('pointerover', highlightEnd)
+  by('inspector').addEventListener('focusin', highlightEnd)
+  by('inspector').addEventListener('pointerleave', () => routePreview())
   function directionField(facing: ShuntSignal['facing'], p?: ShuntSignal) {
-    const arrow = (dir: Side) => (p ? directionArrow(m, p, dir) + ' ' : '')
     return select(
       'facing',
       'Governs travel',
       [
         ['0', 'Both directions'],
-        ['1', arrow(1) + 'Towards track end (+)'],
-        ['-1', arrow(-1) + 'Towards track start (−)'],
+        ['1', p ? directionArrow(m, p, 1) + ' Along track' : 'As drawn'],
+        ['-1', p ? directionArrow(m, p, -1) + ' Along track' : 'Against drawing direction'],
       ],
       String(facing),
     )
@@ -783,7 +767,7 @@ export function editor() {
           '</div></details>'
         )
       case 'link':
-        return lineControls()
+        return linker!.controls()
       case 'signal':
         return (
           select(
@@ -907,7 +891,8 @@ export function editor() {
         text +
         '<p>Station boundary · ' +
         esc(p.rail) +
-        (p.end === 1 ? ' +' : ' −') +
+        ' ' +
+        arrow(m, p) +
         ' · ' +
         esc(lineAt(m, p)?.id ?? 'Free end') +
         '</p>' +
@@ -915,7 +900,7 @@ export function editor() {
           ? '<p>J requests the exit. The entry clears automatically for a free track long enough for the train.</p>' +
             btn('showLine:' + lineAt(m, p)!.id, 'Show line', 'pale')
           : '<p>The exit stays red until linked. Connecting a line adds the entry signal.</p>' +
-            btn('startLink:' + p.id, 'Connect to station', 'pale')) +
+            btn('startLink:' + p.id, 'Connect line', 'pale')) +
         btn('network', 'Network') +
         btn('remove', 'Delete signal', 'remove')
       )
@@ -962,17 +947,25 @@ export function editor() {
     } else if ('from' in p) {
       const curve = geometry(m, p)
       if (p.line) {
-        const stations = [stationOf(m, p.from), stationOf(m, p.to)]
+        const stations = [fromPort(p), toPort(p)]
+        const loop = stationOf(m, p.from) === stationOf(m, p.to)
         return (
           text +
           '<p>' +
-          esc(p.from) +
-          ' ↔ ' +
-          esc(p.to) +
+          (loop ? 'Return loop' : 'Two-way line') +
           ' · ' +
-          format(curve.length) +
-          '</p><p>One block. Move either station to change the route.</p>' +
-          stations.map((s) => (s ? row('zoom:' + s.id, s.name, 'Edit yard →') : '')).join('') +
+          lineDistance(curve.length) +
+          '</p>' +
+          stations
+            .map((end) => {
+              const station = stationOf(m, end.rail)
+              return station
+                ? row('zoom:' + station.id, station.name, end.rail + ' ' + arrow(m, end) + ' · Edit →')
+                : ''
+            })
+            .join('') +
+          '<p>Both signals protect the full line.</p>' +
+          btn('reroute:' + p.id, 'Try another route', 'pale') +
           btn('remove', 'Remove line', 'remove')
         )
       }
@@ -1216,7 +1209,7 @@ export function editor() {
             )
           })
           .join('') +
-        (m.stations?.length ? btn('tool:link', 'Connect stations', 'pale') + '<hr>' + taskControls() : '')
+        (m.stations?.length ? btn('tool:link', 'Connect track ends', 'pale') + '<hr>' + taskControls() : '')
       )
     if (town()) {
       const yard = localMap()
@@ -1283,7 +1276,7 @@ export function editor() {
               row(
                 'piece:' + s.id,
                 s.id,
-                s.rail + (s.end === 1 ? ' +' : ' −') + ' · ' + (lineAt(m, s)?.id ?? 'Free'),
+                s.rail + ' '+arrow(m,s) + ' · ' + (lineAt(m, s)?.id ?? 'Free'),
               ),
             )
             .join('')
@@ -1396,6 +1389,7 @@ export function editor() {
     scenery.setAttribute('aria-pressed', String(showScenery))
     scenery.querySelector('span')!.textContent = scenery.title
     by<HTMLInputElement>('yardName').value = m.name
+    linker = tool === 'link' ? new LineTool(m, firstSignal) : undefined
     const planMap = shown()
     if (!planMap.roads.some((r) => r.id === street)) street = ''
     proposals =
@@ -1419,6 +1413,7 @@ export function editor() {
       network(),
       m,
       terrain(),
+      tool === 'link',
     )
     if (proposals.length)
       by('art').insertAdjacentHTML(
@@ -1430,7 +1425,7 @@ export function editor() {
     paintLots = large ? visibleLots(pieces) : undefined
     view()
     by('hint').textContent = firstSignal
-      ? firstSignal + ' · Pick the other station’s signal.'
+      ? 'Choose the second track end. Esc cancels.'
       : terrain() && tool === 'select'
         ? 'Select an area, then drag it or its gold handles. Drag empty space to pan.'
         : network() && tool === 'select'
@@ -1947,6 +1942,16 @@ export function editor() {
       case 'showLine':
         locate(places(m, n).find((p) => p.group === 'network' && p.id === id)!)
         return
+      case 'reroute': {
+        const line = get(m.curves!, id)
+        const path = alternative(m, line)
+        if (!path) return message('No other clear route between these ends.')
+        edit(() => {
+          line.alignment = path.alignment
+        })
+        keepLineInView()
+        return
+      }
       case 'startLink':
         rememberView()
         resetSelection()
@@ -2463,20 +2468,27 @@ export function editor() {
     }
   }
   function connect(id: string) {
-    const signal = m.signals?.find((s) => s.id === id)
-    if (!signal || lineAt(m, signal)) {
-      message('Pick a free main signal.')
-      return
-    }
+    const signal = (linker?.ends ?? freeEnds(m)).find((s) => s.id === id)
+    if (!signal) return message('Choose a free track end.')
     if (!firstSignal || firstSignal === id) {
       firstSignal = firstSignal ? '' : id
       draw()
       return
     }
-    const first = get(m.signals!, firstSignal)
-    const choice = lineChoice(m, first, signal)
+    const first = linker!.first!
+    const choice = linker!.choice(signal)
     if (choice.reason) return message(choice.reason)
     edit(() => choose(linkStations(m, first, signal)))
+    keepLineInView()
+  }
+  function keepLineInView() {
+    const c = m.curves?.find((c) => c.id === part && c.line)
+    if (!c) return
+    const v = svg.viewBox.baseVal
+    if (
+      centreline(geometry(m, c)).some((p) => p.x < v.x || p.x > v.x + v.width || p.y < v.y || p.y > v.y + v.height)
+    )
+      fit()
   }
   function candidate(p: Point): TownPiece {
     const piece = { ...grid(p), id: '', building, heading: facing, variant, station: owner }
@@ -2535,7 +2547,8 @@ export function editor() {
         return
       }
       if (tool === 'link') {
-        connect(hit ?? '')
+        const end = linker?.nearest(p, svg.viewBox.baseVal.width / svg.clientWidth, hit)
+        connect(end?.id ?? '')
         return
       }
       if (isTerrainTool(tool)) {
@@ -2739,7 +2752,8 @@ export function editor() {
         by('ghost').innerHTML = fitsArea(shape) ? landscapeShape(shape) : ''
         return
       }
-      const a = firstSignal ? port(m, get(m.signals!, firstSignal)) : start
+      if (linker) return routePreview(p)
+      const a = start
       if (tool === 'station' && source) {
         const src = template ?? m,
           st = get(src.stations!, source)
@@ -2986,6 +3000,13 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (linker && !firstSignal && !down.drawing) {
+          const end = linker.nearest(down.at, svg.viewBox.baseVal.width / svg.clientWidth, down.hit)
+          if (end) {
+            down.drawing = true
+            connect(end.id)
+          }
+        }
         if (!start && !down.drawing && (tool === 'switch' || tool === 'track')) {
           const anchor = tool === 'switch' ? diagonalStart(m, down.at, owner, gridOn)?.point : snap(down.at)
           if (anchor) {

@@ -1,4 +1,10 @@
+import { alignments } from './alignment'
 import {
+  type Curve,
+  type Port,
+  lineAnchors,
+  lineCheck,
+  samePort,
   allParts,
   boundary,
   ends,
@@ -34,7 +40,7 @@ export function groupYard(m: Layout) {
   for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? []), ...(m.town ?? [])]) a.station = id
 }
 
-export function port(m: Layout, s: MainSignal) {
+export function port(m: Layout, s: Port) {
   const r = get(m.tracks, s.rail)
   return plan(r, boundary(r, s.end))
 }
@@ -107,24 +113,99 @@ export function moveStation(m: Layout, s: Station, p: Point) {
     }
   s.x = p.x
   s.y = p.y
+  refitLines(m, s.id)
 }
-// Preview and placement share the same end checks and alignment.
-export function lineChoice(m: Layout, a: MainSignal, b: MainSignal) {
-  const [out, back] = a.end === 1 ? [a, b] : [b, a]
-  const c = { id: '', from: out.rail, to: back.rail, line: true as const }
-  if (a.end === b.end || get(m.tracks, a.rail).station === get(m.tracks, b.rail).station)
-    return { c, length: 0, reason: 'Connect a + end to a − end at another station.' }
+// A signal marks a station boundary. In the network, every unconnected
+// track end can become a boundary in the same click that lays a line.
+// The temporary ID is for the editor only and is never saved as a signal.
+export function freeEnds(m: Layout) {
+  const result: MainSignal[] = []
+  const joinsAt = joins(m)
+    .filter((c) => !c.line)
+    .flatMap((c) => ends(m, c))
+  for (const t of m.tracks) {
+    if (!t.station) continue
+    for (const end of [-1, 1] as const) {
+      const p = { rail: t.id, end }
+      if (lineAt(m, p) || m.gates?.some((g) => g.rail === t.id && g.shed === -end)) continue
+      if (joinsAt.some((e) => e.rail === t && (e.stub ? e.dir === end : Math.abs(e.x - boundary(t, end)) < 22)))
+        continue
+      result.push(m.signals?.find((s) => samePort(s, p)) ?? { ...p, id: '~' + t.id + (end > 0 ? '~b' : '~a') })
+    }
+  }
+  return result
+}
+
+// Prefer the original straight, paired arcs or quarter turn where they
+// fit. Otherwise try tangent curves around obstructions in either direction.
+function* options(m: Layout, c: Curve) {
+  const { a, b } = lineAnchors(m, c)
+  const direct = geometry(m, c)
+  if (!direct.reason) yield { c, length: direct.length }
+  for (const { alignment, shape } of alignments(a, b)) yield { c: { ...c, alignment }, length: shape.length }
+}
+function selectRoute(m: Layout, c: Curve, check: ReturnType<typeof lineCheck>) {
+  let blocked = ''
+  for (const option of options(m, c)) {
+    const error = check(option.c)
+    if (!error) return { ...option, reason: '' }
+    blocked ||= error
+  }
+  return { c, length: 0, reason: blocked || 'Leave more room for the line.' }
+}
+
+// Preview and placement use exactly the same endpoint and clearance checks.
+export function lineChoice(m: Layout, a: Port, b: Port, check?: ReturnType<typeof lineCheck>) {
+  const [out, back] = a.end > b.end || (a.end === b.end && a.rail < b.rail) ? [a, b] : [b, a]
+  const c: Curve = { id: '', from: out.rail, to: back.rail, line: true }
+  if (out.end === -1) c.fromEnd = -1
+  if (back.end === 1) c.toEnd = 1
+  if (samePort(a, b)) return { c, length: 0, reason: 'Choose a second track end.' }
   if (lineAt(m, a) || lineAt(m, b))
     return { c, length: 0, reason: 'Each main signal can serve one line. Choose a free end.' }
-  const { reason, length } = geometry(m, c)
-  return { c, length, reason }
+  if (![a, b].every((p) => get(m.tracks, p.rail).station))
+    return { c, length: 0, reason: 'Choose two station track ends.' }
+  return selectRoute(m, c, check ?? lineCheck(m))
 }
-export function linkStations(m: Layout, a: MainSignal, b: MainSignal) {
+
+export function linkStations(m: Layout, a: Port, b: Port) {
   const { c, reason } = lineChoice(m, a, b)
   if (reason) throw Error(reason)
+  for (const end of [a, b])
+    if (!m.signals?.some((s) => samePort(s, end))) mainSignal(m, get(m.tracks, end.rail), end.end)
   c.id = nextName(allParts(m), 'L')
   ;(m.curves ??= []).push(c)
   return c.id
+}
+
+function refitLines(m: Layout, station: string) {
+  const tracks = new Set(m.tracks.filter((t) => t.station === station).map((t) => t.id))
+  for (const c of m.curves ?? []) {
+    if (!c.line || (!tracks.has(c.from) && !tracks.has(c.to))) continue
+    const check = lineCheck(m, c)
+    if (!geometry(m, c).reason && !check(c)) continue
+    const fresh = selectRoute(m, { ...c, alignment: undefined }, check)
+    if (!fresh.reason) c.alignment = fresh.c.alignment
+  }
+}
+
+// A different clear path between the same two ends. Keep the line,
+// signals and both stations intact when putting a loop on the other side.
+export function alternative(m: Layout, c: Curve) {
+  const check = lineCheck(m, c)
+  const current = geometry(m, c)
+  const at = current.at(current.length / 2)
+  const { a, b } = lineAnchors(m, c)
+  const side = (x: number, y: number) => (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x)
+  let fallback: Curve | undefined
+  for (const option of options(m, { ...c, alignment: undefined })) {
+    const shape = geometry(m, option.c)
+    const q = shape.at(shape.length / 2)
+    if (Math.hypot(q.z - at.z, q.x - at.x) < 10 || check(option.c)) continue
+    if (side(q.z, -q.x) * side(at.z, -at.x) <= 0) return option.c
+    fallback ??= option.c
+  }
+  return fallback
 }
 
 // Bring across only the permanent way and equipment. A copied yard cannot

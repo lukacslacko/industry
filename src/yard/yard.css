@@ -1710,6 +1710,15 @@ dialog.yardPreview[open] {
   font-weight: 600;
   color: var(--sea);
 }
+.endStation {
+  display: block;
+  padding: 10px 0 3px;
+  font-size: 13px;
+}
+#routePreview:not(:empty) {
+  font-weight: 600;
+  color: var(--sea);
+}
 .switchMore.rowCut {
   margin: 0;
   font-size: 13px;

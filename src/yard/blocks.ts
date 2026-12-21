@@ -253,9 +253,9 @@ export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
     }
   for (const link of joins(m)) {
     if ((d && link.to === d.id) || link === p || (link.from !== rail.id && link.to !== rail.id)) continue
-    const end = ends(m, link).find((n) => n.rail === rail)!
-    if (far(end.x, link.id)) {
-      const key = link.from === rail.id ? 'from' : 'to'
+    for (const [i, end] of ends(m, link).entries()) {
+      if (end.rail !== rail || !far(end.x, link.id)) continue
+      const key = link.line ? (i === 0 ? 'from' : 'to') : link.from === rail.id ? 'from' : 'to'
       changes.push(() => {
         link[key] = next
       })

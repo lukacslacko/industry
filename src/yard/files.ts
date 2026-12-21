@@ -1,8 +1,12 @@
 import { lots, townLimit } from './lots'
+import { validAlignment } from './alignment'
 import { convertLadders } from './ladder'
 import { groupYard } from './district'
 import {
   geometry,
+  fromPort,
+  toPort,
+  samePort,
   crops,
   sites,
   vehicles,
@@ -131,7 +135,16 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       get(m.tracks, c.from)
       get(m.tracks, c.to)
       check(
-        c.from !== c.to && !('at' in c) && (c.line === undefined || c.line === true),
+        !('at' in c) &&
+          (c.line === true
+            ? [c.fromEnd, c.toEnd].every((d) => d === undefined || d === 1 || d === -1) &&
+              !samePort(fromPort(c), toPort(c)) &&
+              (c.alignment === undefined || validAlignment(c.alignment))
+            : c.line === undefined &&
+              c.from !== c.to &&
+              c.fromEnd === undefined &&
+              c.toEnd === undefined &&
+              c.alignment === undefined),
         'Invalid curve ' + c.id + '.',
       )
     }

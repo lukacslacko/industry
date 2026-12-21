@@ -12,7 +12,7 @@ import { clamp, STEP, effort, rollingResistance } from '../track'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
 import { flagDirection, flagFor, flagTarget, signals, towardFlag } from '../flags'
 import { bodyPose, crewInPath, driverSight, driverWindow, flagPosition, type CrewState, type Role } from './ground'
-import { Network, findDistance } from './network'
+import { Network, findDistance, spanAt } from './network'
 import {
   get,
   actions,
@@ -20,7 +20,9 @@ import {
   powered,
   wired,
   lineAt,
-  boundary,
+  samePort,
+  fromPort,
+  trackDirection,
   stationOf,
   type MainSignal,
   type Curve,
@@ -84,6 +86,7 @@ type State = {
   locks: RouteLock[]
   authority?: string
   block?: string
+  blockReversed?: true
   inventory: Record<string, { plastic: number; iron: number }>
   // A full or empty car is still represented by the layout's loaded bit.
   // Only a partially loaded hopper needs a saved hatch number.
@@ -312,28 +315,30 @@ export class Shift {
     const route = this.net.trace(lead, dir, this.s.points)
     let best: { signal: MainSignal; distance: number; line?: Curve; destination?: string } | undefined
     for (const signal of this.map.signals ?? []) {
-      if (
-        signal.end !== dir ||
-        (onlyRed && (this.clearSignal(signal) || (this.s.block && this.s.block === lineAt(this.map, signal)?.id)))
-      )
-        continue
-      const t = get(this.map.tracks, signal.rail)
-      const distance = findDistance(route, { rail: t.id, x: boundary(t, dir) }) - size(lead) / 2
-      if (!Number.isFinite(distance) || distance < -1e-6 || (best && best.distance <= distance)) continue
+      const along = findDistance(route, mainPosition(this.map, signal), signal.end)
+      if (!Number.isFinite(along)) continue
       const line = lineAt(this.map, signal)
+      let distance = along - size(lead) / 2
+      // An authority covers just one passage of the exit. On a loop,
+      // the same signal can also be the next red signal after arrival.
+      if (distance < -1e-6 || (onlyRed && this.clearSignal(signal))) {
+        if (!route.loop || along + route.loop.length < route.loop.start - 1e-6) continue
+        distance += route.loop.length
+      }
+      if (best && best.distance <= distance) continue
       best = {
         signal,
         distance,
         line,
-        destination: line && stationOf(this.map, dir === 1 ? line.to : line.from)?.name,
+        destination: line && stationOf(this.map, samePort(signal, fromPort(line)) ? line.to : line.from)?.name,
       }
     }
     return best
   }
   clearSignal(signal: MainSignal) {
-    if (this.s.authority !== signal.id || this.s.block || signal.end !== this.s.dir || !this.marked) return false
+    if (this.s.authority !== signal.id || this.s.block || !this.marked) return false
     const line = lineAt(this.map, signal)
-    return !!line && !lineOccupant(this.map, line, this.s.stock)
+    return !!line && !lineOccupant(this.map, line, this.s.stock, this.net, this.s.points)
   }
   private context() {
     const { stock, points, openGates } = this.s
@@ -349,21 +354,34 @@ export class Shift {
     const route = this.net.trace(lead, dir, s.points)
     const result: Indication[] = []
     const train = this.context()
-    const departure = this.map.signals?.find((a) => a.id === s.authority && a.end === dir)
+    const departure = dir === s.dir && this.map.signals?.find((a) => a.id === s.authority)
     const line = s.block ? get(this.map.curves!, s.block) : departure && lineAt(this.map, departure)
-    const entry = line && receivingEnd(this.map, line, dir)
-    if (entry) {
-      const at = mainPosition(this.map, entry)
-      const distance = findDistance(route, at) - size(lead) / 2
-      if (Number.isFinite(distance) && distance >= -1e-6)
-        result.push({ ...this.signalling.read(at, dir, train), id: entry.id, kind: 'Entry', distance })
-    }
+    const along: Side = s.block
+      ? s.blockReversed
+        ? (-dir as Side)
+        : dir
+      : line && departure && samePort(departure, fromPort(line))
+        ? 1
+        : -1
+    const entry = line && receivingEnd(this.map, line, along)
     const exit = this.nextSignal(dir, true)?.distance ?? Infinity
+    if (entry) {
+      const at = mainPosition(this.map, entry),
+        facing = -entry.end as Side
+      const distance = findDistance(route, at, facing) - size(lead) / 2
+      if (Number.isFinite(distance) && distance >= -1e-6 && distance <= exit)
+        result.push({ ...this.signalling.read(at, facing, train), id: entry.id, kind: 'Entry', distance })
+    }
     for (const head of heads) {
-      if (head.dir !== dir) continue
-      const distance = findDistance(route, head) - size(lead) / 2
+      const distance = findDistance(route, head, head.dir) - size(lead) / 2
       if (!Number.isFinite(distance) || distance < -1e-6 || distance > exit) continue
-      result.push({ ...this.signalling.read(head, dir, train, head), id: head.id, kind: 'Shunt', head, distance })
+      result.push({
+        ...this.signalling.read(head, head.dir, train, head),
+        id: head.id,
+        kind: 'Shunt',
+        head,
+        distance,
+      })
     }
     for (const reading of result) {
       if (!reading.clear) continue
@@ -434,11 +452,19 @@ export class Shift {
   distanceToClear() {
     const { block, dir, points } = this.s
     if (!block) return 0
-    const line = get(this.map.curves!, block)
-    const t = get(this.map.tracks, dir === 1 ? line.to : line.from)
     const tail = this.unit(dir === 1 ? this.train[0] : this.train.at(-1)!)
-    const d = this.net.pathDistance(tail, { rail: t.id, x: boundary(t, dir === 1 ? -1 : 1) }, points)
-    return Math.max(0, dir * d + size(tail) / 2)
+    const overhang = size(tail) / 2
+    const along = this.s.blockReversed ? -dir : dir
+    // Once the last centre has passed the signal, measure back to the
+    // line, even on a circuit where going forward visits the line again.
+    if (tail.rail !== block) {
+      const behind = this.net
+        .trace(tail, -dir as Side, points, true)
+        .spans.find((s) => s.rail === block && s.dir === -along)
+      if (behind && behind.offset < overhang) return overhang - behind.offset
+    }
+    const link = this.net.trace(tail, dir, points, true).spans.find((s) => s.rail === block && s.dir === along)
+    return link ? link.offset + link.length + overhang : 0
   }
   request() {
     const a = this.nextSignal()
@@ -446,7 +472,7 @@ export class Shift {
     if (this.s.block) return 'Clear the whole train from ' + this.s.block + ' first.'
     if (!a?.line) return a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
     if (!this.marked) return 'Walk to the rear of ' + this.tail.car + ' and fit the tail board with E.'
-    const busy = lineOccupant(this.map, a.line, this.s.stock)
+    const busy = lineOccupant(this.map, a.line, this.s.stock, this.net, this.s.points)
     if (busy) return a.line.id + ' occupied by ' + busy.id + '.'
     this.s.authority = a.signal.id
     return a.signal.id + ' · Clear to ' + a.destination
@@ -456,6 +482,8 @@ export class Shift {
       this.map,
       line,
       this.train.map((id) => this.unit(id)),
+      this.net,
+      this.s.points,
     )
   }
   get stopped() {
@@ -607,17 +635,43 @@ export class Shift {
   join(dir = this.s.dir, train = this.train): string {
     if (this.free) return this.free
     const s = this.s
-    const { contact, distance } = this.net.limit(s.stock, train, s.points, this.protectedRoads, dir, s.openGates)
+    const { contact, distance, lead } = this.net.limit(
+      s.stock,
+      train,
+      s.points,
+      this.protectedRoads,
+      dir,
+      s.openGates,
+    )
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
     const other = this.cut(contact)
-    if (other === this.train) return this.join(dir === 1 ? -1 : 1, other)
     const engines = [...train, ...other].filter((id) => powered(this.unit(id)))
     if (engines.length > 1) return 'Keep the two engines in separate consists.'
     const near = dir === 1 ? train.at(-1)! : train[0]
-    if (s.boards.some((b) => (b.car === near && b.end === dir) || (b.car === contact && b.end === -dir)))
+    const touched = this.unit(contact)
+    const approach = spanAt(this.net.trace(lead, dir, s.points), touched)!
+    const far = -trackDirection(touched, approach.dir) as Side
+    if (other.some((id) => powered(this.unit(id)))) return this.join(far, other)
+    if (s.boards.some((b) => (b.car === near && b.end === dir) || (b.car === contact && b.end === far)))
       return 'Remove the tail board at this joint first.'
     delete s.authority
     if (distance > 0 && train === this.train) this.move(dir * distance)
+    // Keep the locomotive as the reference for forward. A detached cut
+    // may have arrived via the other side of a return loop.
+    if (far === dir) {
+      other.reverse()
+      for (const id of other) {
+        const car = this.unit(id)
+        if (car.reversed) delete car.reversed
+        else car.reversed = true
+        for (const b of s.boards) if (b.car === id) b.end = -b.end as Side
+        if (s.half[id] !== undefined) s.half[id] = 1 - s.half[id]
+        if (s.crew.perch?.id === id) {
+          s.crew.perch.end = -s.crew.perch.end as Side
+          s.side = -s.side as Side
+        }
+      }
+    }
     if (engines.length) {
       const attached = train.includes(engines[0]) ? other : train
       this.updateLocks(
@@ -662,7 +716,7 @@ export class Shift {
         if (powered(c) && c !== this.engine) continue
         if (c.rail !== site.rail || Math.abs(c.x - site.x) > 10 || !serves(site, c.kind)) continue
         const action: Work['action'] = site.kind === 'platform' ? 'stop' : c.loaded ? 'unload' : 'load'
-        const { delta, tolerance, hatch } = this.spot(c, site.x - c.x)
+        const { delta, tolerance, hatch } = this.spot(c, (site.x - c.x) * trackDirection(c, 1))
         const op: Service = { car: c.id, site: site.id, action }
         if (hatch !== undefined) op.hatch = hatch
         let reason = ''
@@ -946,15 +1000,22 @@ export class Shift {
     this.moveLocks(d, readings)
     for (const id of this.train) {
       const car = this.unit(id)
-      Object.assign(car, this.net.offset(car, d, s.points))
+      const next = this.net.offset(car, d, s.points)
+      if (!next.reversed) delete car.reversed
+      Object.assign(car, next)
     }
     s.travel += d
     if (s.block) {
-      if (!this.occupies(get(this.map.curves!, s.block))) delete s.block
+      if (!this.occupies(get(this.map.curves!, s.block))) {
+        delete s.block
+        delete s.blockReversed
+      }
     } else if (s.authority) {
-      const line = lineAt(this.map, get(this.map.signals!, s.authority))!
+      const end = get(this.map.signals!, s.authority)
+      const line = lineAt(this.map, end)!
       if (this.occupies(line)) {
         s.block = line.id
+        if (samePort(end, fromPort(line)) !== (s.dir === 1)) s.blockReversed = true
         delete s.authority
       }
     }

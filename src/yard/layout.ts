@@ -1,4 +1,5 @@
-import type { TownPiece } from './lots'
+import { lotBox, parked, type TownPiece } from './lots'
+import { alignmentShape, type Alignment } from './alignment'
 import { radius as turnoutRadius, ENGINE, ELECTRIC, WAGON, yardMark } from '../track'
 
 // Screen right is world +Z, screen down is -X, as on the order diagram.
@@ -64,7 +65,10 @@ export function localLine(r: Rail, l: Road) {
   const b = local(r, { x: l.x2, y: l.y2 })
   return { id: l.id, ...local(r, l), x2: b.x, y2: b.y }
 }
-export type Position = { rail: string; x: number }
+// The forward end of a vehicle can point toward decreasing metres after
+// crossing a line. Driver controls and the order in a cut stay unchanged.
+export type Position = { rail: string; x: number; reversed?: true }
+export const trackDirection = (p: Position, dir: Side): Side => (p.reversed ? (-dir as Side) : dir)
 export type Switch = {
   wired?: boolean
   span?: number
@@ -74,8 +78,15 @@ export type Switch = {
   at: number
   dir: Side
 }
-// A curve permanently joins the end of "from" to the start of "to".
-export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & { line?: true; wired?: boolean }
+// A station curve follows increasing distance. A line can leave and
+// enter either physical end, including two ends of the same straight.
+export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & {
+  line?: true
+  wired?: boolean
+  fromEnd?: Side
+  toEnd?: Side
+  alignment?: Alignment
+}
 export type Station = Point & { id: string; name: string }
 export type MainSignal = { id: string; rail: string; end: Side }
 // A pair of opposing low heads is a single editor item. Set facing for
@@ -92,8 +103,12 @@ export type Landscape = Road & {
   rows?: 'x' | 'y'
 }
 export const boundary = (r: Rail, end: Side) => (end === 1 ? r.end : r.start)
-export const lineAt = (m: Layout, s: MainSignal) =>
-  m.curves?.find((c) => c.line && (s.end === 1 ? c.from : c.to) === s.rail)
+export type Port = Pick<MainSignal, 'rail' | 'end'>
+export const fromPort = (c: Curve): Port => ({ rail: c.from, end: c.fromEnd ?? 1 })
+export const toPort = (c: Curve): Port => ({ rail: c.to, end: c.toEnd ?? -1 })
+export const samePort = (a: Port, b: Port) => a.rail === b.rail && a.end === b.end
+export const lineAt = (m: Layout, s: Port) =>
+  m.curves?.find((c) => c.line && (samePort(fromPort(c), s) || samePort(toPort(c), s)))
 export const stationOf = (m: Layout, rail: string) =>
   m.stations?.find((st) => st.id === runningRails(m).find((t) => t.id === rail)?.station)
 export type Road = { station?: string; id: string; x: number; y: number; x2: number; y2: number }
@@ -292,10 +307,35 @@ export function joinShape(l: Rail, r: Rail, line = false) {
   }
   return { radius, length, reason, at, quarter }
 }
-export function geometry(m: Layout, p: Curve) {
-  const l = get(m.tracks, p.from),
-    r = get(m.tracks, p.to)
-  return joinShape(l, r, p.line)
+function orientedEnd(t: Rail, flip: boolean) {
+  return flip ? { ...t, heading: (heading(t) + 2) % 4, start: -t.end, end: -t.start, y: -t.y } : t
+}
+export function lineAnchors(m: Layout, p: Curve) {
+  const l = orientedEnd(get(m.tracks, p.from), p.fromEnd === -1)
+  const r = orientedEnd(get(m.tracks, p.to), p.toEnd === 1)
+  return { l, r, a: { ...plan(l, l.end), angle: angle(l) }, b: { ...plan(r, r.start), angle: angle(r) } }
+}
+export type Geometry = ReturnType<typeof joinShape> & { samples?: () => Point[] }
+export function geometry(m: Layout, p: Curve): Geometry {
+  if (!p.line) return joinShape(get(m.tracks, p.from), get(m.tracks, p.to))
+  const { l, r, a, b } = lineAnchors(m, p)
+  if (p.alignment) {
+    const path = alignmentShape(a, b, p.alignment)
+    if (path) return path
+    return {
+      ...joinShape(l, r, true),
+      reason: 'Choose another route or move the station to leave room for the line.',
+    }
+  }
+  return joinShape(l, r, true)
+}
+export function centreline(shape: Geometry) {
+  if (shape.samples) return shape.samples()
+  const n = Math.max(2, Math.min(25000, Math.ceil(shape.length / 5)))
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const q = shape.at((i * shape.length) / n)
+    return { x: q.z, y: -q.x }
+  })
 }
 // All turnout toes use the same circular radius as the blades and cast
 // crossing. Shorter rows need a shorter arc, not a rescaled frog.
@@ -349,9 +389,11 @@ export function ends(m: Layout, p: Switch | Curve) {
     b = get(runningRails(m), p.to)
   if (!('at' in p)) {
     const length = geometry(m, p).length
+    const left = fromPort(p).end,
+      right = toPort(p).end
     return [
-      { rail: a, x: a.end, dir: 1 as Side, stub: true, length },
-      { rail: b, x: b.start, dir: -1 as Side, stub: true, length },
+      { rail: a, x: boundary(a, left), dir: left, stub: true, length },
+      { rail: b, x: boundary(b, right), dir: right, stub: true, length },
     ]
   }
   if (diagonal(b)) {
@@ -375,6 +417,11 @@ export function ends(m: Layout, p: Switch | Curve) {
   })
 }
 export function project(m: Layout, pos: Position) {
+  const p = projectRail(m, pos)
+  if (pos.reversed) p.yaw += Math.PI
+  return p
+}
+function projectRail(m: Layout, pos: Position) {
   const t = runningRails(m).find((t) => t.id === pos.rail)
   if (t) return { ...plan(t, pos.x), yaw: angle(t) ? -angle(t) : 0 }
   const curve = m.curves?.find((c) => c.id === pos.rail)
@@ -396,7 +443,7 @@ export const world = (m: Layout, u: Position) => {
 }
 export function directionArrow(m: Layout, p: Position, delta: number) {
   const sector = Math.round((-project(m, p).yaw * 4) / Math.PI) + (delta < 0 ? 4 : 0)
-  return '→↘↓↙←↖↑↗'[(sector + 8) % 8]
+  return '→↘↓↙←↖↑↗'[((sector % 8) + 8) % 8]
 }
 export function intersections(m: Layout) {
   return m.roads.flatMap((road) =>
@@ -943,8 +990,11 @@ export function problems(m: Layout, task: Task) {
   for (const c of joins(m)) {
     const same = get(m.tracks, c.from).station === get(runningRails(m), c.to).station
     if (c.line) {
-      if (same || ![1, -1].every((d) => m.signals?.some((s) => s.end === d && lineAt(m, s) === c)))
-        reject(c.id + ' needs a main signal at each of two different stations.')
+      if (
+        samePort(fromPort(c), toPort(c)) ||
+        ![fromPort(c), toPort(c)].every((end) => m.signals?.some((s) => samePort(end, s) && lineAt(m, s) === c))
+      )
+        reject(c.id + ' needs a free main signal at each end.')
     } else if (!same) reject('Use a line between stations instead of ' + c.id + '.')
   }
   validateEdges(m, reject)
@@ -1122,11 +1172,14 @@ export function addFence(m: Layout, a: Point, b: Point, station?: string) {
   }
   if (!count) throw Error('Extend the fence beyond the gate posts.')
 }
-function validateEdges(m: Layout, reject: (s: string) => void) {
-  const lots = [
+function trackside(m: Layout) {
+  return [
     ...m.sites.map((s) => ({ ...footprint(m, s), id: s.id })),
     ...(m.gates ?? []).filter((g) => g.shed).map((g) => ({ ...shedBox(m, g), id: g.id })),
   ]
+}
+function validateEdges(m: Layout, reject: (s: string) => void) {
+  const lots = trackside(m)
   for (const f of m.fences ?? []) {
     if (Math.hypot(f.x2 - f.x, f.y2 - f.y) < 0.5) reject(f.id + ' needs two distinct ends.')
     for (const r of m.tracks)
@@ -1145,81 +1198,163 @@ function validateEdges(m: Layout, reject: (s: string) => void) {
   // allowing objects in the unused corners of its bounding rectangle.
   // Group metre samples into 24 m spans. Broad-phase rejection avoids
   // comparing every metre of one long main line to every metre of another.
-  const previous: { id: string; points: Point[][]; bounds: Box; plain: boolean }[] = []
+  const previous: Edge[] = []
   for (const p of joins(m)) {
     if (incline(m, p)) continue
-    const plain = !('at' in p)
-    const [a, b] = ends(m, p)
-    const curve = plain ? geometry(m, p) : undefined
-    if (curve) {
-      if (curve.reason) {
-        reject(p.id + ' · ' + curve.reason)
+    if (!('at' in p)) {
+      const { reason } = geometry(m, p)
+      if (reason) {
+        reject(p.id + ' · ' + reason)
         continue
       }
-    }
-    if (
-      !plain &&
-      !m.curves?.length &&
-      !m.fences?.length &&
-      !m.diagonals?.length &&
-      !m.tracks.some((t) => t.heading)
-    )
+    } else if (!m.curves?.length && !m.fences?.length && !m.diagonals?.length && !m.tracks.some((t) => t.heading))
       continue
-    const pts: Point[] = []
-    const steps = Math.ceil(a.length)
-    for (let i = 0; i <= steps; i++) {
-      const d = (i * a.length) / (steps || 1)
-      if (curve) {
-        const q = curve.at(d)
-        pts.push({ x: q.z, y: -q.x })
-      } else pts.push(project(m, { rail: p.id, x: d }))
-    }
-    const chunks: Point[][] = []
-    for (let i = 0; i < pts.length; i += 24) chunks.push(pts.slice(i, i + 24))
-    const l = plan(a.rail, a.x),
-      r = plan(b.rail, b.x)
-    const bounds = lineBox({ id: p.id, ...l, x2: r.x, y2: r.y })
-    for (const f of m.fences ?? [])
-      if (cutsBox(f, bounds, 3.3) && pts.some((q) => cutsBox(f, { ...q, w: 0, h: 0 }, 3.1)))
-        reject(f.id + ' fouls ' + p.id + '.')
-    for (const t of runningRails(m))
+    const edge = sampleEdge(m, p)
+    checkEdge(m, p, edge, previous, lots, reject)
+    previous.push(edge)
+  }
+}
+
+type Edge = ReturnType<typeof sampleEdge>
+function sampleEdge(m: Layout, p: Curve) {
+  const plain = !('at' in p)
+  const curve = plain ? geometry(m, p) : undefined
+  const length = curve?.length ?? ends(m, p)[0].length
+  const steps = Math.ceil(length)
+  const pts: Point[] = [],
+    chunks: Point[][] = []
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity
+  for (let i = 0; i <= steps; i++) {
+    const d = (i * length) / (steps || 1)
+    const pose = curve?.at(d)
+    const q = pose ? { x: pose.z, y: -pose.x } : project(m, { rail: p.id, x: d })
+    pts.push(q)
+    left = Math.min(left, q.x)
+    top = Math.min(top, q.y)
+    right = Math.max(right, q.x)
+    bottom = Math.max(bottom, q.y)
+  }
+  for (let i = 0; i < pts.length; i += 24) chunks.push(pts.slice(i, i + 24))
+  const bounds = { x: (right + left) / 2, y: (bottom + top) / 2, w: right - left, h: bottom - top }
+  return { id: p.id, plain, pts, chunks, bounds, index: new Map<number, number[]>() }
+}
+
+function near(a: Box, b: Box, d: number) {
+  return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + d && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + d
+}
+// A 24 m chunk and any chunk within 6 m can start at most 54 m
+// apart. Indexing the starts keeps long return lines linear to check.
+function conflict(edge: Edge, other: Edge, skipStart = false, skipEnd = false) {
+  const key = (x: number, y: number) => x * 10000 + y
+  if (!other.index.size) {
+    other.chunks.forEach(([p], i) => {
+      const k = key(Math.floor(p.x / 54), Math.floor(p.y / 54))
+      if (!other.index.has(k)) other.index.set(k, [])
+      other.index.get(k)!.push(i)
+    })
+  }
+  for (const [i, u] of edge.chunks.entries()) {
+    const x = Math.floor(u[0].x / 54),
+      y = Math.floor(u[0].y / 54)
+    for (let a = x - 1; a <= x + 1; a++)
+      for (let b = y - 1; b <= y + 1; b++) {
+        const hits = other.index.get(key(a, b))
+        if (!hits) continue
+        for (const j of hits) {
+          if (edge === other && j >= i) continue
+          const w = other.chunks[j]
+          if (Math.abs(u[0].x - w[0].x) > 54 || Math.abs(u[0].y - w[0].y) > 54) continue
+          // Ignore consecutive metres on the same line and the shared
+          // tangent when two curves meet without a straight between.
+          if (
+            u.some((q, k) => {
+              const n = 24 * i + k
+              if ((skipStart && n <= 7) || (skipEnd && n >= edge.pts.length - 8)) return false
+              return w.some(
+                (p, l) => (edge !== other || n - 24 * j - l > 9) && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 36,
+              )
+            })
+          )
+            return true
+        }
+      }
+  }
+  return false
+}
+
+function checkEdge(
+  m: Layout,
+  p: Curve,
+  edge: Edge,
+  previous: Edge[],
+  lots: (Box & { id: string })[],
+  reject: (s: string) => void,
+) {
+  const { pts, bounds, plain } = edge
+  const a = get(m.tracks, p.from),
+    b = get(m.tracks, p.to)
+  if (p.alignment && conflict(edge, edge)) reject(p.id + ' crosses itself.')
+  for (const f of m.fences ?? [])
+    if (cutsBox(f, bounds, 3.3) && pts.some((q) => cutsBox(f, { ...q, w: 0, h: 0 }, 3.1)))
+      reject(f.id + ' fouls ' + p.id + '.')
+  for (const t of runningRails(m)) {
+    if (!p.line && (t === a || t === b)) continue
+    if (!diagonal(t) && !near(railBox(t), bounds, 6)) continue
+    if (
+      pts.some((q, i) => {
+        if ((t === a && i <= 7) || (t === b && i >= pts.length - 8)) return false
+        const k = local(t, q)
+        return Math.abs(k.y - t.y) < 6 && k.x > t.start - 6 && k.x < t.end + 6
+      })
+    )
+      reject(p.id + ' fouls ' + t.id + '.')
+  }
+  if (plain) {
+    for (const l of lots)
       if (
-        t !== a.rail &&
-        t !== b.rail &&
-        pts.some((q) => {
-          const k = local(t, q)
-          return Math.abs(k.y - t.y) < 6 && k.x > t.start - 6 && k.x < t.end + 6
-        })
+        near(l, bounds, 3.1) &&
+        pts.some((q) => Math.abs(q.x - l.x) < l.w / 2 + 3.1 && Math.abs(q.y - l.y) < l.h / 2 + 3.1)
       )
-        reject(p.id + ' fouls ' + t.id + '.')
-    if (plain) {
-      for (const l of lots)
-        if (pts.some((q) => Math.abs(q.x - l.x) < l.w / 2 + 3.1 && Math.abs(q.y - l.y) < l.h / 2 + 3.1))
-          reject(p.id + ' fouls ' + l.id + '.')
-      for (const r of m.roads)
-        if (cutsBox(r, bounds, 6.6) && pts.some((q) => cutsBox(r, { ...q, w: 0, h: 0 }, 6.6)))
-          reject(r.id + ' crosses ' + p.id + '. Cross a straight instead.')
-    }
-    for (const v of previous)
-      if (
-        (plain || v.plain) &&
-        ![a, b].some(
-          (e) =>
-            e.rail.start === e.rail.end &&
-            m.curves?.some((d) => d.id === v.id && (e.rail.id === d.from || e.rail.id === d.to)),
-        ) &&
-        Math.abs(v.bounds.x - bounds.x) < (bounds.w + v.bounds.w) / 2 + 6 &&
-        Math.abs(v.bounds.y - bounds.y) < (bounds.h + v.bounds.h) / 2 + 6 &&
-        chunks.some((u) =>
-          v.points.some(
-            (w) =>
-              Math.abs(u[0].x - w[0].x) < 54 &&
-              Math.abs(u[0].y - w[0].y) < 54 &&
-              u.some((q) => w.some((k) => (q.x - k.x) ** 2 + (q.y - k.y) ** 2 < 36)),
-          ),
+        reject(p.id + ' fouls ' + l.id + '.')
+    for (const r of m.roads)
+      if (cutsBox(r, bounds, 6.6) && pts.some((q) => cutsBox(r, { ...q, w: 0, h: 0 }, 6.6)))
+        reject(r.id + ' crosses ' + p.id + '. Cross a straight instead.')
+  }
+  for (const v of previous) {
+    if (!(plain || v.plain) || !near(bounds, v.bounds, 6)) continue
+    const other = m.curves?.find((c) => c.id === v.id)
+    const linked = (t: Rail) => t.start === t.end && other && (t.id === other.from || t.id === other.to)
+    if (conflict(edge, v, !!linked(a), !!linked(b))) reject(p.id + ' fouls ' + v.id + '.')
+  }
+}
+
+// Use the same clearances for the live preview, choosing a route and loading
+// a finished map. Only the candidate changes while testing alternatives.
+export function lineCheck(m: Layout, except?: Curve) {
+  const previous = joins(m)
+    .filter((p) => p !== except && !incline(m, p) && ('at' in p || !geometry(m, p).reason))
+    .map((p) => sampleEdge(m, p))
+  const lots = trackside(m)
+  const town = (m.town ?? []).map((t) => ({ ...lotBox(t), id: t.id, clearance: parked(t.building) ? 9.5 : 7 }))
+  return (c: Curve) => {
+    let error = ''
+    const p = { ...c, id: c.id || 'Line' }
+    const edge = sampleEdge(m, p)
+    checkEdge(m, p, edge, previous, lots, (s) => {
+      error ||= s
+    })
+    if (!error)
+      for (const l of town)
+        if (
+          near(l, edge.bounds, l.clearance) &&
+          edge.pts.some(
+            (q) => Math.abs(q.x - l.x) < l.w / 2 + l.clearance && Math.abs(q.y - l.y) < l.h / 2 + l.clearance,
+          )
         )
-      )
-        reject(p.id + ' fouls ' + v.id + '.')
-    previous.push({ id: p.id, points: chunks, bounds, plain })
+          return p.id + ' fouls ' + l.id + '.'
+    return error
   }
 }

@@ -15,6 +15,10 @@ import {
   tangent,
   spacing,
   lineAt,
+  centreline,
+  geometry,
+  directionArrow,
+  type Geometry,
   joins,
   shedBox,
   gatePost,
@@ -63,9 +67,24 @@ export const siteColor = {
   oil: '#28728a',
   platform: '#5c6d6a',
 }
+function extents(m: Layout) {
+  const pts = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  for (const c of m.curves ?? [])
+    if (c.line && c.alignment) {
+      const shape = geometry(m, c)
+      if (shape.samples) pts.push(...shape.samples())
+    }
+  return pts
+}
+export function linePath(shape: Geometry) {
+  return centreline(shape)
+    .map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2))
+    .join('')
+}
 export function bounds(m: Layout) {
   const lines = [...m.roads, ...(m.fences ?? []), ...(m.terrain ?? [])]
-  const ends = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  const ends = extents(m)
+  ends.push(...(m.stations ?? []))
   for (const p of m.town ?? []) {
     const { w, h } = lotBox(p)
     ends.push({ x: p.x - w / 2, y: p.y - h / 2 }, { x: p.x + w / 2, y: p.y + h / 2 })
@@ -85,7 +104,7 @@ export function fit(m: Layout) {
 }
 // The live panel follows rail extents, so long access roads do not shrink the train.
 export function railFrame(m: Layout) {
-  const ends = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  const ends = extents(m)
   const lo = Math.min(...ends.map((t) => t.x)) - 18,
     hi = Math.max(...ends.map((t) => t.x)) + 12
   const top = Math.min(...ends.map((t) => t.y)) - 17,
@@ -291,6 +310,7 @@ export function diagram(
   network = false,
   district = m,
   geography = false,
+  linking = false,
 ) {
   let rails = '',
     top = '',
@@ -378,10 +398,12 @@ export function diagram(
   for (const p of joins(m).sort((a, b) => Number(lined(a.id)) - Number(lined(b.id)))) {
     const [a, b] = ends(m, p)
     const steps = Math.max(30, Math.min(240, Math.ceil(a.length / 3)))
-    const path = Array.from({ length: steps + 1 }, (_, i) => {
-      const pt = project(m, { rail: p.id, x: (i * a.length) / steps })
-      return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
-    }).join('')
+    const path = p.line
+      ? linePath(geometry(m, p))
+      : Array.from({ length: steps + 1 }, (_, i) => {
+          const pt = project(m, { rail: p.id, x: (i * a.length) / steps })
+          return (i ? 'L' : 'M') + pt.x + ' ' + pt.y
+        }).join('')
     const set = (!a.stub || !b.stub) && lined(p.id)
     rails += group(
       g?.net.leverId(p.id) ?? p.id,
@@ -631,10 +653,11 @@ export function diagram(
       if (linked) badges += face(s.id, position, -s.end as Side, 'Entry', lights?.entry === s.id)
       continue
     }
+    if (linking && !linked) continue
     const color = s.id === chosen ? '#cc682b' : linked ? '#135e54' : '#8c4923'
     badges += group(
       s.id,
-      `<g transform="translate(${p.x} ${p.y})"><circle r="5.2" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + (s.end === 1 ? ' +' : ' −'), 0, 12, color, 10)}</g>`,
+      `<g transform="translate(${p.x} ${p.y})"><circle r="5.2" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + ' ' + directionArrow(m, mainPosition(m, s), s.end), 0, 12, color, 10)}</g>`,
     )
   }
   return (

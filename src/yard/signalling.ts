@@ -2,6 +2,9 @@ import { yardMark } from '../track'
 import { beside } from '../sight'
 import {
   boundary,
+  fromPort,
+  toPort,
+  samePort,
   allParts,
   diagonal,
   ends,
@@ -41,7 +44,7 @@ export const mainPosition = (m: Layout, s: MainSignal): Position => ({
   x: boundary(get(m.tracks, s.rail), s.end),
 })
 export const receivingEnd = (m: Layout, line: Curve, dir: Side) =>
-  m.signals?.find((s) => s.end === -dir && s.rail === (dir === 1 ? line.to : line.from))
+  m.signals?.find((s) => samePort(s, dir === 1 ? toPort(line) : fromPort(line)))
 
 // Walking and rendering share the right-hand offset, including on
 // rotated stations and diagonal approaches to slip switches.
@@ -131,7 +134,7 @@ export function lowHeads(m: Layout) {
 function intersects(route: Route, stop: number, rail: string, x: number, y: number) {
   return route.spans.some((span) => {
     if (span.rail !== rail || span.offset >= stop - eps) return false
-    const end = span.start + route.dir * Math.min(span.length, stop - span.offset)
+    const end = span.start + span.dir * Math.min(span.length, stop - span.offset)
     return Math.max(x, y) > Math.min(span.start, end) + eps && Math.min(x, y) < Math.max(span.start, end) - eps
   })
 }
@@ -143,15 +146,32 @@ function covers(car: Unit, t: Rail, start: number, end: number) {
   )
 }
 
-export function lineOccupant(m: Layout, line: Curve, stock: Unit[]) {
-  const a = get(m.tracks, line.from),
-    b = get(m.tracks, line.to)
-  return stock.find(
-    (c) =>
-      c.rail === line.id ||
-      (c.rail === a.id && c.x + size(c) / 2 > a.end + eps) ||
-      (c.rail === b.id && c.x - size(c) / 2 < b.start - eps),
-  )
+export function lineOccupant(m: Layout, line: Curve, stock: Unit[], net?: Network, points?: string[]) {
+  const ports = [fromPort(line), toPort(line)]
+  const short =
+    net &&
+    ports.some((p) => {
+      const t = get(m.tracks, p.rail)
+      return t.end - t.start < size({ kind: 'passenger' }) / 2
+    })
+  return stock.find((c) => {
+    if (c.rail === line.id) return true
+    if (
+      ports.some(
+        (p) => c.rail === p.rail && (c.x - boundary(get(m.tracks, p.rail), p.end)) * p.end + size(c) / 2 > eps,
+      )
+    )
+      return true
+    // A bend can lead straight onto a line, with no intermediate straight.
+    return (
+      short &&
+      sides.some((dir) =>
+        net!
+          .trace(c, dir, points ?? net!.links, true)
+          .spans.some((span) => span.rail === line.id && span.offset < size(c) / 2 - eps),
+      )
+    )
+  })
 }
 
 type Lock = { id: string; until: number }
@@ -184,7 +204,7 @@ function occupied(net: Network, route: Route, stop: number, train: Train) {
               stop,
               span.rail,
               span.start,
-              span.start + dir * Math.min(span.length, r - span.offset),
+              span.start + span.dir * Math.min(span.length, r - span.offset),
             )
           )
             return car.id
@@ -219,8 +239,9 @@ function locksOn(net: Network, route: Route, stop: number) {
     const id = net.leverId(n.id)
     if (net.links.includes(id) || (n.stub && !n.junction)) continue
     const distance = findDistance(route, { rail: n.rail.id, x: n.x })
-    const link = route.spans.find((s) => s.rail === n.id)
-    const facing = n.dir === route.dir
+    const link = route.spans.find((s) => s.rail === n.id && s.offset <= stop + eps)
+    const dir = link?.dir ?? route.spans.find((s) => s.rail === n.rail.id)?.dir ?? route.dir
+    const facing = n.dir === dir
     const at = link ? link.offset + (facing ? 0 : link.length) : distance
     if (at > stop + eps || !Number.isFinite(at)) continue
     // Release at the actual clearance bar on a facing route, or at the
@@ -229,7 +250,7 @@ function locksOn(net: Network, route: Route, stop: number) {
     const beyond = zone
       ? facing && link
         ? link.length
-        : ((route.dir === 1 ? zone.end : zone.start) - n.x) * route.dir
+        : ((dir === 1 ? zone.end : zone.start) - n.x) * dir
       : facing
         ? link
           ? yardMark.curved
@@ -296,18 +317,18 @@ export class Signalling {
     const stop = (reason: string): Aspect => ({ ...answer, clear: false, reason })
     let limit = route.distance,
       end: string | undefined
-    const shorten = (position: Position, name: string) => {
-      const d = findDistance(route, position)
+    const shorten = (position: Position, name: string, facing: Side) => {
+      const d = findDistance(route, position, facing)
       if (d <= eps || d > limit + eps || !Number.isFinite(d)) return
       limit = d
       end = name
     }
-    for (const s of m.signals ?? []) if (s.end === dir) shorten(mainPosition(m, s), s.id)
-    for (const h of this.heads) if (h.dir === dir && !h.routes.length) shorten(h, h.id)
+    for (const s of m.signals ?? []) shorten(mainPosition(m, s), s.id, s.end)
+    for (const h of this.heads) if (!h.routes.length) shorten(h, h.id, h.dir)
     if (shunt)
       for (const h of this.heads) {
-        if (h.dir !== dir || !h.routes.length || h === shunt || findDistance(route, h) > limit) continue
-        if (protects(net, route, h, limit)) shorten(h, h.id)
+        if (!h.routes.length || h === shunt || findDistance(route, h, h.dir) > limit) continue
+        if (protects(net, route, h, limit)) shorten(h, h.id, h.dir)
       }
     if (route.loop && !end) return stop('No end signal on the loop')
     if (shunt?.routes.length) {
@@ -321,6 +342,7 @@ export class Signalling {
     if (!shunt || shunt.routes.length) {
       for (const span of route.spans) {
         if (span.offset >= limit) break
+        const dir = span.dir
         for (const n of net.nodes) {
           if (n.rail.id !== span.rail || n.dir === dir || n.stub || diagonal(n.rail)) continue
           // Both curves of a double slip share the same clearance zone.
@@ -344,6 +366,7 @@ export class Signalling {
     const span = spans.reverse().find((s) => m.tracks.some((t) => t.id === s.rail))
     if (span) {
       answer.track = span.rail
+      const dir = span.dir
       const t = get(m.tracks, span.rail)
       const room = Math.min(span.length, limit - span.offset)
       let enter = 0

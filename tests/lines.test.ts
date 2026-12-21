@@ -1,0 +1,377 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  blank,
+  geometry,
+  get,
+  problems,
+  size,
+  lineAt,
+  fromPort,
+  toPort,
+  angle,
+  connectCurve,
+  type Layout,
+  type Side,
+} from '../src/yard/layout'
+import {
+  copyStation,
+  mainSignal,
+  freeEnds,
+  linkStations,
+  lineChoice,
+  alternative,
+  placeStation,
+  port,
+  stationView,
+  moveStation,
+} from '../src/yard/district'
+import { readLayout, output } from '../src/yard/files'
+import { drawDiagonal } from '../src/yard/diagonal'
+import { addThrough, drawStraight, endBranch } from '../src/yard/blocks'
+import { bounds, railFrame } from '../src/yard/drawing'
+import { removal } from '../src/yard/removal'
+import { Shift } from '../src/yard/shift'
+import { Network } from '../src/yard/network'
+import { shuntingSignal } from '../src/yard/signalling'
+const near = (a: number, b: number, tolerance = 1e-5) => assert.ok(Math.abs(a - b) < tolerance, a + ' / ' + b)
+function pair(x = 390, y = 0, h = 0) {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  placeStation(m, { x, y }, h)
+  return m
+}
+function ready(m: Layout, rail = 'T1', x = 0, dir: Side = 1) {
+  const t = m.tasks[0]
+  t.stock.unshift({ id: 'D', kind: 'diesel', rail, x, loaded: false })
+  const restored = readLayout(output(m))
+  assert.deepEqual(problems(restored, restored.tasks[0]), [])
+  const game = new Shift(restored, restored.tasks[0])
+  game.s.dir = dir
+  game.s.boards = [{ ...game.tail, engine: 'D' }]
+  return game
+}
+const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
+
+test('free ends can be paired in either order, with tangents at all four headings, including close return loops', () => {
+  for (const [x, y] of [
+    [420, 0],
+    [360, 189],
+    [0, 330],
+    [0, 9],
+  ])
+    for (const h of [0, 1, 2, 3]) {
+      if (y === 9 && h % 2) continue
+      const m = pair(x, y, h)
+      for (const first of m.signals!.slice(0, 2))
+        for (const last of m.signals!.slice(2)) {
+          const { c, reason, length } = lineChoice(m, first, last)
+          assert.equal(reason, '')
+          assert.deepEqual(lineChoice(m, last, first).c, c)
+          const shape = geometry(m, c)
+          for (const [i, p] of [fromPort(c), toPort(c)].entries()) {
+            const at = shape.at(i * length),
+              q = port(m, p)
+            near(at.z, q.x)
+            near(-at.x, q.y)
+            const t = get(m.tracks, p.rail)
+            near(Math.cos(at.yaw + angle(t)), (i ? -1 : 1) * p.end)
+          }
+          for (let d = 0; d < length - 1; d += 3) {
+            const a = shape.at(d),
+              b = shape.at(d + 1)
+            near(Math.hypot(a.x - b.x, a.z - b.z), 1, 0.00002)
+            assert.ok(Math.cos(b.yaw - a.yaw) >= Math.cos(1 / 50) - 1e-6)
+            const rail = shape.at(d, 0.75)
+            near(Math.hypot(rail.x - a.x, rail.z - a.z), 0.75)
+          }
+        }
+    }
+})
+
+test('all twelve journeys including a single-track circuit keep forward, signal faces and block occupancy through saves', () => {
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 4; j++) {
+      if (i === j) continue
+      const m = pair(),
+        a = m.signals![i],
+        b = m.signals![j]
+      linkStations(m, a, b)
+      const distance = geometry(m, m.curves![0]).length + 162
+      let g = ready(m, a.rail, i > 1 ? 390 : 0, a.end)
+      assert.equal(g.limit().stop, 'Signal ' + a.id)
+      assert.match(g.request(), /Clear to/)
+      assert.equal(g.lights().entry, b.id)
+      near(g.limit().distance, distance + 81 - 1 - size(g.engine) / 2)
+      assert.equal(g.throttle(5), '')
+      let entered = false,
+        left = false,
+        remaining = Infinity
+      for (let n = 0; n < 8000 && g.s.travel * a.end < distance; n++) {
+        g.tick()
+        if (g.s.block) {
+          if (!entered) {
+            g = resume(g)
+            entered = true
+          }
+          assert.equal(g.clearSignal(a), false)
+          const d = g.distanceToClear()
+          assert.ok(d > 0 && d <= remaining)
+          remaining = d
+          if (g.s.travel * a.end < distance - 81 - size(g.engine) / 2) assert.equal(g.lights().entry, b.id)
+        } else if (entered && !left) {
+          g = resume(g)
+          left = true
+        }
+      }
+      assert.ok(entered && left && !g.s.block)
+      assert.equal(g.s.penalty, 0)
+      assert.equal(g.engine.rail, b.rail)
+      near(g.engine.x, j > 1 ? 390 : 0, 1)
+      assert.equal(!!g.engine.reversed, a.end === b.end)
+      assert.equal(g.limit().stop, 'Signal ' + m.signals![j ^ 1].id)
+      assert.equal(g.s.authority, undefined)
+    }
+})
+
+test('a circuit through two reversing connections keeps every wagon in order and needs a new departure each time', () => {
+  const m = pair(360, 270, 2),
+    [a, b, c, d] = m.signals!
+  linkStations(m, b, d)
+  linkStations(m, c, a)
+  const gap = (size({ kind: 'box' }) + size({ kind: 'diesel' })) / 2
+  m.tasks[0].stock.push({ id: 'W', kind: 'box', rail: 'T1', x: -gap, loaded: false })
+  let g = ready(m)
+  const lap = g.net.trace(g.engine, 1, g.s.points).loop!.length
+  assert.ok(lap > 1000)
+  g.throttle(4)
+  for (let i = 0; i < 3; i++) {
+    assert.equal(g.nextSignal()!.signal.id, i % 2 ? c.id : b.id)
+    assert.match(g.request(), /Clear to/)
+    const entry = i % 2 ? a : d
+    assert.equal(g.lights().entry, entry.id)
+    let transit = false
+    for (let k = 0; k < 12000; k++) {
+      g.tick()
+      if (k % 230 === 0) {
+        g = resume(g)
+        near(g.net.pathDistance(g.unit('W'), g.engine, g.s.points), gap)
+      }
+      if (g.s.block) transit = true
+      else if (transit) break
+    }
+    assert.ok(transit && !g.s.block)
+    assert.equal(g.s.penalty, 0)
+    assert.deepEqual(g.train, ['W', 'D'])
+    assert.equal(!!g.engine.reversed, i % 2 === 0)
+  }
+  assert.ok(g.s.travel > lap)
+})
+
+test('a third end around a right angle gains working boundary signals, even with no exit straight', () => {
+  for (const outbound of [true, false]) {
+    const m = pair(99, 270, 1)
+    drawDiagonal(m, { x: -36, y: 0 }, { x: 9, y: 9 }, 'ST1')
+    drawStraight(m, { x: 15, y: 9 }, { x: 45, y: 9 }, 'ST1', m.tracks[2])
+    connectCurve(m, m.tracks[2], 1, { x: 99, y: 63 }, 0, true, true)
+    const free = freeEnds(m)
+    assert.equal(free.length, 5)
+    const end = free.find((s) => s.rail === 'T4')!
+    assert.equal(m.signals!.length, 4)
+    linkStations(m, end, m.signals![2])
+    assert.equal(m.signals!.length, 5)
+    assert.equal(freeEnds(m).length, 3)
+    const g = outbound ? ready(m, 'T1', -60) : ready(m, 'T2', 240, -1)
+    if (!outbound) {
+      assert.match(g.request(), /Clear to/)
+      assert.equal(g.lights().entry, undefined)
+      assert.match(g.indications()[0].reason, /P1/)
+    }
+    g.points('P1')
+    if (outbound) assert.match(g.request(), /Clear to/)
+    assert.equal(g.lights().entry, outbound ? 'S3' : 'S5')
+    g.throttle(2)
+    let transit = false
+    for (let n = 0; n < 8000; n++) {
+      g.tick()
+      if (g.s.block) {
+        if (!transit && outbound) assert.equal(g.engine.rail, 'C1')
+        transit = true
+        assert.ok(g.distanceToClear() > 0)
+      } else if (transit) break
+    }
+    assert.ok(transit && !g.s.block)
+    if (!outbound) assert.equal(g.engine.rail, 'C1')
+    assert.equal(g.s.penalty, 0)
+  }
+})
+
+test('receiving track, subdivision and opposite approach use the local direction on arrival', () => {
+  const m = pair(420, 0, 2)
+  const [, a, , b] = m.signals!
+  linkStations(m, a, b)
+  shuntingSignal(m, { rail: 'T2', x: -420 }, -1)
+  m.tasks[0].stock.push({ id: 'B', kind: 'box', rail: 'T2', x: -450, loaded: false })
+  const g = ready(m)
+  g.request()
+  const entry = g.indications().find((a) => a.kind === 'Entry')!
+  assert.equal(entry.id, b.id)
+  assert.equal(entry.end, 'H1')
+  assert.equal(entry.clear, true)
+  near(entry.available, 80)
+  assert.equal(g.limit().stop, 'Shunt H1')
+  g.unit('B').x = -390
+  assert.equal(g.lights().entry, undefined)
+  assert.equal(g.limit().stop, 'Entry ' + b.id)
+})
+
+test('a line avoids intervening yards, holds its alignment after a save, and its loop fits the plan', () => {
+  const m = pair(750)
+  placeStation(m, { x: 375, y: 0 })
+  const [, a, b] = m.signals!
+  linkStations(m, a, b)
+  assert.ok(m.curves![0].alignment)
+  const other = alternative(m, m.curves![0])
+  assert.ok(other?.alignment)
+  assert.notDeepEqual(other.alignment, m.curves![0].alignment)
+  const g = ready(m)
+  assert.deepEqual(g.map.curves, m.curves)
+  const loop = blank()
+  placeStation(loop, { x: 0, y: 0 })
+  linkStations(loop, loop.signals![0], loop.signals![1])
+  const view = bounds(loop),
+    [x, y, w, h] = railFrame(loop).split(' ').map(Number)
+  const shape = geometry(loop, loop.curves![0])
+  for (let d = 0; d < shape.length; d++) {
+    const p = shape.at(d)
+    assert.ok(p.z >= x && p.z <= x + w && -p.x >= y && -p.x <= y + h)
+    assert.ok(Math.abs(p.z - view.x) < view.w / 2 && Math.abs(-p.x - view.y) < view.h / 2)
+  }
+  assert.equal(stationView(loop, 'ST1').curves!.length, 0)
+  copyStation(loop, loop, 'ST1', { x: 360, y: 360 })
+  assert.equal(loop.curves!.length, 1)
+  moveStation(loop, loop.stations![0], { x: -90, y: 15 })
+  assert.equal(geometry(loop, loop.curves![0]).length, shape.length)
+  assert.equal(removal(loop, 'S2').map.curves!.length, 0)
+  assert.equal(removal(loop, 'ST1').map.curves!.length, 0)
+})
+
+test('reversing track numbering at a junction preserves an attached remote station and both physical ends', () => {
+  const m = pair(420, 0, 2),
+    [, a, , b] = m.signals!
+  linkStations(m, a, b)
+  const line = m.curves![0],
+    to = port(m, b),
+    from = port(m, a)
+  const remote = structuredClone(m.tracks[1])
+  drawStraight(m, { x: 100, y: 9 }, { x: -90, y: 9 }, 'ST1')
+  drawDiagonal(m, { x: 45, y: 9 }, { x: 0, y: 0 }, 'ST1')
+  assert.deepEqual(m.tracks[1], remote)
+  assert.deepEqual(port(m, b), to)
+  assert.deepEqual(port(m, a), from)
+  assert.equal(lineAt(m, a), line)
+  assert.equal(lineAt(m, b), line)
+  assert.equal(freeEnds(m).length, 4)
+  const g = ready(m, 'T2', -420)
+  const trip = g.net.offset(g.engine, 420, g.s.points)
+  assert.equal(trip.rail, 'T1')
+  near(trip.x, 0)
+})
+
+test('cut and reunite a straight with both ends on one return line', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  const [a, b] = m.signals!
+  linkStations(m, a, b)
+  drawStraight(m, { x: 0, y: -9 }, { x: 114, y: -9 }, 'ST1')
+  drawDiagonal(m, { x: -24, y: 0 }, { x: 21, y: -9 }, 'ST1')
+  const t = m.tracks[0],
+    p = m.switches[0]
+  endBranch(m, p, t, true)
+  assert.notEqual(a.rail, b.rail)
+  for (const s of [a, b]) assert.equal(lineAt(m, s)?.id, 'L1')
+  addThrough(m, p, t, true)
+  assert.equal(a.rail, b.rail)
+  assert.equal(new Network(m).trace({ rail: 'T1', x: 0 }, 1, []).distance, Infinity)
+  ready(m, 'T1', 48)
+})
+
+test('one end cannot be used twice, malformed endpoints and invalid alignments fail import', () => {
+  const m = pair(),
+    [a, b, c, d] = m.signals!
+  linkStations(m, b, d)
+  assert.throws(() => linkStations(m, b, c), /one line/)
+  assert.throws(() => mainSignal(m, m.tracks[0], b.end), /free end/)
+  const original = m.curves![0]
+  for (const edit of [
+    { toEnd: 0 },
+    { fromEnd: 2 },
+    { from: a.rail, to: a.rail, fromEnd: 1, toEnd: 1 },
+    { alignment: { radius: -5, first: 1, last: 1 } },
+    { alignment: null },
+    { line: false },
+  ]) {
+    assert.throws(
+      () => readLayout(output({ ...m, curves: [{ ...original, ...edit }] } as Layout)),
+      /Invalid curve/,
+    )
+  }
+})
+
+test('contact after a reversing connection keeps the parked cut, tail fittings and hopper load together', () => {
+  for (const dir of [-1, 1] as const) {
+    const m = pair(420, 0, 2)
+    const [a, b, c, d] = m.signals!
+    linkStations(m, dir === 1 ? b : a, dir === 1 ? d : c)
+    const gap = (size({ kind: 'box' }) + size({ kind: 'diesel' })) / 2
+    const head = -420 - dir * gap
+    m.tasks[0].stock.push(
+      { id: 'B', kind: 'box', rail: 'T2', x: head, loaded: false },
+      { id: 'H', kind: 'hopper', rail: 'T2', x: head - dir * size({ kind: 'hopper' }), loaded: false },
+    )
+    const g = ready(m)
+    // After arrival, approach the secured wagons on the opposite heading.
+    Object.assign(g.engine, { rail: 'T2', x: -420, reversed: true })
+    const s = g.s
+    s.dir = dir
+    s.boards = [{ car: 'H', end: -dir as Side }]
+    s.half.H = 0
+    assert.equal(g.limit().contact, 'B')
+    assert.match(g.join(), /Coupled B/)
+    assert.deepEqual(g.train, dir === 1 ? ['D', 'B', 'H'] : ['H', 'B', 'D'])
+    assert.equal(s.half.H, 1)
+    assert.equal(s.boards[0].end, dir)
+    assert.ok(g.train.every((id) => g.unit(id).reversed))
+    near(g.net.pathDistance(g.engine, g.unit('B'), s.points), dir * gap)
+    assert.deepEqual(resume(g).train, g.train)
+  }
+})
+
+test('reversing mid-line changes the receiving signal and counts back to the original boundary', () => {
+  const m = pair(),
+    [a, b, c, d] = m.signals!
+  for (const [first, last] of [
+    [b, d],
+    [c, a],
+  ]) {
+    const map = structuredClone(m)
+    linkStations(map, first, last)
+    const g = ready(map, first.rail, first.rail === 'T1' ? 0 : 390, first.end)
+    g.request()
+    g.throttle(2)
+    for (let i = 0; i < 5000 && g.engine.rail !== 'L1'; i++) g.tick()
+    g.brake()
+    for (let i = 0; i < 3000 && !g.stopped; i++) g.tick()
+    assert.equal(g.lights().entry, last.id)
+    assert.equal(g.reverse(), '')
+    const h = resume(g)
+    assert.equal(h.lights().entry, first.id)
+    near(h.distanceToClear(), Math.abs(h.s.travel) - 81 + size(h.engine) / 2)
+    h.throttle(2)
+    for (let i = 0; i < 3000 && h.s.block; i++) h.tick()
+    assert.equal(h.engine.rail, first.rail)
+    assert.equal(h.engine.reversed, undefined)
+    assert.equal(h.s.block, undefined)
+    assert.equal(h.s.penalty, 0)
+  }
+})

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 33 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 34 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -162,11 +162,13 @@ The last axle must clear the junction before you change P3. Park beyond the whit
 
 ## Stations and main signals
 
-Choose Signal and click a free straight end. In Network, place a station and use Line between a + end and a − end at different stations. Both directions share the same line. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
+In Network, use Line to join any two free track ends. Click the two arrows or drag from one to the other. The arrows point out of the station. A line runs both ways. Link two ends of the same station for a return loop. To add another exit, draw a branch in the station. It can turn through 90° before reaching the boundary.
+
+Line adds the main signals automatically. Signal can also mark an unconnected end in Layout. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
 
 New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. Curves and switch routes normally follow both end tracks. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. The diesel and passenger set can use either type.
 
-The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and direction, fit the tail board and press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance.
+The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and direction, fit the tail board and press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 
 Mark the last vehicle before every station departure, including a light engine or passenger set. At a stop, cut power and apply at least half brake. Climb down with G, walk to the rear buffer beam and press E to fit the board. Look for a white plate with two red triangles. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
 

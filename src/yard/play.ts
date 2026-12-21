@@ -836,7 +836,7 @@ export function play(
             const edge = g.limit(d)
             return edge.contact && edge.distance <= 0.02
               ? btn(
-                  'markJoint:' + (d === 1 ? g.train.at(-1)! : edge.contact),
+                  'markJoint:' + (d === 1 ? g.train.at(-1)! : g.train[0]) + ':' + d,
                   'Find joint · ' + edge.contact,
                   'gold',
                 )
@@ -1038,7 +1038,7 @@ export function play(
         break
       }
       case 'markJoint':
-        if (ground.walker) msg = ground.aim('joint', id)
+        if (ground.walker) msg = ground.aim('joint', id, input.endsWith(':-1') ? -1 : 1)
         break
       case 'service':
         msg = g.start(g.available()[Number(id || 0)])
@@ -1133,7 +1133,7 @@ export function play(
             : 'Exit ' + head.head + ' · No line connected'
     }
     const a = readings.find(
-      (i) => i.kind === head.kind && i.id === head.head && (i.head?.dir ?? s.dir) === Number(head.dir),
+      (i) => i.kind === head.kind && i.id === head.head && (!i.head || i.head.dir === Number(head.dir)),
     )
     if (!a) return head.kind + ' ' + head.head + ' · Red · No approach in this direction'
     const { title, reason, length } = indication(a, readings)

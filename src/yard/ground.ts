@@ -384,11 +384,16 @@ export class Ground {
       tail = g.tail,
       places = equipment(g)
     for (const cut of s.cuts) {
-      const edge = g.net.limit(s.stock, cut, s.points, g.protectedRoads, 1, s.openGates)
+      const contact = (dir: Side) => {
+        const edge = g.net.limit(s.stock, cut, s.points, g.protectedRoads, dir, s.openGates)
+        return edge.distance <= 0.02 ? edge.contact : ''
+      }
+      const front = contact(1),
+        rear = contact(-1)
       for (const [i, id] of cut.entries()) {
         const u = g.unit(id),
           p = bodyPose(g, u)
-        const next = cut[i + 1] ?? (edge.distance <= 0.02 ? edge.contact : '')
+        const next = cut[i + 1] ?? front
         for (const side of signs) {
           if (this.driver && u === g.engine)
             places.push({ kind: 'cab', id, side, label: 'Board cab', ...this.cabPosition(side * 1.62) })
@@ -427,15 +432,20 @@ export class Ground {
               label: (s.handbrakes.includes(id) ? 'Release ' : 'Apply ') + id + ' brake',
               ...beside(p, side * 1.55, u.kind === 'electric' || u.kind === 'diesel' ? dieselBrakeZ : wagonBrakeZ),
             })
-          if (next)
+          // Two cuts may meet with both rear ends facing the joint.
+          for (const end of signs) {
+            const other = end === 1 ? next : i === 0 ? rear : ''
+            if (!other) continue
             places.push({
               kind: 'joint',
               id,
               side,
-              label: (cut[i + 1] ? 'Uncouple ' : 'Couple ') + id + ' / ' + next,
-              ...beside(p, side * 1.98, size(u) / 2),
-              sight: beside(p, side * 0.88, size(u) / 2),
+              end,
+              label: (end === 1 && cut[i + 1] ? 'Uncouple ' : 'Couple ') + id + ' / ' + other,
+              ...beside(p, side * 1.98, (end * size(u)) / 2),
+              sight: beside(p, side * 0.88, (end * size(u)) / 2),
             })
+          }
         }
       }
     }
@@ -537,7 +547,7 @@ export class Ground {
     if (kind === 'joint') {
       const cut = g.cut(id),
         i = cut.indexOf(id) + 1
-      result = i < cut.length ? g.split(i, cut) : g.join(1, cut)
+      result = p.end === -1 ? g.join(-1, cut) : i < cut.length ? g.split(i, cut) : g.join(1, cut)
     } else if (kind === 'board') result = g.workTailBoard(id, p.end!)
     else if (kind === 'brake') result = g.handbrake(id)
     else if (kind === 'road') result = g.road(id)
