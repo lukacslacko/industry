@@ -9,6 +9,8 @@ import {
 } from './geography'
 import { browseExamples, exampleYard } from './examples'
 import { previewYard } from './preview'
+import { findPlace, places, type Match } from './find'
+import { partView } from './places'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
@@ -253,9 +255,10 @@ export function editor() {
     btn('redo', '↷', 'mini', 'Redo') +
     '</div>' +
     '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><g id="paper"><rect fill="url(#grid)"/><rect fill="url(#rows)"/></g><g id="art"></g><g id="handles"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
-    btn('out', '−', 'mini', 'Zoom out') +
-    btn('fit', 'Fit') +
-    btn('in', '+', 'mini', 'Zoom in') +
+    btn('out', '−', 'mini', 'Zoom out (−)') +
+    btn('fit', 'Fit', '', 'Fit plan (F)') +
+    btn('in', '+', 'mini', 'Zoom in (+)') +
+    btn('find', 'Find', 'findButton', 'Find on plan (/)') +
     btn('snap', 'Snap · 3 m', '', 'Toggle grid snapping') +
     '</div>' +
     '<div id="mapNote" hidden></div><div id="ruler"></div></div>' +
@@ -434,6 +437,49 @@ export function editor() {
     fit()
     draw()
     by('inspector').scrollTop = 0
+  }
+  function centreOn(p: Point, w = 175, h = 105) {
+    focus = { x: p.x, y: p.y, w, h }
+    scale = 1
+    draw()
+  }
+  function locate(item: Match) {
+    if (item.group === 'station') {
+      tab = 'layout'
+      zoomStation(item.id)
+      return
+    }
+    tab = item.group
+    if (item.owner) owner = item.owner
+    if (item.task !== undefined) {
+      n = item.task
+      choose('', item.id)
+      const car = get(task().stock, item.id)
+      centreOn(project(m, car))
+    } else {
+      const p = get(allParts(m), item.id)
+      choose(item.id)
+      if ('x2' in p) {
+        const box = lineBox(p)
+        centreOn(box, Math.max(105, box.w * 1.24), Math.max(78, box.h * 1.24))
+      } else if ('start' in p) {
+        const a = plan(p, p.start),
+          b = plan(p, p.end)
+        centreOn(
+          partView(m, p),
+          Math.max(130, Math.abs(b.x - a.x) + 52),
+          Math.max(88, Math.abs(b.y - a.y) + 52),
+        )
+      } else if ('line' in p && p.line) {
+        const [a, b] = ends(m, p).map((e) => plan(e.rail, e.x))
+        centreOn(
+          { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+          Math.abs(b.x - a.x) * 1.28 + 360,
+          Math.abs(b.y - a.y) * 1.28 + 230,
+        )
+      } else centreOn(partView(m, p), 130, 88)
+    }
+    persist()
   }
   const num = (key: string, name: string, x: number) => field(key, name, x, 'number')
   function loads(k: Vehicle) {
@@ -1184,6 +1230,12 @@ export function editor() {
   let checked: Layout | undefined,
     checkedTask: Task | undefined,
     errors: string[] = []
+  function problemLink(error: string) {
+    const id = error.replace(/^(Move|Electrify|Connect(?: destination)?) /, '').split(' ')[0]
+    return allParts(m).some((p) => p.id === id) || task().stock.some((c) => c.id === id)
+      ? btn('issue:' + id, esc(error), 'problemLink', 'Show ' + id + ' on plan')
+      : esc(error)
+  }
   function draw() {
     by('ghost').replaceChildren()
     by('coords').textContent = ''
@@ -1259,7 +1311,7 @@ export function editor() {
           : 'Free shunt'
     by('launch').innerHTML =
       (errors.length
-        ? '<p class="error">' + errors.slice(0, 2).map(esc).join('<br>') + '</p>'
+        ? '<p class="error">' + errors.slice(0, 2).map(problemLink).join('<br>') + '</p>'
         : '<small>' + esc(task().name) + '</small>') +
       (restart
         ? '<p id="ladderRestart" role="status">This shift used the old ladder routes and can’t resume with individual switches. Restarting keeps your old save.</p>'
@@ -1630,6 +1682,17 @@ export function editor() {
       case 'fit':
         fit()
         return
+      case 'issue': {
+        const match = places(m, n).find((p) => p.id === id && (p.task === undefined || p.task === n))
+        if (match) locate(match)
+        return
+      }
+      case 'find':
+        findPlace(places(m, n), focus, locate, (p) => {
+          if (tool === 'select') resetSelection()
+          centreOn(p, 320, 176)
+        })
+        return
       case 'undo':
       case 'redo': {
         const a = cmd === 'undo' ? undo : redo,
@@ -1837,6 +1900,14 @@ export function editor() {
     }
     if (e.code === 'KeyV' && !e.repeat && !e.metaKey && !e.ctrlKey) act('preview')
     if (e.code === 'KeyF' && !e.metaKey && !e.ctrlKey) act('fit')
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === '/' && !e.repeat) {
+        e.preventDefault()
+        act('find')
+      }
+      if (e.key === '+' || e.key === '=') act('in')
+      if (e.key === '-') act('out')
+    }
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (part) act('remove')

@@ -1334,3 +1334,92 @@ dialog.yardPreview[open] {
     justify-self: start;
   }
 }
+.yards button.findButton {
+  border-inline: 1px solid var(--line);
+  border-radius: 0;
+  padding-inline: 14px;
+}
+#launch .problemLink {
+  color: inherit;
+  line-height: inherit;
+  padding: 1px 0;
+  text-align: left;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.finder .head {
+  margin-bottom: 15px;
+}
+.finder [role='status'] {
+  font-size: 13px;
+  color: #475e57;
+}
+.finder .matches {
+  height: clamp(114px, 42dvh, 354px);
+  overflow: auto;
+  margin-top: 6px;
+  touch-action: pan-y;
+}
+.finder .matches button {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  text-align: left;
+  width: 100%;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  min-height: 41px;
+}
+.finder .matches button:focus-visible,
+.finder:has(input[type='search']:focus) .matches button:first-child {
+  background: var(--pale);
+}
+.finder .matches strong {
+  color: var(--sea);
+}
+.finder .matches span {
+  margin-left: auto;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 500;
+  color: #425955;
+}
+.finder form {
+  display: flex;
+  align-items: end;
+  gap: 9px;
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.finder form button {
+  min-height: 36px;
+  flex: none;
+}
+.finder form label {
+  margin: 0;
+  flex: 1;
+}
+@media (max-width: 520px) {
+  .yardDialog.finder {
+    padding: 16px;
+  }
+  .finder form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .finder form button {
+    grid-column: span 2;
+  }
+  .mapTools {
+    left: 7px;
+    bottom: 8px;
+    gap: 1px;
+  }
+  .mapTools button,
+  .yards button.findButton {
+    padding-inline: 7px;
+  }
+}

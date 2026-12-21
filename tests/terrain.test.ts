@@ -7,10 +7,29 @@ import { placeStation, linkStations } from '../src/yard/district'
 import { Stream } from '../src/yard/stream'
 import { Land, relief, riverPath, waterLevel } from '../src/yard/landform'
 import { lineEquipment } from '../src/yard/line'
+import { hillContours } from '../src/yard/contours'
 import { Shift } from '../src/yard/shift'
 
 const hill: Landscape = { id: 'Hill', kind: 'hill', x: -100, y: -100, x2: 100, y2: 100, height: 32 }
 const river: Landscape = { id: 'River', kind: 'river', x: 10, y: -125, x2: 15, y2: 125, width: 20 }
+
+test('contours follow separate summits without bridging the saddles between them', () => {
+  const a = { ...hill, x: 11, x2: 700, y: 22, y2: 200 }
+  const levels = [0.06, 0.38, 0.7]
+  const rings = hillContours(a, levels)
+  assert.equal(rings[0].length, 1)
+  assert.ok(rings[2].length > 1)
+  assert.deepEqual(rings, hillContours({ ...a, x: a.x2, x2: a.x, y: a.y2, y2: a.y }, levels))
+  for (const lines of rings)
+    for (const line of lines) {
+      assert.ok(line.length >= 4)
+      for (const [i, p] of line.entries()) {
+        const q = line[(i + 1) % line.length]
+        assert.ok(p.x > a.x && p.x < a.x2 && p.y > a.y && p.y < a.y2)
+        assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < 8)
+      }
+    }
+})
 
 test('terrain uses a continuous ridge with cuttings around the permanent way', () => {
   const map = blank()

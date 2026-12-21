@@ -32,7 +32,8 @@ import {
   type Landscape,
 } from './layout'
 import { port } from './district'
-import { riverWidth, riverPath, relief, hillHeight, outline, edgeDistance } from './landform'
+import { riverWidth, riverPath, outline, edgeDistance } from './landform'
+import { hillContours } from './contours'
 import type { Shift } from './shift'
 export const esc = (v: unknown) =>
   String(v)
@@ -212,13 +213,16 @@ function sign(kind: Facility) {
       return '<path stroke="#fbbb66" stroke-width="1.5" d="M-8 0h16m-16 2.5h16M-8 -2.5h16"/>'
   }
 }
-const terrainCache = new WeakMap<Landscape, { key: string; svg: string }>()
+// Edits clone the layout. Retain the paths of unchanged features across
+// edits and bound the number kept during long editing sessions.
+const terrainCache = new Map<string, string>()
 function terrainPlan(a: Landscape) {
-  const key = JSON.stringify(a),
-    old = terrainCache.get(a)
-  if (old?.key === key) return old.svg
+  const key = JSON.stringify(a)
+  const cached = terrainCache.get(key)
+  if (cached) return cached
   const svg = landscapeShape(a)
-  terrainCache.set(a, { key, svg })
+  if (terrainCache.size >= 300) terrainCache.delete(terrainCache.keys().next().value!)
+  terrainCache.set(key, svg)
   return svg
 }
 export function landscapeShape(a: Landscape) {
@@ -233,29 +237,15 @@ export function landscapeShape(a: Landscape) {
     return `<path d="${d}" stroke="#8ac4ca" stroke-width="${width + 3}" stroke-linecap="round" fill="none"/><path d="${d}" stroke="#589bbb" stroke-width="${width - 1}" stroke-linecap="round" fill="none"/>`
   }
   if (a.kind === 'hill') {
-    // Trace the outer crossings of nested height contours along radial
-    // samples of exactly the same ridge used for the 3D terrain.
-    const levels = [0.06, 0.22, 0.38, 0.54, 0.7]
-    const loops = levels.map(() => [] as string[])
-    for (let j = 0; j < 56; j++) {
-      const theta = (j * Math.PI) / 28
-      const u = Math.cos(theta),
-        v = Math.sin(theta)
-      let index = 0
-      for (let i = 32; i >= 0 && index < levels.length; i--) {
-        const d = i / Math.max(Math.abs(u), Math.abs(v)) / 64
-        const x = b.x + b.w * u * d,
-          y = b.y + b.h * v * d
-        const h = relief(a, x, y) / hillHeight(a)
-        while (index < levels.length && (h >= levels[index] || i === 0))
-          loops[index++].push(x.toFixed(1) + ' ' + y.toFixed(1))
-      }
-    }
-    return loops
-      .map(
-        (p, i) =>
-          `<path d="M${p.join('L')}Z" fill="${['#c4cd95', '#b9c488', '#b0bd7b', '#a5b372', '#99ab6e'][i]}" stroke="#919f64" stroke-width=".6"/>`,
-      )
+    const palette = ['#c4cd95', '#b9c488', '#b0bd7b', '#a5b372', '#99ab6e', '#93a164']
+    return hillContours(a, [0.06, 0.22, 0.38, 0.54, 0.7, 0.86])
+      .map((rings, i) => {
+        if (!rings.length) return ''
+        const d = rings
+          .map((points) => 'M' + points.map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join('L') + 'Z')
+          .join('')
+        return `<path d="${d}" fill="${palette[i]}" fill-rule="evenodd" stroke="#919f64" stroke-width=".75" vector-effect="non-scaling-stroke"/>`
+      })
       .join('')
   }
   const area =
@@ -276,7 +266,7 @@ export function landscapeShape(a: Landscape) {
       trees += 'M' + x + ' ' + y + 'm0 -5l-4 7h3v2h2v-2h3Z'
     }
   }
-  return `<path d="${area}" fill="#a5c99a"/><path fill="#63966b" d="${trees}"/>`
+  return `<path d="${area}" fill="#a5c99a" fill-opacity="0.62" stroke="#7ea273" stroke-width="1" vector-effect="non-scaling-stroke"/><path fill="#63966b" d="${trees}"/>`
 }
 export function diagram(
   m: Layout,
@@ -295,7 +285,11 @@ export function diagram(
     stock = ''
   const group = (id: string, inner: string) =>
     '<g data-piece="' + id + '" ' + (chosen === id ? 'class="picked"' : '') + '>' + inner + '</g>'
-  const land = (m.terrain ?? []).map((a) => group(a.id, terrainPlan(a))).join('')
+  const layer = { hill: 0, woods: 1, lake: 2, river: 3 }
+  const land = [...(m.terrain ?? [])]
+    .sort((a, b) => layer[a.kind] - layer[b.kind])
+    .map((a) => group(a.id, terrainPlan(a)))
+    .join('')
   if (!g)
     for (const p of m.town ?? []) {
       const shape = network

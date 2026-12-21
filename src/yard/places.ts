@@ -6,7 +6,7 @@ import { type TownPiece } from './lots'
 type Viewpoint = Point & { distance?: number; yaw?: number; pitch?: number; height?: number }
 type Target = { name: string; view: Viewpoint }
 
-function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Viewpoint {
+export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Viewpoint {
   if ('building' in p) return { ...p, distance: 36, height: 3, yaw: 1.04 - (Math.PI * p.heading) / 2 }
   if ('x2' in p) {
     const box = lineBox(p)
