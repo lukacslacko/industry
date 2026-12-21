@@ -26,6 +26,7 @@ import {
   intersections,
   type Unit,
   type Layout,
+  type Box,
   type Point,
   type Task,
   type Facility,
@@ -300,13 +301,7 @@ export function diagram(
     .sort((a, b) => layer[a.kind] - layer[b.kind])
     .map((a) => group(a.id, terrainPlan(a)))
     .join('')
-  if (!g)
-    for (const p of m.town ?? []) {
-      const shape = network
-        ? `<rect transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})" x="${-lots[p.building].w / 2}" y="${-lots[p.building].h / 2}" width="${lots[p.building].w}" height="${lots[p.building].h}" fill="${planPaint(p)}" opacity=".72"/>`
-        : lotPlan(p, p.id === chosen ? 'picked' : 'normal')
-      yards += group(p.id, shape)
-    }
+  if (!g) yards = '<g data-lots="">' + townPlan(m.town ?? [], { chosen, compact: network }) + '</g>'
   for (const r of m.roads) {
     const d = 'M' + r.x + ' ' + r.y + 'L' + r.x2 + ' ' + r.y2
     roads += group(
@@ -580,6 +575,33 @@ export function fenceLine(a: Point, b: Point) {
   return `<path d="${d}" stroke-width="4" stroke="transparent"/><path d="${d}" stroke-width=".94" stroke="#40675e"/><path d="${d}" stroke="#173c36" stroke-width="1.69" stroke-dasharray=".49 2.1"/>`
 }
 export const pathLine = (a: Point, b: Point) => 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y
+
+export function townPlan(
+  pieces: TownPiece[],
+  {
+    chosen,
+    compact,
+    frame,
+    proposed,
+  }: { chosen?: string; compact?: boolean; frame?: Box; proposed?: boolean } = {},
+) {
+  let html = ''
+  for (const p of pieces) {
+    const b = lotBox(p)
+    if (frame && (Math.abs(p.x - frame.x) * 2 > b.w + frame.w || Math.abs(p.y - frame.y) * 2 > b.h + frame.h))
+      continue
+    const picked = p.id === chosen
+    const attr = proposed ? '' : ' data-piece="' + esc(p.id) + '"'
+    if (compact && !picked) {
+      const style = proposed ? 'stroke="#11785d" stroke-width="1.2"' : 'opacity=".72"'
+      html += `<rect${attr} x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" fill="${planPaint(p)}" ${style}/>`
+    } else if (proposed) html += lotPlan(p, 'proposed')
+    else
+      html +=
+        '<g' + attr + (picked ? ' class="picked"' : '') + '>' + lotPlan(p, picked ? 'picked' : 'normal') + '</g>'
+  }
+  return html
+}
 
 export function lotPlan(p: TownPiece, mode: 'normal' | 'picked' | 'proposed' | 'invalid' = 'normal') {
   const { w, h, name } = lots[p.building]

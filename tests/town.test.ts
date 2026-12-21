@@ -8,7 +8,7 @@ import { lotBox, lots, type TownPiece } from '../src/yard/lots'
 import { neighbourhoods, populate, townProblems, type Frontage, type DistrictStyle } from '../src/yard/town'
 import { Land } from '../src/yard/landform'
 import { lotIssue } from '../src/yard/town'
-import { diagram, lotPlan } from '../src/yard/drawing'
+import { diagram, lotPlan, townPlan } from '../src/yard/drawing'
 import { planPaint, townSymbols } from '../src/yard/symbols'
 
 const settings: Frontage = { style: 'mixed', density: 'high', side: 'both', seed: 42 }
@@ -35,6 +35,26 @@ test('each palette entry has a plan symbol, selected outline and variant preview
       const shades = new Set(Array.from({ length: 6 }, (_, variant) => planPaint({ ...p, variant })))
       assert.equal(shades.size, 6)
     }
+  }
+})
+
+test('a large street draws intersecting footprints and keeps a distant selection readable', () => {
+  const lot: TownPiece = { id: 'Lot', building: 'flats', x: 119, y: 0, heading: 1, variant: 4 }
+  const pieces = [lot, { ...lot, id: 'Corner', x: 110, heading: 0 }, { ...lot, id: 'Centre', x: 8 }]
+  const frame = { x: 0, y: 0, w: 200, h: 140 }
+  const detail = townPlan(pieces, { frame })
+  assert.doesNotMatch(detail, /data-piece="Lot"/)
+  assert.match(detail, /data-piece="Corner"/)
+  assert.match(detail, /data-piece="Centre"/)
+  assert.equal((detail.match(/<use /g) ?? []).length, 2)
+  const far = townPlan(pieces, { compact: true, chosen: 'Centre' })
+  assert.match(far, /data-piece="Lot" x="111" y="-15" width="16" height="30"/)
+  assert.match(far, /data-piece="Centre" class="picked"/)
+  assert.equal((far.match(/<use /g) ?? []).length, 1)
+  for (const compact of [false, true]) {
+    const preview = townPlan(pieces, { proposed: true, frame, compact })
+    assert.doesNotMatch(preview, /data-piece/)
+    assert.match(preview, /#11785d/)
   }
 })
 

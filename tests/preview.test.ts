@@ -45,6 +45,25 @@ test('preview frames the plan before adding trains without relaxing shift checks
   assert.equal(second.view.x, 210)
 })
 
+test('preview stays near a panned plan and chooses the nearest proposed frontage', () => {
+  const m = blank()
+  const t = m.tasks[0]
+  m.tracks.push({ id: 'A', start: 0, end: 10000, y: 0 })
+  t.stock.push({ id: 'D', kind: 'diesel', rail: 'A', x: 90, loaded: false })
+  const frame = { x: 8300, y: 38, w: 130, h: 88 }
+  const first = (x: number, y: number, lots: TownPiece[] = [], selected = '') =>
+    viewpoints(m, t, { ...frame, x, y }, undefined, '', selected, lots)[0]
+  const empty = first(frame.x, frame.y)
+  assert.equal(empty.name, 'Plan centre')
+  assert.equal(empty.view.x, frame.x)
+  assert.equal(empty.view.distance, frame.h)
+  assert.equal(first(100, 105).name, 'Plan centre')
+  assert.equal(first(100, 30).name, 'Vehicle · D')
+  assert.equal(first(frame.x, frame.y, [], 'D').view.x, 90)
+  const lot: TownPiece = { id: 'Lot', building: 'shop', heading: 1, x: 10, y: 50, variant: 0 }
+  assert.equal(first(frame.x, frame.y, [lot, { ...lot, id: 'Close', x: 8294 }]).view.x, 8294)
+})
+
 test('opening views look along the stock and frame the approach of an occupied shed', () => {
   const m = blank()
   const t = m.tasks[0]

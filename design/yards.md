@@ -8,12 +8,20 @@
 
 [Riverside line](../yards/riverside.json) connects Riverside and Oil terminal with a 2.6 km line across the river. Use **Edit station** to switch between their plans. The **Free shunt** task starts beside the platform. Two further tasks serve the warehouse and oil terminal. Each building and parked vehicle is a separate town piece.
 
+![Riverside station with the Town tools open](../docs/images/yard-editor.webp)
+
+## Move around the plan
+
+Each station remembers its zoom and position while you edit. Drag empty space to pan. Scroll or press **+** and **−** to zoom. **F** fits the current plan. On a touch screen, pan or pinch with two fingers in the plan or 3D preview. Swipe the toolbar to reach more tools.
+
+Press **/** or choose **Find** to search the whole network by name, ID or type. Choose a result to open it at the right station. Selecting a vehicle also opens its task. Enter X and Y in metres to go directly to a location. **Hide scenery** in Layout or Tasks hides town pieces and landscape features on the plan. Tracks, roads, crossings and working sites stay visible.
+
 ## Connect stations
 
 1. Open a yard and place **Main signal** at each free straight end you want to expose. Choose **Network**. Zoom out to leave room for the line.
-2. Choose **Station**. Click its centre to place a 160 m straight with signals at both ends. You can also choose an existing station layout or **Use yard JSON…**. These options copy trackwork, main signals, sites, gates, roads and fences. Set up rolling stock and tasks for the combined network separately.
-3. Drag the station name or enter coordinates. Select **Edit yard** to work on that station. **Edit station** switches the plan, snapping and equipment lists between yards. Press **F** to fit the current view. Tasks can still use every station. **All stations** returns to the network. Select a station there and choose **Save station JSON** for a reusable copy centred on the origin without trains, tasks, terrain or connecting lines. Tracks, roads and fences belong to the selected station. Sites and vehicles follow their track. Moving the station also moves the relevant starting positions and goal coordinates.
-4. Choose **Line**. Pick a + and a − signal on different stations, in either order. The ends must face along the route. Lines can be straight, use paired arcs or make a 90° turn with straight approaches. Allow at least 20 m of forward separation and 50 m radius on bends. Each end takes one bidirectional line. Add a station for a junction. There are no open-line switches or intermediate signals.
+2. Choose **Station**. Click its centre or enter X and Y to place a 160 m straight with signals at both ends. You can also choose an existing station layout or **Use yard JSON…**. These options copy trackwork, main signals, sites, gates, roads, fences and town pieces. Set up rolling stock and tasks for the combined network separately.
+3. Drag the station name to move it. **Edit yard** opens the local plan. **Edit station** switches the plan, snapping and equipment lists between yards. Tasks can still use every station. **All stations** returns to the network. Select a station there and choose **Save station JSON** for a reusable copy centred on the origin without trains, tasks, terrain or connecting lines. Moving a station moves its tracks, roads, fences, town pieces, sites, starting positions and goal coordinates.
+4. Choose **Line**. Pick a + and a − signal on different stations, in either order. You can also select a signal in **Layout** and use **Connect to station** to see available ends and any conflicts. **Show line** takes you to an existing connection. The ends must face along the route. Lines can be straight, use paired arcs or make a 90° turn with straight approaches. Allow at least 20 m of forward separation and 50 m radius on bends. Each end takes one bidirectional line. Add a station for a junction. There are no open-line switches or intermediate signals.
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill**, **Lake** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
 6. Place locomotives in separate consists. Select each station track and set **Overhead wires** for electric running. New station tracks start bare and interstation lines start wired. A curve or switch normally takes power from both ends. Override individual routes in **Layout**. The diesel has a flagman. The electric engine and two-car passenger set have one driver. At a braked stop, climb down with **G**, walk to the rear buffer beam and fit the tail board with **E**. If the rear changes, pick up the board with **E** where you left it and carry it to the new rear. Return to the cab and press **J** to request departure. In the yard, shunting needs no board. Both ends of the line show red until the tail has cleared the occupied section. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
 
@@ -25,9 +33,11 @@ Select a feature, then drag the shape to move it or a gold handle to resize it. 
 
 Choose **Field** and mark two opposite corners. Select wheat, row crops or ploughed soil. Rows follow the longer side until you set a direction. The 3D view leaves space for track, buildings, roads, woods and water. Each field can be changed or moved separately.
 
+![The Riverside line crossing the river between fields and wooded hills](../docs/images/fields.webp)
+
 ## 3D preview
 
-Press **V** or choose **3D preview** at any stage, even before placing a train. The preview uses the task’s starting positions and includes proposed street lots. It leaves shift progress alone. Select a piece on the plan first to frame it, or use the location menu in the preview.
+Press **V** or choose **3D preview** at any stage, even before placing a train. The preview uses the task’s starting positions and includes proposed street lots near the centre of your plan. It leaves shift progress alone. Select a piece on the plan first to frame it, or use the location menu in the preview.
 
 Drag to orbit, Shift-drag or use the arrow keys to pan and scroll to zoom. **H** hides or shows the controls. Click a placed town piece to edit it in the plan. Press **Esc** or **V** to return without selecting anything.
 
@@ -39,7 +49,9 @@ In **Town**, draw a **Road** or select an existing one. Choose **Populate street
 
 Green outlines show the proposal. **New mix** changes the selection. **Add pieces** commits the proposed lots in one undo step. Existing pieces stay in place. The generator skips railway clearances, riverbanks, occupied lots, roads, sites and fences. A busy road may have little space left.
 
-Use **Place piece** to add any model individually. Press **R** to rotate. Select a piece on the plan or in the list to locate it, drag it, edit its coordinates, change type or variant, place another copy or delete it. **Esc** returns to selection. Moving a station moves the whole town with it. Changing or removing a road leaves its buildings where they were. Town pieces are scenery. Use **Platform** and **Industry** for operational stops.
+Use **Place piece** then **Browse pieces** to see each model, its variants and dimensions. Press **R** to rotate. Select a piece on the plan or in the list to locate it, drag it, edit its coordinates, change type or variant, place another copy or delete it. **Esc** returns to selection.
+
+Drag a selected road to move it or use its gold handles to change its length. Changing or removing a road leaves the separate pieces in place. Town pieces are scenery. Use **Platform** and **Industry** for operational stops. Select a platform and choose **Add station building** to put an editable building behind it when space permits.
 
 ## Sajó valley
 

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clamp } from '../track'
 import { v } from '../kit'
 import { Shift } from './shift'
-import { geometry, type Layout, type Point, type Task } from './layout'
+import { geometry, type Box, type Layout, type Point, type Task } from './layout'
 import { viewpoints } from './places'
 import { Land } from './landform'
 import { lotBox, type TownPiece } from './lots'
@@ -17,7 +17,7 @@ import { farPlane } from './distance'
 export function previewYard(
   map: Layout,
   task: Task,
-  focus: Point,
+  focus: Point | Box,
   owner: string | undefined,
   part: string,
   selected: string,

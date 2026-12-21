@@ -18,7 +18,6 @@ import { partView } from './places'
 import { twoFingers } from './gesture'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
-import { lotPlan } from './drawing'
 import { planPaint, townSymbols } from './symbols'
 import {
   slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip,
@@ -89,6 +88,7 @@ import {
   switchSpan,
   trackGrid,
   type Gate,
+  type Box,
   type Point,
   type Side,
   type Unit,
@@ -99,7 +99,19 @@ import {
   type Task,
 } from './layout'
 import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
-import { bounds, landscapeShape, diagram, esc, way, paint, pathLine, shedPlan, fenceLine } from './drawing'
+import {
+  bounds,
+  landscapeShape,
+  diagram,
+  esc,
+  way,
+  paint,
+  pathLine,
+  shedPlan,
+  fenceLine,
+  lotPlan,
+  townPlan,
+} from './drawing'
 import { by, btn, field, pair, format, select, logo, dialog } from './ui'
 import { Land, hillHeight, riverWidth, terrainSeed, newSeed, farm } from './landform'
 import { editorHelp } from './help'
@@ -211,6 +223,9 @@ export function editor() {
     street = ''
   const fill: Frontage = { style: 'mixed', density: 'medium', side: 'both', seed: 1 }
   let proposals: TownPiece[] = []
+  const pageSize = 150
+  let listed = pageSize
+  let paintLots: ((frame: Box, metres: number) => void) | undefined
   let clearance: Land | undefined
   const townTools = ['road', 'building', 'populate', 'fence']
   const terrain = () => tab === 'terrain'
@@ -307,6 +322,7 @@ export function editor() {
       h = w / ratio
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
     const metres = w / svg.clientWidth
+    paintLots?.({ x: focus.x, y: focus.y, w, h }, metres)
     const area = m.terrain?.find((a) => a.id === part) ?? m.roads.find((a) => a.id === part)
     by('handles').innerHTML = area ? handles(area, metres) : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
@@ -357,9 +373,17 @@ export function editor() {
     scale = saved.scale
     view()
   }
-  const historyState = () => ({ m, n, owner, tab, focus, scale, views: [...views] })
+  const historyState = () => ({ m, n, owner, tab, part, selected, focus, scale, views: [...views] })
   const snapshot = () => JSON.stringify(historyState())
-  function restoreFrames(data: ReturnType<typeof historyState>) {
+  function restore(raw: string) {
+    const data: ReturnType<typeof historyState> = JSON.parse(raw)
+    resetSelection()
+    m = data.m
+    owner = data.owner
+    tab = data.tab
+    n = data.n
+    part = data.part
+    selected = data.selected
     focus = data.focus
     scale = data.scale
     views.clear()
@@ -373,17 +397,6 @@ export function editor() {
     } catch {
       message('Browser storage unavailable. Use Save JSON to keep changes.')
     }
-  }
-  function load(raw: string) {
-    const data = JSON.parse(raw)
-    m = data.m
-    owner = data.owner
-    tab = data.tab
-    n = data.n
-    restoreFrames(data)
-    resetSelection()
-    persist()
-    draw()
   }
   function edit(fn: () => void) {
     const prev = snapshot()
@@ -422,13 +435,7 @@ export function editor() {
       }
       m = readLayout(output(m))
     } catch (e) {
-      const p = JSON.parse(prev)
-      m = p.m
-      n = p.n
-      owner = p.owner
-      tab = p.tab
-      restoreFrames(p)
-      resetSelection()
+      restore(prev)
       if (placing) {
         tool = 'station'
         ;({ source, template, newStation } = placing)
@@ -459,6 +466,7 @@ export function editor() {
   function replace(data: Layout) {
     edit(() => {
       views.clear()
+      listed = pageSize
       m = data
       owner = m.stations?.[0]?.id
       n = 0
@@ -483,6 +491,7 @@ export function editor() {
       : ''
   function zoomStation(id: string, layout = network()) {
     rememberView()
+    listed = pageSize
     owner = id
     if (layout) tab = 'layout'
     resetSelection()
@@ -1250,7 +1259,13 @@ export function editor() {
         pieces.length +
         '</h3>' +
         (pieces.length
-          ? pieces.map((p) => row('locate:' + p.id, p.id, lots[p.building].name, planPaint(p))).join('')
+          ? pieces
+              .slice(0, listed)
+              .map((p) => row('locate:' + p.id, p.id, lots[p.building].name, planPaint(p)))
+              .join('') +
+            (pieces.length > listed
+              ? btn('moreLots', 'Show ' + Math.min(pageSize, pieces.length - listed) + ' more', 'pale')
+              : '')
           : '<p>Place individual pieces or fill the sides of a road. Drag a piece to move it.</p>')
       )
     }
@@ -1347,6 +1362,29 @@ export function editor() {
       ? btn('issue:' + id, esc(error), 'problemLink', 'Show ' + id + ' on plan')
       : esc(error)
   }
+  // Keep a margin around the view so a short pan does not rebuild the street.
+  function visibleLots(pieces: TownPiece[]) {
+    const lots = svg.querySelector<SVGGElement>('[data-lots]')!
+    const pending = svg.querySelector<SVGGElement>('[data-proposals]')
+    let frame: Box | undefined
+    let compact = false
+    return (view: Box, metres: number) => {
+      const small = network() || metres > 2.5
+      if (
+        frame &&
+        small === compact &&
+        frame.w <= view.w * 3 &&
+        frame.h <= view.h * 3 &&
+        Math.abs(frame.x - view.x) * 2 + view.w <= frame.w &&
+        Math.abs(frame.y - view.y) * 2 + view.h <= frame.h
+      )
+        return
+      compact = small
+      frame = { ...view, w: view.w * 1.6, h: view.h * 1.6 }
+      lots.innerHTML = townPlan(pieces, { frame, compact, chosen: part })
+      if (pending) pending.innerHTML = townPlan(proposals, { frame, compact, proposed: true })
+    }
+  }
   function draw() {
     by('ghost').replaceChildren()
     by('coords').textContent = ''
@@ -1372,8 +1410,10 @@ export function editor() {
         : []
     clearance = tool === 'building' ? new Land(m) : undefined
     by('stationPicker').innerHTML = chooser()
+    const pieces = planMap.town ?? []
+    const large = pieces.length + proposals.length > 250
     by('art').innerHTML = diagram(
-      planMap,
+      large ? { ...planMap, town: [] } : planMap,
       planMap.tasks[n],
       (tool === 'populate' ? street : '') || firstSignal || part,
       selected,
@@ -1385,8 +1425,11 @@ export function editor() {
     if (proposals.length)
       by('art').insertAdjacentHTML(
         'beforeend',
-        '<g pointer-events="none" opacity=".8">' + proposals.map((p) => lotPlan(p, 'proposed')).join('') + '</g>',
+        '<g data-proposals="" pointer-events="none" opacity=".8">' +
+          (large ? '' : townPlan(proposals, { proposed: true })) +
+          '</g>',
       )
+    paintLots = large ? visibleLots(pieces) : undefined
     view()
     by('hint').textContent = firstSignal
       ? firstSignal + ' · Pick the other station’s signal.'
@@ -1686,6 +1729,10 @@ export function editor() {
       t = task()
     message()
     switch (cmd) {
+      case 'moreLots':
+        listed += pageSize
+        by('inspector').innerHTML = form()
+        return
       case 'area': {
         const a = get(m.terrain!, id)
         choose(id)
@@ -1897,7 +1944,9 @@ export function editor() {
           b = cmd === 'undo' ? redo : undo
         if (a.length) {
           b.push(snapshot())
-          load(a.pop()!)
+          restore(a.pop()!)
+          persist()
+          draw()
         }
         return
       }
@@ -2052,12 +2101,15 @@ export function editor() {
           n = Math.max(0, n - 1)
         })
         return
-      case 'preview':
-        showPreview(m, t, focus, owner, part, selected, proposals, {
+      case 'preview': {
+        const { width, height } = svg.viewBox.baseVal
+        const frame = { x: focus.x, y: focus.y, w: width, h: height }
+        showPreview(m, t, frame, owner, part, selected, proposals, {
           edit: (id) => act('locate:' + id),
           centre: terrain() || network(),
         })
         return
+      }
       case 'run': {
         if (problems(m, t).length || townProblems(m).length) return
         const { saved } = progress()

@@ -127,7 +127,7 @@ function vehicleView(m: Layout, task: Task, u: Unit, selected: boolean): Viewpoi
 export function viewpoints(
   m: Layout,
   task: Task,
-  focus: Point,
+  focus: Point | Box,
   owner: string | undefined,
   part: string,
   selected: string,
@@ -137,25 +137,32 @@ export function viewpoints(
   const targets: Target[] = []
   const selection = allParts(m).find((p) => p.id === part)
   if (selection) targets.push({ name: 'Selection · ' + part, view: partView(m, selection) })
-  if (proposal.length)
-    targets.push({ name: 'Proposed street', view: { ...proposal[0], distance: 68, pitch: 0.6 } })
+  if (proposal.length) {
+    const distance = (p: Point) => Math.hypot(p.x - focus.x, p.y - focus.y)
+    const nearest = proposal.reduce((a, b) => (distance(a) <= distance(b) ? a : b))
+    targets.push({ name: 'Proposed street', view: { ...nearest, distance: 68, pitch: 0.6 } })
+  }
   const vehicles = [...task.stock].sort((a, b) => Number(powered(b)) - Number(powered(a)))
   let local = false
   for (const u of vehicles) {
     const t = get(m.tracks, u.rail)
+    const at = plan(t, u.x)
+    const visible =
+      !('w' in focus) || (Math.abs(at.x - focus.x) <= focus.w / 2 && Math.abs(at.y - focus.y) <= focus.h / 2)
     const target = {
       name: 'Vehicle · ' + u.id,
       view: vehicleView(m, task, u, u.id === selected),
     }
     if (
       selected === u.id ||
-      (!selected && !part && !proposal.length && t.station === owner && powered(u) && !local)
+      (!selected && !part && !proposal.length && t.station === owner && powered(u) && visible && !local)
     ) {
       targets.unshift(target)
       local = true
     } else targets.push(target)
   }
-  const centre = { name: 'Plan centre', view: { ...focus, distance: 100, pitch: 0.56 } }
+  const distance = 'h' in focus ? clamp(focus.h, 27, 178) : 100
+  const centre = { name: 'Plan centre', view: { ...focus, distance, pitch: 0.56 } }
   if (!part && !selected && !proposal.length && (!local || preferCentre)) targets.unshift(centre)
   else targets.push(centre)
   for (const s of m.stations ?? [])

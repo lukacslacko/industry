@@ -6,9 +6,15 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 ## Yard editor and open shifts
 
+[![Riverside line in the yard editor’s 3D preview](docs/images/riverside.webp)](https://lukacslacko.github.io/industry/play/?yard=riverside)
+
+[Preview Riverside line](https://lukacslacko.github.io/industry/play/?yard=riverside) to explore two stations, a 2.6 km line and editable streets. Drag to orbit, scroll to zoom and press **H** to hide the controls. **Open in editor** loads the example. **Undo** restores your previous plan.
+
 [Open the editor](https://lukacslacko.github.io/industry/play/?yard) or choose **Editor** in the game. Draw a track with two clicks. Place a switch to add a parallel siding or connect the next row. Use **Curve** for an offset between parallel tracks or **90° turn** for a perpendicular siding. Add roads, gates, fences, sheds, platforms and industries. Under **Tasks**, place vehicles and choose their initial loads, work and final positions. Leave goals empty for free shunting.
 
-**Town** lets you [populate streets](design/yards.md#streets-and-buildings) with different building types and densities. Use **Place piece** to add individual buildings, trees and street furniture. Drag to move, press **R** to rotate or select a piece to edit it. In **Network**, draw hills, woods and rivers. Use **Edit station** to switch between local plans and **F** to fit the view. Coordinates extend to ±25 km.
+**Town** lets you [populate streets](design/yards.md#streets-and-buildings) by type, density and side. Use **Place piece** to add individual buildings, trees, street furniture and parked vehicles. Drag to move or press **R** to rotate. In **Terrain**, draw hills, woods, fields, lakes and rivers. Press **V** to preview a selection in 3D. Click a town piece in the preview to edit it.
+
+Use **Edit station** to switch between local plans. **Network** shows the whole district. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists all five yards.
 
 **Sajó valley** opens [two connected stations](yards/district.json). Choose **Cable reels for Gömöri** for electric freight or **Gömöri – Sajó Works return** for the two-car passenger train. Set the direction, walk to the rear buffer beam and fit the tail board with **E**. Return to the cab and press **J** to request departure. Green clears the whole line to the next station. At a platform or factory, stop on the centre mark and press **R**. Use **X** at a stop to reverse.
 
