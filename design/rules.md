@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 27 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 28 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -130,9 +130,11 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Choose Switch for all six shapes. Click a rail or the grid to place a block. R rotates the branch direction. A turnout branches from one rail. A crossover joins two parallel tracks. With Snap on the points are 45 m apart at 9 m spacing, or 60 m at 18 m spacing. Existing rails connect automatically. Click the gold + to draw from an open end, or choose Add through track to continue past the points. Track also joins matching ends.
+Choose Switch for all six shapes. Click a rail or the grid to place a block. R rotates the branch direction. A turnout branches from one rail. A crossover joins two parallel tracks. With Snap on the points are 45 m apart at 9 m spacing, or 60 m at 18 m spacing. Drag a loose block onto matching rails to connect. Drag any gold + to extend a rail, or click it and then click the new end. Add through track continues the straight past the points.
 
-Select a switch to drag it along the rail, move it by 3 m, replace it or remove it. Removal keeps drawn rails, equipment and vehicles. To delete a whole rail, select the straight. Review any connected parts and task changes before confirming. Undo restores the whole edit.
+Click an existing switch with the new shape to replace it. To change a crossover to a turnout, click the end that stays straight. You can also use Select and choose which rail ends under Replace switch. The red dashed section comes out. Any remaining straight of at least 14 m stays in place with its equipment. Add through track reconnects it.
+
+Select a switch to drag it along its rail, move it by 3 m or remove it. Removal keeps drawn rails, equipment and vehicles. To delete a whole rail, select the straight. Review any connected parts and task changes before confirming. Undo restores the whole edit.
 
 A diamond crosses two routes. A single slip adds one curved route and a double slip adds both. Click the centre to place one. Select the crossing to change routes in place. Ladder starts a diagonal. Branch adds an exit at the next row and Through continues the row on both sides. Each new snapped row is 9 m across and 45 m along. Remove a row at either end with − Row. Convert to ladder splits a compatible turnout into two arcs.
 

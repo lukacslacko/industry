@@ -2,6 +2,7 @@ import { isCrossing, shapes, routes, type Routes, type Shape, type Block } from 
 import { compactTurnout, connectionType } from './ladder'
 import {
   ends,
+  boundary,
   heading,
   incline,
   junctions,
@@ -19,7 +20,7 @@ import { esc } from './drawing'
 import { btn, pair, select, format } from './ui'
 
 const notes: Record<Shape, string> = {
-  turnout: 'One branch. Click the point where it leaves the straight track.',
+  turnout: 'Click where the branch leaves the straight. On a crossover, click the end that stays straight.',
   crossover: 'Connect two parallel tracks. Click the first set of points.',
   ladder: 'Start a diagonal. Add more rows after placing it.',
   diamond: 'Two routes cross. Click the centre of the crossing.',
@@ -44,9 +45,9 @@ export const directions = [
 const sideName = ['upper right', 'lower right', 'lower left', 'upper left']
 const arrow = (t: Rail, dir: number) => ['→', '↓', '←', '↑'][(heading(t) + (dir > 0 ? 0 : 2)) % 4]
 
-function card(act: string, shape: Shape, selected: boolean, label: string, dx = 1, dy = -1) {
+function card(act: string, shape: Shape, selected: boolean, label: string, dx = 1, dy = -1, tip = notes[shape]) {
   const [lines, branch] = symbols[shape]
-  return `<button data-act="${act}" aria-pressed="${selected}" title="${notes[shape]}"><svg viewBox="0 0 82 30" aria-hidden="true"><g transform="translate(${dx > 0 ? 0 : 82} ${dy < 0 ? 0 : 30}) scale(${dx} ${-dy})"><path d="${lines}"/>${branch ? `<path class="branch" d="${branch}"/>` : ''}</g></svg>${label}</button>`
+  return `<button data-act="${act}" aria-pressed="${selected}" title="${esc(tip)}"><svg viewBox="0 0 82 30" aria-hidden="true"><g transform="translate(${dx > 0 ? 0 : 82} ${dy < 0 ? 0 : 30}) scale(${dx} ${-dy})"><path d="${lines}"/>${branch ? `<path class="branch" d="${branch}"/>` : ''}</g></svg>${label}</button>`
 }
 export function palette(b: Block) {
   const { shape, dx, dy } = b
@@ -86,7 +87,7 @@ export function palette(b: Block) {
             String(b.gap),
           ),
     ) +
-    '<p>Existing rails set the axis. Select a switch to change its routes or extend a gold end.</p>'
+    '<p>Existing rails set the axis. Click a switch to replace it. Drag a gold + to draw track.</p>'
   )
 }
 
@@ -113,12 +114,20 @@ export function throughRow(m: Layout, p: Switch, t: Rail) {
   )
 }
 
-function replacements(id: string, current: Shape) {
+function replacements(id: string, current: Shape, turnoutChoices = '') {
   return (
-    '<details class="switchMore"><summary>Replace switch</summary><div class="switchCards">' +
+    '<details class="switchMore"><summary>Replace switch</summary>' +
+    (turnoutChoices
+      ? '<p>For a turnout, choose which rail ends at the switch. Any long section beyond it stays separate. Add through track reconnects it.</p>'
+      : '') +
+    '<div class="switchCards">' +
     (Object.keys(shapes) as Shape[])
       .filter((k) => k !== current)
-      .map((k) => card('replaceBlock:' + id + ':' + k, k, false, shapes[k]))
+      .map((k) =>
+        k === 'turnout' && turnoutChoices
+          ? turnoutChoices
+          : card('replaceBlock:' + id + ':' + k, k, false, shapes[k]),
+      )
       .join('') +
     '</div></details>'
   )
@@ -128,6 +137,24 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
   const ab = ends(m, p)
   const type = ab.every((e) => !e.stub) ? 'Crossover' : connectionType(m, p)
   const a = get(m.tracks, p.from)
+  const choices =
+    type === 'Crossover'
+      ? ab
+          .map(({ rail, dir }, i) => {
+            const straight = ab[1 - i].rail
+            const v = rotate(heading(rail), -dir, Math.sign(rail.y - straight.y))
+            return card(
+              'endBranch:' + p.id + ':' + rail.id,
+              'turnout',
+              false,
+              'Turnout · ' + esc(rail.id) + ' ends',
+              v.x,
+              v.y,
+              'Keep ' + straight.id + ' straight and end ' + rail.id + ' at ' + p.id,
+            )
+          })
+          .join('')
+      : ''
   return (
     '<h3>' +
     type +
@@ -136,7 +163,7 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
     ' / ' +
     esc(p.to) +
     '</h3>' +
-    '<p>Drag along the track or move one step.</p>' +
+    '<p>Drag to move. A connected switch follows its track. Drag a gold + to extend a rail.</p>' +
     shift(p.id, a) +
     ab.map((e) => throughRow(m, p, e.rail)).join('') +
     btn('remove', 'Remove switch', 'remove') +
@@ -145,7 +172,7 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
     btn('flipBlock:' + p.id, type === 'Crossover' ? 'Reverse crossover' : 'Reverse branch', 'pale') +
     btn('splitTurnout:' + p.id, 'Convert to ladder', 'pale') +
     '</div>' +
-    replacements(p.id, type === 'Crossover' ? 'crossover' : 'turnout') +
+    replacements(p.id, type === 'Crossover' ? 'crossover' : 'turnout', choices) +
     '<details class="switchMore"><summary>Position and wiring</summary>' +
     properties +
     '</details>'
@@ -271,14 +298,29 @@ export function tipDirection(m: Layout, t: Rail): Side | undefined {
 export function tipHandles(m: Layout, id: string, metres: number) {
   const branch = m.switches.find((p) => p.id === id)
   const d = branch ? incline(m, branch) : m.diagonals?.find((d) => d.id === id)
-  if (!d && !branch) return ''
-  const ids = new Set(m.switches.filter((p) => (d ? p.to === d.id : p === branch)).flatMap((p) => [p.from, p.to]))
-  const scale = Math.max(1.65, metres * 10)
-  return m.tracks
-    .filter((t) => ids.has(t.id) && t.start === t.end && tipDirection(m, t))
-    .map((t) => {
-      const p = plan(t, t.start)
-      return `<g data-tip="${t.id}" transform="translate(${p.x} ${p.y}) scale(${scale})" style="cursor:crosshair"><title>Draw track from ${t.id}</title><circle r="1" fill="#ffda62" stroke="#173537" stroke-width=".16"/><path d="M-.5 0H.5M0 -.5V.5" stroke="#173537" stroke-width=".2" stroke-linecap="round"/></g>`
-    })
-    .join('')
+  const rows = d
+    ? junctions(m)
+        .filter((j) => j.d === d)
+        .map((j) => j.h)
+    : branch
+      ? ends(m, branch).map((e) => e.rail)
+      : m.tracks.filter((t) => t.id === id)
+  if (!rows.length) return ''
+  const scale = Math.max(1.65, Math.min(3.2, metres * 10))
+  const attached = joins(m)
+    .filter((p) => rows.some((t) => t.id === p.from || t.id === p.to))
+    .flatMap((p) => ends(m, p))
+  let html = ''
+  for (const t of rows)
+    for (const dir of [-1, 1] as const) {
+      if (
+        attached.some((e) => e.rail === t && e.stub && e.dir === dir) ||
+        m.signals?.some((s) => s.rail === t.id && s.end === dir) ||
+        m.gates?.some((g) => g.rail === t.id && g.shed === -dir)
+      )
+        continue
+      const p = plan(t, boundary(t, dir))
+      html += `<g data-tip="${t.id}" data-end="${dir}" transform="translate(${p.x} ${p.y}) scale(${scale})" style="cursor:crosshair"><title>Extend ${t.id} ${arrow(t, dir)}</title><circle r="1" fill="#ffda62" stroke="#173537" stroke-width=".16"/><path d="M-.5 0H.5M0 -.5V.5" stroke="#173537" stroke-width=".2" stroke-linecap="round"/></g>`
+    }
+  return html
 }

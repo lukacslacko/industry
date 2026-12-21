@@ -23,9 +23,10 @@ import { planPaint, townSymbols } from './symbols'
 import { combineTurnout, splitTurnout } from './ladder'
 import {
   initialBlock,
-  placeBlock,
+  dropBlock,
   replaceBlock,
   addThrough,
+  endBranch,
   grow,
   removeRow,
   moveBlock,
@@ -175,7 +176,7 @@ const help: Record<Tool, string> = {
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
-  switch: 'Choose a shape and click on a rail or the grid. R rotates.',
+  switch: 'Click a rail or the grid to place. Click a switch to replace it. R rotates.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
   populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
@@ -1811,11 +1812,14 @@ export function editor() {
         const t = get(m.tracks, id)
         resetSelection()
         tool = 'track'
-        start = plan(t, t.start)
+        start = plan(t, command.split(':')[2] === '1' ? t.end : t.start)
         break
       }
       case 'through':
         editSwitchwork(() => addThrough(m, get(m.switches, id), get(m.tracks, command.split(':')[2]), gridOn))
+        return
+      case 'endBranch':
+        editSwitchwork(() => endBranch(m, get(m.switches, id), get(m.tracks, command.split(':')[2]), gridOn))
         return
       case 'grow':
       case 'trim': {
@@ -2100,7 +2104,10 @@ export function editor() {
       if (e.key === '+' || e.key === '=') act('in')
       if (e.key === '-') act('out')
     }
-    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act(tool === 'switch' ? 'aim' : 'rotateLot')
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
+      act(tool === 'switch' ? 'aim' : 'rotateLot')
+      if (tool === 'switch' && hover && !down) preview(point(hover), hover.hit)
+    }
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (part) act('remove')
       if (selected) act('removeUnit')
@@ -2177,6 +2184,7 @@ export function editor() {
       const other = trackEnd(pos)
       if (
         other &&
+        (other.rail !== existing?.rail || other.dir !== existing.dir) &&
         (!existing || heading(existing.rail) % 2 === heading(other.rail) % 2) &&
         Math.abs(local(other.rail, start).y - other.rail.y) < 1e-5
       )
@@ -2220,17 +2228,22 @@ export function editor() {
     return { x, y, rail }
   }
   const grid = (p: Point) => ({ x: snapValue(p.x), y: snapValue(p.y) })
-  function alongTrack(id: string, from: Point, to: Point) {
+  function blockMove(id: string, from: Point, to: Point) {
     const branch = m.switches.find((p) => p.id === id)
     const rail = branch ? get(m.tracks, branch.from) : get(m.diagonals ?? [], id)
-    return snapValue(rotate(-heading(rail), to.x - from.x, to.y - from.y).x)
+    const p = rotate(-heading(rail), to.x - from.x, to.y - from.y)
+    return { id, dx: snapValue(p.x), dy: snapValue(p.y) }
   }
-  function previewBlock(point: Point, moving?: { id: string; dx: number }) {
+  function previewBlock(point: Point, moving?: { id: string; dx: number; dy: number }, hit?: string) {
     const ghost = structuredClone({ ...m, town: [], terrain: [] })
     let html = ''
     let label = ''
     try {
-      const id = moving ? moveBlock(ghost, moving.id, moving.dx, gridOn) : placeBlock(ghost, point, placement())
+      const replacing =
+        hit && (ghost.switches.some((p) => p.id === hit) || ghost.diagonals?.some((d) => d.id === hit))
+      const id = moving
+        ? moveBlock(ghost, moving.id, moving.dx, gridOn, moving.dy)
+        : dropBlock(ghost, point, placement(), hit)
       const sw = ghost.switches.find((p) => p.id === id)
       const d = sw ? incline(ghost, sw) : ghost.diagonals?.find((d) => d.id === id)
       const group = ghost.switches.filter((p) => (d ? p.to === d.id : p === sw))
@@ -2245,9 +2258,33 @@ export function editor() {
         line +
         '"/>'
       if (d) html += path(pathLine(plan(d, d.start), plan(d, d.end)))
+      let cut = ''
+      const tip =
+        replacing && sw && !d && block.shape === 'turnout' ? ends(ghost, sw).find((e) => e.stub) : undefined
       for (const row of ghost.tracks) {
         const old = m.tracks.find((t) => t.id === row.id)
-        if (!old || old.start !== row.start || old.end !== row.end) {
+        if (!old || old.start !== row.start || old.end !== row.end || old.y !== row.y) {
+          if (old && tip?.rail === row) {
+            const s = tip.dir === 1 ? 'end' : 'start'
+            const rest = ghost.tracks.find(
+              (t) =>
+                t !== row &&
+                t[s] === old[s] &&
+                t.y === old.y &&
+                heading(t) === heading(old) &&
+                !m.tracks.some((a) => a.id === t.id),
+            )
+            const x = rest ? (s === 'end' ? rest.start : rest.end) : old[s]
+            const segment = pathLine(plan(old, x), plan(old, tip.x))
+            html +=
+              '<path d="' +
+              segment +
+              '" stroke="#faefda" stroke-width="4"/><path d="' +
+              segment +
+              '" stroke="#b53f23" stroke-width="1.5" stroke-dasharray="2 1"/>'
+            cut = ' · ' + row.id + ' ends here'
+            continue
+          }
           if (row.start === row.end) {
             const q = plan(row, row.start)
             html +=
@@ -2273,11 +2310,11 @@ export function editor() {
           }).join(''),
         )
       }
+      const rails = [...new Set(group.flatMap((p) => [p.from, p.to]))].join(' / ')
       label =
         error ||
-        (moving
-          ? id + ' · ' + format(moving.dx)
-          : shapes[block.shape] + ' · ' + [...new Set(group.flatMap((p) => [p.from, p.to]))].join(' / '))
+        (moving ? 'Move ' + id : (replacing ? 'Replace ' + hit + ' · ' : '') + shapes[block.shape]) +
+          (cut || ' · ' + rails)
     } catch (error) {
       label = (error as Error).message
       html = '<circle fill="#bd4124" cx="' + point.x + '" cy="' + point.y + '" r="3"/>'
@@ -2409,7 +2446,7 @@ export function editor() {
       }
     }
     if (tool === 'switch') {
-      editSwitchwork(() => placeBlock(m, p, placement()))
+      editSwitchwork(() => dropBlock(m, p, placement(), hit))
       return
     }
     if (tool === 'signal') {
@@ -2479,7 +2516,12 @@ export function editor() {
       const a = start
       const from = trackEnd(a)?.rail,
         to = trackEnd({ x, y })?.rail
-      const minimum = tool === 'road' ? 4 : from && to && from !== to ? 0.1 : 14
+      const minimum =
+        tool === 'road'
+          ? 4
+          : (from && from.start !== from.end) || (to && to.start !== to.end) || (from && to && from !== to)
+            ? 0.1
+            : 14
       if (Math.abs(x - a.x) + Math.abs(y - a.y) < minimum) {
         message('Move the second end farther away.')
         return
@@ -2534,8 +2576,8 @@ export function editor() {
       }
     })
   }
-  function preview(p: Point) {
-    if (tool === 'switch') return previewBlock(p)
+  function preview(p: Point, hit?: string) {
+    if (tool === 'switch') return previewBlock(p, undefined, hit)
     if (tool === 'populate') return
     if (tool === 'building') {
       const q = candidate(p)
@@ -2647,6 +2689,7 @@ export function editor() {
         : h
   }
   type Move = { piece: Unit | Layout['sites'][number] | Gate | ShuntSignal; dx: number; dy: number }
+  let hover: { clientX: number; clientY: number; hit?: string } | undefined
   let down:
     | {
         x: number
@@ -2654,6 +2697,7 @@ export function editor() {
         cx: number
         cy: number
         drag: boolean
+        extending?: boolean
         block?: string
         hit?: string
         unit?: string
@@ -2719,9 +2763,20 @@ export function editor() {
   svg.onpointerdown = (e) => {
     const el = e.target as Element,
       p = point(e)
-    const tip = el.closest<SVGElement>('[data-tip]')?.dataset.tip
-    if (tip) {
-      act('extendTip:' + tip)
+    const tip = el.closest<SVGElement>('[data-tip]')?.dataset
+    if (tip?.tip) {
+      act('extendTip:' + tip.tip + ':' + tip.end)
+      down = {
+        x: e.clientX,
+        y: e.clientY,
+        cx: focus.x,
+        cy: focus.y,
+        drag: false,
+        extending: true,
+        at: p,
+        handle: 'move',
+      }
+      svg.setPointerCapture(e.pointerId)
       return
     }
     const hit = el.closest<SVGElement>('[data-piece]')?.dataset.piece,
@@ -2768,9 +2823,13 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (down.extending) {
+          preview(point(e))
+          return
+        }
         if (down.block) {
           const q = point(e)
-          previewBlock(q, { id: down.block, dx: alongTrack(down.block, down.at, q) })
+          previewBlock(q, blockMove(down.block, down.at, q))
           return
         }
         if (down.area) {
@@ -2816,16 +2875,24 @@ export function editor() {
         focus.y = down.cy - dy * k
         view()
       }
-    } else preview(point(e))
+    } else {
+      hover = {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        hit: (e.target as Element).closest<SVGElement>('[data-piece]')?.dataset.piece,
+      }
+      preview(point(e), hover.hit)
+    }
   }
   svg.onpointerup = (e) => {
-    if (down && !down.drag) {
+    if (down?.extending) {
+      if (down.drag) place(point(e))
+    } else if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
     } else if (down?.block) {
-      const id = down.block,
-        dx = alongTrack(id, down.at, point(e))
-      editSwitchwork(() => moveBlock(m, id, dx, gridOn))
+      const { id, dx, dy } = blockMove(down.block, down.at, point(e))
+      editSwitchwork(() => moveBlock(m, id, dx, gridOn, dy))
     } else if (down?.area) {
       const a = down.area
       const next = reshape(a, down.handle, point(e), down.at)
@@ -2864,7 +2931,10 @@ export function editor() {
     by('ghost').replaceChildren()
   }
   svg.onpointercancel = cancelDrag
-  svg.onpointerleave = () => by('ghost').replaceChildren()
+  svg.onpointerleave = () => {
+    hover = undefined
+    by('ghost').replaceChildren()
+  }
   function zoomAt(from: Pick<MouseEvent, 'clientX' | 'clientY'>, to: typeof from, factor: number) {
     const before = point(from)
     zoomBy(factor)

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { removal } from '../src/yard/removal'
-import { replaceBlock } from '../src/yard/blocks'
+import { tipHandles } from '../src/yard/switchPanel'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, ends, get, junctions, plan, problems, type Layout } from '../src/yard/layout'
@@ -9,6 +9,9 @@ import { Network } from '../src/yard/network'
 import {
   shapes,
   placeBlock,
+  dropBlock,
+  replaceBlock,
+  endBranch,
   initialBlock,
   addThrough,
   drawStraight,
@@ -188,5 +191,131 @@ test('extend and trim the imported Ladder yard without rounding off the tangent'
     removeRow(map, d, dir)
     valid(map)
     assert.deepEqual(map.tasks, base.tasks)
+  }
+})
+
+test('dragging a loose block onto rails joins both rows and preserves a reversed signal and consist', () => {
+  for (const shape of Object.keys(shapes) as Shape[]) {
+    const m = blank()
+    m.tracks.push(
+      { id: 'M', start: -180, end: 270, y: 0 },
+      { id: 'K', heading: 2, start: -270, end: 180, y: 9, through: true },
+    )
+    const id = placeBlock(m, { x: 0, y: -36 }, { ...initialBlock, shape })
+    m.shunts = [{ id: 'H', rail: 'K', x: -105, facing: 1 }]
+    m.tasks[0].stock.push({ id: 'E', kind: 'diesel', rail: 'K', x: -135, loaded: false })
+    moveBlock(m, id, 0, true, 36)
+    assert.deepEqual(m.shunts, [{ id: 'H', rail: 'K', x: 105, facing: -1 }])
+    assert.equal(m.tasks[0].stock[0].x, 135)
+    valid(m)
+    const old = output(m)
+    moveBlock(m, id, 0, true, 9)
+    assert.equal(output(m), old, 'a fixed approach pins the block to its track')
+    removeBlock(m, id)
+    assert.deepEqual(
+      m.tracks.map((t) => t.id),
+      ['M', 'K'],
+    )
+    valid(m)
+  }
+})
+
+test('a drop on either end of a crossover keeps that track straight and reconnects with one through action', () => {
+  for (const dir of [-1, 1] as const)
+    for (const grid of [true, false])
+      for (const i of [0, 1]) {
+        const m = blank()
+        m.tracks.push({ id: 'A', start: -210, end: 210, y: 0 }, { id: 'B', start: -210, end: 210, y: -9 })
+        const opts = { ...initialBlock, dx: dir, grid }
+        const id = placeBlock(m, origin, opts)
+        const p = get(m.switches, id)
+        const before = output(m)
+        const ab = ends(m, p)
+        const stay = ab[i],
+          cut = ab[1 - i]
+        assert.equal(tipHandles(m, id, 0.2).match(/data-end=/g)?.length, 4)
+        dropBlock(m, plan(stay.rail, stay.x), opts, id)
+        assert.equal(m.tracks.length, 3)
+        assert.deepEqual(
+          ends(m, p).map((e) => e.stub),
+          [i !== 0, i !== 1],
+        )
+        assert.equal(tipHandles(m, id, 0.2).match(/data-end=/g)?.length, 3)
+        valid(m)
+        addThrough(m, p, cut.rail, !grid)
+        assert.equal(output(m), before)
+        valid(m)
+      }
+})
+
+test('cutting and rejoining a station rail carries the far switch, line, signals, work and vehicles', () => {
+  const m = blank()
+  m.stations = [
+    { id: 'ST1', x: 0, y: 0, name: 'Station' },
+    { id: 'ST2', x: -660, y: 0, name: 'West' },
+  ]
+  m.tracks.push(
+    { id: 'M', start: -360, end: 270, y: 0, station: 'ST1' },
+    { id: 'K', start: -360, end: 270, y: -9, station: 'ST1', through: true },
+    { id: 'A', start: -880, end: -620, y: -9, station: 'ST2' },
+  )
+  m.signals = [
+    { id: 'S1', rail: 'K', end: -1 },
+    { id: 'S2', rail: 'A', end: 1 },
+  ]
+  m.curves = [{ id: 'L1', from: 'A', to: 'K', line: true }]
+  const other = placeBlock(m, { x: -249, y: -9 }, { ...initialBlock, dy: 1, station: 'ST1' })
+  const id = placeBlock(m, origin, { ...initialBlock, station: 'ST1' })
+  const p = get(m.switches, id),
+    t = get(m.tracks, p.to)
+  m.sites.push({ id: 'Y', kind: 'warehouse', rail: 'K', x: -172, side: -1 })
+  m.gates = [{ id: 'G', rail: 'K', x: -118 }]
+  m.shunts = [{ id: 'H', rail: 'K', x: -85, facing: 1 }]
+  const task = m.tasks[0]
+  task.stock.push(
+    { id: 'E', kind: 'diesel', rail: 'K', x: 135, loaded: false },
+    { id: 'W', kind: 'box', rail: 'K', x: -40, loaded: false },
+  )
+  task.goals = [{ car: 'W', rail: 'K', x: -190, work: [] }]
+  valid(m)
+  const before = output(m)
+  replaceBlock(m, p.id, 'turnout', true)
+  valid(m)
+  const rest = m.tracks[3]
+  assert.equal(rest.through, true)
+  assert.equal(rest.station, 'ST1')
+  assert.equal(task.stock[0].rail, 'K')
+  for (const item of [m.signals[0], m.sites[0], m.gates[0], m.shunts[0], task.stock[1], task.goals[0]])
+    assert.equal(item.rail, rest.id)
+  assert.equal(get(m.switches, other).from, rest.id)
+  assert.equal(m.curves[0].to, rest.id)
+  addThrough(m, p, t, false)
+  assert.equal(output(m), before)
+  valid(m)
+  task.goals[0].x = 16
+  const protectedMap = output(m)
+  assert.throws(() => endBranch(m, p, t, true), /needs the through connection here for W/)
+  assert.equal(output(m), protectedMap)
+})
+
+test('reversing a loose crossover and growing a ladder at the back leave only removable short supports', () => {
+  for (const grid of [true, false]) {
+    const m = blank()
+    const id = placeBlock(m, origin, { ...initialBlock, shape: 'crossover', grid })
+    const before = output(m)
+    for (let i = 0; i < 2; i++) {
+      replaceBlock(m, id, 'crossover', grid, true)
+      assert.equal(m.tracks.length, 2)
+      valid(m)
+    }
+    assert.equal(output(m), before)
+    const ladder = replaceBlock(m, id, 'ladder', grid)
+    const d = get(m.diagonals!, ladder)
+    grow(m, d, -1, false, grid)
+    valid(m)
+    removeRow(m, d, -1)
+    valid(m)
+    removeBlock(m, d.id)
+    assert.equal(m.tracks.length, 0)
   }
 })
