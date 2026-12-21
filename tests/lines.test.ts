@@ -284,6 +284,44 @@ test('a line avoids intervening yards, holds its alignment after a save, and its
   assert.equal(removal(loop, 'ST1').map.curves!.length, 0)
 })
 
+test('a third line bends around the first two without moving them and survives a save', () => {
+  const m = pair(600)
+  placeStation(m, { x: 300, y: 300 })
+  const [a, b, c, d, e, f] = m.signals!
+  linkStations(m, a, c)
+  linkStations(m, d, e)
+  const original = structuredClone(m.curves)
+  const last = lineChoice(m, f, b)
+  assert.equal(last.reason, '')
+  assert.deepEqual(lineChoice(m, b, f), last)
+  linkStations(m, f, b)
+  assert.deepEqual(m.curves!.slice(0, 2), original)
+  const line = m.curves!.at(-1)!
+  assert.ok(line.alignment && 'via' in line.alignment && line.alignment.via!.length)
+  const g = ready(m)
+  const lap = g.net.trace(g.engine, 1, g.s.points).loop!.length
+  const length = m.curves!.reduce((sum, c) => sum + geometry(m, c).length, 3 * 162)
+  near(lap, length)
+  const sh = geometry(g.map, get(g.map.curves!, line.id))
+  for (let i = 0; i < sh.length - 1; i++) {
+    const a = sh.at(i),
+      b = sh.at(i + 1)
+    near(Math.hypot(a.x - b.x, a.z - b.z), 1, 0.00002)
+    assert.ok(Math.cos(b.yaw - a.yaw) >= Math.cos(1 / 50) - 1e-6)
+  }
+  near(sh.length, last.length)
+  for (const via of [
+    [null],
+    [{ x: 0, y: 0, turn: 0 }],
+    [{ x: 999999, y: 0, turn: 1 }],
+    Array(13).fill({ x: 1, y: 2, turn: 1 }),
+  ]) {
+    const broken = structuredClone(m)
+    Object.assign(broken.curves!.at(-1)!.alignment!, { via })
+    assert.throws(() => readLayout(output(broken)), /Invalid curve/)
+  }
+})
+
 test('network markers select each free track by its handle or its real end, even on a compact plan', () => {
   for (const h of [0, 1, 2, 3]) {
     const m = blank()

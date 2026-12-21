@@ -3,6 +3,7 @@ import type { Point, Side } from './layout'
 // Plan coordinates have positive y downwards. Angle and positive turns
 // run clockwise from the right. All lengths are metres of centreline.
 type Pose = Point & { angle: number }
+export type Guide = Point & { turn: Side }
 type Segment = { start: Pose; length: number; curvature: number }
 const tau = 2 * Math.PI
 const eps = 1e-7
@@ -20,13 +21,25 @@ function travel(p: Pose, d: number, k: number): Pose {
 }
 const centre = (p: Pose, r: number) => ({ x: p.x - r * Math.sin(p.angle), y: p.y + r * Math.cos(p.angle) })
 
-// Save the choice of tangents, not a polyline. Resizing or moving a
+// Save the centres and turning sides of tangent arcs. Moving a
 // station then preserves the side of a loop and the ends remain tangent.
 export type Alignment = { radius: number } & (
-  { first: Side; last: Side } | { first: Side; middle: Side } | { offset: number }
+  { first: Side; last: Side; via?: Guide[] } | { first: Side; middle: Side } | { offset: number }
 )
 export function validAlignment(a: Alignment) {
   if (!a || !Number.isFinite(a.radius) || a.radius < 50 || a.radius > 1000) return false
+  if (
+    'via' in a &&
+    (!('last' in a) ||
+      'middle' in a ||
+      'offset' in a ||
+      !Array.isArray(a.via) ||
+      a.via.length > 12 ||
+      !a.via.every(
+        (g) => g && sides.includes(g.turn) && [g.x, g.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 40000),
+      ))
+  )
+    return false
   if ('offset' in a) return Number.isFinite(a.offset) && Math.abs(a.offset) <= 2000
   return sides.includes(a.first) && sides.includes('middle' in a ? a.middle : a.last)
 }
@@ -75,17 +88,27 @@ class Path {
 
 // Two tangent circles with the same radius. The projection between
 // centres onto the common normal is zero or two radii.
-function tangent(p: Path, b: Pose, first: Side, last: Side) {
-  const r = p.radius,
-    a = centre(p.p, first * r),
-    z = centre(b, last * r)
-  const shift = (last - first) * r,
-    d = distance(a, z)
-  if (d < Math.abs(shift) - eps) return false
-  if (d > eps) {
-    const angle = bearing(a, z) - Math.asin(Math.max(-1, Math.min(1, shift / d)))
-    p.turn(first, angle)
-    p.straight(Math.sqrt(Math.max(0, d * d - shift * shift)))
+export function guide(p: Pose, turn: Side, radius: number): Guide {
+  return { ...centre(p, turn * radius), turn }
+}
+export function commonTangent(a: Guide, b: Guide, radius: number) {
+  const shift = (b.turn - a.turn) * radius,
+    d = distance(a, b)
+  if (d < Math.abs(shift) - eps || d <= eps) return
+  return {
+    angle: bearing(a, b) - Math.asin(Math.max(-1, Math.min(1, shift / d))),
+    length: Math.sqrt(Math.max(0, d * d - shift * shift)),
+  }
+}
+function tangent(p: Path, b: Pose, first: Side, last: Side, via: Guide[] = []) {
+  let a = guide(p.p, first, p.radius)
+  for (const z of [...via, guide(b, last, p.radius)]) {
+    const tangent = commonTangent(a, z, p.radius)
+    if (tangent) {
+      p.turn(a.turn, tangent.angle)
+      p.straight(tangent.length)
+    } else if (a.turn !== z.turn || distance(a, z) > eps) return false
+    a = z
   }
   p.turn(last, b.angle)
   return true
@@ -118,7 +141,7 @@ function route(a: Pose, b: Pose, choice: Alignment) {
     p.turn(sign, bearing(c, mid) + (sign * Math.PI) / 2)
     p.turn(-sign as Side, bearing(mid, z) - (sign * Math.PI) / 2)
     p.turn(sign, b.angle)
-  } else if (!tangent(p, b, choice.first, choice.last)) return
+  } else if (!tangent(p, b, choice.first, choice.last, choice.via)) return
   if (p.length < 20 || distance(p.p, b) > 1e-4) return
   return p
 }
@@ -138,9 +161,9 @@ export function alignmentShape(a: Pose, b: Pose, choice: Alignment) {
 
 export function* alignments(a: Pose, b: Pose) {
   const gap = distance(a, b)
-  // Prefer the shortest clear solution with a 50 m turn. Also try
-  // wider curves and offsets around tracks already in place.
-  for (const radius of [50, 75, 110, 160, 240, 360, 540]) {
+  // Start with a 75 m turn to leave room for return lines. Include
+  // 50 m bends for tight spaces and broader ones for long loops.
+  for (const radius of [75, 50, 110, 160, 240, 360, 540]) {
     const choices: Alignment[] = []
     for (const first of sides)
       for (const last of sides) {

@@ -1,8 +1,13 @@
 import { alignments } from './alignment'
+import { bypass } from './bypass'
 import {
   type Curve,
   type Port,
   lineAnchors,
+  centreline,
+  cutsBox,
+  fromPort,
+  toPort,
   lineCheck,
   samePort,
   allParts,
@@ -111,6 +116,14 @@ export function moveStation(m: Layout, s: Station, p: Point) {
       a.x += dx
       a.y += dy
     }
+  for (const c of m.curves ?? []) {
+    if (!c.line || !c.alignment || !('via' in c.alignment)) continue
+    if ([c.from, c.to].every((id) => get(m.tracks, id).station === s.id))
+      for (const p of c.alignment.via ?? []) {
+        p.x += dx
+        p.y += dy
+      }
+  }
   s.x = p.x
   s.y = p.y
   refitLines(m, s.id)
@@ -144,12 +157,55 @@ function* options(m: Layout, c: Curve) {
   if (!direct.reason) yield { c, length: direct.length }
   for (const { alignment, shape } of alignments(a, b)) yield { c: { ...c, alignment }, length: shape.length }
 }
+// Favour a clear approach to any other signal already placed. A busy
+// station can still use the shortest available route when space is tight.
+function approaches(m: Layout, c: Curve) {
+  const { a, b } = lineAnchors(m, c)
+  // Allow for a future 130 m lead and a 50 m bend plus a 4 m margin.
+  const lead = 130,
+    width = 2 * (50 + 4)
+  const reserve = (m.signals ?? [])
+    .filter((s) => !lineAt(m, s) && !samePort(fromPort(c), s) && !samePort(toPort(c), s))
+    .map((s) => {
+      const t = get(m.tracks, s.rail)
+      const p = plan(t, boundary(t, s.end) + (s.end * lead) / 2)
+      return { ...p, w: heading(t) % 2 ? width : lead + width, h: heading(t) % 2 ? lead + width : width }
+    })
+  return reserve.some((box) =>
+    [a, b].some((p) => Math.abs(p.x - box.x) < box.w / 2 && Math.abs(p.y - box.y) < box.h / 2),
+  )
+    ? []
+    : reserve
+}
 function selectRoute(m: Layout, c: Curve, check: ReturnType<typeof lineCheck>) {
   let blocked = ''
+  const exits = approaches(m, c)
+  let fallback: { c: Curve; length: number; reason: string } | undefined
+  let attempts = 0
   for (const option of options(m, c)) {
+    if (fallback && ++attempts > 25) break
+    if (fallback && option.length > fallback.length * 1.65 + 60) continue
     const error = check(option.c)
-    if (!error) return { ...option, reason: '' }
+    if (!error) {
+      const current = { ...option, reason: '' }
+      if (!exits.length) return current
+      const path = centreline(geometry(m, option.c))
+      const crossed = path.some(
+        (p, i) =>
+          i > 0 &&
+          exits.some((box) => cutsBox({ id: '', x2: p.x, y2: p.y, x: path[i - 1].x, y: path[i - 1].y }, box, 0)),
+      )
+      if (!crossed) return current
+      fallback ??= current
+    }
     blocked ||= error
+  }
+  if (fallback) return fallback
+  const previous = c.id ? m.curves?.find((p) => p.id === c.id) : undefined
+  for (const alignment of bypass(m, c, previous)) {
+    const candidate = { ...c, alignment }
+    const shape = geometry(m, candidate)
+    if (!shape.reason && !check(candidate)) return { c: candidate, length: shape.length, reason: '' }
   }
   return { c, length: 0, reason: blocked || 'Leave more room for the line.' }
 }

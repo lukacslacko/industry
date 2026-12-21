@@ -1173,7 +1173,7 @@ function overlapsRail(t: Rail, b: Rail) {
 }
 export type Box = { x: number; y: number; w: number; h: number }
 // Clip the finite segment to both axes of an expanded rectangle.
-function cutsBox(s: Road, b: Box, extra: number) {
+export function cutsBox(s: Road, b: Box, extra: number) {
   let lo = 0,
     hi = 1
   for (const [a, d, h] of [
@@ -1323,7 +1323,10 @@ function conflict(edge: Edge, other: Edge, skipStart = false, skipEnd = false) {
         const hits = other.index.get(key(a, b))
         if (!hits) continue
         for (const j of hits) {
-          if (edge === other && j >= i) continue
+          // A line has at least 50 m radius. A span shorter than a
+          // semicircle cannot double back on itself. Five neighbouring
+          // chunks cover at most 143 m, short of pi * 50.
+          if (edge === other && j >= i - 5) continue
           const w = other.chunks[j]
           if (Math.abs(u[0].x - w[0].x) > 54 || Math.abs(u[0].y - w[0].y) > 54) continue
           // Ignore consecutive metres on the same line and the shared
@@ -1332,9 +1335,7 @@ function conflict(edge: Edge, other: Edge, skipStart = false, skipEnd = false) {
             u.some((q, k) => {
               const n = 24 * i + k
               if ((skipStart && n <= 7) || (skipEnd && n >= edge.pts.length - 8)) return false
-              return w.some(
-                (p, l) => (edge !== other || n - 24 * j - l > 9) && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 36,
-              )
+              return w.some((p) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 36)
             })
           )
             return true
