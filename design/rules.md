@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 23 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 24 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -130,9 +130,9 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Use Track from an existing end to extend it. Choose Switch, direction and side, then click a track. A switch spans 43 m to a row 9 m away. Choose 18 m spacing for the longer 59 m branch. It connects to an existing straight there or adds a siding. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
+Use Track from an existing end to extend it. Choose Switch, direction and side, then click a track. With Snap on, a switch spans 45 m to a row 9 m away or 60 m to a row 18 m away. It reuses an existing approach where it fits or adds a siding with a snapped end. Use a second connection to make a loop. Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
-Choose Slip and click the first track at the switch toe. A new row is 9 m across and 45 m along. Select the diagonal and choose Add row at either end. Through keeps both ends of a row. At a through crossing, click the arm with Slip or use + beside it in the diagonal’s settings. One curve makes a single slip, two make a double slip. Removing both leaves a plain diamond.
+Choose Slip and click the first track at the switch toe. A new row is 9 m across and 45 m along. Select the diagonal and choose Add row to extend by one track, or click the next existing track with Slip at the projected crossing. Through keeps both ends of a row. At a through crossing, click the arm with Slip or use + beside it in the diagonal’s settings. One curve makes a single slip, two make a double slip. Removing both leaves a plain diamond. Convert to slip connection splits a regular switch into two editable arcs when there is a tangent between them. Convert to switch combines a compatible pair without moving the approaches.
 
 Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. Place engines in separate consists or run a passenger set alone. Touching buffers start coupled. Choose Start load when placing a wagon. In Tasks, select it to change its load, work or destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
 

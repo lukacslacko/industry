@@ -10,6 +10,8 @@ import {
   powered,
   get,
   allParts,
+  slipSlope,
+  switchSpan,
   type Layout,
 } from './layout'
 
@@ -92,7 +94,12 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   if (m.diagonals !== undefined) {
     list(m.diagonals, 32)
     for (const d of m.diagonals)
-      check(number(d.origin) && [3, -3, 5, -5].includes(d.slope), 'Invalid diagonal ' + d.id + '.')
+      check(
+        number(d.origin) &&
+          number(d.slope) && Math.abs(d.slope) >= 1.4 && Math.abs(d.slope) <= 6 &&
+          (d.grid === undefined || (d.grid === true && Math.abs(d.slope) === slipSlope)),
+        'Invalid diagonal ' + d.id + '.',
+      )
   }
   for (const t of m.tracks) check(!('slope' in t), 'Use diagonals for oblique track.')
 
@@ -175,10 +182,11 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       )
       slips.add(key)
     }
-    get(m.tracks, p.from)
-    get(runningRails(m), p.to)
+    const from = get(m.tracks, p.from)
+    const to = get(runningRails(m), p.to)
     check(
-      !('line' in p) && p.from !== p.to && number(p.at) && [1, -1].includes(p.dir),
+      !('line' in p) && p.from !== p.to && number(p.at) && [1, -1].includes(p.dir) &&
+        (p.span === undefined || (!d && number(p.span) && p.span >= switchSpan(Math.abs(to.y - from.y), false) && p.span <= 120)),
       'Invalid switch ' + p.id + '.',
     )
   }

@@ -14,11 +14,14 @@ import {
   turnoutShape,
   wired,
   get,
+  project,
   type Side,
 } from '../src/yard/layout'
 import { tangent } from '../src/yard/layout'
 import { beside } from '../src/sight'
-import { addSlip, extendDiagonal, connectionType, laySlip, layLadder, slipLabel } from '../src/yard/ladder'
+import {
+  addSlip, extendDiagonal, connectionType, laySlip, layLadder, slipLabel, splitTurnout, combineTurnout,
+} from '../src/yard/ladder'
 import { Shift } from '../src/yard/shift'
 import { follow, Network } from '../src/yard/network'
 import { equipment, Ground } from '../src/yard/ground'
@@ -592,5 +595,114 @@ test('Slip snaps either side of an off-grid diamond and extends a terminal turno
   assert.equal(m.diagonals?.length, 1)
   assert.equal(m.tracks.length, 5)
   assert.equal(connectionType(m, m.switches[0]), 'Double slip')
+  assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
+})
+
+test('new switches and slip approaches meet the 3 m grid in every heading and direction', () => {
+  for (const heading of [0, 1, 2, 3])
+    for (const dir of [-1, 1] as const) {
+      for (const [gap, span] of [[9, 45], [18, 60]]) {
+        const m = blank()
+        const h = { id: 'A', start: -240, end: 240, y: 0, heading }
+        m.tracks.push(h)
+        const id = siding(m, h, 0, dir, 1, 74, gap, true)
+        assert.equal(turnoutShape(m, get(m.switches, id)).dx, span)
+        assert.ok(m.tracks.every((r) => r.start % 3 === 0 && r.end % 3 === 0))
+      }
+      const m = blank()
+      const h = { id: 'A', start: -240, end: 240, y: 0, heading }
+      m.tracks.push(h)
+      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: h.id, x: -dir * 90, loaded: false })
+      layLadder(m, h, 0, dir, -1, ['through', 'out'], 74, true)
+      assert.ok(m.tracks.every((r) => r.start % 3 === 0 && r.end % 3 === 0))
+      assert.ok(m.switches.every((p) => Math.abs(p.at % 3) < 1e-7))
+      assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
+    }
+})
+
+test('replace a deleted turnout at its existing approach, including a legacy off-grid branch', () => {
+  for (const grid of [false, true]) {
+    const m = blank()
+    const h = { id: 'A', start: 0, end: 240, y: 0 }
+    m.tracks.push(h)
+    m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: h.id, x: 30, loaded: false })
+    const toe = grid ? 90 : 89
+    siding(m, h, toe, 1, 1, 30, 9, grid)
+    const tracks = structuredClone(m.tracks)
+    m.switches = []
+    // The chosen new siding length must not affect a replacement.
+    const id = siding(m, h, 90, 1, 1, 500, 9, true)
+    assert.equal(get(m.switches, id).at, toe)
+    assert.equal(turnoutShape(m, get(m.switches, id)).dx, grid ? 45 : 43)
+    assert.deepEqual(m.tracks, tracks)
+    assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
+  }
+})
+
+test('switch placement closes a short approach gap without moving an attached end', () => {
+  const m = blank()
+  const a = { id: 'A', start: 0, end: 240, y: 0 }
+  const b = { id: 'B', start: 138, end: 200, y: 9 }
+  m.tracks.push(a, b)
+  m.signals = [{ id: 'S1', rail: 'B', end: -1 }]
+  assert.throws(() => siding(m, a, 90, 1, 1, 500, 9, true), /S1 uses the end of B/)
+  assert.equal(b.start, 138)
+  assert.equal(m.switches.length, 0)
+  m.signals = []
+  siding(m, a, 90, 1, 1, 500, 9, true)
+  assert.deepEqual(m.tracks, [a, { ...b, start: 135, end: 200 }])
+})
+
+test('convert a switch to an editable diagonal and back without moving either approach', () => {
+  for (const dir of [-1, 1] as const)
+    for (const [gap, grid] of [[9, false], [9, true], [18, true]] as const) {
+      const m = blank()
+      const h = { id: 'A', start: -240, end: 240, y: 0, heading: 1, wired: true }
+      m.tracks.push(h)
+      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: h.id, x: -dir * 90, loaded: false })
+      const id = siding(m, h, 0, dir, -1, 74, gap, grid)
+      const original = get(m.switches, id)
+      original.wired = true
+      const shape = turnoutShape(m, original)
+      const approaches = structuredClone(m.tracks)
+      const tips = [0, shape.length].map((x) => project(m, { rail: id, x }))
+      const [left, right] = ends(m, original)
+      const diagonalId = splitTurnout(m, original)
+      const draft = readLayout(output(m))
+      assert.deepEqual(problems(draft, draft.tasks[0]), [])
+      assert.deepEqual(m.tracks, approaches)
+      assert.equal(m.switches.length, 2)
+      assert.ok(m.switches.every((p) => wired(draft, p.id)))
+      const diag = get(draft.diagonals!, diagonalId)
+      const net = new Network(draft)
+      const route = net.offset({ rail: left.rail.id, x: left.x - 2 }, shape.length + 4, draft.switches.map((p) => p.id))
+      assert.equal(route.rail, right.rail.id)
+      assert.ok(Math.abs(route.x - right.x - 2) < 1e-6)
+      assert.equal(combineTurnout(draft, diag), id)
+      assert.equal(JSON.stringify(draft.tracks), JSON.stringify(approaches))
+      assert.deepEqual([0, shape.length].map((x) => project(draft, { rail: id, x })), tips)
+    }
+})
+
+test('extend a snapped slip ladder onto an existing outside track and fit one slip at a time', () => {
+  const m = blank()
+  m.tracks.push({ id: 'A', start: 0, end: 240, y: 0 })
+  m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'A', x: 30, loaded: false })
+  layLadder(m, m.tracks[0], 90, 1, 1, ['through'], 74, true)
+  const diag = m.diagonals![0]
+  const inside = structuredClone(m.tracks)
+  const outer = { id: 'Outside', start: 165, end: 219, y: 18 }
+  m.tracks.push(outer)
+  const expected = [...inside, { ...outer }]
+  const extension = laySlip(m, outer, 186, 1, 1, ['through', 'through', 'out'], 500, true)
+  assert.equal(extension.line, diag)
+  assert.equal(extension.group.length, 1)
+  const [outsideSwitch] = extension.group
+  assert.equal(outsideSwitch.from, outer.id)
+  assert.deepEqual(m.tracks, expected)
+  const previous = get(m.switches, 'P2')
+  assert.equal(connectionType(m, previous), 'Single slip')
+  const added = addSlip(m, m.tracks[1], diag, 1)
+  assert.equal(connectionType(m, added), 'Double slip')
   assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [])
 })

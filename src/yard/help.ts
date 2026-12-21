@@ -200,9 +200,9 @@ export function editorHelp() {
           ],
           [
             'Slip',
-            'Click the first track. Select the diagonal to add a row. At a crossing, click the arm to connect. Each lever sets one curve.',
+            'Click a track to start or extend a diagonal. At a crossing, click the arm to connect. One lever sets both curves of a double slip.',
           ],
-          ['Switch', 'Choose a side and direction. Click a track to branch or join the next row.'],
+          ['Switch', 'Choose a side and direction, then click the first toe. The switch reuses an existing approach where it fits.'],
           ['Road', 'Pick both ends. Cross a straight track to add a crossing.'],
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
           [

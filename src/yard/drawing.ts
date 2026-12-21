@@ -196,9 +196,6 @@ export function way(path: string, active = false) {
     '" fill="none" stroke="transparent" stroke-width="6"/>'
   )
 }
-export function curve(x: number, y: number, dx: number, dy: number) {
-  return 'M' + x + ' ' + y + 'c' + [dx * 0.42, 0, dx * 0.58, dy, dx, dy].join(' ')
-}
 function sign(kind: Facility) {
   switch (kind) {
     case 'cable':

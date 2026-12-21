@@ -12,7 +12,10 @@ import { previewYard } from './preview'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
-import { slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip, type Arm } from './ladder'
+import {
+  slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip,
+  compactTurnout, combineTurnout, splitTurnout, type Arm,
+} from './ladder'
 import { project } from './layout'
 import {
   stationFile,
@@ -70,7 +73,8 @@ import {
   get,
   siding,
   size,
-  run,
+  switchSpan,
+  trackGrid,
   type Gate,
   type Point,
   type Side,
@@ -82,7 +86,7 @@ import {
   type Task,
 } from './layout'
 import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
-import { bounds, landscapeShape, diagram, esc, way, curve, paint, pathLine, shedPlan, fenceLine } from './drawing'
+import { bounds, landscapeShape, diagram, esc, way, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
 import { Land, hillHeight, riverWidth } from './landform'
@@ -126,8 +130,8 @@ const help: Record<Tool, string> = {
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
-  ladder: 'Click a track to start a diagonal. At a crossing, click the arm you want to connect.',
-  switch: 'Click a track to branch off. A second track one row away connects automatically.',
+  ladder: 'Click a track to start or extend a diagonal. At a crossing, click the arm you want to connect.',
+  switch: 'Click the first toe. The branch connects to an existing approach when it reaches one.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
   populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
@@ -387,6 +391,17 @@ export function editor() {
     }
     draw()
   }
+  function editSwitchwork(fn: () => string) {
+    edit(() => {
+      const before = m.tasks.map((t) => new Set(problems(m, t)))
+      const focus = fn()
+      for (const [i, t] of m.tasks.entries()) {
+        const conflict = problems(m, t).find((p) => !before[i].has(p))
+        if (conflict) throw Error(conflict)
+      }
+      choose(focus)
+    })
+  }
   function replace(data: Layout) {
     edit(() => {
       m = data
@@ -631,7 +646,7 @@ export function editor() {
               ),
             )
             .join('') +
-          '<p>Each row is 9 m across and 45 m along. Through keeps both ends of a track. Select a diagonal to add rows or slips.</p>'
+          '<p>Each row is 9 m across and 45 m along. Existing tracks are reused. Select a diagonal to add one row or fit individual slips.</p>'
         )
       }
       case 'switch':
@@ -658,9 +673,8 @@ export function editor() {
             String(gap),
           ) +
           num('length', 'New siding length (m)', length) +
-          '<p>Allow 6 m behind the points and ' +
-          (gap === 18 ? 59 : run) +
-          ' m for the branch. Extend either end in Select.</p>'
+          '<p>' + switchSpan(gap, gridOn) +
+          ' m between toes. The switch uses the existing approach when it reaches the branch.</p>'
         )
       case 'platform':
         return place()
@@ -726,6 +740,7 @@ export function editor() {
           string,
         ]),
       ) +
+      (compactTurnout(m, d) ? btn('combineTurnout:' + d.id, 'Convert to switch', 'pale') : '') +
       crossings
         .map(
           (j) =>
@@ -841,7 +856,8 @@ export function editor() {
         ) +
         '<p>Second toe at ' +
         format(p.at + p.dir * turnoutShape(m, p).dx) +
-        '. Both ends use the same control.</p>'
+        '. Both ends use the same control.</p>' +
+        btn('splitTurnout:' + p.id, 'Convert to slip connection', 'pale')
     else if ('from' in p) {
       const curve = geometry(m, p)
       if (p.line)
@@ -1391,6 +1407,12 @@ export function editor() {
         else if (key === 'wired' && ('start' in p || 'from' in p)) {
           if (val === 'auto') delete p.wired
           else p.wired = !!v
+        } else if ('at' in p && !incline(m, p) && (key === 'from' || key === 'to')) {
+          const gap = Math.abs(get(m.tracks, p.from).y - get(m.tracks, p.to).y)
+          p[key] = val
+          const next = Math.abs(get(m.tracks, p.from).y - get(m.tracks, p.to).y)
+          if (p.span === switchSpan(gap, true) || (p.span !== undefined && p.span < switchSpan(next, false)))
+            p.span = switchSpan(next, true)
         } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind', 'building'].includes(key) ? val : v })
       } else if (selected) {
         const c = get(t.stock, selected)
@@ -1525,19 +1547,25 @@ export function editor() {
       }
       case 'grow': {
         const sense = Number(command.split(':')[2]) as Side
-        edit(() => {
+        editSwitchwork(() => {
           const d = get(m.diagonals ?? [], id)
-          extendDiagonal(m, d, sense, nextThrough ? 'through' : 'out', length)
-          choose(id)
+          extendDiagonal(m, d, sense, nextThrough ? 'through' : 'out', length, gridOn)
+          return id
         })
         fit()
         return
       }
       case 'slip': {
         const [, , rail, sense] = command.split(':')
-        edit(() => choose(addSlip(m, get(m.tracks, rail), get(m.diagonals ?? [], id), Number(sense) as Side).id))
+        editSwitchwork(() => addSlip(m, get(m.tracks, rail), get(m.diagonals ?? [], id), Number(sense) as Side).id)
         return
       }
+      case 'splitTurnout':
+        editSwitchwork(() => splitTurnout(m, get(m.switches, id)))
+        return
+      case 'combineTurnout':
+        editSwitchwork(() => combineTurnout(m, get(m.diagonals ?? [], id)))
+        return
       case 'snap':
         gridOn = !gridOn
         draw()
@@ -1849,7 +1877,7 @@ export function editor() {
       : way(path, true) + (d.existing ? '' : way(pathLine(plan(d.to, d.to.start), plan(d.to, d.to.end)), true))
     return { from, shape, error, html }
   }
-  const snapValue = (x: number) => (gridOn ? Math.round(x / 3) * 3 : digits(x))
+  const snapValue = (x: number) => (gridOn ? Math.round(x / trackGrid) * trackGrid : digits(x))
   const snap = (pos: Point, moving?: Unit): { x: number; y: number; rail?: Rail } => {
     let x = snapValue(pos.x),
       y = snapValue(pos.y)
@@ -1932,6 +1960,11 @@ export function editor() {
     return { x, y, rail }
   }
   const grid = (p: Point) => ({ x: snapValue(p.x), y: snapValue(p.y) })
+  function placeSwitchwork(map: Layout, rail: Rail, x: number) {
+    if (tool === 'ladder') return laySlip(map, rail, x, dir, side, exits(), length, gridOn)
+    const focus = siding(map, rail, x, dir, side, length, gap, gridOn)
+    return { focus, group: [get(map.switches, focus)], line: undefined }
+  }
   const ownerAt = (id?: string) => {
     const part = allParts(m).find((t) => t.id === id)
     if (!part) return
@@ -2143,13 +2176,12 @@ export function editor() {
       return
     }
     if (rail.station) owner = rail.station
+    if (tool === 'ladder' || tool === 'switch') {
+      editSwitchwork(() => placeSwitchwork(m, rail, x).focus)
+      return
+    }
     edit(() => {
-      if (tool === 'ladder') {
-        choose(laySlip(m, rail, x, dir, side, exits(), length).focus)
-      } else if (tool === 'switch') {
-        const id = siding(m, rail, x, dir, side, length, gap)
-        choose(id)
-      } else if (tool === 'shed') {
+      if (tool === 'shed') {
         const id = nextName(allParts(m), 'SH')
         const d = nearEnd(rail, x)
         ;(m.gates ??= []).push({ id, rail: rail.id, x: shedAt(rail, d), shed: d })
@@ -2262,20 +2294,23 @@ export function editor() {
           : '<path d="' + pathLine(start, { x, y }) + '" stroke="#39585c" stroke-width="7"/>'
         : '<circle cx="' + x + '" cy="' + y + '" r="2" fill="#ce4328"/>'
     else if (rail && tool !== 'select') {
-      if (tool === 'ladder') {
+      if (tool === 'ladder' || tool === 'switch') {
         const ghost = {
           ...m,
-          tracks: [...m.tracks],
+          tracks: m.tracks.map((t) => ({ ...t })),
           switches: m.switches.map((p) => ({ ...p })),
           diagonals: m.diagonals?.map((d) => ({ ...d })) ?? [],
         }
         try {
-          const { group, line: d, focus } = laySlip(ghost, rail, x, dir, side, exits(), length)
+          const { group, line: d, focus } = placeSwitchwork(ghost, get(ghost.tracks, rail.id), x)
           if (d) h += way(pathLine(plan(d, d.start), plan(d, d.end)), true)
           const edit = group.find((p) => p.id === focus)
           if (edit) by('coords').textContent = focus + ' · ' + slipLabel(ghost, edit)
-          for (const row of ghost.tracks.slice(m.tracks.length))
-            h += way(pathLine(plan(row, row.start), plan(row, row.end)), true)
+          for (const row of ghost.tracks) {
+            const old = m.tracks.find((t) => t.id === row.id)
+            if (!old || old.start !== row.start || old.end !== row.end)
+              h += way(pathLine(plan(row, row.start), plan(row, row.end)), true)
+          }
           for (const r of group) {
             const l = ends(ghost, r)[0].length
             h += way(
@@ -2286,21 +2321,11 @@ export function editor() {
               true,
             )
           }
-        } catch {
+        } catch (error) {
+          by('coords').textContent = (error as Error).message
           const a = plan(rail, x)
           h = '<circle fill="#bd4124" cx="' + a.x + '" cy="' + a.y + '" r="3"/>'
         }
-      } else if (tool === 'switch') {
-        const distance = gap === 18 ? 59 : run
-        const xx = x + dir * distance,
-          yy = y + side * gap
-        h = way(curve(x, y, dir * distance, side * gap), true)
-        if (
-          !localMap().tracks.some(
-            (t) => heading(t) === heading(rail) && t.y === yy && xx >= t.start && xx <= t.end,
-          )
-        )
-          h += way('M' + xx + ' ' + yy + 'h' + dir * length, true)
       } else if (tool === 'shed') {
         const d = nearEnd(rail, x)
         h = shedPlan(shedAt(rail, d) - d * shedFront, rail.y, d)

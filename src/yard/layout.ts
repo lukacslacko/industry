@@ -4,7 +4,8 @@ import { radius as turnoutRadius, ENGINE, ELECTRIC, WAGON, yardMark } from '../t
 // Screen right is world +Z, screen down is -X, as on the order diagram.
 // A link uses the same paired circular arcs as the works lead.
 export const spacing = 9,
-  run = 43
+  run = 43,
+  trackGrid = 3
 export type Side = 1 | -1
 // Heading is the clockwise quarter-turn from the original horizontal grid.
 // Keep chainage increasing through every curve, even after a half turn.
@@ -17,7 +18,7 @@ export type Rail = {
   y: number
   heading?: number
 }
-export type Diagonal = Rail & { origin: number; slope: number }
+export type Diagonal = Rail & { origin: number; slope: number; grid?: true }
 export const diagonal = (r: Rail): r is Diagonal => 'slope' in r
 export const heading = (t: Rail) => t.heading ?? 0
 export const angle = (t: Rail) => (heading(t) * Math.PI) / 2 + (diagonal(t) ? Math.atan(1 / t.slope) : 0)
@@ -62,6 +63,7 @@ export function localLine(r: Rail, l: Road) {
 export type Position = { rail: string; x: number }
 export type Switch = {
   wired?: boolean
+  span?: number
   id: string
   from: string
   to: string
@@ -274,14 +276,16 @@ export function geometry(m: Layout, p: Curve) {
 // parallel tracks. Each slip is ONE tangent arc between two physical rails.
 export const slipSlope = 5
 export const tangent = (slope: number, r = turnoutRadius) => r * Math.tan(Math.atan(1 / Math.abs(slope)) / 2)
+export const slipToe = (d: Pick<Diagonal, 'slope' | 'grid'>) => d.grid ? 2 * trackGrid : tangent(d.slope)
 export function intersection(t: Rail, d: Diagonal) {
   const x = d.origin + (t.y - d.y) * d.slope
   const s = (x - d.origin) / Math.cos(Math.atan(1 / d.slope))
   const through = t.start < x && x < t.end && d.start < s && s < d.end
   // Early maps used a steeper 1:3 diagonal. Keep the existing rail ends
   // and fit the shorter inside slip between its two common crossings.
-  const radius = through && Math.abs(d.slope) === 3 ? 20.7 : turnoutRadius
-  const toe = tangent(d.slope, radius),
+  const radius = d.grid ? slipToe(d) / Math.tan(Math.atan(1 / Math.abs(d.slope)) / 2)
+    : through && Math.abs(d.slope) === 3 ? 20.7 : turnoutRadius
+  const toe = d.grid ? slipToe(d) : tangent(d.slope, radius),
     theta = Math.atan(1 / Math.abs(d.slope))
   const length = radius * theta,
     side = Math.sign(d.slope)
@@ -297,7 +301,7 @@ export function arcPoint(q: ReturnType<typeof intersection>, dir: Side, s: numbe
 }
 export function turnoutShape(m: Layout, p: Switch) {
   const dy = Math.abs(get(m.tracks, p.to).y - get(m.tracks, p.from).y)
-  const dx = dy === 18 ? 59 : run
+  const dx = p.span ?? switchSpan(dy, false)
   const middle = Math.sqrt(Math.max(0, dx * dx + dy * dy - 4 * turnoutRadius * dy))
   const theta = 2 * Math.atan2(dy, dx + middle)
   const arc = theta * turnoutRadius,
@@ -411,25 +415,65 @@ export function blank(): Layout {
     tasks: [{ name: 'Open shift', stock: [], goals: [] }],
   }
 }
-export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side, length: number, gap = spacing) {
-  const run = gap === 18 ? 59 : 43
-  const y = from.y + side * gap,
-    x = at + dir * run
-  let to = m.tracks.find(
-    (r) => r.station === from.station && heading(r) === heading(from) && r.y === y && x >= r.start && x <= r.end,
+export const switchSpan = (gap: number, grid: boolean) => gap === 18 ? (grid ? 60 : 59) : (grid ? 45 : run)
+export const outwardGrid = (x: number, dir: Side) => dir * Math.ceil((dir * x - 1e-7) / trackGrid) * trackGrid
+
+// Extend an approach without moving equipment already attached to its end.
+export function extendApproach(m: Layout, t: Rail, end: Side, x: number) {
+  const old = boundary(t, end)
+  if ((x - old) * end <= 1e-7) return
+  const attached =
+    m.signals?.find((s) => s.rail === t.id && s.end === end) ??
+    m.gates?.find((g) => g.rail === t.id && g.shed === -end) ??
+    joins(m).find((p) => ends(m, p).some((e) => e.rail === t && e.dir === end && e.stub))
+  if (attached) throw Error(attached.id + ' uses the end of ' + t.id + '.')
+  if (end === 1) t.end = x
+  else t.start = x
+}
+
+export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side, length: number, gap = spacing, grid = false) {
+  const span = switchSpan(gap, grid)
+  const y = from.y + side * gap
+  const aligned = at + dir * span
+  const legacySpan = switchSpan(gap, false)
+  const incoming = -dir as Side
+  const rows = m.tracks.filter(
+    (r) => r.station === from.station && heading(r) === heading(from) && r.y === y,
   )
+  const existing = m.switches.find(
+    (p) => p.from === from.id && p.dir === dir && Math.abs(p.at - at) <= (grid ? trackGrid / 2 : 0) &&
+      rows.some((r) => r.id === p.to),
+  )
+  if (existing) return existing.id
+  // Refit a deleted legacy switch at its surviving branch end.
+  const legacy = grid && !rows.some((r) => boundary(r, incoming) === aligned)
+    ? rows.find((r) => Math.abs(boundary(r, incoming) - (at + dir * legacySpan)) <= trackGrid / 2)
+    : undefined
+  const x = legacy ? boundary(legacy, incoming) : aligned
+  if (legacy) at = x - dir * legacySpan
+  let to = legacy
+  to ??= rows.find((r) => x >= r.start && x <= r.end)
+  if (!to && grid) {
+    to = rows.find((r) => {
+      const gap = (boundary(r, incoming) - x) * dir
+      return gap > 0 && gap <= 2 * trackGrid
+    })
+    if (to) extendApproach(m, to, incoming, x)
+  }
   if (!to) {
+    const far = grid ? outwardGrid(x + dir * length, dir) : x + dir * length
     to = {
       id: nextName(allParts(m), 'T'),
-      start: Math.min(x, x + dir * length),
-      end: Math.max(x, x + dir * length),
+      start: Math.min(x, far),
+      end: Math.max(x, far),
       y,
       heading: from.heading,
       station: from.station,
     }
     m.tracks.push(to)
   }
-  const sw = { id: nextName(allParts(m), 'P'), from: from.id, to: to.id, at, dir }
+  const sw: Switch = { id: nextName(allParts(m), 'P'), from: from.id, to: to.id, at, dir }
+  if (!legacy && grid) sw.span = span
   m.switches.push(sw)
   return sw.id
 }
@@ -625,10 +669,15 @@ export function problems(m: Layout, task: Task) {
     for (const z of j.zones) {
       for (const i of [-1, 1] as Side[]) {
         const l = (boundary(z.rail, i) - z.mid) * i
+        const clearance = j.through ? j.cut : j.toe + 6
+        const joinedEnd = l >= 0 && l < clearance && z.rail === j.d && crossingsAt.some(
+          (k) => k !== j && k.d === j.d &&
+            k.arms.some((p) => Math.abs(boundary(j.d, i) - (k.s + p.dir * k.toe)) < 1e-6),
+        )
         if (
           l < 0
             ? Math.abs(l + j.toe) > 1e-5 || !j.arms.some((p) => p.dir === (z.rail === j.h ? i : -i))
-            : l < (j.through ? j.cut : j.toe + 6)
+            : l < clearance && !joinedEnd
         )
           reject('Check the ends of ' + z.rail.id + ' at ' + j.d.id + '.')
       }

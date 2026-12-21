@@ -13,6 +13,14 @@ import {
   spacing,
   tangent,
   ends,
+  extendApproach,
+  outwardGrid,
+  slipToe,
+  switchSpan,
+  trackGrid,
+  turnoutShape,
+  boundary,
+  wired,
   type Diagonal,
   type Layout,
   type Rail,
@@ -33,32 +41,58 @@ export function addSlip(m: Layout, h: Rail, d: Diagonal, dir: Side) {
   return p
 }
 
-export function extendDiagonal(m: Layout, d: Diagonal, dir: Side, arm: Arm, length: number) {
+function nextDiagonalRow(d: Diagonal, dir: Side) {
   const pitch = Math.hypot(d.slope, 1) * spacing
-  const n = Math.round((dir > 0 ? d.end : d.start) / pitch) + dir
-  const y = d.y + n * spacing * Math.sign(d.slope)
-  const x = d.origin + n * spacing * Math.abs(d.slope)
-  const toe = tangent(d.slope)
-  const back = x - dir * (arm === 'out' ? -toe : length + toe),
-    front = x + dir * (arm === 'in' ? -toe : length + toe)
+  const toe = slipToe(d)
+  const n = Math.round((boundary(d, dir) + dir * toe) / pitch) + dir
+  return {
+    x: d.origin + n * spacing * Math.abs(d.slope),
+    y: d.y + n * spacing * Math.sign(d.slope),
+    s: n * pitch,
+    pitch,
+    toe,
+  }
+}
+
+export function extendDiagonal(m: Layout, d: Diagonal, dir: Side, arm: Arm, length: number, grid = !!d.grid) {
+  const { x, y, s, pitch, toe } = nextDiagonalRow(d, dir)
+  const approach = arm === 'in' || arm === 'throughIn' ? -dir as Side : dir
+  const joint = x + approach * toe
+  const reach = (side: Side) => grid ? outwardGrid(x + side * (length + toe), side) : x + side * (length + toe)
+  const back = arm === 'out' ? x + dir * toe : reach(-dir as Side),
+    front = arm === 'in' ? x - dir * toe : reach(dir)
   const start = Math.min(back, front),
     end = Math.max(back, front)
-  let t = m.tracks.find(
+  const rows = m.tracks.filter(
     (r) =>
       r.station === d.station &&
       heading(r) === heading(d) &&
       Math.abs(r.y - y) < 1e-6 &&
-      r.start <= end &&
-      r.end >= start,
+      r.start <= x + toe + trackGrid &&
+      r.end >= x - toe - trackGrid,
   )
+  let t = rows.find((r) => r.start <= x && r.end >= x) ??
+    rows.find((r) => (boundary(r, approach) - joint) * approach >= 0) ??
+    rows[0]
   if (!t) {
     t = { id: nextName(allParts(m), 'T'), y, start, end, heading: d.heading, station: d.station }
     m.tracks.push(t)
-  } else if (t.start > x - toe || t.end < x + toe) throw Error('Extend ' + t.id + ' past the crossing first.')
+  } else if (arm.startsWith('through') || (t.start < x && x < t.end)) {
+    // Keep room for the common crossings if the diagonal is extended again.
+    const clearance = Math.max(toe + 6, Math.min(15, pitch / 2 - 0.18))
+    for (const end of [-1, 1] as const) {
+      const limit = x + end * clearance
+      extendApproach(m, t, end, grid ? outwardGrid(limit, end) : limit)
+    }
+  } else {
+    if ((boundary(t, approach) - joint) * approach < 0)
+      throw Error(t.id + ' needs an approach beyond the connection to ' + d.id + '.')
+    extendApproach(m, t, -approach as Side, joint)
+  }
   // Start with a bent end. Extending again turns the previous bend into
   // a turnout, without moving that row or renumbering its existing lever.
-  if (dir > 0) d.end = n * pitch - toe
-  else d.start = n * pitch + toe
+  if (dir > 0) d.end = s - toe
+  else d.start = s + toe
   for (const p of m.switches.filter((p) => p.to === d.id)) {
     const q = intersection(get(m.tracks, p.from), d)
     p.at = q.x - p.dir * q.toe
@@ -69,11 +103,11 @@ export function extendDiagonal(m: Layout, d: Diagonal, dir: Side, arm: Arm, leng
   return arms
 }
 
-export function layLadder(m: Layout, from: Rail, at: number, dir: Side, side: Side, arms: Arm[], length: number) {
+export function layLadder(m: Layout, from: Rail, at: number, dir: Side, side: Side, arms: Arm[], length: number, grid = false) {
   if (!arms.length || !['out', 'through'].includes(arms.at(-1)!))
     throw Error('End with an exit or a through track.')
   const slope = slipSlope * side * dir,
-    toe = tangent(slope)
+    toe = slipToe({ slope, grid: grid || undefined })
   const d: Diagonal = {
     id: nextName(allParts(m), 'X'),
     heading: from.heading,
@@ -84,6 +118,7 @@ export function layLadder(m: Layout, from: Rail, at: number, dir: Side, side: Si
     start: dir * toe,
     end: dir * toe,
   }
+  if (grid) d.grid = true
   ;(m.diagonals ??= []).push(d)
   const parts = [addSlip(m, from, d, dir)]
   let prev: Rail | undefined
@@ -98,10 +133,22 @@ export function layLadder(m: Layout, from: Rail, at: number, dir: Side, side: Si
 
 // The same placement is used for the pointer preview and the edit. Pick
 // the nearer horizontal arm at an existing intersection, even off grid.
-export function laySlip(m: Layout, h: Rail, x: number, dir: Side, side: Side, arms: Arm[], length: number) {
+export function laySlip(m: Layout, h: Rail, x: number, dir: Side, side: Side, arms: Arm[], length: number, grid = false) {
   const at = junctions(m).find((j) => j.h === h && Math.abs(x - j.x) < j.toe + 5)
   if (!at) {
-    const group = layLadder(m, h, x, dir, side, arms, length)
+    // A click on the next aligned track continues the existing diagonal.
+    // Extend only one row even if the new-ladder tool is set to several rows.
+    for (const d of m.diagonals ?? []) {
+      if (d.station !== h.station || heading(d) !== heading(h)) continue
+      for (const sense of [dir, -dir as Side]) {
+        const row = nextDiagonalRow(d, sense)
+        if (Math.abs(h.y - row.y) < 1e-6 && Math.abs(x - row.x) < row.toe + 5) {
+          const group = extendDiagonal(m, d, sense, arms[0] === 'through' ? 'through' : 'out', length, grid)
+          return { group, focus: d.id, line: d }
+        }
+      }
+    }
+    const group = layLadder(m, h, x, dir, side, arms, length, grid)
     return { group, focus: group[0].to, line: m.diagonals!.at(-1) }
   }
   const { d } = at
@@ -112,10 +159,65 @@ export function laySlip(m: Layout, h: Rail, x: number, dir: Side, side: Side, ar
   // At a terminal turnout only one diagonal arm exists. Adding the
   // opposite slip continues the tangent into the next row.
   const extend = to > 0 ? d.end < at.s : d.start > at.s
-  if (extend) group.push(...extendDiagonal(m, d, to, arms[0] === 'through' ? 'through' : 'out', length))
+  if (extend) group.push(...extendDiagonal(m, d, to, arms[0] === 'through' ? 'through' : 'out', length, grid))
   const p = addSlip(m, h, d, to)
   group.push(p)
   return { group, focus: p.id, line: extend ? d : undefined }
+}
+
+// Expose the tangent straight in a paired-arc switch so each end can be
+// edited independently. The approaches and the original toes stay put.
+export function splitTurnout(m: Layout, p: Switch) {
+  const { middle, theta } = turnoutShape(m, p)
+  if (middle < 1e-6) throw Error(p.id + ' has no straight between its curves. Use a longer switch.')
+  const h = get(m.tracks, p.from)
+  const t = get(m.tracks, p.to)
+  const slope = p.dir * Math.sign(t.y - h.y) / Math.tan(theta)
+  if (Math.abs(slope) > 6) throw Error(p.id + ' is too shallow for a slip connection.')
+  const toe = tangent(slope)
+  const d: Diagonal = {
+    id: nextName(allParts(m), 'X'),
+    heading: h.heading,
+    station: h.station,
+    y: h.y,
+    origin: p.at + p.dir * toe,
+    slope,
+    start: p.dir * toe + (p.dir < 0 ? -middle : 0),
+    end: p.dir * toe + (p.dir > 0 ? middle : 0),
+    wired: wired(m, p.id),
+  }
+  const first: Switch = { id: p.id, from: h.id, to: d.id, at: p.at, dir: p.dir, wired: p.wired }
+  ;(m.diagonals ??= []).push(d)
+  m.switches.splice(m.switches.indexOf(p), 1, first)
+  const last = addSlip(m, t, d, -p.dir as Side)
+  last.wired = p.wired
+  return d.id
+}
+
+export function compactTurnout(m: Layout, d: Diagonal) {
+  const crossings = junctions(m).filter((j) => j.d === d)
+  const arms = m.switches.filter((p) => p.to === d.id)
+  if (crossings.length !== 2 || arms.length !== 2) return
+  const [a, b] = arms
+  const h = get(m.tracks, a.from)
+  const t = get(m.tracks, b.from)
+  const gap = Math.abs(h.y - t.y)
+  const span = (b.at - a.at) * a.dir
+  if (a.dir === b.dir || ![spacing, 18].includes(gap) || span < switchSpan(gap, false) - 1e-6 || span > 120) return
+  if (arms.some((p) => !ends(m, p).some((e) => e.rail === d && e.stub))) return
+  const p: Switch = { id: a.id, from: a.from, to: b.from, at: a.at, dir: a.dir }
+  if (Math.abs(span - switchSpan(gap, false)) > 1e-6) p.span = Number(span.toFixed(8))
+  const powered = arms.every((p) => wired(m, p.id)) && !!d.wired
+  if (a.wired !== undefined || b.wired !== undefined || powered !== !!(h.wired && t.wired)) p.wired = powered
+  return p
+}
+
+export function combineTurnout(m: Layout, d: Diagonal) {
+  const p = compactTurnout(m, d)
+  if (!p) throw Error('A switch needs one diagonal with just two end connections.')
+  m.switches = m.switches.flatMap((s) => s.id === p.id ? [p] : s.to === d.id ? [] : [s])
+  m.diagonals = m.diagonals!.filter((s) => s !== d)
+  return p.id
 }
 
 // Convert the old list of complete routes once, retaining the original

@@ -14,7 +14,7 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 **Ladder yard** opens [a four-track transfer](yards/ladder.json). Set P1 for the diagonal and leave P2 and P3 straight to reach B1 on T3. After coupling, pull clear onto A. Leave P1 set and throw P2 for T1. The parked V43 is also playable. Stop, brake, bring the crew aboard, select the driver and press **P**, **N**, then **P** to change engines. **T** switches between the diesel driver and flagman.
 
-The editor snaps to 3 m by default. **Switch** offers 9 m or 18 m spacing. **Slip** connects adjacent tracks. Select the diagonal to add rows or edit each crossing. One lever operates both curves of a double slip. Select a 90° turn with zero exit length and choose **Continue to 180°**. Choose **Start load** while placing wagons or when editing them in **Tasks**.
+The editor snaps to 3 m by default. **Switch** offers 9 m or 18 m spacing and reuses an existing approach when it fits. **Slip** can extend a diagonal onto one outside track or fit one curve at a crossing. One lever operates both curves of a double slip. Select a 90° turn with zero exit length and choose **Continue to 180°**. Choose **Start load** while placing wagons or when editing them in **Tasks**.
 
 To connect your own stations, place **Main signal** at a free track end. In **Network**, place another station or import its layout from a yard JSON. Use **Line** to join a + and a − end. Select a station to edit its yard. Use **Overhead wires** on each track or connection. New station tracks start bare and interstation lines start wired. [Network and service guide](design/yards.md#connect-stations)
 
