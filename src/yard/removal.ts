@@ -1,3 +1,4 @@
+import { detachRow } from './diagonal'
 import { removeBlock } from './blocks'
 import { allParts, joins, lineAt, openTip, type Layout } from './layout'
 
@@ -36,7 +37,10 @@ export function removal(original: Layout, id: string) {
     return { map: m, affected }
   }
   for (const p of [...m.switches]) {
-    if (m.switches.includes(p) && attached.includes(p)) removeBlock(m, p.id)
+    if (!m.switches.includes(p) || !attached.includes(p)) continue
+    const run = m.diagonals?.find((d) => d.id === p.to && d.automatic)
+    if (run && track) detachRow(m, run, track)
+    else removeBlock(m, p.id)
   }
   m.curves = m.curves?.filter((c) => c.id !== id && !attached.includes(c) && !lines.includes(c))
   m.gates = m.gates?.filter((g) => g.id !== id && !tracks.has(g.rail))

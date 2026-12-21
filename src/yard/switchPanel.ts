@@ -1,4 +1,5 @@
-import { isCrossing, shapes, routes, terminal, type Routes, type Shape, type Block } from './blocks'
+import { rowsOn, rowLabel } from './diagonal'
+import { shapes, routes, terminal, type Routes, type Shape } from './blocks'
 import { compactTurnout, connectionType } from './ladder'
 import {
   ends,
@@ -17,7 +18,7 @@ import {
   type Side,
 } from './layout'
 import { esc } from './drawing'
-import { btn, pair, select, format } from './ui'
+import { btn, format } from './ui'
 
 const notes: Record<Shape, string> = {
   turnout: 'Click where the branch leaves the straight. On a crossover, click the end that stays straight.',
@@ -36,58 +37,103 @@ const symbols: Record<Shape, string[]> = {
   double: ['M4 15H78M10 28L72 2', 'M12 15Q37 15 53 10L72 2M70 15Q45 15 29 20L10 28'],
 }
 const arrows = ['↗', '↘', '↙', '↖']
-export const directions = [
+const directions = [
   [1, -1],
   [1, 1],
   [-1, 1],
   [-1, -1],
 ] as const
-const sideName = ['upper right', 'lower right', 'lower left', 'upper left']
 const arrow = (t: Rail, dir: number) => ['→', '↓', '←', '↑'][(heading(t) + (dir > 0 ? 0 : 2)) % 4]
 
 function card(act: string, shape: Shape, selected: boolean, label: string, dx = 1, dy = -1, tip = notes[shape]) {
   const [lines, branch] = symbols[shape]
   return `<button data-act="${act}" aria-pressed="${selected}" title="${esc(tip)}"><svg viewBox="0 0 82 30" aria-hidden="true"><g transform="translate(${dx > 0 ? 0 : 82} ${dy < 0 ? 0 : 30}) scale(${dx} ${-dy})"><path d="${lines}"/>${branch ? `<path class="branch" d="${branch}"/>` : ''}</g></svg>${label}</button>`
 }
-export function palette(b: Block) {
-  const { shape, dx, dy } = b
+// The choice of junction follows the rails. This is a key, not a palette.
+export function diagonalGuide() {
   return (
-    '<div class="switchCards">' +
-    (Object.keys(shapes) as Shape[]).map((k) => card('shape:' + k, k, k === shape, shapes[k], dx, dy)).join('') +
-    '</div><p>' +
-    notes[shape] +
-    '</p>' +
-    '<h3>Direction · R to rotate</h3><div class="switchAim">' +
-    directions
+    '<div class="junctionGuide">' +
+    [
+      ['2', 'Curve', 'M2 23H25 Q37 23 49 17L76 4'],
+      ['3', 'Switch', 'M2 23H76 M25 23 Q37 23 49 17L76 4'],
+      ['4', 'Double slip', 'M2 15H76 M2 27L76 3 M2 15 Q39 15 56 9L76 3 M76 15 Q39 15 22 21L2 27'],
+    ]
       .map(
-        ([x, y], i) =>
-          `<button data-act="aim:${i}" aria-pressed="${dx === x && dy === y}" aria-label="Branch to ${sideName[i]}">${arrows[i]}</button>`,
+        ([n, label, path]) =>
+          '<div><svg aria-hidden="true" viewBox="0 0 80 30"><path d="' +
+          path +
+          '"/></svg><span>' +
+          n +
+          ' ends</span><strong>' +
+          label +
+          '</strong></div>',
       )
       .join('') +
+    '</div><p>Extend from either end to continue a ladder. Cross a straight for a double slip with one lever.</p><div id="switchPreview"></div>'
+  )
+}
+
+export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow: string) {
+  const rows = rowsOn(m, d)
+  const extend = (dir: Side) => {
+    const row = dir === 1 ? rows.at(-1)! : rows[0]
+    const v = rotate(heading(d), dir, dir * Math.sign(d.slope))
+    const icon = arrows[directions.findIndex(([x, y]) => x === v.x && y === v.y)]
+    return btn('continueRun:' + d.id + ':' + dir, icon + ' From ' + esc(row.h.id), 'pale')
+  }
+  return (
+    '<h3>Extend diagonal</h3><div class="controls">' +
+    extend(-1) +
+    extend(1) +
     '</div>' +
-    pair(
-      select(
-        'vertical',
-        'On empty ground',
-        [
-          ['0', 'Horizontal'],
-          ['1', 'Vertical'],
-        ],
-        String(+b.vertical),
-      ),
-      isCrossing(shape) || shape === 'ladder'
-        ? ''
-        : select(
-            'gap',
-            'Track spacing',
-            [
-              ['9', '9 m'],
-              ['18', '18 m'],
-            ],
-            String(b.gap),
-          ),
-    ) +
-    '<p>Existing rails set the axis. Click a switch to replace it. Drag a gold + to draw track.</p>'
+    rows
+      .map((j) => {
+        const a = j.arms[0]
+        const selected = j.h.id === focusRow || j.arms.some((p) => p.id === focus)
+        const label = '<b>' + esc(j.h.id) + '</b><span>' + rowLabel(m, j) + '</span>'
+        const add = a && throughRow(m, a, j.h)
+        if (!a || add)
+          return '<div class="switchRow' + (selected ? ' selected' : '') + '">' + label + '</div>' + add
+        const cut = j.arms
+          .map((p) =>
+            btn(
+              'endBranch:' + p.id + ':' + j.h.id,
+              'Cut ' + arrow(j.h, p.dir),
+              'pale',
+              'End ' + j.h.id + ' here. Keep the track beyond the crossing separate.',
+            ),
+          )
+          .join('')
+        return (
+          '<details class="switchMore rowCut"' +
+          (selected ? ' open' : '') +
+          '><summary>' +
+          label +
+          '</summary>' +
+          '<div class="controls">' +
+          cut +
+          '</div><p>Keep the track beyond the crossing separate.</p></details>'
+        )
+      })
+      .join('') +
+    (rows.length > 2
+      ? '<h3>Remove a section</h3><div class="controls runCuts">' +
+        rows
+          .slice(1)
+          .map((j, i) => btn('cutRun:' + d.id + ':' + i, esc(rows[i].h.id) + ' – ' + esc(j.h.id), 'remove'))
+          .join('') +
+        '</div>'
+      : '') +
+    btn('remove', rows.length > 2 ? 'Remove whole diagonal' : 'Remove diagonal', 'remove') +
+    '<p>Drawn tracks stay in place. Drag the diagonal along them to move it.</p>' +
+    '<details class="switchMore"><summary>Position and wiring</summary>' +
+    shift(d.id, d) +
+    properties +
+    [d, ...m.switches.filter((p) => p.to === d.id)]
+      .filter((p) => p.id !== focus)
+      .map((p) => btn('piece:' + p.id, esc(p.id), 'pale'))
+      .join('') +
+    '</details>'
   )
 }
 
@@ -180,6 +226,7 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
 }
 
 export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow = '') {
+  if (d.automatic) return fittedPanel(m, d, focus, properties, focusRow)
   const rows = junctions(m)
     .filter((j) => j.d === d)
     .sort((a, b) => a.s - b.s)
@@ -302,8 +349,7 @@ export function trackLinks(m: Layout, t: Rail) {
       const d = incline(m, p)
       ids.set(d?.id ?? p.id, d ? 'Ladder' : p.from === t.id ? p.to : p.from)
     }
-  for (const j of junctions(m))
-    if (j.h === t) ids.set(j.d.id, j.through ? ['Diamond', 'Single slip', 'Double slip'][j.arms.length] : 'Ladder')
+  for (const j of junctions(m)) if (j.h === t) ids.set(j.d.id, rowLabel(m, j))
   return ids.size
     ? '<h3>Connected switches</h3>' +
         [...ids]
@@ -325,7 +371,7 @@ export function tipDirection(m: Layout, t: Rail): Side | undefined {
     .filter((e) => e.rail === t && e.stub)
   return ([-1, 1] as const).find((dir) => !blocked.some((e) => e.dir === dir))
 }
-export function tipHandles(m: Layout, id: string, metres: number) {
+export function tipHandles(m: Layout, id: string, metres: number, drawing = false) {
   const branch = m.switches.find((p) => p.id === id)
   const d = branch ? incline(m, branch) : m.diagonals?.find((d) => d.id === id)
   const rows = d
@@ -343,6 +389,7 @@ export function tipHandles(m: Layout, id: string, metres: number) {
   let html = ''
   for (const t of rows)
     for (const dir of [-1, 1] as const) {
+      if (drawing && t.start !== t.end) continue
       if (
         attached.some((e) => e.rail === t && e.stub && e.dir === dir) ||
         m.gates?.some((g) => g.rail === t.id && g.shed === -dir)
@@ -351,5 +398,37 @@ export function tipHandles(m: Layout, id: string, metres: number) {
       const p = plan(t, boundary(t, dir))
       html += `<g data-tip="${t.id}" data-end="${dir}" transform="translate(${p.x} ${p.y}) scale(${scale})" style="cursor:crosshair"><title>Extend ${t.id} ${arrow(t, dir)}</title><circle r="1" fill="#ffda62" stroke="#173537" stroke-width=".16"/><path d="M-.5 0H.5M0 -.5V.5" stroke="#173537" stroke-width=".2" stroke-linecap="round"/></g>`
     }
+  if (d?.automatic) {
+    const connected = rowsOn(m, d)
+    for (const dir of [-1, 1] as const) {
+      const j = dir > 0 ? connected.at(-1) : connected[0]
+      if (!j) continue
+      const a = plan(j.h, j.x),
+        b = plan(j.h, j.x + dir * 45, j.h.y + dir * Math.sign(d.slope) * 9)
+      html +=
+        '<path d="M' +
+        a.x +
+        ' ' +
+        a.y +
+        ' L' +
+        b.x +
+        ' ' +
+        b.y +
+        '" stroke="#105d53" stroke-width=".58" stroke-dasharray="2 2" pointer-events="none"/>' +
+        '<g data-run="' +
+        d.id +
+        '" data-end="' +
+        dir +
+        '" transform="translate(' +
+        b.x +
+        ' ' +
+        b.y +
+        ') scale(' +
+        scale +
+        ')" style="cursor:crosshair"><title>Continue diagonal from ' +
+        j.h.id +
+        '</title><circle r="1" fill="#146054" stroke="#fff9cd" stroke-width=".15"/><path d="M-.48 0H.48M0 -.48V.48" stroke="#fff9cd" stroke-width=".16" stroke-linecap="round"/></g>'
+    }
+  }
   return html
 }

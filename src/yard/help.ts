@@ -215,15 +215,15 @@ export function editorHelp() {
           ],
           [
             'Switch',
-            'Pick a shape. R rotates it. Click a rail or the grid to place, or click a switch to replace it. Drag a gold + to extend a rail.',
+            'Draw parallel tracks. Drag between them or click the first and last track. The diagonal runs 45 m along for each 9 m across.',
           ],
           [
             'Edit switch',
-            'Drag onto a track or nudge 3 m along it. Add through track continues past the points. Remove keeps drawn rails and equipment.',
+            'Select the diagonal. Open a row to cut one arm. Add through track rejoins it. Drag the diagonal to move it.',
           ],
           [
             'Ladder',
-            'Select a row. Double slip here continues both tracks. Remove slip keeps the diamond. Remove row trims one end. The full row count marks the button for the whole ladder.',
+            'A green + continues the diagonal. Drag a gold + to extend a track. Two ends form a curve, three a switch and four a double slip with one lever.',
           ],
           ['Road', 'Pick both ends. One control protects the full crossing over parallel tracks.'],
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],

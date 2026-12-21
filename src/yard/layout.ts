@@ -22,7 +22,7 @@ export type Rail = {
   y: number
   heading?: number
 }
-export type Diagonal = Rail & { origin: number; slope: number; grid?: true }
+export type Diagonal = Rail & { origin: number; slope: number; grid?: true; automatic?: true }
 export const diagonal = (r: Rail): r is Diagonal => 'slope' in r
 export const heading = (t: Rail) => t.heading ?? 0
 export const angle = (t: Rail) => (heading(t) * Math.PI) / 2 + (diagonal(t) ? Math.atan(1 / t.slope) : 0)
@@ -769,6 +769,8 @@ export function problems(m: Layout, task: Task) {
   const crossingsAt = junctions(m)
   const zones = crossingsAt.flatMap((j) => j.zones)
   for (const j of crossingsAt) {
+    if (j.d.automatic && j.arms.length !== (j.through ? 2 : 1))
+      reject('Reconnect ' + j.h.id + ' at ' + j.d.id + ' with Switch.')
     for (const z of j.zones) {
       for (const i of [-1, 1] as Side[]) {
         const l = (boundary(z.rail, i) - z.mid) * i

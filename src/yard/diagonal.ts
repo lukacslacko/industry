@@ -1,0 +1,335 @@
+import { align } from './align'
+import { addSlip, connectionType } from './ladder'
+import {
+  allParts,
+  boundary,
+  ends,
+  get,
+  heading,
+  intersection,
+  joins,
+  junctions,
+  lineAt,
+  local,
+  nextName,
+  plan,
+  rotate,
+  spacing,
+  slipSlope,
+  slipToe,
+  trackGrid,
+  type Diagonal,
+  type Junction,
+  type Layout,
+  type Point,
+  type Rail,
+  type Side,
+} from './layout'
+
+const sides = [-1, 1] as const
+const eps = 1e-5
+const pointLead = 15
+const close = (x: number, y: number) => Math.abs(x - y) < eps
+const other = (i: Side) => -i as Side
+const field = (dir: Side) => (dir === 1 ? 'end' : 'start')
+const snap = (x: number, grid: boolean) => (grid ? Math.round(x / trackGrid) * trackGrid : Math.round(x * 10) / 10)
+export const rowsOn = (m: Layout, d: Diagonal) =>
+  junctions(m)
+    .filter((j) => j.d === d)
+    .sort((a, b) => a.s - b.s)
+export function rowLabel(m: Layout, j: Junction) {
+  if (!j.arms.length) return 'Diamond'
+  const type = connectionType(m, j.arms[0])
+  return j.d.automatic && type === 'Turnout' ? 'Switch' : type
+}
+
+// Draw between the *intersections* of the straight centrelines. The
+// blade tips on the physical curves lie a few metres either side. Both
+// the visible point and the end of a clipped rail snap back to its centre.
+export function diagonalStart(m: Layout, p: Point, station?: string, grid = true) {
+  const rows = junctions(m)
+  const candidates = m.tracks
+    .filter((t) => t.station === station)
+    .flatMap((t) => {
+      const q = local(t, p)
+      const dy = Math.abs(q.y - t.y)
+      if (dy > 4.5) return []
+      const row = rows.find((j) => j.h === t && Math.abs(j.x - q.x) <= j.toe + 3)
+      const dx = Math.max(0, t.start - q.x, q.x - t.end)
+      if (!row && Math.hypot(dx, dy) > 4.5) return []
+      const x =
+        row?.x ?? (Math.abs(t.start - q.x) < 2.1 ? t.start : Math.abs(t.end - q.x) < 2.1 ? t.end : snap(q.x, grid))
+      return [{ rail: t.id, at: x, point: plan(t, x), row, distance: dy + (row ? 0 : dx) }]
+    })
+  return candidates.sort((a, b) => a.distance - b.distance)[0]
+}
+type Start = NonNullable<ReturnType<typeof diagonalStart>>
+
+// Resolve the row first. The pointer picks a side, never a switch
+// angle. Drawing from either end of a ladder uses precisely its old axis.
+function diagonalPlan(m: Layout, a: Start, p: Point, grid = true) {
+  const host = get(m.tracks, a.rail)
+  const h = heading(host)
+  const q = local(host, p)
+  let dir: Side = q.x >= a.at ? 1 : -1
+  const across: Side = q.y >= host.y ? 1 : -1
+  const parallel = m.tracks.filter((t) => t.station === host.station && heading(t) % 2 === h % 2)
+  const choices = parallel
+    .map((t) => {
+      const l = local(host, plan(t, t.start)),
+        r = local(host, plan(t, t.end))
+      const lo = Math.min(l.x, r.x),
+        hi = Math.max(l.x, r.x)
+      const run = slipSlope * Math.abs(l.y - host.y)
+      const gap = (x: number) => Math.max(0, lo - x, x - hi)
+      return { t, y: l.y, lo, hi, run, gap: gap(a.at + dir * run), click: gap(q.x), dy: Math.abs(q.y - l.y) }
+    })
+    .filter((r) => r.dy <= 4.5 && (r.gap <= 20 || r.click <= 4.5) && Math.abs(r.y - host.y) >= spacing - eps)
+    .sort((a, b) => a.dy - b.dy || a.gap - b.gap)
+  const delta = Math.abs(q.y - host.y)
+  const step = grid
+    ? Math.max(spacing, Math.round(delta / spacing) * spacing)
+    : Math.max(spacing, snap(delta, false))
+  const targetRow = choices[0]
+  const y = targetRow?.y ?? host.y + across * step
+  let start = a.at
+  const target = targetRow?.t
+  // If the user points at a short siding, slide the stroke on the
+  // starting rail to meet it instead of leaving a disconnected stub.
+  if (targetRow && targetRow.gap > 19) {
+    const { lo, hi, run } = targetRow
+    const fit = (side: Side) => {
+      const left = Math.max(host.start, lo - side * run),
+        right = Math.min(host.end, hi - side * run)
+      if (left > right + eps) return
+      const at = Math.min(right, Math.max(left, start))
+      if (a.row && !close(at, start)) return
+      return at
+    }
+    let at = fit(dir)
+    if (at === undefined && !a.row) {
+      dir = other(dir)
+      at = fit(dir)
+    }
+    if (at === undefined) throw Error('Leave ' + Math.round(run) + ' m along the tracks for this diagonal.')
+    start = at
+  }
+  const slope = slipSlope * dir * Math.sign(y - host.y)
+  // A stroke drawn towards an existing end can be a couple of metres
+  // off its centre. Join exactly, without changing the existing slope.
+  if (target && !a.row) {
+    for (const j of junctions(m)) {
+      if (j.h !== target || j.d.slope !== slope || j.through) continue
+      const base = local(host, plan(j.h, j.x)).x - slope * (y - host.y)
+      if (Math.abs(base - start) <= slipToe(j.d) + 1) start = base
+    }
+  }
+  const x = start + slope * (y - host.y)
+  return { host, dir, slope, start, x, y, target }
+}
+
+// A straight ends at the tangent if it comes in on just one side.
+// At a through row leave room for the blade tips and shared timbers.
+// Connected boundaries and other switches are never moved as a side effect.
+function fitEnd(m: Layout, t: Rail, d: Diagonal, side: Side, x: number, internal = false) {
+  const key = field(side)
+  if (!close(t[key], x)) {
+    if (
+      joins(m).some(
+        (p) =>
+          p.to !== d.id &&
+          (p.from === t.id || p.to === t.id) &&
+          ends(m, p).some((e) => e.rail === t && e.dir === side && e.stub),
+      ) ||
+      m.gates?.some((g) => g.rail === t.id && g.shed === -side)
+    )
+      throw Error('Move the diagonal away from the connected end of ' + t.id + '.')
+    t[key] = x
+  }
+  if (internal && m.signals)
+    m.signals = m.signals.filter((s) => {
+      if (s.rail !== t.id || s.end !== side) return true
+      if (lineAt(m, s)) throw Error('Disconnect the line at ' + s.id + ' in Network first.')
+      return false
+    })
+}
+
+function fitRow(m: Layout, d: Diagonal, t: Rail) {
+  const { x, s, toe, cut } = intersection(t, d)
+  const horizontal = sides.filter((i) => (boundary(t, i) - x) * i > eps)
+  if (!horizontal.length) throw Error('Extend ' + t.id + ' before connecting the diagonal.')
+  // Both legs can arrive from the same side of a row while building
+  // a ladder in stages. They converge at a turnout, not a hairpin.
+  // Leave just the common lead beyond it until the next stroke arrives.
+  for (const side of sides) {
+    const distance = (boundary(d, side) - s) * side
+    if (!close(distance, -toe) && !close(distance, pointLead)) continue
+    const merge = horizontal.length === 1 && horizontal[0] === other(side)
+    d[field(side)] = s + side * (merge ? pointLead : -toe)
+  }
+  const along = sides.filter((i) => (boundary(d, i) - s) * i > eps)
+  const curved = along.filter((i) => horizontal.includes(other(i)))
+  if (!curved.length) throw Error('Choose a different row for the diagonal.')
+  if (horizontal.length === 1) {
+    const side = horizontal[0]
+    const joint = x + side * toe
+    fitEnd(m, t, d, other(side), joint, true)
+    if (t.end - t.start < 14 - eps && !t.support) fitEnd(m, t, d, side, joint + side * 15)
+  } else {
+    const room = along.length === 2 ? cut : toe + 6
+    for (const side of sides) {
+      const signal = m.signals?.some((s) => s.rail === t.id && s.end === side)
+      const minimum = Math.max(room, ...curved.map((dir) => (signal ? 22 - side * dir * toe : 0)))
+      const reach = d.grid ? Math.ceil(minimum / trackGrid) * trackGrid : minimum
+      if ((boundary(t, side) - x) * side < reach - eps) fitEnd(m, t, d, side, x + side * reach)
+    }
+  }
+  const existing = m.switches.filter((a) => a.to === d.id && a.from === t.id)
+  m.switches = m.switches.filter((a) => !existing.includes(a) || curved.includes(a.dir))
+  for (const dir of curved) {
+    const p = existing.find((p) => p.dir === dir) ?? addSlip(m, t, d, dir)
+    p.at = x - dir * toe
+  }
+}
+
+// The converging pairs determine all possible tangent arcs. Two
+// approaches have one fixed curve, three have one movable point and
+// four have both arcs operated by the same lever in Network.
+export function fitDiagonal(m: Layout, d: Diagonal, only?: Rail, ignore?: Rail) {
+  const h = heading(d),
+    toe = slipToe(d)
+  const rows = only ? [only] : [...m.tracks]
+  const connected = new Set<number>()
+  for (const t of rows) {
+    if (t === ignore || t.station !== d.station || heading(t) % 2 !== h % 2) continue
+    const sign = heading(t) === h ? 1 : -1
+    const { s, x } = intersection({ ...t, y: t.y * sign }, d)
+    if (s < d.start - toe - eps || s > d.end + toe + eps) continue
+    const reach = 3.2 * (1 + Math.abs(d.slope))
+    if (x * sign < t.start - reach || x * sign > t.end + reach) continue
+    align(m, t, h, d)
+    if (t.support && t.start === t.end && s > d.start && s < d.end) {
+      m.switches = m.switches.filter((p) => p.from !== t.id || p.to !== d.id)
+      if (!joins(m).some((p) => p.from === t.id || p.to === t.id)) {
+        m.tracks.splice(m.tracks.indexOf(t), 1)
+        continue
+      }
+    }
+    for (const dir of sides) {
+      const delta = (boundary(d, other(dir)) - s) * dir
+      if (close(delta, toe) || close(delta, -pointLead)) connected.add(dir)
+    }
+    if (t.support && t.start === t.end && m.switches.some((p) => p.from === t.id && p.to === d.id)) continue
+    fitRow(m, d, t)
+  }
+  if (only) return
+  for (const dir of sides) {
+    if (connected.has(dir)) continue
+    const s = boundary(d, other(dir)) - dir * toe
+    const p = rotate(-h, plan(d, s).x, plan(d, s).y)
+    const x = Number((p.x - dir * toe).toFixed(8))
+    const t: Rail = {
+      id: nextName(allParts(m), 'T'),
+      heading: d.heading,
+      station: d.station,
+      start: x,
+      end: x,
+      y: Number(p.y.toFixed(8)),
+      support: true,
+    }
+    m.tracks.push(t)
+    addSlip(m, t, d, dir)
+  }
+}
+
+export function drawDiagonal(m: Layout, from: Point, to: Point, station?: string, grid = true) {
+  const a = diagonalStart(m, from, station, grid)
+  if (!a) throw Error('Start on a straight track or the end of a diagonal.')
+  const { host, dir, slope, start, x, y, target } = diagonalPlan(m, a, to, grid)
+  const h = heading(host)
+  if (Math.abs(local(host, to).y - host.y) < 4.5) throw Error('Choose a different row.')
+  // Use one tangent when the stroke touches a previous stroke. Align
+  // any opposite chainage before comparing their longitudinal distances.
+  if (target) align(m, target, h, host)
+  let lo = Math.min(start, x),
+    hi = Math.max(start, x)
+  const run = (d: Diagonal, s: number) => d.origin + s / Math.hypot(1, 1 / d.slope)
+  const joined = (m.diagonals ?? []).filter((d) => {
+    if (d.station !== station || heading(d) !== h || d.slope !== slope || !close(intersection(host, d).x, start))
+      return false
+    return run(d, d.start - slipToe(d)) <= hi + eps && run(d, d.end + slipToe(d)) >= lo - eps
+  })
+  const d: Diagonal = joined[0] ?? {
+    id: nextName(allParts(m), 'X'),
+    heading: host.heading,
+    station,
+    origin: start,
+    y: host.y,
+    slope,
+    grid: true,
+    start: 0,
+    end: 0,
+  }
+  if (!joined.length) (m.diagonals ??= []).push(d)
+  d.automatic = true
+  for (const old of joined) {
+    lo = Math.min(lo, run(old, old.start - slipToe(old)))
+    hi = Math.max(hi, run(old, old.end + slipToe(old)))
+    if (old === d) continue
+    for (const p of m.switches) if (p.to === old.id) p.to = d.id
+    if (old.through) d.through = true
+    if (old.wired) d.wired = true
+    m.diagonals!.splice(m.diagonals!.indexOf(old), 1)
+  }
+  const scale = Math.hypot(1, 1 / d.slope)
+  d.start = (lo - d.origin) * scale + slipToe(d)
+  d.end = (hi - d.origin) * scale - slipToe(d)
+  if (!joined.length && host.wired && target?.wired) d.wired = true
+  fitDiagonal(m, d)
+  return { id: d.id, end: dir, point: plan(host, x, y) }
+}
+
+// Retain the untouched legs as independent runs. A new endpoint needs a
+// curve onto the remaining straight.
+function keepRuns(m: Layout, d: Diagonal, runs: Junction[][], ignore?: Rail) {
+  const groups = runs.filter((r) => r.length >= 2)
+  const original = m.switches.filter((p) => p.to === d.id)
+  const template = { ...d }
+  m.switches = m.switches.filter((p) => !original.includes(p))
+  if (!groups.length) m.diagonals = m.diagonals!.filter((q) => q !== d)
+  const active = []
+  for (const [i, rows] of groups.entries()) {
+    const a = rows[0],
+      b = rows.at(-1)!
+    const run = i ? { ...template, id: nextName(allParts(m), 'X') } : d
+    if (i) m.diagonals!.push(run)
+    run.start = a.s + a.toe
+    run.end = b.s - b.toe
+    for (const j of rows)
+      for (const p of j.arms) {
+        if ((j === a && p.dir === -1) || (j === b && p.dir === 1)) continue
+        p.to = run.id
+        m.switches.push(p)
+      }
+    active.push(run)
+  }
+  for (const q of active) fitDiagonal(m, q, undefined, ignore)
+  const attached = new Set(joins(m).flatMap((p) => [p.from, p.to]))
+  m.tracks = m.tracks.filter(
+    (t) => !(t.support && t.start === t.end && original.some((p) => p.from === t.id) && !attached.has(t.id)),
+  )
+  return active[0]?.id ?? ''
+}
+
+export function cutDiagonal(m: Layout, d: Diagonal, index: number) {
+  const rows = rowsOn(m, d)
+  if (index < 0 || index >= rows.length - 1) throw Error('Choose a section of the diagonal.')
+  return keepRuns(m, d, [rows.slice(0, index + 1), rows.slice(index + 1)])
+}
+
+// Removing an intermediate straight removes its pointwork. The diagonal
+// itself still joins every other row, including when a whole row is skipped.
+export function detachRow(m: Layout, d: Diagonal, t: Rail) {
+  const rows = rowsOn(m, d).filter((j) => j.h !== t)
+  return keepRuns(m, d, [rows], t)
+}

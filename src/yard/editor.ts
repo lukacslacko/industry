@@ -21,9 +21,7 @@ import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { planPaint, townSymbols } from './symbols'
 import {
-  initialBlock,
   collapseLadder,
-  dropBlock,
   replaceBlock,
   addThrough,
   endBranch,
@@ -33,20 +31,12 @@ import {
   changeRoutes,
   terminal,
   drawStraight,
-  shapes,
   type Routes,
   type Shape,
 } from './blocks'
-import {
-  palette,
-  directions,
-  turnoutPanel,
-  diagonalPanel,
-  trackLinks,
-  tipHandles,
-  tipDirection,
-} from './switchPanel'
+import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
 import { project } from './layout'
+import { cutDiagonal, diagonalStart, drawDiagonal, fitDiagonal, rowsOn, rowLabel } from './diagonal'
 import { removal } from './removal'
 import { lowHeads, shuntingSignal } from './signalling'
 import {
@@ -179,7 +169,8 @@ const help: Record<Tool, string> = {
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
-  switch: 'Click a rail or the grid to place. Click a switch to replace it. R rotates.',
+  switch:
+    'Drag between parallel tracks or click each track in turn. The diagonal runs 45 m along for every 9 m across.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
   populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
@@ -221,8 +212,6 @@ export function editor() {
     selected = '',
     start: Point | undefined,
     tab = 'network'
-  const block = { ...initialBlock }
-  const placement = () => ({ ...block, grid: gridOn, station: owner })
   let side: Side = 1,
     extension = 0,
     gridOn = true,
@@ -348,7 +337,11 @@ export function editor() {
     const metres = w / svg.clientWidth
     paintLots?.({ x: focus.x, y: focus.y, w, h }, metres)
     const area = m.terrain?.find((a) => a.id === part) ?? m.roads.find((a) => a.id === part)
-    by('handles').innerHTML = area ? handles(area, metres) : part && railPlan() ? tipHandles(m,part,metres) : ''
+    by('handles').innerHTML = area
+      ? handles(area, metres)
+      : part && railPlan() && !start
+        ? tipHandles(m, part, metres, tool === 'switch')
+        : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     const station = !district() && m.stations?.find((s) => s.id === owner)
@@ -436,6 +429,7 @@ export function editor() {
   function edit(fn: () => void) {
     const prev = snapshot()
     const active = tool
+    const anchor = start
     const placing = tool === 'station' ? { source, template, newStation } : undefined
     message()
     try {
@@ -474,7 +468,10 @@ export function editor() {
       m = readLayout(output(m))
     } catch (e) {
       restore(prev)
-      if (active === 'switch' || active === 'signal') tool = active
+      if (active === 'switch' || active === 'signal') {
+        tool = active
+        start = anchor
+      }
       if (placing) {
         tool = 'station'
         ;({ source, template, newStation } = placing)
@@ -827,7 +824,7 @@ export function editor() {
       case 'shed':
         return '<p>Use E at the yellow chain to open both doors. Park the diesel about 9 m from the buffers.</p>'
       case 'switch':
-        return palette(block)
+        return diagonalGuide() + (part ? btn('piece:' + part, 'Edit ' + esc(part), 'gold') : '')
       case 'platform':
         return place()
       case 'industry':
@@ -1331,7 +1328,7 @@ export function editor() {
       yard.switches.filter(p=>!incline(m,p))
         .map((p) => row('piece:' + p.id, p.id, p.from + ' → ' + p.to))
         .join('') +
-      btn('tool:switch','+ Place switch','pale')+
+      btn('tool:switch', '+ Draw diagonal', 'pale') +
       (yard.gates?.length
         ? '<h3>Gates and sheds</h3>' +
           yard.gates
@@ -1571,14 +1568,26 @@ export function editor() {
       draw()
       return
     }
-    if (tool === 'switch' && (key === 'gap' || key === 'vertical')) {
-      if (key === 'gap') block.gap = v
-      else block.vertical = !!v
-      draw()
-      return
-    }
     if (part && key === 'at' && m.switches.some((p) => p.id === part)) {
       editSwitchwork(() => moveBlock(m, part, v - get(m.switches, part).at, gridOn))
+      return
+    }
+    const rail = m.tracks.find((t) => t.id === part)
+    if (
+      tool === 'select' &&
+      rail &&
+      ['start', 'end', 'y'].includes(key) &&
+      m.diagonals?.some((d) => d.automatic && d.station === rail.station)
+    ) {
+      editSwitchwork(() => {
+        const attached = junctions(m).filter((j) => j.h === rail && j.d.automatic)
+        if (key === 'y' && attached.length)
+          throw Error('Remove the diagonal before moving ' + rail.id + ' to another row.')
+        Object.assign(rail, { [key]: v })
+        delete rail.support
+        for (const d of m.diagonals!) if (d.automatic) fitDiagonal(m, d, rail)
+        return rail.id
+      })
       return
     }
     if (tool === 'building' && ['building', 'heading', 'variant'].includes(key)) {
@@ -1831,14 +1840,20 @@ export function editor() {
         else variant = (variant + 1) % 6
         break
       }
-      case 'shape':
-        block.shape = id as Shape
-        break
-      case 'aim': {
-        const j = directions.findIndex(([x, y]) => x === block.dx && y === block.dy)
-        ;[block.dx, block.dy] = directions[id === undefined ? (j + 1) % 4 : Number(id)]
-        break
+      case 'continueRun': {
+        const d = get(m.diagonals!, id)
+        const rows = rowsOn(m, d)
+        const end = Number(command.split(':')[2]) === 1 ? rows.at(-1)! : rows[0]
+        resetSelection()
+        tool = 'switch'
+        start = plan(end.h, end.x)
+        draw()
+        previewBlock(start)
+        return
       }
+      case 'cutRun':
+        editSwitchwork(() => cutDiagonal(m, get(m.diagonals!, id), Number(command.split(':')[2])))
+        return
       case 'replaceBlock':
         editSwitchwork(() => replaceBlock(m, id, command.split(':')[2] as Shape, gridOn))
         return
@@ -2149,16 +2164,21 @@ export function editor() {
       if (e.key === '+' || e.key === '=') act('in')
       if (e.key === '-') act('out')
     }
-    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
-      act(tool === 'switch' ? 'aim' : 'rotateLot')
-      if (tool === 'switch' && hover && !down) preview(point(hover), hover.hit)
-    }
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (e.repeat) return
       // Selecting a point in a ladder targets its own row. Selecting
       // the diagonal itself still removes the whole block.
       const rows = part ? junctions(m) : []
       const row = rows.find((j) => j.arms.some((a) => a.id === part) || (part === j.d.id && focusRow === j.h.id))
+      if (row?.d.automatic) {
+        const group = rowsOn(m, row.d)
+        const end = terminal(row)
+        if (group.length > 2 && end) act('cutRun:' + row.d.id + ':' + (end === 1 ? group.length - 2 : 0))
+        else if (group.length > 2) message('Select a section to remove in the side panel.')
+        else act('remove')
+        return
+      }
       if (row && rows.filter((j) => j.d === row.d).length > 2) {
         const end = terminal(row)
         if (end) act('trim:' + row.d.id + ':' + end)
@@ -2291,16 +2311,52 @@ export function editor() {
     const p = rotate(-heading(rail), to.x - from.x, to.y - from.y)
     return { id, dx: snapValue(p.x), dy: snapValue(p.y), from, to }
   }
-  function previewBlock(point: Point, moving?: ReturnType<typeof blockMove>, hit?: string) {
-    const ghost = structuredClone({ ...m, town: [], terrain: [] })
+  function switchGuide(a: NonNullable<ReturnType<typeof diagonalStart>>) {
+    const t = get(m.tracks, a.rail)
+    const circle = (p: Point, r: number, fill: string) =>
+      '<circle cx="' +
+      p.x +
+      '" cy="' +
+      p.y +
+      '" r="' +
+      r +
+      '" fill="' +
+      fill +
+      '" stroke="#0f594e" stroke-width=".58"/>'
+    let html = circle(a.point, 2.4, '#ffce48')
+    const length = Math.max(2, Math.min(16, Math.ceil(svg.viewBox.baseVal.width / 70)))
+    for (const dir of [-1, 1])
+      for (const side of [-1, 1]) {
+        const row = (i: number) => plan(t, a.at + dir * 45 * i, t.y + side * 9 * i)
+        html +=
+          '<path stroke="#166456" stroke-width=".6" stroke-dasharray="2 2" d="' +
+          pathLine(a.point, row(length)) +
+          '"/>'
+        for (let i = 1; i <= length; i++) html += circle(row(i), 1.5, 'white')
+      }
+    return html
+  }
+  function previewBlock(point: Point, moving?: ReturnType<typeof blockMove>) {
+    const target = by('switchPreview')
+    if (target) target.textContent = ''
     let html = ''
     let label = ''
+    const anchor = !moving && diagonalStart(m, start ?? point, owner, gridOn)
+    if (
+      !moving &&
+      (!start ||
+        !anchor ||
+        Math.abs(local(get(m.tracks, anchor.rail), point).y - get(m.tracks, anchor.rail).y) < 4.5)
+    ) {
+      by('ghost').innerHTML = anchor ? switchGuide(anchor) : ''
+      by('coords').textContent = anchor ? anchor.rail + ' · ' + format(anchor.at) : 'Start on a straight track'
+      return
+    }
+    const ghost = structuredClone({ ...m, town: [], terrain: [] })
     try {
-      const replacing =
-        hit && (ghost.switches.some((p) => p.id === hit) || ghost.diagonals?.some((d) => d.id === hit))
       const id = moving
         ? moveBlock(ghost, moving.id, moving.dx, gridOn, moving.dy, moving)
-        : dropBlock(ghost, point, placement(), hit)
+        : drawDiagonal(ghost, start!, point, owner, gridOn).id
       const sw = ghost.switches.find((p) => p.id === id)
       const d = sw ? incline(ghost, sw) : ghost.diagonals?.find((d) => d.id === id)
       const group = ghost.switches.filter((p) => (d ? p.to === d.id : p === sw))
@@ -2315,33 +2371,13 @@ export function editor() {
         line +
         '"/>'
       if (d) html += path(pathLine(plan(d, d.start), plan(d, d.end)))
-      let cut = ''
-      const tip =
-        replacing && sw && !d && block.shape === 'turnout' ? ends(ghost, sw).find((e) => e.stub) : undefined
       for (const row of ghost.tracks) {
-        const old = m.tracks.find((t) => t.id === row.id)
+        const original = m.tracks.find((t) => t.id === row.id)
+        const old =
+          original && heading(original) !== heading(row)
+            ? { ...original, heading: row.heading, start: -original.end, end: -original.start, y: -original.y }
+            : original
         if (!old || old.start !== row.start || old.end !== row.end || old.y !== row.y) {
-          if (old && tip?.rail === row) {
-            const s = tip.dir === 1 ? 'end' : 'start'
-            const rest = ghost.tracks.find(
-              (t) =>
-                t !== row &&
-                t[s] === old[s] &&
-                t.y === old.y &&
-                heading(t) === heading(old) &&
-                !m.tracks.some((a) => a.id === t.id),
-            )
-            const x = rest ? (s === 'end' ? rest.start : rest.end) : old[s]
-            const segment = pathLine(plan(old, x), plan(old, tip.x))
-            html +=
-              '<path d="' +
-              segment +
-              '" stroke="#faefda" stroke-width="4"/><path d="' +
-              segment +
-              '" stroke="#b53f23" stroke-width="1.5" stroke-dasharray="2 1"/>'
-            cut = ' · ' + row.id + ' ends here'
-            continue
-          }
           if (row.start === row.end) {
             const q = plan(row, row.start)
             html +=
@@ -2367,13 +2403,34 @@ export function editor() {
           }).join(''),
         )
       }
-      const rails = [...new Set(group.flatMap((p) => [p.from, p.to]))].join(' / ')
+      if (d && target) {
+        const rows = rowsOn(ghost, d)
+        target.innerHTML = error
+          ? '<p class="error">' + esc(error) + '</p>'
+          : rows
+              .map(
+                (j) =>
+                  '<div class="switchRow"><b>' + esc(j.h.id) + '</b><span>' + rowLabel(ghost, j) + '</span></div>',
+              )
+              .join('')
+        for (const j of rows) {
+          const q = plan(j.h, j.x)
+          html +=
+            '<circle cx="' +
+            q.x +
+            '" cy="' +
+            q.y +
+            '" r="2.1" stroke="' +
+            colour +
+            '" stroke-width=".68" fill="#ffda62"/>'
+        }
+      }
       label =
         error ||
-        (moving ? 'Move ' + id : (replacing ? 'Replace ' + hit + ' · ' : '') + shapes[block.shape]) +
-          (cut || ' · ' + rails)
+        (moving ? 'Move ' + id : 'Diagonal · 1 in 5') + ' · ' + [...new Set(group.map((p) => p.from))].join(' / ')
     } catch (error) {
       label = (error as Error).message
+      if (target) target.textContent = label
       html = '<circle fill="#bd4124" cx="' + point.x + '" cy="' + point.y + '" r="3"/>'
     }
     by('ghost').innerHTML = html
@@ -2509,7 +2566,24 @@ export function editor() {
       }
     }
     if (tool === 'switch') {
-      editSwitchwork(() => dropBlock(m, p, placement(), hit), rowAt(hit, p)?.h.id)
+      if (!start) {
+        const anchor = diagonalStart(m, p, owner, gridOn)
+        if (!anchor) return message('Start on a straight track or the end of a diagonal.')
+        start = anchor.point
+        part = ''
+        draw()
+        previewBlock(start)
+        return
+      }
+      const from = start
+      edit(() => {
+        const before = baseline()
+        const result = drawDiagonal(m, from, p, owner, gridOn)
+        const error = blockConflict(m, before)
+        if (error) throw Error(error)
+        choose(result.id)
+        tool = 'switch'
+      })
       return
     }
     if (tool === 'signal') {
@@ -2644,8 +2718,8 @@ export function editor() {
       }
     })
   }
-  function preview(p: Point, hit?: string) {
-    if (tool === 'switch') return previewBlock(p, undefined, hit)
+  function preview(p: Point) {
+    if (tool === 'switch') return previewBlock(p)
     if (tool === 'populate') return
     if (tool === 'building') {
       const q = candidate(p)
@@ -2756,7 +2830,6 @@ export function editor() {
         : h
   }
   type Move = { piece: Unit | Layout['sites'][number] | Gate | ShuntSignal; dx: number; dy: number }
-  let hover: { clientX: number; clientY: number; hit?: string } | undefined
   let down:
     | {
         x: number
@@ -2765,6 +2838,7 @@ export function editor() {
         cy: number
         drag: boolean
         extending?: boolean
+        drawing?: boolean
         block?: string
         hit?: string
         unit?: string
@@ -2836,6 +2910,22 @@ export function editor() {
   svg.onpointerdown = (e) => {
     const el = e.target as Element,
       p = point(e)
+    const run = el.closest<SVGElement>('[data-run]')?.dataset
+    if (run?.run) {
+      act('continueRun:' + run.run + ':' + run.end)
+      down = {
+        x: e.clientX,
+        y: e.clientY,
+        cx: focus.x,
+        cy: focus.y,
+        drag: false,
+        drawing: true,
+        at: p,
+        handle: 'move',
+      }
+      svg.setPointerCapture(e.pointerId)
+      return
+    }
     const tip = el.closest<SVGElement>('[data-tip]')?.dataset
     if (tip?.tip) {
       act('extendTip:' + tip.tip + ':' + tip.end)
@@ -2896,7 +2986,16 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
-        if (down.extending) {
+        if (!start && !down.drawing && (tool === 'switch' || tool === 'track')) {
+          const anchor = tool === 'switch' ? diagonalStart(m, down.at, owner, gridOn)?.point : snap(down.at)
+          if (anchor) {
+            start = anchor
+            down.drawing = true
+            part = ''
+            draw()
+          }
+        }
+        if (down.extending || down.drawing) {
           preview(point(e))
           return
         }
@@ -2949,17 +3048,12 @@ export function editor() {
         view()
       }
     } else {
-      hover = {
-        clientX: e.clientX,
-        clientY: e.clientY,
-        hit: (e.target as Element).closest<SVGElement>('[data-piece]')?.dataset.piece,
-      }
-      preview(point(e), hover.hit)
+      preview(point(e))
     }
   }
   svg.onpointerup = (e) => {
-    if (down?.extending) {
-      if (down.drag) place(point(e))
+    if (down?.extending || down?.drawing) {
+      if (down.drawing || down.drag) place(point(e))
     } else if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
@@ -3003,12 +3097,12 @@ export function editor() {
   }
   const cancelDrag = () => {
     if (down?.lot) clearance = undefined
+    if (down?.drawing) start = undefined
     down = undefined
     by('ghost').replaceChildren()
   }
   svg.onpointercancel = cancelDrag
   svg.onpointerleave = () => {
-    hover = undefined
     by('ghost').replaceChildren()
   }
   function zoomAt(from: Pick<MouseEvent, 'clientX' | 'clientY'>, to: typeof from, factor: number) {

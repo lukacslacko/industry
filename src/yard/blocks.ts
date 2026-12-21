@@ -1,3 +1,5 @@
+import { align } from './align'
+import { fitDiagonal } from './diagonal'
 // The editor treats a switch and its tangent approaches as one movable part.
 // The simulation still runs on ordinary tracks, point blades and slip arcs.
 import {
@@ -21,13 +23,13 @@ import {
   intersection,
   joins,
   junctions,
+  lineAt,
   local,
   nextName,
   outwardGrid,
   plan,
   rotate,
   rowGap,
-  runningRails,
   siding,
   spacing,
   size,
@@ -83,61 +85,6 @@ function equipment(m: Layout, id: string) {
   )
 }
 
-// Two tracks drawn in opposite directions still have the same physical
-// gauge. Reverse chainage across a whole connected group, keeping all
-// objects and line ends in their exact world positions.
-function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
-  if (heading(t) === h) return
-  const group = new Set([t.id])
-  let previous = 0
-  while (previous < group.size) {
-    previous = group.size
-    for (const j of joins(m))
-      if (group.has(j.from) || group.has(j.to)) {
-        group.add(j.from)
-        group.add(j.to)
-      }
-    for (const j of junctions(m))
-      if (group.has(j.h.id) || group.has(j.d.id)) {
-        group.add(j.h.id)
-        group.add(j.d.id)
-      }
-  }
-  if (anchor && group.has(anchor.id)) throw Error('These tracks face opposite ways around the same loop.')
-  for (const r of runningRails(m))
-    if (group.has(r.id)) {
-      r.heading = (heading(r) + 2) % 4
-      r.y = -r.y
-      ;[r.start, r.end] = [-r.end, -r.start]
-      if (diagonal(r)) r.origin = -r.origin
-    }
-  for (const p of m.switches)
-    if (group.has(p.from)) {
-      p.at = -p.at
-      p.dir = back(p.dir)
-    }
-  for (const c of m.curves ?? []) if (group.has(c.from)) [c.from, c.to] = [c.to, c.from]
-  for (const s of m.shunts ?? [])
-    if (group.has(s.rail)) {
-      s.x = -s.x
-      if (s.facing) s.facing = back(s.facing)
-    }
-  for (const s of m.signals ?? []) if (group.has(s.rail)) s.end = back(s.end)
-  for (const g of m.gates ?? [])
-    if (group.has(g.rail)) {
-      g.x = -g.x
-      if (g.shed) g.shed = back(g.shed)
-    }
-  for (const s of m.sites)
-    if (group.has(s.rail)) {
-      s.x = -s.x
-      s.side = back(s.side)
-    }
-  for (const task of m.tasks) {
-    for (const car of task.stock) if (group.has(car.rail)) car.x = -car.x
-    for (const goal of task.goals) if (goal.rail && group.has(goal.rail) && goal.x !== undefined) goal.x = -goal.x
-  }
-}
 function matchRow(m: Layout, host: Rail, x: number, y: number, margin: number) {
   const pos = plan(host, x, y)
   const t = m.tracks.find((r) => {
@@ -206,7 +153,7 @@ function fitRails(m: Layout, rows: Rail[], grid: boolean, refit?: Switch) {
         continue
       }
       const x = intersection(t, d).x
-      const reach = diagonalReach(d.slope)
+      const reach = diagonalReach(d.slope) + (p === refit ? trackGrid : 0)
       left = Math.min(left, x - reach)
       right = Math.max(right, x + reach)
     }
@@ -243,6 +190,7 @@ export function addThrough(m: Layout, p: Switch, rail: Rail, grid: boolean) {
     straight(m, rail, e.x, e.dir, 6, 19, grid, p)
   }
   fitRails(m, [rail], grid, p)
+  if (d?.automatic) fitDiagonal(m, d)
   return d?.id ?? p.id
 }
 
@@ -250,15 +198,18 @@ export function addThrough(m: Layout, p: Switch, rail: Rail, grid: boolean) {
 // the rail inside the clearance envelope is trimmed. An unused short
 // support can return to a bare tip without leaving a stray buffer stop.
 export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
-  if (incline(m, p)) throw Error('Choose a crossover.')
+  const d = incline(m, p)
+  if (d && !d.automatic) throw Error('Choose a crossover.')
   const e = ends(m, p).find((n) => n.rail === rail)
   if (!e || e.stub) return p.id
-  if (rail.support && free(m, rail, [p])) {
+  if (!d && rail.support && free(m, rail, [p])) {
     rail.start = rail.end = e.x
     return p.id
   }
   const { dir, x } = e
-  const limit = clearEnd(m, p, rail, grid)
+  const limit = d
+    ? outwardGrid(intersection(rail, d).x + dir * diagonalReach(d.slope), dir)
+    : clearEnd(m, p, rail, grid)
   const beyond = (boundary(rail, dir) - limit) * dir >= 14 - 1e-6
   const next = nextName(allParts(m), 'T')
   const far = (at: number, id: string, margin = 0) => {
@@ -290,12 +241,18 @@ export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
     }
   }
   for (const s of m.signals ?? [])
-    if (s.rail === rail.id && s.end === dir && far(boundary(rail, dir), s.id))
-      changes.push(() => {
-        s.rail = next
-      })
+    if (s.rail === rail.id && s.end === dir) {
+      if (d && !beyond && !lineAt(m, s))
+        changes.push(() => {
+          m.signals = m.signals!.filter((q) => q !== s)
+        })
+      else if (far(boundary(rail, dir), s.id))
+        changes.push(() => {
+          s.rail = next
+        })
+    }
   for (const link of joins(m)) {
-    if (link === p || (link.from !== rail.id && link.to !== rail.id)) continue
+    if ((d && link.to === d.id) || link === p || (link.from !== rail.id && link.to !== rail.id)) continue
     const end = ends(m, link).find((n) => n.rail === rail)!
     if (far(end.x, link.id)) {
       const key = link.from === rail.id ? 'from' : 'to'
@@ -313,6 +270,7 @@ export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
   rail[dir === 1 ? 'end' : 'start'] = x
   if (rail.end - rail.start < 14)
     extendApproach(m, rail, back(dir), grid ? outwardGrid(x - dir * 14, back(dir)) : x - dir * 14)
+  if (d) fitDiagonal(m, d)
   return p.id
 }
 // A rail which already projects past the tangent becomes a through row.
@@ -660,30 +618,43 @@ export function moveBlock(
       }
   } else ensureBlades(m, sw!, grid)
   fitRails(m, tracks, grid)
+  if (d?.automatic) fitDiagonal(m, d)
   return id
 }
 
 // Join pieces drawn from either end. Keep the more established track ID
 // and transfer all attached items before discarding the redundant record.
 export function drawStraight(m: Layout, a: Point, b: Point, station?: string, origin?: Rail, grid = true) {
-  const h = origin ? heading(origin) : a.x === b.x ? (b.y > a.y ? 1 : 3) : b.x > a.x ? 0 : 2
+  const axis = origin ? heading(origin) : a.x === b.x ? (b.y > a.y ? 1 : 3) : b.x > a.x ? 0 : 2
+  const matches = m.tracks.filter((t) => {
+    if (t.station !== station || heading(t) % 2 !== axis % 2) return false
+    const start = local(t, a),
+      end = local(t, b)
+    if (!close(start.y, t.y)) return false
+    const left = Math.min(start.x, end.x),
+      right = Math.max(start.x, end.x)
+    if (t.start <= right + 1e-6 && t.end >= left - 1e-6) return true
+    // The logical end of a siding is at the crossing centre. Drawing
+    // from it must meet the existing tangent even across the 6 m cut.
+    return m.switches.some((p) => {
+      if (p.from !== t.id) return false
+      const d = incline(m, p)
+      if (!d?.automatic || !close(p.at, boundary(t, p.dir))) return false
+      const { x } = intersection(t, d)
+      return left <= x + trackGrid && right >= x - trackGrid
+    })
+  })
+  const h = origin ? heading(origin) : matches.length ? heading(matches[0]) : axis
   const p = rotate(-h, a.x, a.y),
     q = rotate(-h, b.x, b.y)
   let lo = Math.min(p.x, q.x),
     hi = Math.max(p.x, q.x)
-  const matches = m.tracks.filter((t) => {
-    if (t.station !== station || heading(t) % 2 !== h % 2) return false
-    const start = local(t, a),
-      end = local(t, b)
-    return (
-      close(start.y, t.y) && t.start <= Math.max(start.x, end.x) + 1e-6 && t.end >= Math.min(start.x, end.x) - 1e-6
-    )
-  })
   for (const t of matches) align(m, t, h, origin)
   const keep = matches.find((t) => !t.support && t.end > t.start) ?? matches[0]
   if (!keep) {
     const t = { id: nextName(allParts(m), 'T'), heading: h || undefined, start: lo, end: hi, y: p.y, station }
     m.tracks.push(t)
+    for (const d of m.diagonals ?? []) if (d.automatic) fitDiagonal(m, d, t)
     return t.id
   }
   lo = Math.min(lo, ...matches.map((t) => t.start))
@@ -735,6 +706,7 @@ export function drawStraight(m: Layout, a: Point, b: Point, station?: string, or
         if (!close(boundary(keep, p.dir), p.at)) straight(m, keep, q.x, 1, room, room, grid, p)
       }
     }
+  for (const d of m.diagonals ?? []) if (d.automatic) fitDiagonal(m, d, keep)
   return keep.id
 }
 

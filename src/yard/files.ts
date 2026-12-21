@@ -7,6 +7,7 @@ import {
   sites,
   vehicles,
   incline,
+  junctions,
   intersection,
   runningRails,
   powered,
@@ -110,8 +111,11 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     for (const d of m.diagonals)
       check(
         number(d.origin) &&
-          number(d.slope) && Math.abs(d.slope) >= 1.4 && Math.abs(d.slope) <= 6 &&
-          (d.grid === undefined || (d.grid === true && Math.abs(d.slope) === slipSlope)),
+          number(d.slope) &&
+          Math.abs(d.slope) >= 1.4 &&
+          Math.abs(d.slope) <= 6 &&
+          (d.grid === undefined || (d.grid === true && Math.abs(d.slope) === slipSlope)) &&
+          (d.automatic === undefined || (d.automatic === true && Math.abs(d.slope) === slipSlope)),
         'Invalid diagonal ' + d.id + '.',
       )
   }
@@ -280,7 +284,7 @@ export const saveId = (m: Layout, n: number) => {
     legacy ? items.map(({ station, ...rest }) => rest) : items
   const source = JSON.stringify([
     parts(m.tracks),
-    ...(m.diagonals?.length ? [parts(m.diagonals)] : []),
+    ...(m.diagonals?.length ? [parts(m.diagonals.map(({ automatic, ...d }) => d))] : []),
     m.switches,
     parts(m.roads),
     m.sites,
@@ -303,6 +307,20 @@ const noticeKey = (key: string) => storageKey + '/ladder/' + key.slice(shiftPref
 // Older standalone yards with terrain used a different shift key after
 // grouping. Only migrate on opening that actual yard, never on a preview.
 export function openNetwork(m: Layout, storage?: DraftStorage) {
+  // Existing 1 in 5 ladders can use the same editor without changing
+  // a toe or a lever. Leave diamonds and single slips as drawn.
+  const joints = junctions(m)
+  for (const d of m.diagonals ?? []) {
+    if (d.automatic || Math.abs(d.slope) !== slipSlope) continue
+    const rows = joints.filter((j) => j.d === d)
+    if (
+      rows.length >= 2 &&
+      rows.every((j) => j.arms.length === (j.through ? 2 : 1)) &&
+      rows.some((j) => j.s < d.start) &&
+      rows.some((j) => j.s > d.end)
+    )
+      d.automatic = true
+  }
   if (m.stations?.length) return m
   const keys = storage && m.terrain?.length ? m.tasks.map((_, i) => saveId(m, i)) : []
   groupYard(m)

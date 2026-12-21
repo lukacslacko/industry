@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 32 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 33 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -132,15 +132,15 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Choose Switch for all six shapes. Click a rail or the grid to place a block. R rotates the branch direction. A turnout branches from one rail. A crossover joins two parallel tracks. With Snap on the points are 45 m apart at 9 m spacing, or 60 m at 18 m spacing. Drag a loose block onto a rail. It follows the rail's axis and position even between grid lines. Drag any gold + to extend a rail, or click it and then click the new end. Add through track continues the straight past the points.
+Draw parallel tracks. Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 45 m along for each 9 m across. The pointer sets the side and number of rows. The preview shows each connection.
 
-Click an existing switch with the new shape to replace it. To change a crossover to a turnout, click the end that stays straight. You can also use Select and choose which rail ends under Replace switch. The red dashed section comes out. Any remaining straight of at least 14 m stays in place with its equipment. Add through track reconnects it.
+Two ends form a fixed curve. Three form a switch. Four form a double slip. You can draw the straights before or after the diagonal. A diagonal between two through tracks has a switch at each end. Set both to diverge for a crossover. A double slip has one lever for both curves.
 
-Select a switch to drag it along its rail, move it by 3 m or remove it. Removal keeps drawn rails, equipment and vehicles. To delete a whole rail, select the straight. Review any connected parts and task changes before confirming. Undo restores the whole edit.
+Draw another stroke from the end of the diagonal to continue a ladder. A green + adds one row. To start a siding, finish the diagonal on an empty row. Drag the gold + to draw the siding. Two arms converging from the same side share a short lead.
 
-A diamond crosses two routes. A single slip adds one curved route and a double slip adds both. Click the centre to place one. Select a row to change its routes. Double slip here adds any missing track ends. Remove slip keeps the diamond. Remove row trims an end connection. Delete on a point in a ladder of three or more rows edits that row. The button marked with the full row count removes the whole diagonal.
+Select a diagonal and open a row. Cut removes the arm in the direction of the arrow. A straight of at least 14 m beyond the crossing stays separate with its equipment. Add through track restores the connection. Drag the diagonal to move it. Remove a section cuts between the two named rows. Remove whole diagonal keeps the tracks you drew. Undo restores the whole edit.
 
-Choose Ladder to start a diagonal. Branch adds an exit at the next row and Through continues the row on both sides. A new ladder runs 45 m along for each 9 m across. Convert to ladder keeps the existing approaches and follows the original angle. On a steep connection the next exit can be two rows away.
+Older layouts keep their routes. A diamond crosses two tracks without a curved connection. A single slip adds one curved connection. Select one of these crossings to change its routes.
 
 Road takes two clicks. Where a straight road crosses parallel tracks, the plan shows one control for the whole crossing. Joined road segments on the same straight share it. Leave the space between the outer stop lines free of parked vehicles. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
@@ -222,7 +222,7 @@ Use E at either outside cabinet even while rolling. A hold stops traffic at both
 
 Read the lantern along the rails. A vertical bar and white on top of the weight mean straight. For diverging, the lantern turns 90 degrees to show a horizontal bar. The weight leans towards the branch with red on top. The painted halves are fixed to the lever. The plan shows the curve in green.
 
-You can throw a switch while the train rolls once its route lock releases and the last axle clears the section from the blade tips to the end of the check rails. A crossover has one control. Both ends must be clear of wheels.
+You can throw a switch while the train rolls once its route lock releases and the last axle clears the section from the blade tips to the end of the check rails. On older linked crossovers one control sets both ends. Both ends must be clear of wheels.
 
 The low white–black–white bar marks where the two loading gauges separate. Leave the entire wagon, including its buffers, beyond it when parking on the fork. A wagon inside the bar can obstruct the other route even with the lever unlocked. Clear guides the whole cut to a stopping place.
 
