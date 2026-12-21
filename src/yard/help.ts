@@ -45,7 +45,6 @@ const drive = section('Driver', [
   key('KeyR', 'service', 'Transfer cargo or open platform doors'),
   key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
   key('KeyN', 'nextEngine', 'Change engine after parking at a station'),
-  key('KeyY', 'tail', 'Fit, move or remove the tail board before departure'),
   key('KeyJ', 'request', 'Request departure at the next main signal'),
 ])
 const flag = section('Flagman · on foot or riding', [
@@ -64,7 +63,8 @@ const foot = section('On foot', [
   ['← ↑ ↓ →', 'Look around'],
   key('KeyQ', 'face', 'Face the marked target'),
   key('KeyE', 'use', 'Use a switch, cabinet or gate'),
-  ['E', 'Apply or release a handbrake, fit or remove the tail board'],
+  ['E', 'Apply or release a handbrake'],
+  ['E', 'Pick up or fit the tail board at the buffer beam'],
   ['E', 'Couple or uncouple at buffers'],
   ['G', 'Board at a ladder or step'],
 ])

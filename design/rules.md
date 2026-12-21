@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 21 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 22 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -158,9 +158,9 @@ New station straights start bare. Interstation lines start wired. Select a track
 
 A tall two-light main signal on the right governs departure. Red holds the leading buffers inside the station. An unconnected signal stays red. Set the route and direction, fit the tail board and press J from the cab. Green clears the whole section to the next station. Selecting reverse cancels an unused clearance.
 
-Mark the last vehicle before every station departure, including a light engine or passenger set. At a stop, cut power and apply at least half brake. Press Y or select Fit tail board. On foot, use E at the rear buffer beam. Look for a white plate with two red triangles. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
+Mark the last vehicle before every station departure, including a light engine or passenger set. At a stop, cut power and apply at least half brake. Climb down with G, walk to the rear buffer beam and press E to fit the board. Look for a white plate with two red triangles. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
 
-The board stays on its vehicle. Reverse or change the consist and check the new rear. Use Y to move the board if needed, or remove and refit it on foot. Remove a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
+The board stays on its vehicle after reversing or changing the consist, even if the vehicle is detached. Walk back to the board and press E to pick it up. Carry it to the new rear buffer beam and press E to fit it. Pick up a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
 
 On the V43 the high lamp and the two outer lamps show white at a leading cab. The inner pair show red at an exposed trailing cab. Red lamps alone do not replace the board.
 

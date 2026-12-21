@@ -27,7 +27,7 @@ type Point = { x: number; z: number }
 type Pose = Point & { yaw: number }
 type Perch = { id: string; end: Side }
 type Kind = 'board' | 'point' | 'gate' | 'road' | 'cab' | 'step' | 'brake' | 'joint'
-type Aim = { kind: Kind; id: string }
+type Aim = { kind: Kind; id: string; end?: Side }
 export type Walker = Pose & { pitch: number; aim?: Aim }
 export type CrewState = {
   active: Role
@@ -370,6 +370,7 @@ export class Ground {
   private places(): Place[] {
     const g = this.g,
       s = g.s,
+      tail = g.tail,
       places = equipment(g)
     for (const cut of s.cuts) {
       const edge = g.net.limit(s.stock, cut, s.points, s.closed, 1, s.openGates)
@@ -390,9 +391,10 @@ export class Ground {
                 label: 'Board ' + id,
                 ...beside(p, side * stepX, end * stepAlong(size(u))),
               })
-          const tail = g.tail
-          const end = s.boards.find((b) => b.car === id)?.end ?? (tail.car === id ? tail.end : undefined)
-          if (end && g.map.signals?.length) {
+          for (const end of signs) {
+            if (!g.map.signals?.length) break
+            const fitted = s.boards.some((b) => b.car === id && b.end === end)
+            if (!fitted && (tail.car !== id || tail.end !== end)) continue
             const passenger = u.kind === 'passenger'
             const body = passenger ? bodyPose(g, u, end * 8.8) : p
             const z = end * ((passenger ? 8.8 : size(u) / 2) - 0.19)
@@ -401,7 +403,7 @@ export class Ground {
               id,
               end,
               side,
-              label: (s.boards.some((b) => b.car === id) ? 'Remove' : 'Fit') + ' tail board · ' + id,
+              label: (fitted ? 'Pick up' : 'Fit') + ' tail board · ' + id,
               ...beside(body, side * 1.83, z),
               sight: beside(body, end * (passenger ? 0.61 : 1.17), z),
             })
@@ -435,7 +437,7 @@ export class Ground {
       .map((p) => ({ ...p, distance: distance(p, w) }))
       .sort((a, b) => a.distance - b.distance)
     const aim = w.aim ?? this.returnTo()
-    const target = list.find((a) => a.kind === aim.kind && a.id === aim.id)
+    const target = list.find((a) => a.kind === aim.kind && a.id === aim.id && (aim.end === undefined || a.end === aim.end))
     const nearby = list.filter((p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1))
     // A ladder or step always belongs to G. It cannot take priority
     // over a wheel or coupling under the cursor when pressing E.
@@ -465,11 +467,11 @@ export class Ground {
     // the actual joint inside the buffer beam.
     Object.assign(w, lookAt(w, t.distance > 1.85 ? { ...t, sight: undefined } : t))
   }
-  aim(kind: Kind, id: string) {
+  aim(kind: Kind, id: string, end?: Side) {
     const w = this.walker
     if (!w) return ''
     if (kind === 'point') id = this.g.net.leverId(id)
-    w.aim = { kind, id }
+    w.aim = { kind, id, end }
     const t = this.choices().target
     if (!t) {
       w.aim = this.returnTo()
@@ -512,7 +514,7 @@ export class Ground {
         case 'point':
           return g.s.points.includes(id)
         case 'board':
-          return g.s.boards.find((b) => b.car === id)?.end
+          return g.s.boards.some((b) => b.car === id && b.end === p.end)
         case 'brake':
           return g.s.handbrakes.includes(id)
         case 'joint':
@@ -525,7 +527,7 @@ export class Ground {
       const cut = g.cut(id),
         i = cut.indexOf(id) + 1
       result = i < cut.length ? g.split(i, cut) : g.join(1, cut)
-    } else if (kind === 'board') result = g.board(id, p.end)
+    } else if (kind === 'board') result = g.workTailBoard(id, p.end!)
     else if (kind === 'brake') result = g.handbrake(id)
     else if (kind === 'road') result = g.road(id)
     else if (kind === 'point') result = g.points(id)

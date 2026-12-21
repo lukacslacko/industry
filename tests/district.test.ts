@@ -18,6 +18,9 @@ import { STEP } from '../src/track'
 
 const district = () => readLayout(readFileSync('yards/district.json', 'utf8'))
 const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
+const markForDeparture = (g: Shift) => {
+  g.s.boards = [{ ...g.tail, engine: g.engine.id }]
+}
 const wait = (g: Shift, time = transferTime) => {
   for (let i = 0; i < Math.ceil(time / STEP) + 1; i++) g.tick()
 }
@@ -42,7 +45,7 @@ test('build stations in either click order, reject a branch and expose only free
   assert.equal(g.limit().stop, 'Signal S2')
   assert.match(g.points(id), /No switch/)
   assert.match(g.request(), /tail board/)
-  g.board()
+  markForDeparture(g)
   assert.match(g.request(), /Station 2/)
   assert.equal(g.limit().stop, 'Signal S4')
   assert.equal(g.reverse(), '')
@@ -126,7 +129,7 @@ test('red protects the leading end, green expires on entry, rear overhang holds 
   wait(g, 20)
   assert.ok(Math.abs(g.engine.x + size(g.engine) / 2 - 179) < 0.001)
   assert.ok(g.s.penalty > 0)
-  if (!g.marked) g.board()
+  if (!g.marked) markForDeparture(g)
   g.request()
   assert.equal(g.clearSignal(m.signals![0]), true)
   g.throttle(3)
@@ -178,7 +181,7 @@ test('electric freight delivers both inputs, returns on the same flatbed and par
   crew.select('flagman')
   assert.equal(crew.driver, true)
   const site = get(m.sites, 'C1')
-  if (!g.marked) g.board()
+  if (!g.marked) markForDeparture(g)
   g.request()
   drive(g, 'H1', site)
   assert.equal(g.available()[0]?.action, 'unload')
@@ -200,7 +203,7 @@ test('electric freight delivers both inputs, returns on the same flatbed and par
   assert.equal(g.available().length, 0)
   assert.equal(g.reverse(), '')
   assert.equal(g.limit().stop, 'Signal S2')
-  if (!g.marked) g.board()
+  if (!g.marked) markForDeparture(g)
   g.request()
   g.throttle(3)
   for (let i = 0; i < 5000 && !g.s.block; i++) g.tick()
@@ -233,7 +236,7 @@ test('a through train needs fresh clearance at the middle station in either dire
     [back2, 'T1', 0],
   ] as const) {
     assert.equal(g.limit().stop, 'Signal ' + signal.id)
-    if (!g.marked) g.board()
+    if (!g.marked) markForDeparture(g)
     g.request()
     assert.ok(g.clearSignal(signal))
     drive(g, 'M1', { rail, x })
@@ -271,7 +274,7 @@ test('passenger calls run in order with a door dwell, return authority and one d
   wait(g)
   assert.equal(g.nextCall(), 'P2')
   assert.match(g.start(), /Next call/)
-  if (!g.marked) g.board()
+  if (!g.marked) markForDeparture(g)
   g.request()
   drive(g, 'M1', m.sites[1])
   g.start()
@@ -279,7 +282,7 @@ test('passenger calls run in order with a door dwell, return authority and one d
   assert.equal(g.nextCall(), 'P1')
   g.reverse()
   assert.equal(g.limit().stop, 'Signal S2')
-  if (!g.marked) g.board()
+  if (!g.marked) markForDeparture(g)
   g.request()
   drive(g, 'M1', m.sites[0])
   assert.equal(g.complete, false)

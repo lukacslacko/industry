@@ -413,7 +413,9 @@ export function play(
           toggle +
           '<div class="options">' +
           (primary
-            ? btn('use', 'E · ' + primary.label, 'gold')
+            ? primary.kind === 'board'
+              ? '<span class="toward">E · ' + esc(primary.label) + '</span>'
+              : btn('use', 'E · ' + primary.label, 'gold')
             : target && !board
               ? '<span class="toward">' + esc(target.label) + '</span>'
               : '') +
@@ -644,23 +646,22 @@ export function play(
           ? btn('request', 'J · Request departure', 'gold')
           : '')
       : ''
-    const plate = s.boards.find((b) => g.train.includes(b.car))
+    const fitted = g.fittedBoard
+    const boardTarget = fitted ?? g.tail
+    const carrier = g.boardCarrier
     const board =
       map.signals?.length && !s.block
         ? '<div class="tail">' +
+          (carrier ? '<div>Tail board · ' + (carrier === 'driver' ? 'Driver' : 'Flagman') + ' carrying</div>' : '') +
           (ground.walker
             ? btn(
-                'findBoard:' + (plate?.car ?? g.tail.car),
-                'Find tail board · ' + (plate?.car ?? g.tail.car),
+                'findBoard',
+                (fitted ? 'Find tail board · ' : 'Find rear buffer beam · ') + boardTarget.car,
                 'pale',
               )
-            : btn(
-                'tail',
-                g.marked
-                  ? 'Y · Remove board · ' + g.tail.car
-                  : 'Y · ' + (plate ? 'Move' : 'Fit') + ' tail board · ' + g.tail.car,
-                g.marked ? 'pale' : 'gold',
-              )) +
+            : g.marked
+              ? 'Tail board fitted · ' + esc(g.tail.car)
+              : 'G · Climb down to ' + (fitted ? 'pick up the tail board' : 'fit the tail board')) +
           '</div>'
         : ''
     const bins =
@@ -858,16 +859,11 @@ export function play(
         }
         break
       }
-      case 'findBoard':
-        msg = ground.aim('board', id)
+      case 'findBoard': {
+        const { car, end } = g.fittedBoard ?? g.tail
+        msg = ground.aim('board', car, end)
         break
-      case 'tail':
-        msg = !map.signals?.length
-          ? 'No station departures in this yard.'
-          : ground.walker
-            ? 'Use E at the rear buffer beam.'
-            : g.board()
-        break
+      }
       case 'request':
         msg = g.request()
         break
@@ -1104,6 +1100,7 @@ export function play(
     const target = e.target as HTMLElement
     const cmd = target.closest<HTMLElement>('[data-act]')?.dataset.act
     if (cmd) {
+      if (cmd === 'use' && ground.choices().primary?.kind === 'board') return
       action(cmd)
       return
     }

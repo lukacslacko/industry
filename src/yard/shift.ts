@@ -1,7 +1,7 @@
 import { clamp, STEP, effort, rollingResistance } from '../track'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
 import { flagDirection, flagFor, flagTarget, signals, towardFlag } from '../flags'
-import { bodyPose, crewInPath, driverSight, driverWindow, flagPosition, type CrewState } from './ground'
+import { bodyPose, crewInPath, driverSight, driverWindow, flagPosition, type CrewState, type Role } from './ground'
 import { Network, findDistance } from './network'
 import {
   get,
@@ -43,7 +43,8 @@ type State = {
   handbrakes: string[]
   activeEngine: string
   drivers: Record<string, { dir: Side; side: Side }>
-  boards: { car: string; end: Side }[]
+  boards: { car: string; end: Side; engine?: string }[]
+  boardCarriers: Partial<Record<string, Role>>
   crew: CrewState
   elapsed: number
   power: number
@@ -91,6 +92,7 @@ function initial(t: Task): State {
     activeEngine: engine.id,
     drivers: Object.create(null),
     boards: [],
+    boardCarriers: Object.create(null),
     handbrakes: cuts.filter((c) => c !== train).map((c) => c.find((id) => powered(get(stock, id))) ?? c[0]),
     crew: { active: 'driver' },
     elapsed: 0,
@@ -127,6 +129,8 @@ export class Shift {
       this.s.activeEngine ??= task.stock.find(powered)!.id
       this.s.drivers = Object.assign(Object.create(null), this.s.drivers)
       this.s.boards ??= []
+      const legacyBoards = !this.s.boardCarriers
+      this.s.boardCarriers = Object.assign(Object.create(null), this.s.boardCarriers)
       if (!powered(this.engine)) throw Error('Missing engine.')
       if (this.s.authority && !this.marked) delete this.s.authority
       if (
@@ -138,6 +142,16 @@ export class Shift {
       for (const u of task.stock) {
         project(map, this.unit(u.id))
         this.cut(u.id)
+      }
+      if (legacyBoards) {
+        // Old saves only recorded where each board was mounted.
+        for (const cut of this.s.cuts) {
+          const engine = cut.find((id) => powered(this.unit(id)))
+          const board = this.s.boards.find((b) => cut.includes(b.car))
+          if (engine && board) board.engine = engine
+        }
+        const loose = this.s.boards.find((b) => !b.engine)
+        if (loose && !this.fittedBoard) loose.engine = this.engine.id
       }
       // Earlier saves represented each detached cut as implicitly secured.
       this.s.crew ??= { active: 'driver' }
@@ -204,18 +218,35 @@ export class Shift {
     const a = this.tail
     return this.s.boards.some((b) => a.car === b.car && a.end === b.end)
   }
-  board(car = this.tail.car, end = this.tail.end) {
+  get fittedBoard() {
+    return this.s.boards.find((b) => b.engine === this.engine.id)
+  }
+  get boardCarrier() {
+    return this.s.boardCarriers[this.engine.id]
+  }
+  workTailBoard(car: string, end: Side) {
     const s = this.s
     if (this.free) return this.free
     if (s.block) return 'Clear the line before changing the tail board.'
-    const cut = this.cut(car)
-    if (car !== (end === 1 ? cut.at(-1) : cut[0])) return 'Choose an exposed end.'
-    const remove = s.boards.some((b) => b.car === car && b.end === end)
-    if (!remove && (car !== this.tail.car || end !== this.tail.end)) return 'Mark the rear of the active train.'
+    const role = s.crew.active
+    if (!s.crew[role]) return 'Climb down to handle the tail board.'
+    const board = s.boards.find((b) => b.car === car && b.end === end)
+    const fitted = this.fittedBoard
+    const carrier = this.boardCarrier
+    if (fitted && board !== fitted) return 'Pick up the tail board on ' + fitted.car + ' first.'
+    if (carrier && carrier !== role)
+      return (carrier === 'driver' ? 'The driver' : 'The flagman') + ' is carrying the tail board.'
+    if (board && carrier) return 'Fit the board you are carrying first.'
+    if (!board && (car !== this.tail.car || end !== this.tail.end)) return 'Mark the rear of the active train.'
     delete s.authority
-    s.boards = s.boards.filter((b) => !cut.includes(b.car))
-    if (!remove) s.boards.push({ car, end })
-    return car + (remove ? ' · Tail board removed' : ' · Tail board fitted')
+    if (board) {
+      s.boards.splice(s.boards.indexOf(board), 1)
+      s.boardCarriers[this.engine.id] = role
+      return car + ' · Tail board picked up'
+    }
+    delete s.boardCarriers[this.engine.id]
+    s.boards.push({ car, end, engine: this.engine.id })
+    return car + ' · Tail board fitted'
   }
   // A station-gap authority covers the entire line in one direction. Once
   // entered, both departures stay red until the last buffer leaves the line.
@@ -261,7 +292,7 @@ export class Shift {
     if (this.s.crew.driver) return 'Board the cab to request departure.'
     if (this.s.block) return 'Clear the whole train from ' + this.s.block + ' first.'
     if (!a?.line) return a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
-    if (!this.marked) return 'Fit the tail board on ' + this.tail.car + ' with Y before departure.'
+    if (!this.marked) return 'Walk to the rear of ' + this.tail.car + ' and fit the tail board with E.'
     this.s.authority = a.signal.id
     return a.signal.id + ' · Clear to ' + a.destination
   }
