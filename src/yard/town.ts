@@ -1,4 +1,4 @@
-import { allParts, type Layout, type Road, type Point } from './layout'
+import { allParts, get, heading, nextName, plan, type Layout, type Road, type Point, type Site } from './layout'
 import { Land, hash } from './landform'
 import { lots, lotBox, parked, townLimit, type Building, type TownPiece } from './lots'
 
@@ -80,6 +80,28 @@ export function townProblems(m: Layout) {
     land.hard.box(lotBox(p))
   }
   return errors
+}
+
+// Two metres of circulation space behind the nine-metre platform envelope.
+// The building remains an ordinary lot, independent of the platform and calls.
+export function stationBuilding(m: Layout, s: Site): TownPiece | undefined {
+  if (s.kind !== 'platform') return
+  const rail = get(m.tracks, s.rail)
+  const at = plan(rail, s.x, rail.y + s.side * (9 + 2 + lots.station.h / 2))
+  const existing = m.town?.find(
+    (p) => p.station === rail.station && p.building === 'station' && Math.hypot(p.x - at.x, p.y - at.y) < 10,
+  )
+  if (existing) return existing
+  if ((m.town?.length ?? 0) >= townLimit) return
+  const piece: TownPiece = {
+    ...at,
+    station: rail.station,
+    id: nextName(allParts(m), 'Bld'),
+    building: 'station',
+    heading: (heading(rail) + (s.side < 0 ? 2 : 0)) % 4,
+    variant: 0,
+  }
+  if (!lotIssue(new Land(m), piece)) return piece
 }
 
 // The result is a proposal, never a hidden render layer. Accepting it adds

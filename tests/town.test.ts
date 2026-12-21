@@ -18,6 +18,31 @@ function town() {
   return m
 }
 const sajo = () => readLayout(readFileSync('yards/sajo.json', 'utf8'))
+test('a station building faces its platform on every heading and remains a separate lot', async () => {
+  const { stationBuilding } = await import('../src/yard/town')
+  const { plan } = await import('../src/yard/layout')
+  for (const h of [0, 1, 2, 3])
+    for (const side of [-1, 1] as const) {
+      const m = blank()
+      const t = { id: 'B', start: -90, end: 91, y: 7, heading: h }
+      m.tracks.push(t)
+      groupYard(m)
+      const site = { id: 'P', kind: 'platform' as const, rail: t.id, x: 5, side }
+      m.sites.push(site)
+      const building = stationBuilding(m, site)!
+      assert.ok(building)
+      assert.equal(building.station, m.stations![0].id)
+      assert.equal(building.heading, (h + (side > 0 ? 0 : 2)) % 4)
+      assert.deepEqual({ x: building.x, y: building.y }, plan(t, 5, 7 + side * 18))
+      assert.equal(m.town?.length ?? 0, 0)
+      m.town = [building]
+      assert.deepEqual(townProblems(m), [])
+      assert.equal(stationBuilding(m, site), building)
+      m.town[0] = { ...building, building: 'workshop' }
+      assert.equal(stationBuilding(m, site), undefined)
+    }
+})
+
 test('road styles, density and orientation are deterministic and respect cleared space', () => {
   const m = town()
   const proposal = (settings: Frontage) => populate(m, m.roads, settings)

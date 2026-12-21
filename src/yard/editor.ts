@@ -2,6 +2,7 @@ import {
   terrainTools,
   isTerrainTool,
   stretchArea,
+  snapRoad,
   joinBank,
   handles,
   fitsArea,
@@ -13,7 +14,7 @@ import { findPlace, places, type Match } from './find'
 import { partView } from './places'
 import { twoFingers } from './gesture'
 import { lots, type TownPiece, type Building } from './lots'
-import { parkAt, populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
+import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
 import {
   slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip,
@@ -37,6 +38,7 @@ import {
   blank,
   lineBox,
   type Landscape,
+  type Road,
   parkingSections,
   designCurve,
   plan,
@@ -288,7 +290,7 @@ export function editor() {
       h = w / ratio
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
     const metres = w / svg.clientWidth
-    const area = m.terrain?.find((a) => a.id === part)
+    const area = m.terrain?.find((a) => a.id === part) ?? m.roads.find((a) => a.id === part)
     by('handles').innerHTML = area ? handles(area, metres) : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
@@ -996,18 +998,25 @@ export function editor() {
         '<p>Engine shed · Doors at ' +
         format(p.x) +
         '</p>'
-    } else if ('side' in p)
+    } else if ('side' in p) {
       text +=
         select('kind', 'Function', options(sites), p.kind) +
         locationFields(p) +
         select('side', 'Side', sideOptions, String(p.side))
-    else if ('rail' in p) text += locationFields(p)
+      const station = stationBuilding(m, p)
+      if (station)
+        text += m.town?.includes(station)
+          ? btn('locate:' + station.id, 'Edit station building', 'pale')
+          : btn('addBuilding:' + p.id, 'Add station building', 'pale')
+    } else if ('rail' in p) text += locationFields(p)
     else
       text +=
         pair(num('x', 'From X', p.x), num('y', 'From Y', p.y)) +
         pair(num('x2', 'To X', p.x2), num('y2', 'To Y', p.y2))
     if (m.roads.includes(p as (typeof m.roads)[number]))
-      text += '<div class="controls">' + btn('fillRoad:' + p.id, 'Populate street', 'gold') + '</div>'
+      text +=
+        '<p>Drag the road to move it or a gold end to resize it. Town pieces stay in place.</p>' +
+        '<div class="controls">' + btn('fillRoad:' + p.id, 'Populate street', 'gold') + '</div>'
     if ('x2' in p && 'kind' in p) {
       text += '<p>Drag the shape to move it. Drag a gold handle to resize it.</p>'
       if (p.kind === 'hill')
@@ -1630,6 +1639,15 @@ export function editor() {
           resetSelection()
         })
         return
+      case 'addBuilding': {
+        const station = stationBuilding(m, get(m.sites, id))
+        if (station && !m.town?.includes(station))
+          edit(() => {
+            ;(m.town ??= []).push(station)
+            choose(station.id)
+          })
+        return
+      }
       case 'copyLot': {
         const p = get(m.town!, part)
         building = p.building
@@ -2071,12 +2089,7 @@ export function editor() {
         ? { x: start.x, y: snapValue(pos.y) }
         : { x, y: start.y }
     }
-    if (tool === 'road') {
-      y = snapValue(pos.y)
-      for (const r of localMap().roads)
-        if (r.x === r.x2 && Math.abs(x - r.x) < 3) x = r.x
-        else if (r.y === r.y2 && Math.abs(y - r.y) < 3) y = r.y
-    }
+    if (tool === 'road' && gridOn) ({ x, y } = snapRoad(localMap().roads, { x, y }))
     if (start) {
       if (tool === 'road' && Math.abs(start.y - y) > Math.abs(start.x - x)) x = start.x
       else y = start.y
@@ -2165,12 +2178,12 @@ export function editor() {
       ? joinBank(m.terrain ?? [], q, Math.max(3, (10 * svg.viewBox.baseVal.width) / svg.clientWidth), except)
       : q
   }
-  function reshape(area: Landscape, handle: TerrainHandle, p: Point, at: Point) {
-    return stretchArea(
-      area,
-      handle,
-      handle === 'move' ? grid({ x: p.x - at.x, y: p.y - at.y }) : terrainPoint(p, area.kind, area),
-    )
+  function reshape(area: Road | Landscape, handle: TerrainHandle, p: Point, at: Point) {
+    let dest = grid(p)
+    if (handle === 'move') dest = grid({ x: p.x - at.x, y: p.y - at.y })
+    else if ('kind' in area) dest = terrainPoint(p, area.kind, area)
+    else if (gridOn) dest = snapRoad(localMap().roads, dest, area)
+    return stretchArea(area, handle, dest)
   }
   function place(p: Point, hit?: string, unit?: string) {
     if (tool === 'populate') {
@@ -2517,7 +2530,7 @@ export function editor() {
         hit?: string
         unit?: string
         move?: Move
-        area?: Landscape
+        area?: Road | Landscape
         handle: TerrainHandle
         lot?: TownPiece
         station?: Station
@@ -2597,7 +2610,10 @@ export function editor() {
       hit,
       unit,
       move,
-      area: tool === 'select' && hit === part ? m.terrain?.find((a) => a.id === hit) : undefined,
+      area:
+        tool === 'select' && hit === part
+          ? (m.terrain?.find((a) => a.id === hit) ?? m.roads.find((a) => a.id === hit))
+          : undefined,
       handle: (el.getAttribute('data-handle') as TerrainHandle) ?? 'move',
       lot: tool === 'select' && !network() ? m.town?.find((q) => q.id === hit) : undefined,
       station: network() && tool === 'select' ? ownerAt(hit) : undefined,
@@ -2614,8 +2630,15 @@ export function editor() {
         if (down.area) {
           const next = reshape(down.area, down.handle, point(e), down.at)
           const b = lineBox(next)
-          by('ghost').innerHTML = landscapeShape(next)
-          by('coords').textContent = format(b.w) + ' × ' + format(b.h)
+          if ('kind' in next) {
+            by('ghost').innerHTML = landscapeShape(next)
+            by('coords').textContent = format(b.w) + ' × ' + format(b.h)
+          } else {
+            const length = Math.hypot(b.w, b.h)
+            const color = length < 4 ? '#b53f23' : '#39585c'
+            by('ghost').innerHTML = `<path d="M${next.x} ${next.y}L${next.x2} ${next.y2}" stroke="${color}" stroke-width="7"/>`
+            by('coords').textContent = format(length)
+          }
           return
         }
         if (down.lot) {
@@ -2656,7 +2679,8 @@ export function editor() {
       const a = down.area
       const next = reshape(a, down.handle, point(e), down.at)
       by('ghost').replaceChildren()
-      if (!fitsArea(next)) message('Choose a larger area.')
+      if ('kind' in next && !fitsArea(next)) message('Choose a larger area.')
+      else if (Math.hypot(next.x - next.x2, next.y - next.y2) < 4) message('Roads must be at least 4 m long.')
       else edit(() => Object.assign(a, next))
     } else if (down?.lot) {
       const b = down.lot,

@@ -241,6 +241,21 @@ test('lake and woodland boundaries are closed, irregular and shared with site cl
   }
 })
 
+test('road handles stay on axis and snap to the nearest other street without moving lots', async () => {
+  const { stretchArea, snapRoad, handles } = await import('../src/yard/geography')
+  const r = { id: 'R', station: 'West', x: -18, y: 30, x2: 90, y2: 30 }
+  const side = { id: 'Spur', x: 113, y: -3, x2: 113, y2: 66 }
+  const curb = { ...side, id: 'Access', x: 110, x2: 110 }
+  const corner = snapRoad([side, curb, r], { x: 112, y: 29 })
+  assert.deepEqual(corner, { x: 113, y: 30 })
+  assert.deepEqual(snapRoad([r], { x: 112, y: 29 }, r), { x: 112, y: 29 })
+  assert.deepEqual(stretchArea(r, 'end', { x: 113, y: 32 }), { ...r, x2: 113 })
+  assert.deepEqual(stretchArea(side, 'start', { x: 89, y: -46 }), { ...side, y: -46 })
+  assert.deepEqual(stretchArea(r, 'move', { x: 9, y: -6 }), { ...r, x: -9, y: 24, x2: 99, y2: 24 })
+  assert.doesNotMatch(handles(r, 1), /rect/)
+  assert.match(handles(r, 1), /data-handle="end"/)
+})
+
 test('moving an area preserves its dimensions and river joins snap only to other ends', async () => {
   const { stretchArea, joinBank, fitsArea } = await import('../src/yard/geography')
   const moved = stretchArea(hill, 'move', { x: 80, y: 120 })
