@@ -1,8 +1,9 @@
+import { pane } from '../glazing'
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
 import { distantTree, shrubs, tree } from '../planting'
 import { vehicle } from '../street'
 import { hip, tiledHip } from '../roofs'
-import { lots, parked, type TownPiece } from './lots'
+import { chimneyHeights, lots, parked, tankHeights, type TownPiece } from './lots'
 import type { Road } from './layout'
 import type { Stream } from './stream'
 
@@ -37,7 +38,7 @@ function roof(m: Model, color: number, x: number, h: number, w: number, l: numbe
 function windowBay(m: Model, x: number, y: number, z: number, side: number, w = 1.35, h = 1.68) {
   m.box(0x786859, x + side * 0.032, y + 0.04, z, 0.11, h + 0.24, w + 0.22)
   m.box(frames, x + side * 0.08, y, z, 0.11, h + 0.16, w + 0.16)
-  m.box(choose([0x324654, 0x466173, 0x273b4b, 0x566d74]), x + side * 0.14, y, z, 0.06, h, w)
+  m.part(pane, choose([0x324654, 0x466173, 0x273b4b, 0x566d74]), x + side * 0.14, y, z, 0.06, h, w)
   m.box(0xe2d2b8, x + side * 0.18, y + 0.02, z, 0.07, h, 0.068)
   m.box(0xdfceb3, x + side * 0.18, y + h * 0.24, z, 0.07, 0.07, w)
   m.box(frames, x + side * 0.15, y - h / 2 - 0.08, z, 0.4, 0.14, w + 0.4)
@@ -87,13 +88,13 @@ function home(m: Model, p: TownPiece, far: boolean) {
         if (!i && (station ? j % 3 === 0 : j === 0)) {
           m.box(frames, face + 0.08 * a, 1.43, z, 0.19, 2.9, 1.83)
           m.box(k % 2 ? 0x38625c : 0x735039, face + 0.18 * a, 1.35, z, 0.12, 2.8, 1.57)
-          for (const d of sides) m.box(glass, face + 0.26 * a, 1.85, z + d * 0.33, 0.064, 1.16, 0.52)
+          for (const d of sides) m.part(pane, glass, face + 0.26 * a, 1.85, z + d * 0.33, 0.064, 1.16, 0.52)
           m.box(0x9d8e78, face + 0.48 * a, 0.06, z, 1.1, 0.28, 2.07)
         } else windowBay(m, face, y, z, a, station ? 1.21 : 1.45)
       }
       for (const d of sides) {
         m.box(frames, x + d * w * 0.233, y, (l * a) / 2, 1.49, 1.85, 0.19)
-        m.box(glass, x + d * w * 0.233, y, (l * a) / 2 + a * 0.11, 1.27, 1.62, 0.12)
+        m.part(pane, glass, x + d * w * 0.233, y, (l * a) / 2 + a * 0.11, 1.27, 1.62, 0.12)
         m.box(frames, x + d * w * 0.233, y, (l * a) / 2 + a * 0.18, 0.07, 1.63, 0.045)
       }
     }
@@ -183,11 +184,11 @@ function block(m: Model, p: TownPiece, far: boolean) {
       for (let j = shop ? -2 : -4; j <= (shop ? 2 : 4); j++) {
         const z = j * (shop ? 3.22 : 2.99)
         if (!i && j === 0) {
-          m.box(0x42545b, x + 0.13 * a, 1.39, z, 0.31, 2.85, 2.15)
+          m.part(pane, 0x42545b, x + 0.13 * a, 1.39, z, 0.31, 2.85, 2.15)
           m.box(steel, x + 0.31 * a, 1.43, z, 0.06, 2.86, 0.11)
           m.box(accent, x + a * 0.81, 2.97, z, 1.83, 0.21, 2.91)
         } else if (!i && shop) {
-          m.box(glass, x + 0.09 * a, 1.56, z, 0.27, 2.15, 2.83)
+          m.part(pane, glass, x + 0.09 * a, 1.56, z, 0.27, 2.15, 2.83)
           for (let t = -3; t <= 3; t++)
             m.box(t % 2 ? frames : accent, x + a * 0.77, 2.84, z + t * 0.42, 1.53, 0.14, 0.42, 0, 0, -0.28 * a)
         } else {
@@ -204,7 +205,7 @@ function block(m: Model, p: TownPiece, far: boolean) {
       if (!shop)
         for (const d of sides) {
           m.box(0xffefcf, 2.4 * d, y, (a * l) / 2, 1.79, 1.87, 0.21)
-          m.box(glass, 2.4 * d, y, (a * l) / 2 + a * 0.12, 1.47, 1.62, 0.13)
+          m.part(pane, glass, 2.4 * d, y, (a * l) / 2 + a * 0.12, 1.47, 1.62, 0.13)
         }
     }
     if (!shop) {
@@ -252,7 +253,7 @@ function factory(m: Model, p: TownPiece, far: boolean) {
         0,
         -PI / 2,
       )
-      m.box(glass, x, h + 1.14, z - pitch / 2 - 0.07, w - 0.54, 1.99, 0.16)
+      m.part(pane, glass, x, h + 1.14, z - pitch / 2 - 0.07, w - 0.54, 1.99, 0.16)
       for (let a = -4; a <= 4; a++) m.box(wall, x + 2.1 * a, h + 1, z - pitch / 2 - 0.17, 0.13, 2.28, 0.12)
       m.box(0x99928a, x, h + 1.22, z, w + 0.74, 0.23, Math.hypot(pitch, 2.3) + 0.29, Math.atan2(2.3, pitch))
     } else {
@@ -281,7 +282,7 @@ function factory(m: Model, p: TownPiece, far: boolean) {
     for (let z = -(l - 1) / 2; z < l / 2; z += 3.5) {
       m.box(0xc2b39e, face, h / 2, z, 0.49, h, 0.32)
       if (z + 3 > l / 2) continue
-      m.box(glass, face + a * 0.1, h - 1.96, z + 1.74, 0.19, 2.26, 2.95)
+      m.part(pane, glass, face + a * 0.1, h - 1.96, z + 1.74, 0.19, 2.26, 2.95)
       for (const d of sides) m.box(0x909a95, face + a * 0.23, h - 1.96, z + 1.74 + d * 0.53, 0.081, 2.3, 0.063)
       m.box(steel, face + a * 0.23, h - 1.94, z + 1.74, 0.081, 0.072, 3)
     }
@@ -289,7 +290,7 @@ function factory(m: Model, p: TownPiece, far: boolean) {
       const cx = x + (j * (w - 1)) / 5,
         z = (a * l) / 2,
         span = (w - 1) / 5 - 0.36
-      m.box(glass, cx, h * 0.54, z, span, 2.75, 0.22)
+      m.part(pane, glass, cx, h * 0.54, z, span, 2.75, 0.22)
       m.box(steel, cx, h * 0.54, z + a * 0.12, 0.065, 2.78, 0.14)
       for (const d of sides) m.box(steel, cx, h * 0.54 + d * 0.48, z + a * 0.12, span, 0.069, 0.14)
       m.box(plinth, cx, h * 0.54 - 1.42, z + a * 0.1, span + 0.28, 0.152, 0.38)
@@ -314,7 +315,7 @@ function factory(m: Model, p: TownPiece, far: boolean) {
 function industry(m: Model, p: TownPiece, far: boolean) {
   if (p.building === 'chimney') {
     m.box(0xb36a44, 0, 2.16, 0, 5.8, 4.61, 5.8)
-    const height = [33, 25.5, 19, 41, 28, 22][p.variant]
+    const height = chimneyHeights[p.variant]
     const stripe = height / 9
     for (let i = 0; i < 9; i++) {
       const r = 2.31 - i * 0.117
@@ -335,7 +336,7 @@ function industry(m: Model, p: TownPiece, far: boolean) {
   } else if (p.building === 'tanks') {
     m.box(0xadaba2, 0, -0.06, 0, 14.95, 0.28, 23.98)
     for (const z of [-7.3, 0, 7.3]) {
-      const h = [12, 14, 16, 10, 9, 18][p.variant]
+      const h = tankHeights[p.variant]
       m.cyl(0xf6e9d8, 0, h / 2, z, 3.21, h, 'y', 20)
       m.cyl(0xe4d6c6, 0, h + 0.5, z, 3.27, 1, 'y', 20, 0.13)
       if (far) continue
@@ -411,7 +412,7 @@ function garden(m: Model, p: TownPiece) {
     const bus = vehicle(0, p.variant)
     bus.rotation.y = PI / 2
     bus.position.set(0.9, -0.04, 0)
-    m.add(bus)
+    m.absorb(bus)
     m.box(green, -2, 2.74, 2, 1.84, 0.18, 6.11)
     for (const z of [-0.8, 4.8]) m.box(green, -2.61, 1.32, z, 0.11, 2.77, 0.11)
     m.box(0xc88440, -2, 0.54, 2, 0.47, 0.12, 4.81)
@@ -447,7 +448,7 @@ export function buildingModel(p: TownPiece, far = false) {
       case 'car':
       case 'coach':
       case 'lorry':
-        if (!far) m.add(vehicle(p.building === 'coach' ? 0 : p.building === 'lorry' ? 1 : 2, p.variant))
+        if (!far) m.absorb(vehicle(p.building === 'coach' ? 0 : p.building === 'lorry' ? 1 : 2, p.variant))
         break
       default:
         if (!far) garden(m, p)

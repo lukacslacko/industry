@@ -1,3 +1,4 @@
+import { pane } from './glazing'
 import { mainX, platformX, outerX, betweenTracks } from './gauge'
 import * as T from 'three'
 import { Model, PI, black, iron, steel, red, ivory, yellow, glass, green, child, shadow, rand } from './kit'
@@ -19,36 +20,71 @@ export function vehicle(type: number, variant = 0) {
   const m = new Model()
   const len = [10, 6, 4.2][type],
     d = bus || truck ? 2.34 : 1.73
-  m.box(body, 0, 0.833, 0, len, 1.08, d)
+  m.box(body, 0, bus || truck ? 0.833 : 0.688, 0, len, bus || truck ? 1.08 : 0.805, d)
   if (bus) {
-    m.box(ivory, 0, 2.168, 0, len, 1.59, d)
+    m.box(ivory, 0, 2.062, 0, len, 1.38, d)
+    m.profile(
+      ivory,
+      [
+        [-1.17, 0],
+        [-1.137, 0.12],
+        [-0.996, 0.203],
+        [-0.73, 0.229],
+        [0.73, 0.229],
+        [0.996, 0.203],
+        [1.137, 0.12],
+        [1.17, 0],
+      ],
+      0,
+      2.745,
+      0,
+      len,
+      0.022,
+      PI / 2,
+    )
     for (const x of [-3, 0, 3]) {
       m.box(0xd6c5a5, x, 3, 0, 1.3, 0.14, 1.18)
       m.box(0xfaf0d7, x, 3.075, 0, 1.21, 0.06, 1.09)
     }
-    m.box(body, 5.015, 1.48, 0, 0.065, 0.15, 2.4)
-    m.box(iron, 5.04, 2.83, 0, 0.05, 0.22, 1.62)
-    for (let j = 0; j < 4; j++) m.box(iron, 5.034, 0.84 + j * 0.094, 0, 0.07, 0.043, 0.74)
+    m.box(body, 5.043, 1.42, 0, 0.12, 0.23, 2.34)
+    m.box(steel, 5.073, 1.26, 0, 0.074, 0.043, 2.34)
+    m.box(iron, 5.04, 2.83, 0, 0.05, 0.224, 1.56)
+    m.part(pane, 0x16292e, 5.076, 2.83, 0, 0.04, 0.182, 1.475)
+    m.box(0x282e2e, 5.026, 0.936, 0, 0.068, 0.45, 0.897)
+    for (let j = 0; j < 5; j++) m.box(0x657077, 5.064, 0.77 + j * 0.08, 0, 0.025, 0.027, 0.877)
+    m.box(0xb9c0bd, 5.074, 0.531, 0, 0.077, 0.118, 2.404)
+    m.box(iron, 5.075, 2.117, 0, 0.078, 1.245, 2.22, 0, 0, 0.087)
+    m.box(ivory, 5.125, 2.117, 0, 0.046, 1.236, 0.052, 0, 0, 0.087)
     for (const a of [-1, 1]) {
-      m.box(glass, -5.015, 2.19, 0.522 * a, 0.049, 1.04, 1.01)
-      m.box(0xf89f24, 5.026, 0.883, 0.89 * a, 0.055, 0.157, 0.136)
+      m.part(pane, glass, -5.015, 2.19, 0.522 * a, 0.049, 1.04, 1.01)
+      m.part(pane, glass, 5.112, 2.12, 0.549 * a, 0.05, 1.13, 1.025, 0, 0, 0.087)
+      m.box(iron, 5.029, 0.883, 0.808 * a, 0.098, 0.24, 0.59)
+      m.box(0xf89f24, 5.085, 0.883, 1.006 * a, 0.055, 0.16, 0.119)
+      for (const z of [0.63, 0.827]) m.box(ivory, 5.086, 0.883, a * z, 0.054, 0.16, 0.164)
       m.box(0xe9d5a4, 5.026, 2.826, 0.976 * a, 0.051, 0.09, 0.21)
-      m.box(iron, 5.06, 1.76, 0.53 * a, 0.053, 0.032, 0.73, 0.19)
-      m.box(iron, 5.07, 1.596, 0.54 * a, 0.052, 0.036, 0.51, 0.47)
+      m.box(iron, 5.19, 1.76, 0.53 * a, 0.035, 0.032, 0.76, 0.27)
+      m.box(iron, 5.2, 1.605, 0.55 * a, 0.035, 0.035, 0.55, 0.65)
       m.box(iron, 4.76, 2.54, a * 1.3, 0.06, 0.065, 0.51)
       m.box(iron, 4.76, 2.31, a * 1.49, 0.12, 0.43, 0.22)
       m.box(0xcfd8d6, 4.69, 2.31, a * 1.49, 0.031, 0.37, 0.18)
       m.box(ivory, 0, 1.31, a * 1.176, 9.96, 0.049, 0.015)
+      m.box(steel, 0, 2.741, a * 1.182, 9.994, 0.049, 0.057)
+      m.box(steel, 0, 0.447, a * 1.172, 9.9, 0.054, 0.023)
+      for (const x of [-1.4, 0, 1.4]) {
+        m.box(0x204551, x, 0.783, 1.172 * a, 0.026, 0.612, 0.016)
+        m.box(steel, x + 0.65, 0.959, 1.177 * a, 0.15, 0.038, 0.023)
+      }
+      for (let i = 0; i < 6; i++) m.box(iron, -4.47, 0.648 + i * 0.08, 1.181 * a, 0.846, 0.037, 0.034)
     }
     for (let k = 0; k < 8; k++)
       for (const a of [-1, 1]) {
-        m.box(glass, k * 1.205 - 4.2, 2.188, a * 1.17, 1.127, 1.09, 0.051)
+        m.part(pane, glass, k * 1.205 - 4.2, 2.188, a * 1.17, 1.127, 1.09, 0.051)
         m.box(iron, k * 1.205 - 4.2, 2.429, a * 1.2, 1.123, 0.029, 0.024)
       }
     for (const x of [-2.51, 3.686]) {
       m.box(iron, x, 1.673, 1.213, 1.016, 2.369, 0.066)
       for (const a of [-1, 1]) {
-        m.box(glass, x + a * 0.249, 1.81, 1.255, 0.388, 1.715, 0.027)
+        m.part(pane, glass, x + a * 0.249, 1.81, 1.255, 0.388, 1.715, 0.027)
         m.box(steel, x + a * 0.249, 0.728, 1.255, 0.388, 0.18, 0.027)
       }
     }
@@ -75,16 +111,39 @@ export function vehicle(type: number, variant = 0) {
     }
     for (let i = 0; i < 4; i++) m.box(iron, 2.978, 0.96 + i * 0.117, 0, 0.082, 0.062, 1.26)
     m.box(body, 2.072, 1.571, 0, 1.77, 1.925, 2.314)
-    for (const a of [-1, 1]) m.box(glass, 2.017, 1.97, a * 1.156, 1.396, 0.741, 0.037)
+    for (const a of [-1, 1]) m.part(pane, glass, 2.017, 1.97, a * 1.156, 1.396, 0.741, 0.037)
   } else {
-    m.box(glass, -0.156, 1.51, 0, 2.42, 0.533, 1.587)
-    m.box(body, -0.147, 1.828, 0, 2.372, 0.131, 1.663)
-    m.box(body, -0.14, 1.51, 0, 0.114, 0.52, 1.61)
-    for (const a of [-1, 1]) m.box(iron, 2.09 * a, 0.51, 0, 0.17, 0.13, 1.78)
+    // Narrow roof, raked windscreen and boot above the rear axle.
+    m.profile(
+      body,
+      [
+        [-1.52, 0],
+        [-1.064, 0.513],
+        [0.589, 0.513],
+        [1.137, 0],
+      ],
+      0,
+      1.08,
+      0,
+      1.61,
+    )
+    m.box(body, -0.237, 1.618, 0, 1.71, 0.079, 1.625)
+    m.part(pane, glass, 0.87, 1.338, 0, 0.045, 0.69, 1.51, 0, 0, 0.817)
+    m.part(pane, glass, -1.296, 1.338, 0, 0.046, 0.615, 1.51, 0, 0, -0.73)
+    m.box(iron, 2.095, 0.842, 0, 0.046, 0.29, 1.59)
+    for (let i = 0; i < 4; i++) m.box(steel, 2.121, 0.765 + i * 0.054, 0, 0.022, 0.021, 0.87)
+    for (const a of [-1, 1]) {
+      m.box(steel, 2.113 * a, 0.51, 0, 0.135, 0.13, 1.782)
+      m.part(pane, glass, -0.218, 1.329, 0.803 * a, 1.58, 0.439, 0.022)
+      m.box(body, -0.195, 1.335, 0.819 * a, 0.077, 0.52, 0.032)
+      m.box(steel, -0.187, 1.084, 0.869 * a, 2.607, 0.037, 0.034)
+      m.box(steel, 0.726, 1.165, a * 0.91, 0.116, 0.121, 0.215)
+      for (const x of [-0.994, -0.096]) m.box(steel, x, 0.951, a * 0.876, 0.17, 0.041, 0.039)
+    }
   }
   for (const a of [-1, 1]) {
-    if (bus || truck) m.box(glass, len / 2, bus ? 2.122 : 1.987, 0.542 * a, 0.071, bus ? 1.192 : 0.726, 1.03)
-    m.box(ivory, len / 2, 0.883, 0.632 * a, 0.055, 0.157, 0.314)
+    if (truck) m.part(pane, glass, len / 2, 1.987, 0.542 * a, 0.071, 0.726, 1.03)
+    if (!bus) m.box(ivory, len / 2 + 0.015, 0.883, 0.632 * a, 0.055, 0.157, 0.314)
     m.box(red, -len / 2, 0.841, (bus || truck ? 0.86 : 0.589) * a, 0.056, 0.167, 0.262)
     if (bus || truck) m.box(0xf89f24, -len / 2, 0.841, 1.06 * a, 0.051, 0.162, 0.114)
     for (const k of [-1, 1]) {
@@ -92,13 +151,15 @@ export function vehicle(type: number, variant = 0) {
         x = k * len * 0.318
       m.cyl(black, x, r, a * d * 0.447, r, 0.285, 'z', 16)
       m.cyl(steel, x, r, a * (d * 0.447 + 0.155), r * 0.6, 0.061, 'z', 12)
+      m.cyl(iron, x, r, a * (d * 0.447 + 0.191), r * 0.427, 0.022, 'z', 12)
+      m.cyl(steel, x, r, a * (d * 0.447 + 0.214), r * 0.28, 0.039, 'z', 12)
     }
   }
   m.box(iron, len / 2, 0.529, 0, 0.162, 0.142, d + 0.032)
   if (bus || truck) m.box(iron, -len / 2, 0.529, 0, 0.162, 0.142, d + 0.032)
   for (const a of [-1, 1]) m.box(0xeae3c9, (len / 2 + 0.048) * a, 0.682, 0, 0.048, 0.13, 0.49)
   shadow(m, 0, 0.009, 0, len * 1.423, d * 1.5)
-  return m.finish()
+  return m
 }
 function forklift(scene: T.Scene) {
   const m = child(scene)
@@ -202,7 +263,7 @@ export function street(scene: T.Scene) {
   for (const x of [-29.6, -25.2]) m.box(iron, x, 1.298, roadZ + 6.577, 0.093, 2.465, 0.107)
   m.finish()
   const cars = [0, 1, 2].map((i) => {
-    const p = vehicle(i)
+    const p = vehicle(i).finish()
     scene.add(p)
     p.position.z = roadZ + (i === 1 ? -2 : 2)
     if (i === 1) p.rotation.y = PI

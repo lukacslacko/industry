@@ -31,6 +31,35 @@ export type TownPiece = Point & {
   station?: string
 }
 export const townLimit = 3500
+export const chimneyHeights = [33, 25.5, 19, 41, 28, 22]
+export const tankHeights = [12, 14, 16, 10, 9, 18]
+
+// Approximate the silhouette in metres for the editor camera, including roofs.
+export function skyline(p: TownPiece) {
+  const k = p.variant
+  return {
+    house: k % 3 === 1 ? 10 : 7,
+    cottage: 7,
+    flats: 14 + (k % 3) * 3,
+    shop: 6 + (k % 2) * 3,
+    station: 10,
+    workshop: 9,
+    mill: 11.5,
+    chimney: chimneyHeights[k] + 4.6,
+    tanks: tankHeights[k] + 1,
+    timber: 6,
+    garden: 4,
+    park: 12,
+    tree: 7 + 0.74 * k,
+    poplar: 13 + 0.74 * k,
+    bus: 3,
+    car: 1.65,
+    lorry: 3.4,
+    coach: 3.1,
+    lamp: 8,
+  }[p.building]
+}
+
 export function lotBox(p: TownPiece): Box {
   const { w, h } = lots[p.building]
   return { x: p.x, y: p.y, w: p.heading % 2 ? h : w, h: p.heading % 2 ? w : h }

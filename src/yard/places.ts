@@ -1,13 +1,73 @@
 import { clamp } from '../track'
-import { allParts, ends, get, lineBox, plan, powered, project, type Layout, type Point, type Task } from './layout'
+import {
+  allParts,
+  ends,
+  get,
+  lineBox,
+  plan,
+  powered,
+  project,
+  footprint,
+  shedBox,
+  type Box,
+  type Layout,
+  type Point,
+  type Task,
+} from './layout'
 import { port } from './district'
 import { riverPath } from './landform'
-import { type TownPiece } from './lots'
+import { lotBox, skyline, type TownPiece } from './lots'
 type Viewpoint = Point & { distance?: number; yaw?: number; pitch?: number; height?: number }
 type Target = { name: string; view: Viewpoint }
 
+// Start on the front of the lot. Try either side before lifting the camera
+// above neighbouring buildings, including working sheds and platforms.
+function lotView(m: Layout, p: TownPiece): Viewpoint {
+  const b = lotBox(p)
+  const h = skyline(p)
+  const height = h * 0.47
+  const distance = Math.max(10, Math.max(b.w, b.h) * 1.44, h * 1.78)
+  const obstacles: (Box & { top: number })[] = []
+  for (const q of m.town ?? []) {
+    if (q === p || Math.hypot(q.x - p.x, q.y - p.y) > 1.8 * distance + 24) continue
+    obstacles.push({ ...lotBox(q), top: skyline(q) })
+  }
+  for (const s of m.sites) {
+    const top = { platform: 6, warehouse: 10, oil: 12, cable: 10, grain: 20, timber: 8 }[s.kind]
+    obstacles.push({ ...footprint(m, s), top })
+  }
+  for (const g of m.gates ?? []) if (g.shed) obstacles.push({ ...shedBox(m, g), top: 7 })
+  let best = Infinity,
+    yaw = 0,
+    pitch = 0
+  for (const [i, angle] of [1.04, 2.1, 1.57, 0.51, 2.63, -0.54, 3.68].entries()) {
+    const direction = angle - (Math.PI * p.heading) / 2
+    const dx = Math.cos(direction),
+      dy = -Math.sin(direction)
+    let lift = 0.29
+    for (const q of obstacles) {
+      // Intersect a plan ray with the lot, then clear the near eave.
+      const u = (q.x - p.x) / dx,
+        v = (q.y - p.y) / dy
+      const w = (q.w * 0.5) / Math.abs(dx),
+        d = (q.h * 0.5) / Math.abs(dy)
+      const near = Math.max(0, u - w, v - d)
+      if (near >= 1.8 * distance || near > Math.min(u + w, v + d)) continue
+      lift = Math.max(lift, Math.atan2(q.top + 1 - height, near))
+    }
+    const score = lift + i * 0.047
+    if (score < best) {
+      best = score
+      yaw = direction
+      pitch = Math.min(1.16, lift)
+    }
+    if (score === 0.29) break
+  }
+  return { x: p.x, y: p.y, distance, height, yaw, pitch }
+}
+
 export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Viewpoint {
-  if ('building' in p) return { ...p, distance: 36, height: 3, yaw: 1.04 - (Math.PI * p.heading) / 2 }
+  if ('building' in p) return lotView(m, p)
   if ('x2' in p) {
     const box = lineBox(p)
     const centre = 'kind' in p && p.kind === 'river' ? riverPath(p) : []

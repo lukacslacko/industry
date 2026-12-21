@@ -2,11 +2,35 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, problems } from '../src/yard/layout'
 import { Shift } from '../src/yard/shift'
-import { viewpoints } from '../src/yard/places'
+import { partView, viewpoints } from '../src/yard/places'
 import { riverPath } from '../src/yard/landform'
 import type { TownPiece } from '../src/yard/lots'
 
 const centre = { x: 170, y: 40 }
+
+test('lot views face the frontage, clear obstructions and frame both cars and chimneys', () => {
+  const m = blank()
+  const p: TownPiece = { id: 'W', x: 6, y: 0, building: 'workshop', heading: 0, variant: 0 }
+  const neighbour: TownPiece = { ...p, id: 'F', x: 23, y: -21, building: 'flats' }
+  m.town = [p]
+  const open = partView(m, p)
+  assert.ok(Math.cos(open.yaw!) > 0 && Math.sin(open.yaw!) > 0)
+  m.town.push(neighbour)
+  const clear = partView(m, p)
+  assert.ok(Math.cos(clear.yaw!) < 0 && Math.sin(clear.yaw!) > 0)
+  assert.equal(clear.x, p.x)
+  assert.equal(clear.y, p.y)
+  m.town = []
+  for (const heading of [0, 1, 2, 3]) {
+    const view = partView(m, { ...p, heading })
+    assert.ok(Math.abs(view.yaw! - open.yaw! + (heading * Math.PI) / 2) < 1e-6)
+  }
+  const car = partView(m, { ...p, building: 'car' })
+  const stack = partView(m, { ...p, building: 'chimney', variant: 3 })
+  assert.ok(car.distance! < 15 && car.height! < 1.5)
+  assert.ok(stack.distance! > 65 && stack.height! > 20)
+})
+
 test('preview frames the plan before adding trains without relaxing shift checks', () => {
   const map = blank(),
     task = map.tasks[0]
