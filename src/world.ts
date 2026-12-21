@@ -1,4 +1,5 @@
 import { platformX } from './gauge'
+import { tiledPanel } from './roofs'
 import { loadingMarks } from './loading'
 import { island } from './passenger'
 import { stepSide } from './gauge'
@@ -56,8 +57,9 @@ function station(scene: T.Scene) {
   }
   for (const a of [-1, 1]) {
     m.box(ivory, a * 11.12, 4.092, 4.079, 0.523, 7.78, 0.254)
-    m.box(tile, 0, 9.075, a * 2.2, 24.39, 0.206, 5.04, a * 0.458)
-    for (let j = -20; j <= 20; j++) m.box(0xae4226, j * 0.581, 9.149, a * 2.2, 0.055, 0.123, 5.09, a * 0.458)
+    m.part(tiledPanel(24.39, 5.04, a), tile, 0, 9.075, a * 2.2, 24.39, 0.206, 5.04, a * 0.458)
+    m.box(0x714939, 0, 7.94, a * 4.44, 24.51, 0.168, 0.146)
+    for (const side of [-1, 1]) m.cyl(0x896957, a * 10.77, 4.11, side * 4.198, 0.082, 7.67)
     m.profile(
       ochre,
       [
@@ -76,6 +78,7 @@ function station(scene: T.Scene) {
     m.box(0x954531, a * 6.53, 9.89, -0.897, 0.743, 2.29, 0.755)
     m.box(0x64372b, a * 6.53, 11.114, -0.897, 0.9, 0.221, 0.903)
   }
+  m.cyl(tile, 0, 10.223, 0, 0.149, 24.54, 'x', 8)
   for (const x of [-8, -4, 0, 4, 8]) {
     m.box(0x863a29, x, 9.544, 2.94, 1.65, 1.419, 1.093)
     m.box(glass, x, 9.595, 3.498, 1.33, 1.108, 0.041)
@@ -121,6 +124,18 @@ function housing(scene: T.Scene) {
       n = 4 + Math.floor(rand() * 4)
     block.box(base, 0, n * 1.464, 0, 24.36, n * 2.929, 9.83)
     block.box(iron, 0, n * 2.928, 0, 24.58, 0.247, 10.121)
+    block.box(base, -4, n * 2.929 + 0.74, 0, 5.4, 1.47, 3.76)
+    block.box(iron, -4, n * 2.929 + 1.54, 0, 5.75, 0.17, 4.06)
+    for (const side of [-1, 1]) {
+      block.cyl(0x606974, 7 * side, n * 2.93 + 1.9, -1.6, 0.045, 4.26)
+      for (let k = 0; k < 4; k++)
+        block.box(0x75818c, 7 * side, n * 2.93 + 2.81 + 0.34 * k, -1.6, 1.75 - 0.24 * k, 0.042, 0.046)
+      for (let k = 0; k < n; k++) {
+        const h = 1.37 + k * 2.93
+        block.box(ivory, 12.21 * side, h, 0.54, 0.1, 1.74, 1.62)
+        for (const a of [-1, 1]) block.box(glass, 12.28 * side, h, 0.54 + a * 0.37, 0.06, 1.54, 0.66)
+      }
+    }
     for (let j = 0; j < n; j++)
       for (let k = -3; k <= 3; k++) {
         const h = 1.485 + j * 2.93
@@ -137,7 +152,13 @@ function housing(scene: T.Scene) {
     house.rotation.y = -PI / 2
     house.box(choose([0xffdfac, 0xf1b673, 0xe3d0ae]), 1, 2, 0, 14, 4.28, 7)
     for (const x of [-4, -1, 2, 5]) windowAt(house, x, 2.15, 3.54, 1.388, 1.916, 0x80523c)
-    for (const a of [-1, 1]) house.box(tile, 1, 4.946, a * 1.885, 15.07, 0.182, 4.122, a * 0.416)
+    const clay = [tile, 0xb64c2a, 0xd86943, 0xac4c2b][(i + 3) % 4]
+    for (const a of [-1, 1]) {
+      house.part(tiledPanel(15.07, 4.122, a), clay, 1, 4.946, a * 1.885, 15.07, 0.182, 4.122, a * 0.416)
+      house.box(0x714939, 1, 4.071, a * 3.76, 15.13, 0.143, 0.125)
+      house.cyl(0x816457, 1 + a * 6.78, 1.971, 3.632, 0.081, 4.155)
+    }
+    house.cyl(clay, 1, 5.828, 0, 0.141, 15.17, 'x', 8)
     house.profile(
       ochre,
       [

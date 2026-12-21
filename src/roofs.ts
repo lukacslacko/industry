@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { surfaceMaterials } from '../kit'
-import { hash } from '../noise'
+import { surfaceMaterials } from './kit'
+import { hash } from './noise'
 
 // Unit hip roof. The long ridge follows local Z, the eaves are at Y = 0.
 export const hip = new T.BufferGeometry()
@@ -53,6 +53,25 @@ function firedClay() {
 
 const roofs = new Map<string, T.BufferGeometry>()
 let clay: T.Material | undefined
+
+// Each side of a pitched roof has its own eave. Run the courses uphill.
+export function tiledPanel(length: number, slope: number, side: number) {
+  const key = 'gable/' + [length, slope, side].join('/')
+  const saved = roofs.get(key)
+  if (saved) return saved
+  const g = new T.BoxGeometry()
+  const { position, uv } = g.attributes
+  const rows = Math.round(slope / 0.41)
+  for (let i = 0; i < position.count; i++) {
+    const u = (position.getX(i) * length) / 0.32
+    const v = (0.5 - side * position.getZ(i)) * rows
+    uv.setXY(i, u / repeat, v / repeat)
+  }
+  surfaceMaterials.set(g, (clay ??= firedClay()))
+  roofs.set(key, g)
+  return g
+}
+
 export function tiledHip(width: number, rise: number, length: number) {
   const key = [width, rise, length].join('/')
   const saved = roofs.get(key)

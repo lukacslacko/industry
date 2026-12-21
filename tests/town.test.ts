@@ -20,12 +20,18 @@ function town() {
 const sajo = () => readLayout(readFileSync('yards/sajo.json', 'utf8'))
 test('street roofs share a material and tile pitch across building sizes and still batch by geometry', async () => {
   const { Model, surfaceMaterials } = await import('../src/kit')
-  const { hip, tiledHip } = await import('../src/yard/roofs')
+  const { hip, tiledHip, tiledPanel } = await import('../src/roofs')
   const { InstancedMesh } = await import('three')
   const a = tiledHip(4.89, 2.45, 12.88)
   const b = tiledHip(3.89, 1.98, 4.38)
   assert.equal(a, tiledHip(4.89, 2.45, 12.88))
   assert.equal(surfaceMaterials.get(a), surfaceMaterials.get(b))
+  for (const side of [-1, 1]) {
+    const g = tiledPanel(24.39, 5.04, side)
+    assert.equal(surfaceMaterials.get(g), surfaceMaterials.get(a))
+    for (let i = 0; i < g.attributes.uv.count; i++)
+      assert.equal(g.attributes.uv.getY(i) === 0, g.attributes.position.getZ(i) * side > 0)
+  }
   assert.equal(hip.attributes.uv, undefined)
   for (const [g, length] of [
     [a, 12.88],

@@ -1,7 +1,7 @@
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
 import { distantTree, shrubs, tree } from '../planting'
 import { vehicle } from '../street'
-import { hip, tiledHip } from './roofs'
+import { hip, tiledHip } from '../roofs'
 import { lots, parked, type TownPiece } from './lots'
 import type { Road } from './layout'
 import type { Stream } from './stream'
