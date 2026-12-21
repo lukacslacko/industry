@@ -46,7 +46,7 @@ export function nextRow(j: Junction, dir: Side) {
 }
 export function rowLabel(m: Layout, j: Junction) {
   if (!j.arms.length) return 'Diamond'
-  const type = connectionType(m, j.arms[0])
+  const type = connectionType(m, j.arms[0], j)
   return j.d.automatic && type === 'Turnout' ? 'Switch' : type
 }
 

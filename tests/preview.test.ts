@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, problems } from '../src/yard/layout'
+import { readFileSync } from 'node:fs'
+import { blank, ends, plan, problems, project } from '../src/yard/layout'
+import { readLayout } from '../src/yard/files'
 import { Shift } from '../src/yard/shift'
 import { partView, viewpoints } from '../src/yard/places'
 import { riverPath } from '../src/yard/landform'
@@ -94,6 +96,33 @@ test('opening views look along the stock and frame the approach of an occupied s
   t.stock[0].x = 9
   m.gates = [{ id: 'Gate', rail: 'A', x: 19.9, shed: 1 }]
   assert.ok(look().x > 20 && look().pitch! > 0.4)
+})
+
+test('preview frames the ladder and return line and lists each double slip once', () => {
+  const m = readLayout(readFileSync(new URL('../yards/junction.json', import.meta.url), 'utf8'))
+  const targets = (part = '') => viewpoints(m, m.tasks[0], centre, 'ST1', part, '', [], true)
+  const list = targets()
+  const d = m.diagonals![0]
+  const diagonal = list.find((t) => t.name === 'Diagonal · X1')!.view
+  const p = plan(d, (d.start + d.end) / 2)
+  assert.deepEqual({ x: diagonal.x, y: diagonal.y }, { x: p.x, y: p.y })
+  assert.ok(diagonal.distance! > d.end - d.start)
+  const line = m.curves!.find((c) => c.id === 'L4')!
+  const mid = project(m, { rail: line.id, x: ends(m, line)[0].length / 2 })
+  const view = list.find((t) => t.name === 'Line · L4 · West ↔ East')!.view
+  assert.deepEqual({ x: view.x, y: view.y }, { x: mid.x, y: mid.y })
+  const slip = list.find((t) => t.name === 'Double slip · P2 · T2')!
+  assert.ok(slip.view.distance! < diagonal.distance!)
+  assert.equal(
+    list.some((t) => t.name.includes(' · P3 · ')),
+    false,
+  )
+  const selected = targets('P3')
+  assert.equal(selected[0].name, 'Selection · P3')
+  assert.equal(
+    selected.some((t) => t.name === slip.name),
+    false,
+  )
 })
 
 test('3D preview follows the active station and respects explicit selections and proposed lots', () => {

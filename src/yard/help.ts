@@ -285,7 +285,7 @@ export function editorHelp() {
           ['Find · /', 'Search all stations by name, ID or type. Choose a vehicle to open its task. Enter X and Y in metres to move the map. Use + or − to zoom.'],
           ['Touch', 'Use two fingers to pan and pinch to zoom on the plan or in 3D. Swipe the toolbar to reach more tools.'],
           ['Hide scenery', 'Hide town pieces and terrain in Layout and Tasks. Roads, working sites and tracks stay visible. The 3D view is unchanged.'],
-          ['3D preview · V', 'Choose a location. Drag to orbit, Shift-drag to pan and scroll to zoom. Click a town piece to edit it. H hides or shows controls. Esc returns to the plan.'],
+          ['3D preview · V', 'Choose a line, diagonal or switch by ID. Drag to orbit, Shift-drag to pan and scroll to zoom. Click a town piece to edit it. H hides or shows controls. Esc returns to the plan.'],
           ['Town', 'Populate one road or all local roads. Choose type, density and side. New mix changes the preview. Add the outlined pieces together or place one with Place piece.'],
           ['Parked vehicles', 'Include them in a street or place a car, bus or lorry by hand. Drag onto a road to snap to a lane.'],
           ['Roads', 'Select a road, then drag it or its gold end handles. Town pieces stay in place.'],

@@ -2,8 +2,10 @@ import { clamp } from '../track'
 import {
   allParts,
   angle,
+  diagonal,
   ends,
   get,
+  junctions,
   lineBox,
   nearEnd,
   plan,
@@ -12,6 +14,7 @@ import {
   footprint,
   shedBox,
   shedFront,
+  stationOf,
   type Box,
   type Layout,
   type Point,
@@ -19,6 +22,7 @@ import {
   type Unit,
 } from './layout'
 import { mainPosition, signalPost } from './signalling'
+import { rowLabel } from './diagonal'
 import { riverPath } from './landform'
 import { lotBox, skyline, type TownPiece } from './lots'
 type Viewpoint = Point & { distance?: number; yaw?: number; pitch?: number; height?: number }
@@ -109,8 +113,20 @@ export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Vie
     const at = project(m, p)
     return { ...at, yaw: at.yaw - 2.46, distance: 40 }
   }
-  if ('start' in p) return { ...plan(p, (p.start + p.end) / 2), distance: 82 }
-  if ('from' in p) return { ...project(m, { rail: p.id, x: ends(m, p)[0].length / 2 }), distance: 48 }
+  if ('start' in p) {
+    const at = plan(p, (p.start + p.end) / 2)
+    if (diagonal(p))
+      return { ...at, distance: clamp(p.end - p.start + 32, 66, 535), yaw: -1.84 - angle(p), pitch: 0.66 }
+    return { ...at, distance: 82 }
+  }
+  if ('from' in p) {
+    const length = ends(m, p)[0].length
+    const at = project(m, { rail: p.id, x: length / 2 })
+    if ('line' in p && p.line)
+      return { ...at, distance: clamp(0.32 * length + 45, 75, 245), yaw: at.yaw - 2.27, pitch: 0.6 }
+    if ('at' in p) return { ...at, yaw: at.yaw - 2.58, pitch: 0.51, distance: clamp(length + 22, 34, 81) }
+    return { ...at, distance: 48 }
+  }
   return { ...p, distance: 115 }
 }
 
@@ -189,6 +205,21 @@ export function viewpoints(
   else targets.push(centre)
   for (const s of m.stations ?? [])
     targets.push({ name: s.name + ' · ' + s.id, view: { ...s, distance: 115, pitch: 0.51 } })
+  for (const c of m.curves ?? [])
+    if (c.line && c !== selection) {
+      const name = (id: string) => stationOf(m, id)?.name ?? id
+      targets.push({ name: 'Line · ' + c.id + ' · ' + name(c.from) + ' ↔ ' + name(c.to), view: partView(m, c) })
+    }
+  const rows = junctions(m)
+  for (const d of m.diagonals ?? []) {
+    if (d !== selection) targets.push({ name: 'Diagonal · ' + d.id, view: partView(m, d) })
+    // Both arms of a double slip share the same stand and viewpoint.
+    for (const j of rows.filter((j) => j.d === d).sort((a, b) => a.s - b.s)) {
+      const lever = j.arms[0]
+      if (!lever || j.arms.some((p) => p === selection)) continue
+      targets.push({ name: rowLabel(m, j) + ' · ' + lever.id + ' · ' + j.h.id, view: partView(m, lever) })
+    }
+  }
   for (const a of m.terrain ?? []) targets.push({ name: a.id + ' · ' + a.kind, view: partView(m, a) })
   for (const r of m.roads) targets.push({ name: 'Road · ' + r.id, view: partView(m, r) })
 

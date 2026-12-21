@@ -394,6 +394,10 @@ export function editor() {
       if (!m.stations?.length && !m.terrain?.length) focus.x = focus.y = 0
       focus.w = Math.max(960, focus.w)
       focus.h = Math.max(480, focus.h)
+    } else if (railPlan()) {
+      // Leave room for labels and a signal moving out to clear new blades.
+      focus.w += 26
+      focus.h += 12
     }
     scale = district() ? 0.82 : 1
     view()

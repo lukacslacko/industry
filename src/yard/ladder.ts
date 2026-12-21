@@ -327,8 +327,7 @@ export function slipLabel(m: Layout, p: Switch) {
   const arrow = directionArrow(m, { rail: p.from, x: p.at }, -p.dir)
   return arrow + ' ' + p.from + ' / ' + p.to
 }
-export function connectionType(m: Layout, p: Switch) {
-  const q = junctions(m).find((q) => q.arms.includes(p))
+export function connectionType(m: Layout, p: Switch, q = junctions(m).find((q) => q.arms.includes(p))) {
   if (q?.through) return q.arms.length === 2 ? 'Double slip' : 'Single slip'
   return ends(m, p).every((e) => e.stub) ? 'Fixed curve' : 'Turnout'
 }

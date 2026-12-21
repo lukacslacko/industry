@@ -8,7 +8,7 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
-[Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction) to try a four-track ladder and a station with three exits. Choose **Open in editor** and click **Junction** to edit the [ladder on page 25](docs/yard-rulebook.pdf#page=25). For the [passenger run](design/yards.md#drive-the-circuit), choose **West to Lakeside via the loop** under **Active task**.
+[Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction) to try a four-track ladder and a station with three exits. In the location menu, choose **Diagonal · X1** for the ladder or **Double slip · P2 · T2** for the blades and lever. Choose **Open in editor** and click **Junction** to edit the [ladder on page 25](docs/yard-rulebook.pdf#page=25). For the [passenger run](design/yards.md#drive-the-circuit), choose **West to Lakeside via the loop** under **Active task**.
 
 [Preview Riverside line](https://lukacslacko.github.io/industry/play/?yard=riverside) to explore two stations, a 2.6 km line and editable streets. Drag to orbit, scroll to zoom and press **H** to hide the controls. **Open in editor** loads the example. **Undo** restores your previous plan.
 

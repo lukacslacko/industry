@@ -66,6 +66,8 @@ Choose **Field** and mark two opposite corners. Select wheat, row crops or ploug
 
 Press **V** or choose **3D preview** at any stage, even before placing a train. The preview uses the task’s starting positions and includes proposed street lots near the centre of your plan. It leaves shift progress alone. Select a piece on the plan first to frame it, or use the location menu in the preview.
 
+Choose a diagonal to see the whole ladder or a switch for a close-up. A double slip has one lever and one view. The menu lists each line by its ID and both stations.
+
 Drag to orbit, Shift-drag or use the arrow keys to pan and scroll to zoom. **H** hides or shows the controls. Click a placed town piece to edit it in the plan. Press **Esc** or **V** to return without selecting anything.
 
 ## Streets and buildings
