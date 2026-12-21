@@ -2,7 +2,17 @@ import ladderExample from '../../yards/ladder.json'
 import { slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip, type Arm } from './ladder'
 import { project } from './layout'
 import districtExample from '../../yards/district.json'
-import { groupYard, copyStation, moveStation, placeStation, mainSignal, linkStations, port } from './district'
+import {
+  stationFile,
+  stationView,
+  groupYard,
+  copyStation,
+  moveStation,
+  placeStation,
+  mainSignal,
+  linkStations,
+  port,
+} from './district'
 import bendExample from '../../yards/bend.json'
 import example from '../../yards/sajo.json'
 import { clamp } from '../track'
@@ -125,9 +135,12 @@ export function editor() {
   document.title = 'Industry · Yard editor'
   let storage: Storage | undefined
   let m = remember(),
-    n = 0
+    n = 0,
+    owner = m.stations?.[0]?.id
   try {
     storage = localStorage
+    const last = storage.getItem(storageKey + '/station')
+    if (last && m.stations?.some((s) => s.id === last)) owner = last
     n = clamp(Number(storage.getItem(storageKey + '/index')) || 0, 0, m.tasks.length - 1)
   } catch {}
   let tool: Tool = 'select',
@@ -151,11 +164,12 @@ export function editor() {
   let template: Layout | undefined,
     source = '',
     stationUpload = false
-  let owner = m.stations?.[0]?.id,
-    firstSignal = '',
+  let firstSignal = '',
     axis = 0
   const networkTools = ['station', 'link', 'river', 'woods', 'hill']
   const network = () => tab === 'network'
+  const localMap = () => stationView(m, owner)
+  const shown = () => (network() ? m : localMap())
   let focus = bounds(m),
     scale = 1
   const undo: string[] = [],
@@ -202,7 +216,7 @@ export function editor() {
     btn('undo', '↶', 'mini', 'Undo') +
     btn('redo', '↷', 'mini', 'Redo') +
     '</div>' +
-    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><rect x="-4000" y="-3000" width="8000" height="6000" fill="url(#grid)"/><rect x="-4000" y="-2988" width="8000" height="6000" fill="url(#rows)"/><g id="art"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
+    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><g id="paper"><rect fill="url(#grid)"/><rect fill="url(#rows)"/></g><g id="art"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
     btn('out', '−', 'mini', 'Zoom out') +
     btn('fit', 'Fit') +
     btn('in', '+', 'mini', 'Zoom in') +
@@ -213,33 +227,56 @@ export function editor() {
     btn('layout', 'Layout') +
     btn('network', 'Network') +
     btn('tasks', 'Tasks') +
-    '</div><div id="inspector"></div><div id="launch"></div></aside></div>'
+    '</div><div id="stationPicker"></div><div id="inspector"></div><div id="launch"></div></aside></div>'
   const svg = root.querySelector<SVGSVGElement>('#map')!
   const message = (s = '') => {
     by('mapNote').textContent = s
     by('mapNote').hidden = !s
   }
   const view = () => {
-    const ratio = svg.clientWidth / Math.max(svg.clientHeight, 1)
+    if (!svg.clientWidth || !svg.clientHeight) return
+    const ratio = svg.clientWidth / svg.clientHeight
     const w = Math.max(focus.w, focus.h * ratio) / scale,
       h = w / ratio
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
-    const rule = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((i) => (i * svg.clientWidth) / w >= 56) ?? 500
-    by('ruler').style.width = (rule * svg.clientWidth) / w + 'px'
-    by('ruler').textContent = rule + ' m'
+    const metres = w / svg.clientWidth
+    const gridScale = 10 ** Math.max(0, Math.ceil(Math.log10(metres)))
+    by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
+    by('rows').setAttribute('patternTransform', 'scale(' + gridScale + ')')
+    for (const rect of svg.querySelectorAll('#paper rect')) {
+      for (const [k, v] of Object.entries({ x: focus.x - w / 2, y: focus.y - h / 2, width: w, height: h }))
+        rect.setAttribute(k, String(v))
+    }
+    const rule =
+      [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(
+        (i) => i / metres >= 56,
+      ) ?? 50000
+    by('ruler').style.width = rule / metres + 'px'
+    by('ruler').textContent = rule >= 1000 ? rule / 1000 + ' km' : rule + ' m'
+    // Keep station names legible when the whole district fits on screen.
+    for (const badge of svg.querySelectorAll<SVGGElement>('[data-badge]')) {
+      const k = Math.max(1, metres * 1.65)
+      badge.setAttribute('transform', 'translate(' + badge.dataset.badge + ') scale(' + k + ')')
+    }
+  }
+  const zoomBy = (factor: number) => {
+    const base = Math.max(focus.w, (focus.h * svg.clientWidth) / Math.max(1, svg.clientHeight))
+    scale = clamp(scale * factor, base / 120000, base / 18)
+    view()
   }
   const resize = new ResizeObserver(view)
   resize.observe(svg)
   const fit = () => {
-    focus = bounds(m)
+    focus = bounds(network() ? m : { ...localMap(), terrain: [] })
     scale = 1
     view()
   }
-  const snapshot = () => JSON.stringify({ m, n })
+  const snapshot = () => JSON.stringify({ m, n, owner, tab })
   function persist() {
     try {
       localStorage.setItem(storageKey, output(m))
       localStorage.setItem(storageKey + '/index', String(n))
+      localStorage.setItem(storageKey + '/station', owner ?? '')
     } catch {
       message('Browser storage unavailable. Use Save JSON to keep changes.')
     }
@@ -247,7 +284,8 @@ export function editor() {
   function load(raw: string) {
     const data = JSON.parse(raw)
     m = data.m
-    owner = m.stations?.[0]?.id
+    owner = data.owner
+    tab = data.tab
     n = data.n
     resetSelection()
     fit()
@@ -260,7 +298,8 @@ export function editor() {
     try {
       const posts = (m.gates ?? []).map((g) => ({ g, old: postsFor(m, g) }))
       fn()
-      if (m.stations?.length) {
+      if (!m.stations?.length) owner = undefined
+      else {
         if (!m.stations.some((v) => v.id === owner)) owner = m.stations[0].id
         for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? [])]) a.station ??= owner
       }
@@ -274,6 +313,7 @@ export function editor() {
           const a = old[i]
           if (a.x === p.x && a.y === p.y) return
           for (const f of m.fences ?? []) {
+            if (f.station !== get(m.tracks, g.rail).station) continue
             if (f.x === a.x && f.y === a.y) {
               f.x = p.x
               f.y = p.y
@@ -290,6 +330,8 @@ export function editor() {
       const p = JSON.parse(prev)
       m = p.m
       n = p.n
+      owner = p.owner
+      tab = p.tab
       resetSelection()
       draw()
       message((e as Error).message)
@@ -313,33 +355,28 @@ export function editor() {
     })
     fit()
   }
-  const tracks = () =>
-    m.tracks.map((r) => [r.id, r.id + (r.station ? ' · ' + get(m.stations!, r.station).name : '')])
+  const tracks = (across = tab === 'tasks') =>
+    (across ? m : localMap()).tracks.map((r) => [
+      r.id,
+      r.id + (across && r.station ? ' · ' + get(m.stations!, r.station).name : ''),
+    ])
   const chooser = () =>
-    m.stations?.length
+    !network() && m.stations?.length
       ? select(
           'owner',
           'Edit station',
-          m.stations.map((s) => [s.id, s.name]),
+          m.stations.map((s) => [s.id, s.name + ' · ' + s.id]),
           owner ?? '',
-        )
+        ) + btn('network', 'All stations', 'pale')
       : ''
   function zoomStation(id: string) {
     owner = id
-    if (network()) {
-      tab = 'layout'
-      resetSelection()
-    }
-    focus = bounds({
-      ...m,
-      tracks: m.tracks.filter((t) => t.station === owner),
-      roads: m.roads.filter((t) => t.station === owner),
-      fences: m.fences?.filter((f) => f.station === owner),
-      terrain: [],
-    })
-    scale = 1
-    view()
+    if (network()) tab = 'layout'
+    resetSelection()
+    persist()
+    fit()
     draw()
+    by('inspector').scrollTop = 0
   }
   const num = (key: string, name: string, x: number) => field(key, name, x, 'number')
   function loads(k: Vehicle) {
@@ -401,9 +438,9 @@ export function editor() {
           .join('')
       case 'track':
       case 'road':
-        return chooser()
+        return ''
       case 'fence':
-        return chooser() + '<p>Click a fence end to continue it. Press Esc to finish.</p>'
+        return '<p>Click a fence end to continue it. Press Esc to finish.</p>'
 
       case 'turn':
         return (
@@ -602,6 +639,8 @@ export function editor() {
         field('stationName', 'Station name', p.name) +
         pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
         btn('zoom:' + p.id, 'Edit yard', 'gold') +
+        btn('stationFile:' + p.id, 'Save station JSON', 'pale') +
+        '<p>Station files include tracks and equipment. Tasks, trains and terrain stay in the network.</p>' +
         '<p>Drag the station name to move all its tracks and vehicles.</p>' +
         btn('remove', 'Delete station', 'remove')
       )
@@ -812,7 +851,7 @@ export function editor() {
       )
     if (part || selected)
       return (
-        btn('cancel', '‹ ' + (selected ? 'Vehicles' : 'Layout'), 'back') +
+        btn('cancel', '‹ ' + (network() ? 'Network' : selected ? 'Vehicles' : 'Layout'), 'back') +
         '<h2>' +
         esc(part || selected) +
         '</h2>' +
@@ -875,12 +914,12 @@ export function editor() {
         btn('tool:car', '+ Place vehicle', 'pale') +
         '<p>Select a vehicle to set its starting load, work and final state. Leave goals empty for free shunting.</p>'
       )
+    const yard = localMap()
     return (
       taskControls() +
-      chooser() +
-      (m.signals?.length
+      (yard.signals?.length
         ? '<h3>Main signals</h3>' +
-          m.signals
+          yard.signals
             .map((s) =>
               row(
                 'piece:' + s.id,
@@ -891,41 +930,41 @@ export function editor() {
             .join('')
         : '') +
       '<h3>Tracks</h3>' +
-      m.tracks
+      yard.tracks
         .filter((t) => t.start !== t.end)
         .map((t) => row('piece:' + t.id, t.id, format(t.end - t.start) + (t.wired ? ' · Wired' : '')))
         .join('') +
-      (!m.tracks.length ? btn('tool:track', '+ Draw track', 'pale') : '') +
-      (m.curves?.length
+      (!yard.tracks.length ? btn('tool:track', '+ Draw track', 'pale') : '') +
+      (yard.curves?.length
         ? '<h3>Curves</h3>' +
-          m.curves
+          yard.curves
             .map((c) => row('piece:' + c.id, c.id, c.from + ' – ' + c.to + ' · ' + format(geometry(m, c).length)))
             .join('')
         : '') +
-      (m.diagonals?.length
+      (yard.diagonals?.length
         ? '<h3>Diagonals</h3>' +
-          m.diagonals
+          yard.diagonals
             .map((d) => row('piece:' + d.id, d.id, format(d.end - d.start) + (d.wired ? ' · Wired' : '')))
             .join('')
         : '') +
       '<h3>Switches</h3>' +
-      m.switches
+      yard.switches
         .map((p) => row('piece:' + p.id, p.id, incline(m, p) ? slipLabel(m, p) : p.from + ' → ' + p.to))
         .join('') +
-      (m.gates?.length
+      (yard.gates?.length
         ? '<h3>Gates and sheds</h3>' +
-          m.gates
+          yard.gates
             .map((g) => row('piece:' + g.id, g.id, (g.shed ? 'Shed · ' : '') + g.rail + ' · ' + format(g.x)))
             .join('')
         : '') +
-      (m.fences?.length
+      (yard.fences?.length
         ? '<h3>Fences</h3>' +
-          m.fences.map((f) => row('piece:' + f.id, f.id, format(Math.hypot(f.x2 - f.x, f.y2 - f.y)))).join('')
+          yard.fences.map((f) => row('piece:' + f.id, f.id, format(Math.hypot(f.x2 - f.x, f.y2 - f.y)))).join('')
         : '') +
       '<h3>Sites</h3>' +
-      m.sites.map((s) => row('piece:' + s.id, s.id, sites[s.kind] + ' · ' + s.rail)).join('') +
+      yard.sites.map((s) => row('piece:' + s.id, s.id, sites[s.kind] + ' · ' + s.rail)).join('') +
       '<h3>Roads</h3>' +
-      m.roads.map((r) => row('piece:' + r.id, r.id, format(Math.hypot(r.x2 - r.x, r.y2 - r.y)))).join('')
+      yard.roads.map((r) => row('piece:' + r.id, r.id, format(Math.hypot(r.x2 - r.x, r.y2 - r.y)))).join('')
     )
   }
   function progress() {
@@ -936,11 +975,23 @@ export function editor() {
   }
   function draw() {
     by('ghost').replaceChildren()
+    by('coords').textContent = ''
     const snapBtn = root.querySelector<HTMLButtonElement>('[data-act="snap"]')!
     snapBtn.textContent = gridOn ? 'Snap · 3 m' : 'Snap off'
     snapBtn.setAttribute('aria-pressed', String(gridOn))
     by<HTMLInputElement>('yardName').value = m.name
-    by('art').innerHTML = diagram(m, task(), firstSignal || part, selected, undefined, network())
+    const planMap = shown()
+    by('stationPicker').innerHTML = chooser()
+    by('art').innerHTML = diagram(
+      planMap,
+      planMap.tasks[n],
+      firstSignal || part,
+      selected,
+      undefined,
+      network(),
+      m,
+    )
+    view()
     by('hint').textContent = firstSignal
       ? firstSignal + ' · Pick the other station’s signal.'
       : network() && tool === 'select'
@@ -985,8 +1036,11 @@ export function editor() {
     part = id
     selected = car
     if (!network() || car) tab = car ? 'tasks' : 'layout'
-    const st = ownerAt(id)
-    if (st) owner = st.id
+    const st = ownerAt(car ? get(task().stock, car).rail : id)
+    if (st && st.id !== owner) {
+      owner = st.id
+      if (!network()) fit()
+    }
     by('inspector').scrollTop = 0
   }
   function freeTip(p: { from: string; to: string }) {
@@ -1097,8 +1151,10 @@ export function editor() {
           c.loaded = false
           delete c.cargo
           t.goals = t.goals.filter((g) => g.car !== selected)
-        } else if (key === 'rail') c.rail = val
-        else if (key === 'x') c.x = v
+        } else if (key === 'rail') {
+          c.rail = val
+          choose('', c.id)
+        } else if (key === 'x') c.x = v
         else if (key === 'loaded') {
           c.loaded = val !== '0'
           if (['0', '1'].includes(val)) delete c.cargo
@@ -1220,18 +1276,19 @@ export function editor() {
         stationUpload = cmd === 'useStation'
         file.click()
         return
+      case 'stationFile':
       case 'export': {
+        const data = cmd === 'stationFile' ? stationFile(m, id) : m
         const a = document.createElement('a')
-        a.href = URL.createObjectURL(new Blob([output(m)], { type: 'application/json' }))
-        a.download = m.name.replace(/[^\p{L}\d-]+/gu, '-') + '.json'
+        a.href = URL.createObjectURL(new Blob([output(data)], { type: 'application/json' }))
+        a.download = data.name.replace(/[^\p{L}\d-]+/gu, '-') + '.json'
         a.click()
         setTimeout(() => URL.revokeObjectURL(a.href), 3000)
         return
       }
       case 'in':
       case 'out':
-        scale = clamp(scale * (cmd === 'in' ? 1.25 : 0.8), 0.3, 10)
-        view()
+        zoomBy(cmd === 'in' ? 1.4 : 1 / 1.4)
         return
       case 'fit':
         fit()
@@ -1258,6 +1315,7 @@ export function editor() {
       case 'layout':
       case 'tasks':
         tab = cmd
+        fit()
         resetSelection()
         break
       case 'unit':
@@ -1424,7 +1482,8 @@ export function editor() {
       e.preventDefault()
       act(e.shiftKey ? 'redo' : 'undo')
     }
-    if (e.code === 'Delete') {
+    if (e.code === 'KeyF') act('fit')
+    if (e.code === 'Delete' || e.code === 'Backspace') {
       if (part) act('remove')
       if (selected) act('removeUnit')
     }
@@ -1434,7 +1493,7 @@ export function editor() {
     return { x: p.x, y: p.y }
   }
   const trackEnd = (pos: Point) => {
-    const candidates = m.tracks.flatMap((rail) =>
+    const candidates = localMap().tracks.flatMap((rail) =>
       ([1, -1] as const).map((dir) => ({ rail, dir, ...plan(rail, dir === 1 ? rail.end : rail.start) })),
     )
     const dist = (q: Point) => Math.hypot(q.x - pos.x, q.y - pos.y)
@@ -1469,8 +1528,8 @@ export function editor() {
       y = snapValue(pos.y)
     if (tool === 'fence') {
       const anchors = [
-        ...fencePosts(m),
-        ...(m.fences ?? []).flatMap((f) => [
+        ...fencePosts(localMap()),
+        ...(localMap().fences ?? []).flatMap((f) => [
           { x: f.x, y: f.y },
           { x: f.x2, y: f.y2 },
         ]),
@@ -1479,7 +1538,7 @@ export function editor() {
       const anchor = anchors.sort((a, b) => d(a) - d(b))[0]
       if (anchor && d(anchor) < 2.75) return anchor
       y = snapValue(pos.y)
-      for (const gate of m.gates ?? [])
+      for (const gate of localMap().gates ?? [])
         if (!gate.shed) {
           const [u, v] = postsFor(m, gate)
           if (u.x === v.x && Math.abs(u.x - x) <= 2) x = u.x
@@ -1512,7 +1571,7 @@ export function editor() {
     }
     if (tool === 'road') {
       y = snapValue(pos.y)
-      for (const r of m.roads)
+      for (const r of localMap().roads)
         if (r.x === r.x2 && Math.abs(x - r.x) < 3) x = r.x
         else if (r.y === r.y2 && Math.abs(y - r.y) < 3) y = r.y
     }
@@ -1521,8 +1580,8 @@ export function editor() {
       else y = start.y
     }
     if (tool === 'road') return { x, y }
-    const matches = m.tracks
-      .map((rail) => ({ rail, p: local(rail, pos) }))
+    const matches = localMap()
+      .tracks.map((rail) => ({ rail, p: local(rail, pos) }))
       .filter(({ rail, p }) => p.x >= rail.start - 2 && p.x <= rail.end + 2 && Math.abs(p.y - rail.y) <= 7)
     const bestMatch = matches.sort((a, b) => Math.abs(a.p.y - a.rail.y) - Math.abs(b.p.y - b.rail.y))[0]
     const rail = bestMatch?.rail
@@ -1666,7 +1725,7 @@ export function editor() {
         return
       }
       edit(() => {
-        addFence(m, first, { x, y })
+        addFence(m, first, { x, y }, owner)
         start = { x, y }
       })
       return
@@ -1692,12 +1751,20 @@ export function editor() {
             q = rotate(-h, x, y)
           const lo = Math.min(p.x, q.x),
             hi = Math.max(p.x, q.x)
-          const r = m.tracks.find((t) => heading(t) === h && t.y === p.y && (t.start === hi || t.end === lo))
+          const r = localMap().tracks.find(
+            (t) => heading(t) === h && t.y === p.y && (t.start === hi || t.end === lo),
+          )
           if (r) {
             r.start = Math.min(lo, r.start)
             r.end = Math.max(hi, r.end)
           } else
-            m.tracks.push({ id: nextName(allParts(m), 'T'), heading: h || undefined, start: lo, end: hi, y: p.y })
+            m.tracks.push({
+              id: nextName(allParts(m), 'T'),
+              heading: h || undefined,
+              start: lo,
+              end: hi,
+              y: p.y,
+            })
         }
         start = undefined
       })
@@ -1799,7 +1866,9 @@ export function editor() {
       }
       if (tool === 'fence' && start) h = fenceLine(start, { x, y })
       const anchors =
-        tool !== 'fence' ? m.tracks.flatMap((r) => [r.start, r.end].map((x) => plan(r, x))) : fencePosts(m)
+        tool !== 'fence'
+          ? localMap().tracks.flatMap((r) => [r.start, r.end].map((x) => plan(r, x)))
+          : fencePosts(localMap())
       h += anchors
         .map((a) => `<circle cx="${a.x}" cy="${a.y}" r="1.8" stroke="#15554e" fill="#ffda62" stroke-width=".58"/>`)
         .join('')
@@ -1844,7 +1913,11 @@ export function editor() {
         const xx = x + dir * distance,
           yy = y + side * gap
         h = way(curve(x, y, dir * distance, side * gap), true)
-        if (!m.tracks.some((t) => heading(t) === heading(rail) && t.y === yy && xx >= t.start && xx <= t.end))
+        if (
+          !localMap().tracks.some(
+            (t) => heading(t) === heading(rail) && t.y === yy && xx >= t.start && xx <= t.end,
+          )
+        )
           h += way('M' + xx + ' ' + yy + 'h' + dir * length, true)
       } else if (tool === 'shed') {
         const d = nearEnd(rail, x)
@@ -1932,6 +2005,12 @@ export function editor() {
         '" rx="1" fill="#07825f" stroke="#fff" stroke-width=".7"/></g>'
     }
   }
+  svg.ondblclick = (e) => {
+    if (network() && tool === 'select') {
+      const station = ownerAt((e.target as Element).closest<SVGElement>('[data-piece]')?.dataset.piece)
+      if (station) zoomStation(station.id)
+    }
+  }
   svg.onpointerdown = (e) => {
     const el = e.target as Element,
       p = point(e)
@@ -2008,8 +2087,7 @@ export function editor() {
   svg.onwheel = (ev) => {
     ev.preventDefault()
     const before = point(ev)
-    scale = clamp(scale * Math.exp(-ev.deltaY * 0.002), 0.3, 10)
-    view()
+    zoomBy(Math.exp(-ev.deltaY * 0.002))
     const after = point(ev)
     focus.x += before.x - after.x
     focus.y += before.y - after.y

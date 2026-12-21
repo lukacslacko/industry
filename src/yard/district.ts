@@ -143,3 +143,43 @@ export function copyStation(m: Layout, source: Layout, station: string, at: Poin
   moveStation(m, s, at)
   return id
 }
+
+// A station view is a projection for drawing and hit testing. Keep references
+// to the originals so drags update the network and IDs remain global.
+export function stationView(m: Layout, owner?: string): Layout {
+  if (!owner) return m
+  const here = (part: { station?: string }) => part.station === owner
+  const ids = new Set(
+    runningRails(m)
+      .filter(here)
+      .map((r) => r.id),
+  )
+  const attached = (part: { rail: string }) => ids.has(part.rail)
+  const internal = (part: { from: string; to: string }) => ids.has(part.from) && ids.has(part.to)
+  return {
+    ...m,
+    stations: m.stations?.filter((s) => s.id === owner),
+    tracks: m.tracks.filter(here),
+    diagonals: m.diagonals?.filter(here),
+    roads: m.roads.filter(here),
+    fences: m.fences?.filter(here),
+    gates: m.gates?.filter(attached),
+    sites: m.sites.filter(attached),
+    signals: m.signals?.filter(attached),
+    switches: m.switches.filter(internal),
+    curves: m.curves?.filter(internal),
+    tasks: m.tasks.map((t) => ({ ...t, stock: t.stock.filter(attached) })),
+  }
+}
+
+// Export a reusable, self-contained station. Network services and geography
+// stay with the district. Rebase the copy without moving the open yard.
+export function stationFile(m: Layout, owner: string): Layout {
+  const view = structuredClone(stationView(m, owner))
+  const station = get(view.stations!, owner)
+  view.name = station.name
+  view.tasks = [{ name: 'Open shift', stock: [], goals: [] }]
+  delete view.terrain
+  moveStation(view, station, { x: 0, y: 0 })
+  return view
+}

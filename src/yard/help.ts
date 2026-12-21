@@ -224,6 +224,10 @@ export function editorHelp() {
             'Network',
             'Place stations or drag their names. Select a station to edit its yard. Click Line and join + to −. Both directions use one block.',
           ],
+          [
+            'Edit station',
+            'Choose one station to draw and snap locally. F fits its plan. Tasks can use any destination. Network shows all stations and exports individual yards.',
+          ],
           ['Landscape', 'Pick both river ends or opposite corners of woods and hills.'],
           [
             'Vehicle',

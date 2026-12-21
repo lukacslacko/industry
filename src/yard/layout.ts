@@ -36,7 +36,10 @@ export function plan(r: Rail, x: number, y = r.y) {
   if (!diagonal(r)) return rotate(heading(r), x, y)
   const a = angle(r),
     p = rotate(heading(r), r.origin, r.y)
-  return { x: p.x + x * Math.cos(a) - (y - r.y) * Math.sin(a), y: p.y + x * Math.sin(a) + (y - r.y) * Math.cos(a) }
+  return {
+    x: p.x + x * Math.cos(a) - (y - r.y) * Math.sin(a),
+    y: p.y + x * Math.sin(a) + (y - r.y) * Math.cos(a),
+  }
 }
 export function local(r: Rail, p: Point) {
   if (!diagonal(r)) return rotate(-heading(r), p.x, p.y)
@@ -434,6 +437,7 @@ export function designCurve(m: Layout, from: Rail, dir: Side, p: Point, extensio
   const existing = m.tracks.find(
     (t) =>
       t !== from &&
+      t.station === from.station &&
       Math.hypot(plan(t, dir === 1 ? t.start : t.end).x - p.x, plan(t, dir === 1 ? t.start : t.end).y - p.y) <
         0.01,
   )
@@ -472,7 +476,12 @@ export const siteLength = (s: Site) => (s.kind === 'platform' ? 34 : 20)
 export function footprint(m: Layout, s: Site) {
   const y = get(m.tracks, s.rail).y
   const deep = s.kind === 'platform' ? 6 : 13
-  return oriented(get(m.tracks, s.rail), { x: s.x, y: y + s.side * (3 + deep / 2), w: siteLength(s), h: deep })
+  return oriented(get(m.tracks, s.rail), {
+    x: s.x,
+    y: y + s.side * (3 + deep / 2),
+    w: siteLength(s),
+    h: deep,
+  })
 }
 export const actions = (s: Site, kind?: Vehicle): Work['action'][] =>
   s.kind === 'platform'
@@ -675,7 +684,12 @@ export function problems(m: Layout, task: Task) {
       if (
         cutsBox(
           localLine(a.rail, r),
-          { x: (a.x + b.x) / 2, y: (a.rail.y + b.rail.y) / 2, w: b.x - a.x, h: Math.abs(b.rail.y - a.rail.y) + 2 },
+          {
+            x: (a.x + b.x) / 2,
+            y: (a.rail.y + b.rail.y) / 2,
+            w: b.x - a.x,
+            h: Math.abs(b.rail.y - a.rail.y) + 2,
+          },
           4,
         )
       )
@@ -913,11 +927,11 @@ export function fencePosts(m: Layout) {
   return (m.gates ?? []).flatMap((g) => (g.shed ? [] : postsFor(m, g)))
 }
 // Drawing a boundary across a gate leaves a clear opening between its posts.
-export function addFence(m: Layout, a: Point, b: Point) {
+export function addFence(m: Layout, a: Point, b: Point, station?: string) {
   const vertical = a.x === b.x,
     horizontal = a.y === b.y
   const openings = (m.gates ?? [])
-    .filter((g) => !g.shed)
+    .filter((g) => !g.shed && (!station || get(m.tracks, g.rail).station === station))
     .map((g) => postsFor(m, g))
     .filter(([p, q]) => (vertical ? p.x === a.x && q.x === a.x : horizontal && p.y === a.y && q.y === a.y))
   const order = (p: Point) => Math.hypot(p.x - a.x, p.y - a.y)
@@ -936,7 +950,7 @@ export function addFence(m: Layout, a: Point, b: Point) {
       continue
     if (Math.hypot(u.x - v.x, u.y - v.y) < 0.5) continue
     const id = nextName(allParts(m), 'F')
-    ;(m.fences ??= []).push({ id, x: u.x, y: u.y, x2: v.x, y2: v.y })
+    ;(m.fences ??= []).push({ id, x: u.x, y: u.y, x2: v.x, y2: v.y, ...(station ? { station } : {}) })
     count++
   }
   if (!count) throw Error('Extend the fence beyond the gate posts.')

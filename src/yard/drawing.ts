@@ -61,7 +61,7 @@ export function bounds(m: Layout) {
   const ends = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
   const xs = ends.map((t) => t.x).concat(lines.flatMap((r) => [r.x, r.x2]))
   const ys = ends.map((t) => t.y).concat(lines.flatMap((r) => [r.y, r.y2]))
-  if (!xs.length) return { x: 120, y: 0, w: 280, h: 126 }
+  if (!xs.length) return { x: m.stations?.[0]?.x ?? 120, y: m.stations?.[0]?.y ?? 0, w: 280, h: 126 }
   const a = Math.min(...xs),
     b = Math.max(...xs),
     c = Math.min(...ys),
@@ -241,7 +241,7 @@ function terrainPlan(a: Landscape) {
   }
   return `<rect x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" rx="7" fill="#a5c99a"/><path fill="#63966b" d="${trees}"/>`
 }
-export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift, network = false) {
+export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift, network = false, district = m) {
   let rails = '',
     top = '',
     yards = '',
@@ -276,7 +276,7 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     const label = plan(r, r.start - 6)
     if (!network) top += group(r.id, tag(r.id, label.x, label.y))
     for (const x of [r.start, r.end]) {
-      if (!joins(m).some((p) => ends(m, p).some((n) => n.rail === r && x === n.x && n.stub)))
+      if (!joins(district).some((p) => ends(district, p).some((n) => n.rail === r && x === n.x && n.stub)))
         rails += group(
           r.id,
           '<path d="' +
@@ -459,23 +459,26 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
         '"><path d="M0 -1.4L4.8 0 0 1.4Z"/><circle r="1.8"/></g>'
     }
   let badges = ''
-  for (const st of m.stations ?? []) {
+  for (const st of (network || g ? m.stations : []) ?? []) {
     const ts = m.tracks.filter((r) => r.station === st.id)
     const ys = ts.flatMap((t) => [plan(t, t.start).y, plan(t, t.end).y])
+    const y = Math.min(st.y, ...ys)
     badges += group(
       st.id,
-      tag(
-        st.name,
-        st.x,
-        Math.min(st.y, ...ys) - (network ? 32 : 22),
-        st.id === chosen ? '#905024' : '#173e40',
-        network ? 12 : 7,
-      ),
+      (network ? `<g data-badge="${st.x} ${y}" transform="translate(${st.x} ${y})">` : '') +
+        tag(
+          st.name,
+          network ? 0 : st.x,
+          network ? -24 : y - 22,
+          st.id === chosen ? '#905024' : '#173e40',
+          network ? 12 : 7,
+        ) +
+        (network ? '</g>' : ''),
     )
   }
   for (const s of m.signals ?? []) {
     const p = port(m, s),
-      linked = lineAt(m, s)
+      linked = lineAt(district, s)
     const color = g
       ? g.clearSignal(s)
         ? '#107554'
@@ -490,7 +493,16 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
       `<g transform="translate(${p.x} ${p.y})"><circle r="${network ? 5.2 : 2.3}" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + (network ? (s.end === 1 ? ' +' : ' −') : ''), 0, network ? 12 : 7, color, network ? 10 : 5.7)}</g>`,
     )
   }
-  return land + roads + yards + rails + top + (network ? '' : stock) + target + badges
+  return (
+    (network ? land : '<g pointer-events="none">' + land + '</g>') +
+    roads +
+    yards +
+    rails +
+    top +
+    (network ? '' : stock) +
+    target +
+    badges
+  )
 }
 export function shedPlan(x: number, y: number, dir: number) {
   return `<g transform="translate(${x} ${y}) scale(${dir} 1)"><rect x="-11" y="-3.8" width="22" height="7.6" fill="#efd4ab"/><path d="M10.7 -3.4h-21v6.8h21" stroke="#994735" stroke-width="1.3" fill="none"/><path d="M-9 -3.4h18M-9 3.4h18" stroke="#f8eaca" stroke-width=".76" stroke-dasharray="2 2"/></g>`
