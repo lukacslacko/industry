@@ -1,3 +1,4 @@
+import { crossingUnits } from './crossings'
 import {
   terrainTools,
   isTerrainTool,
@@ -917,12 +918,21 @@ export function editor() {
       text +=
         pair(num('x', 'From X', p.x), num('y', 'From Y', p.y)) +
         pair(num('x2', 'To X', p.x2), num('y2', 'To Y', p.y2))
-    if (m.roads.includes(p as (typeof m.roads)[number]))
+    if (m.roads.includes(p as (typeof m.roads)[number])) {
+      const unit = crossingUnits(m).find((r) => r.roads.includes(p.id))
+      if (unit)
+        text +=
+          '<h3>Level crossing · ' +
+          esc(unit.id) +
+          '</h3><p>' +
+          esc(unit.tracks.map((t) => t.rail).join(' / ')) +
+          ' · One road control. Traffic stops outside the outer rails.</p>'
       text +=
         '<p>Drag the road to move it or a gold end to resize it. Town pieces stay in place.</p>' +
         '<div class="controls">' +
         btn('fillRoad:' + p.id, 'Populate street', 'gold') +
         '</div>'
+    }
     if ('x2' in p && 'kind' in p) {
       text += '<p>Drag the shape to move it. Drag a gold handle to resize it.</p>'
       if (p.kind === 'hill')

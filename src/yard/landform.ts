@@ -1,3 +1,4 @@
+import { crossingBox, crossingUnits } from './crossings'
 import { lotBox } from './lots'
 import { clamp } from '../track'
 import {
@@ -209,6 +210,7 @@ class Distances {
 
 // All distances in plan metres. The railway remains level through cuttings.
 export class Land {
+  readonly crossings: Box[]
   readonly rail = new Distances()
   readonly hard = new Distances()
   readonly banks = new Distances()
@@ -218,6 +220,7 @@ export class Land {
   private grades = new Map<number, number>()
   private horizon = 32
   constructor(m: Layout) {
+    this.crossings = crossingUnits(m).map(crossingBox)
     for (const a of m.terrain ?? []) {
       if (a.kind === 'hill') {
         this.hills.push(a)

@@ -105,7 +105,7 @@ const work = section(
       'Read along the rails. Vertical bar and white on top mean straight. Horizontal and red on top mean diverging.',
     ],
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
-    ['Crossing', 'Use the cabinet even while rolling. Reopen once the whole train clears.'],
+    ['Crossing', 'Use either outside cabinet or Hold road. Wait for traffic to clear all tracks and the rail light to turn green. Reopen after the last buffer.'],
   ],
   false,
 )

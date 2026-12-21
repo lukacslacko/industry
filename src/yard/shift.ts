@@ -1,3 +1,4 @@
+import { advanceRoad, roadOccupied, type Motorist } from './crossings'
 import { clamp, STEP, effort, rollingResistance } from '../track'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
 import { flagDirection, flagFor, flagTarget, signals, towardFlag } from '../flags'
@@ -39,6 +40,7 @@ type State = {
   cuts: string[][]
   points: string[]
   closed: string[]
+  traffic: Motorist[]
   openGates: string[]
   handbrakes: string[]
   activeEngine: string
@@ -90,6 +92,7 @@ function initial(t: Task): State {
     cuts,
     points: [],
     closed: [],
+    traffic: [],
     openGates: [],
     activeEngine: engine,
     drivers: Object.create(null),
@@ -126,6 +129,20 @@ export class Shift {
   ) {
     this.net = new Network(map)
     this.s = saved ? JSON.parse(saved) : initial(task)
+    const state = this.s
+    state.closed = [...new Set(state.closed.map((id) => this.roadId(id) ?? id))]
+    state.traffic = this.net.lanes.map((lane, i) => {
+      const old = state.traffic?.[i]
+      return old &&
+        Number.isFinite(old.at) &&
+        Number.isFinite(old.speed) &&
+        (old.at - lane.start) * lane.dir >= 0 &&
+        (lane.finish - old.at) * lane.dir >= 0 &&
+        old.speed >= 0 &&
+        old.speed <= lane.speed
+        ? old
+        : { at: lane.start, speed: lane.speed }
+    })
     if (!saved) this.s.points = [...this.net.links]
     if (saved) {
       this.s.activeEngine ??= task.stock.find(powered)!.id
@@ -162,8 +179,10 @@ export class Shift {
       this.s.points = [...new Set(this.s.points.map((id) => this.net.leverId(id)))]
       const { command, crew } = this.s
       if (command.target === 'clear') command.id = this.net.leverId(command.id)
-      for (const w of [crew.driver, crew.flagman])
+      for (const w of [crew.driver, crew.flagman]) {
         if (w?.aim?.kind === 'point') w.aim.id = this.net.leverId(w.aim.id)
+        if (w?.aim?.kind === 'road') w.aim.id = this.roadId(w.aim.id) ?? w.aim.id
+      }
       this.s.half = Object.assign(Object.create(null), this.s.half)
       this.s.inventory = Object.assign(Object.create(null), this.s.inventory)
       this.s.openGates ??= []
@@ -319,7 +338,7 @@ export class Shift {
   }
   limit(dir = this.s.dir) {
     const s = this.s
-    const limit = this.net.limit(s.stock, this.train, s.points, s.closed, dir, s.openGates)
+    const limit = this.net.limit(s.stock, this.train, s.points, this.protectedRoads, dir, s.openGates)
     // Traction ends at the engine itself. A diesel can push wagons under
     // the wires and an electric can leave wagons beyond the wire end.
     if (this.engine.kind === 'electric') {
@@ -352,8 +371,18 @@ export class Shift {
   private straddles(p: Position, margin: number) {
     return this.s.stock.some((u) => Math.abs(this.net.pathDistance(u, p, this.s.points)) < size(u) / 2 + margin)
   }
-  road(id: string) {
-    if (!this.net.crossings.some((r) => r.id === id)) return 'Unknown crossing.'
+  roadId(id: string) {
+    return this.net.roads.find((r) => r.roads.includes(id))?.id
+  }
+  roadClear(id: string) {
+    return this.s.closed.includes(id) && !roadOccupied(this.net.lanes, this.s.traffic, id)
+  }
+  get protectedRoads() {
+    return this.s.closed.filter((id) => this.roadClear(id))
+  }
+  road(key: string) {
+    const id = this.roadId(key)
+    if (!id) return 'Unknown crossing.'
     const s = this.s
     if (s.closed.includes(id)) {
       const busy = this.net.crossings.some((p) => p.id === id && this.straddles(p, 4.7))
@@ -362,7 +391,7 @@ export class Shift {
       return id + ' · Road open'
     }
     s.closed.push(id)
-    return id + ' · Road held'
+    return id + (this.roadClear(id) ? ' · Road held' : ' · Road held · Wait for traffic to clear')
   }
   gate(id: string) {
     if (this.free) return this.free
@@ -422,7 +451,7 @@ export class Shift {
   join(dir = this.s.dir, train = this.train): string {
     if (this.free) return this.free
     const s = this.s
-    const { contact, distance } = this.net.limit(s.stock, train, s.points, s.closed, dir, s.openGates)
+    const { contact, distance } = this.net.limit(s.stock, train, s.points, this.protectedRoads, dir, s.openGates)
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
     const other = this.cut(contact)
     if (other === this.train) return this.join(dir === 1 ? -1 : 1, other)
@@ -769,6 +798,8 @@ export class Shift {
     const s = this.s
     if (s.finished) return
     s.elapsed += STEP
+    for (const [i, lane] of this.net.lanes.entries())
+      advanceRoad(lane, s.traffic[i], s.closed.includes(lane.unit.id), STEP)
     this.followFlag()
     const n = this.train.length - 1
     const rate = STEP / (s.pressure < s.brake ? 1.35 + 0.43 * n : 1.9 + 0.58 * n)

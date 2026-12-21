@@ -36,19 +36,7 @@ import { Crew } from '../src/crew'
 import { flagman } from '../src/flagman'
 import { Player } from '../src/player'
 
-// Build the actual Three meshes in Node. Only the painting of label and
-// lamp textures needs a canvas. All instance matrices and solids are real.
-const noop = () => {}
-const ctx = {
-  fillRect: noop,
-  fillText: noop,
-  beginPath: noop,
-  lineTo: noop,
-  moveTo: noop,
-  stroke: noop,
-  createRadialGradient: () => ({ addColorStop: noop }),
-}
-Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => ctx }) } })
+import './meshCanvas'
 const { engine, boxcar, tanker } = await import('../src/stock')
 const { electricLoco, timberWagon, timberYard } = await import('../src/freight')
 const { grainElevator, grainHopper } = await import('../src/grain')

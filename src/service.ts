@@ -1,3 +1,4 @@
+import { onCrossing, stopGap } from './levelCrossing'
 import type { Sim } from './sim'
 import { STEP, clamp, roadZ, track, WAGON, ELECTRIC, loopDistance, type StationRoute } from './track'
 import { platformX } from './gauge'
@@ -43,12 +44,14 @@ export const mainHeld = (s: Sim) => {
       : track(s.electric + ELECTRIC / 2, 'relief').z > roadZ - 5.5)
   )
 }
-const lengths = [10, 6, 5]
+// The works lead and all four station tracks share one stretch of road.
+// A train still needs its own request before it gets a green repeater.
+export const stationCrossing = { first: -18, last: platformX }
+const lengths = [10.4, 6.4, 4.6]
+const speeds = [7.2, -8.5, 7.2]
 export function railGreen(s: Sim, main = false) {
   if (main ? !mainHeld(s) || s.warning < 2.8 : !s.heldRoad || s.timer < 2.8) return false
-  const lo = main ? 0 : -18,
-    hi = main ? platformX : -18
-  return s.traffic.every((x, i) => x < lo - 4.8 - lengths[i] / 2 || x > hi + 4.8 + lengths[i] / 2)
+  return s.traffic.every((x, i) => !onCrossing(stationCrossing, x, lengths[i], Math.sign(speeds[i])))
 }
 export function stationTick(s: Sim) {
   if (s.service) {
@@ -65,27 +68,20 @@ export function stationTick(s: Sim) {
   }
   const main = mainHeld(s)
   s.warning = main ? s.warning + STEP : 0
-  const speeds = [7.2, -8.5, 7.2]
-  for (let i = 0; i < 3; i++) {
-    const speed = speeds[i],
-      x = s.traffic[i],
-      dir = Math.sign(speed)
-    const front = x + (dir * lengths[i]) / 2
-    // The bus and car share a lane. Wait at the first road light until
-    // there's room for the whole following vehicle beyond the last rail.
+  const held = main || s.heldRoad
+  for (let i = 0; i < speeds.length; i++) {
+    const x = s.traffic[i],
+      v = speeds[i],
+      dir = Math.sign(v)
+    // The bus and car share a lane. Meter the following vehicle at
+    // the outer stop line until the leading one can clear every rail.
     const ahead = i === 0 ? 2 : 0
     const leading = s.traffic[ahead]
-    const queued = i !== 1 && leading > x && leading - x < 10
-    const blockedExit = i !== 1 && leading > x && leading - lengths[ahead] / 2 < platformX + 4.8 + lengths[i] + 1
-    const stop = (line: number) => {
-      const gap = (line - front) * dir
-      return gap > 5.8 && gap < 7
-    }
-    // A bus and a following car cannot queue between the crossings.
-    // Meter eastbound traffic at the first light, letting vehicles
-    // already past W clear all four station roads.
-    if (queued || (main && stop(dir > 0 ? -18 : platformX)) || ((s.heldRoad || blockedExit) && stop(-18))) continue
-    const next = x + speed * STEP
+    const follows = dir > 0 && leading > x
+    const full = follows && leading - lengths[ahead] / 2 < platformX + 4.8 + lengths[i] + 1
+    const space = follows ? Math.max(0, leading - x - (lengths[ahead] + lengths[i]) / 2 - 2.5) : Infinity
+    const limit = held || full ? stopGap(stationCrossing, x, lengths[i], dir) : Infinity
+    const next = x + dir * Math.min(Math.abs(v) * STEP, limit, space)
     s.traffic[i] = next > 96 ? -102 : next < -104 ? 89 : next
   }
 }

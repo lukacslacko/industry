@@ -914,7 +914,8 @@ test('the works-side handwheel can be worked before the cabinet without clearing
     assert.equal(p.destinationNow(s), 'holdRoad')
     walk('holdRoad')
     assert.ok(p.operate(s) && s.heldRoad && !railGreen(s))
-    for (let i = 0; i < 320; i++) tick(s)
+    // A westbound truck already past the station light must clear all five tracks.
+    for (let i = 0; i < 600 && !railGreen(s); i++) tick(s)
     assert.ok(railGreen(s) && radio(s))
   }
 })

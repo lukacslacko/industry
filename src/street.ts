@@ -264,11 +264,8 @@ export function street(scene: T.Scene) {
     if (i === 1) p.rotation.y = PI
     return p
   })
-  const lights = [-18, mainX].map((centre) =>
-    [-1, 1].map((a) => {
-      const x = centre < 0 ? centre + a * 4.244 : a > 0 ? platformX + 4.3 : -4.3
-      return roadSignal(scene, x, roadZ - a * 4.78, a)
-    }),
+  const lights = [-1, 1].map((side) =>
+    roadSignal(scene, side < 0 ? -18 - 4.244 : platformX + 4.3, roadZ - side * 4.78, side),
   )
   const fork = forklift(scene)
   return (s: Sim) => {
@@ -278,10 +275,8 @@ export function street(scene: T.Scene) {
     cars.forEach((c, i) => {
       c.position.x = s.traffic[i]
     })
-    const held = mainHeld(s)
-    lights.forEach((pair, k) =>
-      pair.forEach((update, i) => update(k ? held : s.heldRoad || (!i && held), s.elapsed)),
-    )
+    const held = mainHeld(s) || s.heldRoad
+    for (const light of lights) light(held, s.elapsed)
     const loading = s.phase === 'processing' && s.timer > 15
     const time =
       s.phase === 'processing'

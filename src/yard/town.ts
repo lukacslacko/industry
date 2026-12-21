@@ -1,3 +1,4 @@
+import { overlapsCrossing } from './crossings'
 import { allParts, get, heading, nextName, plan, type Layout, type Road, type Point, type Site } from './layout'
 import { Land, hash } from './landform'
 import { lots, lotBox, parked, townLimit, type Building, type TownPiece } from './lots'
@@ -55,6 +56,7 @@ export function parkAt(p: TownPiece, cursor: Point, roads: Road[]): TownPiece {
 export function lotIssue(land: Land, p: TownPiece) {
   const b = lotBox(p)
   const vehicle = parked(p.building)
+  if (vehicle && land.crossings.some((c) => overlapsCrossing(b, c))) return 'inside the railway crossing'
   if (Math.abs(b.x) + b.w / 2 > 25000 || Math.abs(b.y) + b.h / 2 > 25000) return 'outside the map'
   const nx = Math.ceil(b.w / 2),
     ny = Math.ceil(b.h / 2)

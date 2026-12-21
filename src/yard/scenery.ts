@@ -1,3 +1,5 @@
+import { outer } from './crossings'
+import { vehicle as roadVehicle } from '../street'
 import { townModels } from './buildings'
 import { waitingPassengers } from './travellers'
 import { slipTrack, animatePoints } from './slips'
@@ -431,40 +433,56 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       leaf.rotation.y += Math.max(-0.103, Math.min(0.103, angle() - leaf.rotation.y))
     })
   }
-  for (const c of g.net.crossings) {
-    const crossing = child(scene),
-      r = get(m.tracks, c.rail)
-    crossing.rotation.y = -angle(r)
-    const x = -r.y
-    // Keep the running surfaces exposed with a dark flangeway inside each rail.
-    crossing.box(0x535353, x, -0.073, c.x, 5.9, 0.108, 7.7)
-    for (let i = -3; i <= 3; i++) {
-      const z = c.x + i * 1.1
-      crossing.box(0x706f69, x, -0.034, z, 2 * (gauge - 0.115), 0.056, 1.085)
-      for (const d of signs) {
-        crossing.box(0x716e69, x + d * (gauge + 1.111), -0.034, z, 2.12, 0.056, 1.085)
-        crossing.box(black, x + d * (gauge - 0.08), -0.031, z, 0.07, 0.032, 1.1)
+  for (const unit of g.net.roads)
+    for (const c of unit.tracks) {
+      const crossing = child(scene),
+        r = get(m.tracks, c.rail)
+      crossing.rotation.y = -angle(r)
+      const x = -r.y
+      // Keep the running surfaces exposed with a dark flangeway inside each rail.
+      crossing.box(0x535353, x, -0.073, c.x, 5.9, 0.108, 7.7)
+      for (let i = -3; i <= 3; i++) {
+        const z = c.x + i * 1.1
+        crossing.box(0x706f69, x, -0.034, z, 2 * (gauge - 0.115), 0.056, 1.085)
+        for (const d of signs) {
+          crossing.box(0x716e69, x + d * (gauge + 1.111), -0.034, z, 2.12, 0.056, 1.085)
+          crossing.box(black, x + d * (gauge - 0.08), -0.031, z, 0.07, 0.032, 1.1)
+        }
       }
+      for (const side of signs) {
+        const { rail, road, cabinet } = crossingPlaces(g, c, side)
+        const at = (p: { x: number; z: number }) => v(p.x, 0, p.z).applyAxisAngle(v(0, 1, 0), angle(r))
+        const a = at(rail),
+          b = at(road),
+          d = at(cabinet)
+        const train = railRepeater(crossing, a.x, a.z, -side)
+        updates.push(() => train(g.roadClear(c.id)))
+        if (outer(unit, c, side)) crossingCabinet(crossing, d.x, d.z, c.id)
+        if (!outer(unit, c, -side)) continue
+        const traffic = roadSignal(crossing, b.x, b.z, -side)
+        crossing.box(ivory, b.x - side * 0.58, -0.056, c.x + side * 1.76, 0.3, 0.013, 3.26)
+        updates.push(() => traffic(g.s.closed.includes(c.id), g.s.elapsed))
+      }
+      crossing.finish()
     }
-    for (const side of signs) {
-      const { rail, road, cabinet } = crossingPlaces(g, c, side)
-      const at = (p: { x: number; z: number }) => v(p.x, 0, p.z).applyAxisAngle(v(0, 1, 0), angle(r))
-      const a = at(rail),
-        b = at(road),
-        d = at(cabinet)
-      const traffic = roadSignal(crossing, b.x, b.z, -side)
-      const train = railRepeater(crossing, a.x, a.z, -side)
-      crossingCabinet(crossing, d.x, d.z, c.id)
-      crossing.box(ivory, b.x - side * 0.58, -0.056, c.x + side * 1.76, 0.3, 0.013, 3.26)
-      updates.push(() => {
-        const held = g.s.closed.includes(c.id)
-        train(held)
-        traffic(held, g.s.elapsed)
-      })
+  const fleet = new Map<number, T.Object3D>()
+  const traffic = g.net.lanes.map((lane, i) => {
+    const key = lane.type * 6 + (i % 6)
+    if (!fleet.has(key)) fleet.set(key, roadVehicle(lane.type, i % 6).finish())
+    const body = fleet.get(key)!.clone()
+    body.name = 'Road vehicle ' + lane.unit.id
+    scene.add(body)
+    body.rotation.y = lane.unit.along ? (-lane.dir * PI) / 2 : lane.dir === 1 ? PI : 0
+    return (camera: { x: number; z: number }) => {
+      const along = g.s.traffic[i].at
+      const x = lane.unit.along ? -lane.offset : -along,
+        z = lane.unit.along ? along : lane.offset
+      body.visible = Math.hypot(x - camera.x, z - camera.z) < 490
+      body.position.set(x, lane.unit.along ? -0.074 : -0.083, z)
     }
-    crossing.finish()
-  }
+  })
   return (camera: { x: number; z: number } = world(m, g.engine)) => {
+    for (const move of traffic) move(camera)
     ground(camera.x, camera.z)
     stream.update(camera.x, camera.z)
     updates.forEach((f) => f())

@@ -1,3 +1,4 @@
+import { outer } from './crossings'
 import { lotBox } from './lots'
 import { leverSite, slipLabel } from './ladder'
 import { beside, cabSight } from '../sight'
@@ -187,13 +188,21 @@ export function equipment(g: Shift) {
     })
   }
   for (const d of signs) {
-    for (const c of g.net.crossings)
-      list.push({
-        kind: 'road',
-        id: c.id,
-        ...crossingPlaces(g, c, d).cabinet,
-        label: c.id + (g.s.closed.includes(c.id) ? ' · Open road' : ' · Hold road'),
-      })
+    for (const unit of g.net.roads)
+      for (const c of unit.tracks)
+        if (outer(unit, c, d))
+          list.push({
+            kind: 'road',
+            id: c.id,
+            ...crossingPlaces(g, c, d).cabinet,
+            label:
+              c.id +
+              (g.roadClear(c.id)
+                ? ' · Open road'
+                : g.s.closed.includes(c.id)
+                  ? ' · Clearing · Cancel'
+                  : ' · Hold road'),
+          })
     for (const gate of g.map.gates ?? []) {
       if (gate.shed && d !== -gate.shed) continue
       list.push({
@@ -223,11 +232,13 @@ export class Ground {
       ...(g.map.town ?? []).filter((p) => p.building !== 'park').map(lotBox),
     ]
     this.posts = equipment(g).map((a) => ({ x: a.x, z: a.z, radius: a.kind === 'road' ? 0.76 : 0.57 }))
-    for (const c of g.net.crossings)
-      for (const side of signs) {
-        const { rail, road } = crossingPlaces(g, c, side)
-        this.posts.push({ ...rail, radius: 0.49 }, { ...road, radius: 0.49 })
-      }
+    for (const unit of g.net.roads)
+      for (const c of unit.tracks)
+        for (const side of signs) {
+          const { rail, road } = crossingPlaces(g, c, side)
+          this.posts.push({ ...rail, radius: 0.49 })
+          if (outer(unit, c, -side)) this.posts.push({ ...road, radius: 0.49 })
+        }
     for (const s of g.map.signals ?? []) {
       const t = get(g.map.tracks, s.rail)
       this.posts.push({
@@ -378,7 +389,7 @@ export class Ground {
       tail = g.tail,
       places = equipment(g)
     for (const cut of s.cuts) {
-      const edge = g.net.limit(s.stock, cut, s.points, s.closed, 1, s.openGates)
+      const edge = g.net.limit(s.stock, cut, s.points, g.protectedRoads, 1, s.openGates)
       for (const [i, id] of cut.entries()) {
         const u = g.unit(id),
           p = bodyPose(g, u)

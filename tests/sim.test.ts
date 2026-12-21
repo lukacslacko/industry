@@ -143,7 +143,7 @@ function drive(s: Sim, condition: () => boolean, power = 4) {
 function gate(s: Sim, task: NonNullable<ReturnType<typeof gateTask>>) {
   if (task === 'openWorks') {
     assert.ok(!railGreen(s))
-    until(s, () => railGreen(s), 7)
+    until(s, () => railGreen(s), 10)
     assert.equal(s.worksGate, 0)
     assert.equal(s.phase, 'protect')
   }
@@ -228,13 +228,13 @@ test('turnout, crossing, alignment and withdrawal work without an automatic inte
   drive(s, () => inZone(s))
   assert.ok(s.s < STOP_LINE)
   assert.equal(s.heldRoad, false)
-  s.traffic = [-18, 1, -52] // bus on the crossing, truck and car approaching
+  s.traffic = [-18, 1, -52] // bus and truck committed, car approaching
   assert.ok(groundAction(s))
   assert.equal(s.heldRoad, true)
   assert.ok(canMove(s))
   gate(s, 'openWorks')
   assert.equal(s.phase, 'spot')
-  assert.ok(s.traffic[0] > -8.2 && s.traffic[1] > -10.2 && s.traffic[2] < -25)
+  assert.ok(s.traffic[0] > 33 && s.traffic[1] < -26 && s.traffic[2] < -25)
   drive(s, () => releaseRoad(s))
   assert.ok(s.s >= ROAD_CLEAR && s.heldRoad)
   assert.ok(!aligned(s))
@@ -784,7 +784,7 @@ test('the crossing lamp confirms a clear road independently of either gate posit
   s.timer = 3
   s.traffic[0] = -18
   assert.ok(!railGreen(s) && !groundAction(s), 'waiting for the bus to clear')
-  until(s, () => railGreen(s), 4)
+  until(s, () => railGreen(s), 10)
   for (let i = 0; i < 1800; i++) tick(s)
   assert.ok(railGreen(s) && !railGreen(s, true))
   assert.equal(s.worksGate, 0)

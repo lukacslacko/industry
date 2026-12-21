@@ -1,3 +1,4 @@
+import { crossingUnits } from './crossings'
 import { planPaint } from './symbols'
 import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
@@ -23,7 +24,6 @@ import {
   ends,
   get,
   size,
-  intersections,
   type Unit,
   type Layout,
   type Box,
@@ -472,11 +472,27 @@ export function diagram(
       `<g transform="translate(${p.x} ${p.y})"><g transform="rotate(${90 * heading(r)})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="1" stroke="white" stroke-width=".5" fill="${siteColor[s.kind]}"/>${sign(s.kind)}</g>${tag(s.id, 0, 0, '#213d3f', 5.3)}</g><path stroke="#db8521" stroke-width=".83" d="${pathLine(plan(r, s.x, r.y - 2.7), plan(r, s.x, r.y + 2.7))}"/>`,
     )
   }
-  for (const p of intersections(m)) {
-    const r = get(m.tracks, p.rail),
-      q = plan(r, p.x, r.y - 6)
-    top += group(p.id, tag(p.id, q.x, q.y, g?.s.closed.includes(p.id) ? '#167e4b' : '#b33d27', 5.6))
+  for (const r of g?.net.roads ?? crossingUnits(m)) {
+    const colour = g?.roadClear(r.id) ? '#167e4b' : g?.s.closed.includes(r.id) ? '#a7610e' : '#b33d27'
+    const x = r.along ? r.first - 7 : r.at,
+      y = r.along ? r.at : r.first - 7
+    const length = r.last - r.first + 14
+    const title = r.id + ' · ' + r.tracks.map((p) => p.rail).join(' / ')
+    const marks = `<path d="M-3.5 0h7M-3.5 ${length}h7" stroke="${colour}" stroke-width="1.25"/><rect x="-3.6" width="7.2" height="${length}" fill="${colour}" opacity=".16"/>`
+    top += group(
+      r.id,
+      `<title>${esc(title)}</title><g transform="translate(${x} ${y}) rotate(${r.along ? -90 : 0})">${marks}</g>` +
+        tag(r.id, x + (r.along ? -1 : 0), y - (r.along ? 6 : 1), colour, 5.6),
+    )
   }
+  if (g && !network)
+    for (const [i, lane] of g.net.lanes.entries()) {
+      const at = g.s.traffic[i].at,
+        x = lane.unit.along ? at : lane.offset,
+        y = lane.unit.along ? lane.offset : at
+      const shade = ['#22648b', '#327470', '#ba5737'][lane.type]
+      top += `<g pointer-events="none" transform="translate(${x} ${y}) rotate(${(lane.unit.along ? 0 : 90) + (lane.dir > 0 ? 0 : 180)})"><rect x="${-lane.length / 2}" y="-1.12" width="${lane.length}" height="2.24" rx=".45" stroke="#fff9ee" stroke-width=".28" fill="${shade}"/><path stroke="#fff9ee" stroke-width=".43" d="M${lane.length / 2 - 1} -.88v1.76"/></g>`
+    }
   for (const f of m.fences ?? []) top += group(f.id, fenceLine({ x: f.x, y: f.y }, { x: f.x2, y: f.y2 }))
   for (const gate of m.gates ?? []) {
     const r = get(m.tracks, gate.rail),

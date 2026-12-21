@@ -1,3 +1,4 @@
+import { crossingLanes, crossingUnits } from './crossings'
 import { dieselAxle, wagonAxle, yardMark } from '../track'
 import { switchEnd, gauge, guardLength } from '../points'
 import { doubleSlip } from './ladder'
@@ -8,7 +9,6 @@ import {
   type Junction,
   joins,
   get,
-  intersections,
   size,
   type Layout,
   type Position,
@@ -73,6 +73,8 @@ export function follow(route: Route, travel: number): Position {
 }
 export class Network {
   readonly crossings
+  readonly roads
+  readonly lanes
   readonly junctions
   readonly rails
   readonly nodes
@@ -90,7 +92,9 @@ export class Network {
         junction: this.junctions.find((j) => j.arms.some((r) => r.id === p.id)),
       })),
     )
-    this.crossings = intersections(map)
+    this.roads = crossingUnits(map)
+    this.crossings = this.roads.flatMap((r) => r.tracks)
+    this.lanes = crossingLanes(map, this.roads)
     this.links = joins(map)
       .filter((p) => ends(map, p).every((e) => e.stub))
       .map((p) => p.id)

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 25 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 26 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -42,7 +42,7 @@ Buffer contact or a forced stop above 3 km/h also costs two points for each exce
 
 ## Road crossing and works gate
 
-The red-edged cross marks the road. Flashing red lamps stop road traffic. Dark lamps release it. The station controls the separate crossing across tracks 1–4.
+The red-edged cross marks the road. Flashing red lamps stop road traffic. Dark lamps release it. The works lead and tracks 1–4 share one road crossing. A request at W or a station route stops traffic outside all five tracks. A bus, car or lorry past a stop line continues clear. W and the station still control their own rail movements. Releasing W does not reopen the road during a station hold.
 
 Look for the white X below the rail lights. Upper red means stop while the road is open or clearing. Lower green means traffic is held and the crossing is clear. Check the gate and your route separately.
 
@@ -136,7 +136,7 @@ Select a switch to drag it along the rail, move it by 3 m, replace it or remove 
 
 A diamond crosses two routes. A single slip adds one curved route and a double slip adds both. Click the centre to place one. Select the crossing to change routes in place. Ladder starts a diagonal. Branch adds an exit at the next row and Through continues the row on both sides. Each new snapped row is 9 m across and 45 m along. Remove a row at either end with − Row. Convert to ladder splits a compatible turnout into two arcs.
 
-Road takes two clicks. Crossing a straight creates a road control. Gate adds a separate manual gate across a clear straight. Gates start closed.
+Road takes two clicks. Where a straight road crosses parallel tracks, the plan shows one control for the whole crossing. Joined road segments on the same straight share it. Leave the space between the outer stop lines free of parked vehicles. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
 Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. Place engines in separate consists or run a passenger set alone. Touching buffers start coupled. Choose Start load when placing a wagon. In Tasks, select it to change its load, work or destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
 
@@ -196,7 +196,7 @@ The driver uses either cab ladder at rest. The flagman can board or leave a corn
 
 In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, G to climb down and Q to face the yellow R3 cabinet. Walk past H4 and press E at the cabinet. The red-edged crosses face the road. Their two red lamps flash alternately when the road is held. Check for the lower green light above the small white X facing the train. The upper red light means stop.
 
-Use E at the cabinet even while rolling. Reopen the road only after every vehicle on every track has cleared it. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
+Use E at either outside cabinet even while rolling. A hold stops traffic at both ends. Vehicles already past a stop line continue beyond the last rail. Wait for green on the rail repeaters. Reopen the road only after every buffer on every track has cleared it. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
 
 Read the lantern along the rails. A vertical bar and white on top of the weight mean straight. For diverging, the lantern turns 90 degrees to show a horizontal bar. The weight leans towards the branch with red on top. The painted halves are fixed to the lever. The plan shows the curve in green.
 

@@ -431,20 +431,22 @@ export function play(
         ? 'Handbrake on ' + brake
         : s.crew.driver
           ? 'Driver on foot'
-          : !s.v && barrier
-            ? btn(
-                (kind === 'Road' ? 'road:' : 'gate:') + id,
-                id +
-                  (kind === 'Road'
-                    ? ' · Hold road'
-                    : map.gates?.some((a) => a.id === id && a.shed)
-                      ? ' · Open shed'
-                      : ' · Open gate'),
-                'gold',
-              )
-            : !s.v && limit.contact && limit.distance <= 0.02
-              ? 'Climb down to couple ' + limit.contact
-              : ''
+          : kind === 'Road' && s.closed.includes(id)
+            ? id + ' · Wait for traffic to clear'
+            : !s.v && barrier
+              ? btn(
+                  (kind === 'Road' ? 'road:' : 'gate:') + id,
+                  id +
+                    (kind === 'Road'
+                      ? ' · Hold road'
+                      : map.gates?.some((a) => a.id === id && a.shed)
+                        ? ' · Open shed'
+                        : ' · Open gate'),
+                  'gold',
+                )
+              : !s.v && limit.contact && limit.distance <= 0.02
+                ? 'Climb down to couple ' + limit.contact
+                : ''
       fill(
         'actions',
         who +
@@ -723,12 +725,18 @@ export function play(
                 ),
               )
               .join('') +
-            [...new Set(g.net.crossings.map((r) => r.id))]
-              .map((id) =>
+            g.net.roads
+              .map(({ id, tracks }) =>
                 btn(
                   'road:' + id,
-                  id + (s.closed.includes(id) ? ' · Open road' : ' · Hold road'),
-                  s.closed.includes(id) ? 'lined' : '',
+                  id +
+                    (tracks.length > 1 ? ' · ' + tracks.length + ' tracks' : '') +
+                    (g.roadClear(id)
+                      ? ' · Open road'
+                      : s.closed.includes(id)
+                        ? ' · Clearing · Cancel'
+                        : ' · Hold road'),
+                  g.roadClear(id) ? 'lined' : '',
                 ),
               )
               .join('') +
@@ -1110,7 +1118,7 @@ export function play(
     else if (piece) {
       if (map.switches.some((p) => p.id === piece)) action('point:' + piece)
       else if (map.gates?.some((q) => q.id === piece)) action('gate:' + piece)
-      else if (g.net.crossings.some((r) => r.id === piece)) action('road:' + piece)
+      else if (g.roadId(piece)) action('road:' + g.roadId(piece))
       else if (map.signals?.some((s) => s.id === piece)) {
         if (g.nextSignal()?.signal.id === piece) action('request')
         else show('Select the departure in your direction.')

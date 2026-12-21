@@ -154,7 +154,7 @@ export function initial(job: Job = 'delivery') {
     gateMotion: 0 as -1 | 0 | 1,
     door: 0,
     holds: 0,
-    traffic: [-58, 28, -103],
+    traffic: [-58, 52, -103],
   }
 }
 // Preserve older saves without moving a gate through an occupied train.
