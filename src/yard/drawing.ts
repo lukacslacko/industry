@@ -1,4 +1,4 @@
-import { lots, lotBox, type TownPiece } from './lots'
+import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
 import { beside } from '../sight'
 import { doubleSlip, leverSite } from './ladder'
@@ -578,6 +578,8 @@ export function lotPlan(p: TownPiece, mode: 'normal' | 'picked' | 'proposed' | '
   } else if (p.building === 'tanks' || p.building === 'chimney') {
     for (const x of p.building === 'tanks' ? [-6, 0, 6] : [0])
       detail += `<circle cx="${x}" r="2.7" fill="${roof}" stroke="#fcf6db" stroke-width=".8"/>`
+  } else if (parked(p.building)) {
+    detail = square(0, 0, w * 0.9, h * 0.93, roof) + square(0, -h / 2 + 0.92, w * 0.79, 0.58, '#b3d9df')
   } else if (p.building !== 'lamp') {
     detail =
       square(0, 0, w * 0.84, h * 0.68, roof) +

@@ -1170,10 +1170,7 @@
   background: var(--gold);
 }
 
-#sheet > .previewButton {
-  position: absolute;
-  right: 16px;
-  top: 16px;
+.yardTop > .previewButton {
   background: #15584f;
   box-shadow: 0 2px 6px #112c3140;
   color: #fffbee;
@@ -1263,5 +1260,77 @@ dialog.yardPreview[open] {
   .yardPreview header select {
     font-size: 12px;
     flex: 1;
+  }
+}
+
+#editor .parkedOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+#editor .parkedOption input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--sea);
+}
+
+.yardDialog:has(.examples) {
+  width: min(94vw, 775px);
+}
+.examples section {
+  display: grid;
+  grid-template-columns: 130px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.examples strong,
+.examples span {
+  display: block;
+}
+.examples span {
+  font-size: 13px;
+  color: #46605b;
+  margin-top: 3px;
+}
+.examples .examplePhoto {
+  background: none;
+  padding: 0;
+  overflow: hidden;
+  margin-right: 5px;
+}
+.examples .examplePhoto:focus-visible {
+  outline-offset: 2px;
+}
+.examplePhoto img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.yardPreview header button.gold {
+  background: var(--gold);
+  color: var(--ink);
+}
+@media (max-width: 640px) {
+  .yardDialog:has(.examples) {
+    padding: 12px;
+  }
+  .examples section {
+    grid-template-columns: 105px auto 1fr;
+  }
+  .examples .examplePhoto {
+    grid-row: span 2;
+  }
+  .examples section div {
+    grid-column: span 2;
+  }
+  .examples section button {
+    font-size: 12px;
+  }
+  .examples section button:last-child {
+    justify-self: start;
   }
 }

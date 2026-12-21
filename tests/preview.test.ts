@@ -35,7 +35,9 @@ test('3D preview follows the active station and respects explicit selections and
   const before = structuredClone(map)
   const first = (part = '', id = '', lots: TownPiece[] = []) =>
     viewpoints(map, task, centre, 'B', part, id, lots)[0].view
-  assert.equal(first().y, 5500)
+  assert.equal(first().y, 5503.1)
+  assert.equal(first().x, 57)
+  assert.equal(first('', 'DA').x, 40)
   assert.equal(first('', 'DA').y, 0)
   assert.equal(first('B').x, 80)
   assert.equal(first('', '', [p]).x, p.x)

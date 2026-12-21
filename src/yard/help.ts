@@ -229,8 +229,10 @@ export function editorHelp() {
             'Choose one station to draw and snap locally. F fits its plan. Tasks can use any destination. Network shows all stations and exports individual yards.',
           ],
           ['Landscape', 'Pick both river ends or opposite corners of woods and hills. Select a river or hill to change its width or height.'],
+          ['Examples', 'Preview a yard or open it in the editor. Undo restores the previous plan.'],
           ['3D preview · V', 'Choose a location. Drag to orbit, Shift-drag to pan and scroll to zoom. Click a town piece to edit it. H hides or shows controls. Esc returns to the plan.'],
           ['Town', 'Populate one road or all local roads. Choose type, density and side. New mix changes the preview. Add the outlined pieces together or place one with Place piece.'],
+          ['Parked vehicles', 'Include them in a street or place a car, bus or lorry by hand. Drag onto a road to snap to a lane.'],
           ['Town pieces', 'Select to change type and variant. Drag to move, press R to rotate or Delete to remove.'],
           [
             'Vehicle',

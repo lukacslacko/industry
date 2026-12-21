@@ -20,7 +20,7 @@ export function previewYard(
   part: string,
   selected: string,
   proposal: TownPiece[],
-  edit: (id: string) => void,
+  actions: { edit: (id: string) => void } | { load: () => void },
 ) {
   const m = proposal.length ? { ...map, town: [...(map.town ?? []), ...proposal] } : map
   // Invalid curve drafts can have meaningless lengths. Do not construct a
@@ -45,6 +45,7 @@ export function previewYard(
   panel.innerHTML =
     '<header>' +
     btn('back', '‹ Plan') +
+    ('load' in actions ? btn('use', 'Open in editor', 'gold') : '') +
     '<select aria-label="View location">' +
     targets.map((a, i) => option(String(i), a.name, '0')).join('') +
     '</select>' +
@@ -53,7 +54,7 @@ export function previewYard(
     btn('hide', 'Hide controls', '', 'Hide or show controls (H)') +
     '</header><canvas aria-label="Drag to orbit, Shift-drag to pan and scroll to zoom"></canvas>' +
     '<footer>Drag to orbit · Shift-drag to pan · Scroll to zoom' +
-    (map.town?.length ? ' · Click a town piece to edit' : '') +
+    ('edit' in actions && map.town?.length ? ' · Click a town piece to edit' : '') +
     ' · Esc to return</footer>'
   const canvas = panel.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
@@ -132,7 +133,7 @@ export function previewYard(
   canvas.onpointerup = (e) => {
     const click = drag && drag.distance < 5 && !drag.pan
     drag = undefined
-    if (!click) return
+    if (!click || !('edit' in actions)) return
     const rect = canvas.getBoundingClientRect()
     const ray = new T.Raycaster()
     ray.setFromCamera(
@@ -152,7 +153,7 @@ export function previewYard(
     })
     if (piece && map.town?.includes(piece)) {
       panel.close()
-      edit(piece.id)
+      actions.edit(piece.id)
     }
   }
   canvas.onwheel = (e) => {
@@ -169,6 +170,10 @@ export function previewYard(
   panel.onclick = (e) => {
     const action = (e.target as HTMLElement).dataset.act
     if (action === 'back') panel.close()
+    if (action === 'use' && 'load' in actions) {
+      panel.close()
+      actions.load()
+    }
     if (action === 'reset') jump()
     if (action === 'hide') toggle()
   }

@@ -46,12 +46,14 @@ export function viewpoints(
   let local = false
   for (const u of vehicles) {
     const t = get(m.tracks, u.rail)
+    const lead = powered(u) && u.id !== selected
     const target = {
       name: 'Vehicle · ' + u.id,
       view: {
-        ...plan(t, u.x + (powered(u) ? 17 : 0)),
-        yaw: -2.72 - ((t.heading ?? 0) * Math.PI) / 2,
-        distance: powered(u) ? 56 : 35,
+        ...plan(t, u.x + (lead ? 17 : 0), t.y + (lead ? 3.1 : 0)),
+        pitch: 0.225,
+        yaw: (lead ? -2.927 : -2.38) - ((t.heading ?? 0) * Math.PI) / 2,
+        distance: lead ? 52 : 35,
       },
     }
     if (

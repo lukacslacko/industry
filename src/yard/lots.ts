@@ -17,6 +17,9 @@ export const lots = {
   tree: { name: 'Tree', w: 6, h: 6, color: '#55905c' },
   poplar: { name: 'Poplar', w: 4, h: 4, color: '#598539' },
   bus: { name: 'Bus stop', w: 16, h: 6, color: '#3889ac' },
+  car: { name: 'Parked car', w: 2, h: 4.6, color: '#b54f34' },
+  lorry: { name: 'Parked lorry', w: 2.6, h: 6.4, color: '#357468' },
+  coach: { name: 'Parked bus', w: 2.6, h: 10.4, color: '#266394' },
   lamp: { name: 'Street light', w: 1, h: 1, color: '#577675' },
 } as const
 export type Building = keyof typeof lots
@@ -32,3 +35,5 @@ export function lotBox(p: TownPiece): Box {
   const { w, h } = lots[p.building]
   return { x: p.x, y: p.y, w: p.heading % 2 ? h : w, h: p.heading % 2 ? w : h }
 }
+
+export const parked = (type: Building) => type === 'car' || type === 'lorry' || type === 'coach'

@@ -90,7 +90,7 @@ export function riverPath(a: Landscape) {
   })
 }
 
-type Distance = (x: number, y: number) => number
+type Distance = ((x: number, y: number) => number) & { road?: boolean }
 const cell = 48
 const key = (i: number, j: number) => i * 10000 + j
 // Store distance functions in a sparse grid. Each query only visits nearby
@@ -106,16 +106,18 @@ class Distances {
         bin.push(fn)
       }
   }
-  distance(x: number, y: number) {
+  distance(x: number, y: number, ignoreRoads = false) {
     let best = 32
     const bin = this.bins.get(key(Math.floor(x / cell), Math.floor(y / cell)))
-    if (bin) for (const fn of bin) best = Math.min(best, fn(x, y))
+    if (bin) for (const fn of bin) if (!ignoreRoads || !fn.road) best = Math.min(best, fn(x, y))
     return best
   }
-  box(b: Box, extra = 0) {
+  box(b: Box, extra = 0, road = false) {
     const w = b.w / 2 + extra,
       h = b.h / 2 + extra
-    this.add(b.x, b.y, w + 32, h + 32, (x, y) => Math.max(Math.abs(x - b.x) - w, Math.abs(y - b.y) - h))
+    const measure: Distance = (x, y) => Math.max(Math.abs(x - b.x) - w, Math.abs(y - b.y) - h)
+    if (road) measure.road = true
+    this.add(b.x, b.y, w + 32, h + 32, measure)
   }
   span(a: Point, b: Point, r: number) {
     const dx = b.x - a.x,
@@ -166,7 +168,7 @@ export class Land {
       }
     }
     for (const p of m.town ?? []) this.hard.box(lotBox(p))
-    for (const r of m.roads) if (r.x === r.x2 || r.y === r.y2) this.hard.box(lineBox(r), 4)
+    for (const r of m.roads) if (r.x === r.x2 || r.y === r.y2) this.hard.box(lineBox(r), 4, true)
     for (const f of m.fences ?? []) this.hard.span(f, { x: f.x2, y: f.y2 }, 0.35)
     for (const a of m.sites) {
       this.hard.box(footprint(m, a))

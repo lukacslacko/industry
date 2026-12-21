@@ -1,11 +1,10 @@
+import { browseExamples, exampleYard } from './examples'
 import { previewYard } from './preview'
 import { lots, type TownPiece, type Building } from './lots'
-import { populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
+import { parkAt, populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
-import ladderExample from '../../yards/ladder.json'
 import { slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip, type Arm } from './ladder'
 import { project } from './layout'
-import districtExample from '../../yards/district.json'
 import {
   stationFile,
   stationView,
@@ -17,8 +16,6 @@ import {
   linkStations,
   port,
 } from './district'
-import bendExample from '../../yards/bend.json'
-import example from '../../yards/sajo.json'
 import { clamp } from '../track'
 import {
   blank,
@@ -132,11 +129,11 @@ const sideOptions = [
   ['1', 'Right of track'],
 ]
 const digits = (n: number) => Math.round(n * 10) / 10
-const starter = () => readLayout(JSON.stringify(example))
+const starter = () => exampleYard('example')!
 function remember() {
   try {
     const value = localStorage.getItem(storageKey)
-    if (value) return restoreDraft(value, starter(), localStorage, readLayout(JSON.stringify(districtExample)))
+    if (value) return restoreDraft(value, starter(), localStorage, exampleYard('district')!)
   } catch {}
   return starter()
 }
@@ -209,10 +206,13 @@ export function editor() {
     logo +
     'Yard editor</span><input aria-label="Yard name" maxlength="60" data-field="name" id="yardName"><span class="stretch"></span>' +
     btn('new', 'New') +
-    btn('example', 'Sajó') +
-    btn('bend', 'Gömöri') +
-    btn('district', 'Sajó valley') +
-    btn('fan', 'Ladder yard') +
+    btn('examples', 'Examples') +
+    btn(
+      'preview',
+      '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D preview',
+      'previewButton',
+      '3D preview (V)',
+    ) +
     btn('import', 'Open JSON') +
     btn('export', 'Save JSON') +
     btn('help', '?', 'mini', 'Editor help (H)') +
@@ -240,12 +240,6 @@ export function editor() {
     btn('in', '+', 'mini', 'Zoom in') +
     btn('snap', 'Snap · 3 m', '', 'Toggle grid snapping') +
     '</div>' +
-    btn(
-      'preview',
-      '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D preview',
-      'previewButton',
-      '3D preview (V)',
-    ) +
     '<div id="mapNote" hidden></div><div id="ruler"></div></div>' +
     '<div id="strip"><span id="hint"></span><span id="coords"></span></div></section>' +
     '<aside><div class="tabs">' +
@@ -497,6 +491,9 @@ export function editor() {
           fill.side,
         ),
       ) +
+      '<label class="parkedOption"><input type="checkbox" data-field="vehicles" ' +
+      (fill.vehicles ? 'checked' : '') +
+      '>Include parked vehicles</label>' +
       '<p>Left and right follow the road from its first point. Existing pieces stay in place.</p>' +
       '<div class="controls">' +
       btn('shuffle', 'New mix') +
@@ -1283,6 +1280,11 @@ export function editor() {
       draw()
       return
     }
+    if (tool === 'populate' && key === 'vehicles') {
+      fill.vehicles = el.checked
+      draw()
+      return
+    }
     if (tool === 'populate' && ['style', 'density', 'frontage', 'street'].includes(key)) {
       if (key === 'street') street = val
       else Object.assign(fill, { [key === 'frontage' ? 'side' : key]: val })
@@ -1398,6 +1400,15 @@ export function editor() {
       message('Could not open file. ' + (e as Error).message)
     }
   }
+  function showExample(map: Layout) {
+    try {
+      previewYard(map, map.tasks[0], { x: 0, y: 0 }, map.stations?.[0]?.id, '', '', [], {
+        load: () => replace(map),
+      })
+    } catch (e) {
+      message('Cannot preview. ' + (e as Error).message)
+    }
+  }
   function act(command: string) {
     const [cmd, id] = command.split(':'),
       t = task()
@@ -1482,8 +1493,8 @@ export function editor() {
         tool = 'track'
         draw()
         return
-      case 'district':
-        replace(readLayout(JSON.stringify(districtExample)))
+      case 'examples':
+        browseExamples(replace, showExample)
         return
       case 'network':
         tab = 'network'
@@ -1509,15 +1520,6 @@ export function editor() {
         fit()
         return
       }
-      case 'bend':
-        replace(readLayout(JSON.stringify(bendExample)))
-        return
-      case 'fan':
-        replace(readLayout(JSON.stringify(ladderExample)))
-        return
-      case 'example':
-        replace(starter())
-        return
       case 'useStation':
       case 'import':
         stationUpload = cmd === 'useStation'
@@ -1698,7 +1700,7 @@ export function editor() {
         return
       case 'preview':
         try {
-          previewYard(m, t, focus, owner, part, selected, proposals, (id) => act('locate:' + id))
+          previewYard(m, t, focus, owner, part, selected, proposals, { edit: (id) => act('locate:' + id) })
         } catch (e) {
           message('Cannot preview. ' + (e as Error).message)
         }
@@ -1893,7 +1895,12 @@ export function editor() {
     edit(() => choose(linkStations(m, get(m.signals!, firstSignal), signal)))
   }
   function candidate(p: Point): TownPiece {
-    return { ...grid(p), id: '', building, heading: facing, variant, station: owner }
+    const piece = { ...grid(p), id: '', building, heading: facing, variant, station: owner }
+    return parkAt(piece, p, m.roads)
+  }
+  function movePiece(b: TownPiece, q: Point, start: Point) {
+    const p = { x: b.x + q.x - start.x, y: b.y + q.y - start.y }
+    return parkAt({ ...b, ...grid(p) }, p, m.roads)
   }
   function place(p: Point, hit?: string, unit?: string) {
     if (tool === 'populate') {
@@ -2339,7 +2346,7 @@ export function editor() {
         if (down.lot) {
           const q = point(e)
           const b = down.lot
-          const next = { ...b, ...grid({ x: b.x + q.x - down.at.x, y: b.y + q.y - down.at.y }) }
+          const next = movePiece(b, q, down.at)
           clearance ??= new Land({ ...m, town: m.town?.filter((a) => a !== b) })
           const error = lotIssue(clearance, next)
           by('ghost').innerHTML = lotPlan(next, error ? 'invalid' : 'proposed')
@@ -2373,7 +2380,7 @@ export function editor() {
     } else if (down?.lot) {
       const b = down.lot,
         q = point(e)
-      const next = { ...b, ...grid({ x: b.x + q.x - down.at.x, y: b.y + q.y - down.at.y }) }
+      const next = movePiece(b, q, down.at)
       const error = lotIssue(clearance ?? new Land({ ...m, town: m.town?.filter((a) => a !== b) }), next)
       clearance = undefined
       if (error) {
@@ -2412,4 +2419,11 @@ export function editor() {
   }
   draw()
   fit()
+  const url = new URL(location.href)
+  const demo = exampleYard(url.searchParams.get('yard') ?? '')
+  if (demo) {
+    url.searchParams.set('yard', '')
+    history.replaceState(null, '', url)
+    showExample(demo)
+  }
 }

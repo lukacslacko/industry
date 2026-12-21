@@ -1,0 +1,1892 @@
+{
+  "version": 1,
+  "name": "Riverside line",
+  "tracks": [
+    {
+      "id": "A",
+      "start": -114,
+      "end": 223,
+      "y": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "B",
+      "start": -76,
+      "end": 62,
+      "y": -9,
+      "station": "ST1",
+      "wired": true
+    },
+    {
+      "id": "C",
+      "start": -16,
+      "end": 202,
+      "y": 9,
+      "station": "ST1"
+    },
+    {
+      "id": "D",
+      "start": 2800,
+      "end": 3100,
+      "y": 54,
+      "station": "ST2",
+      "wired": true
+    },
+    {
+      "id": "E",
+      "start": 2943,
+      "end": 3088,
+      "y": 63,
+      "station": "ST2"
+    }
+  ],
+  "switches": [
+    {
+      "id": "P1",
+      "from": "B",
+      "to": "A",
+      "at": 62,
+      "dir": 1
+    },
+    {
+      "id": "P2",
+      "from": "A",
+      "to": "C",
+      "at": -59,
+      "dir": 1
+    },
+    {
+      "id": "P3",
+      "from": "C",
+      "to": "A",
+      "at": 106,
+      "dir": 1
+    },
+    {
+      "id": "P4",
+      "from": "D",
+      "to": "E",
+      "at": 2900,
+      "dir": 1
+    }
+  ],
+  "roads": [
+    {
+      "id": "R1",
+      "x": -120,
+      "y": 22,
+      "x2": 50,
+      "y2": 22,
+      "station": "ST1"
+    },
+    {
+      "id": "R2",
+      "x": 50,
+      "y": -92,
+      "x2": 50,
+      "y2": 66,
+      "station": "ST1"
+    },
+    {
+      "id": "R3",
+      "x": -119,
+      "y": -45,
+      "x2": 208,
+      "y2": -45,
+      "station": "ST1"
+    },
+    {
+      "id": "R4",
+      "x": -89,
+      "y": -92,
+      "x2": 210,
+      "y2": -92,
+      "station": "ST1"
+    },
+    {
+      "id": "R5",
+      "x": 50,
+      "y": 66,
+      "x2": 201,
+      "y2": 66,
+      "station": "ST1"
+    },
+    {
+      "id": "R6",
+      "x": 2785,
+      "y": 18,
+      "x2": 3115,
+      "y2": 18,
+      "station": "ST2"
+    },
+    {
+      "id": "R7",
+      "x": 2918,
+      "y": 118,
+      "x2": 3114,
+      "y2": 118,
+      "station": "ST2"
+    },
+    {
+      "id": "R8",
+      "x": 2882,
+      "y": 18,
+      "x2": 2882,
+      "y2": 118,
+      "station": "ST2"
+    },
+    {
+      "id": "R9",
+      "x": 2882,
+      "y": 118,
+      "x2": 2918,
+      "y2": 118,
+      "station": "ST2"
+    }
+  ],
+  "sites": [
+    {
+      "id": "1",
+      "kind": "platform",
+      "rail": "B",
+      "x": 5,
+      "side": -1
+    },
+    {
+      "id": "W",
+      "kind": "warehouse",
+      "rail": "C",
+      "x": 80,
+      "side": 1
+    },
+    {
+      "id": "F",
+      "kind": "timber",
+      "rail": "C",
+      "x": 177,
+      "side": 1
+    },
+    {
+      "id": "2",
+      "kind": "platform",
+      "rail": "D",
+      "x": 2851,
+      "side": -1
+    },
+    {
+      "id": "L",
+      "kind": "oil",
+      "rail": "E",
+      "x": 3020,
+      "side": 1
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Free shunt",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 0,
+          "loaded": false
+        },
+        {
+          "id": "T21",
+          "kind": "tank",
+          "rail": "A",
+          "x": 12,
+          "loaded": true
+        },
+        {
+          "id": "B17",
+          "kind": "box",
+          "rail": "A",
+          "x": 24.4,
+          "loaded": true
+        }
+      ],
+      "goals": []
+    },
+    {
+      "name": "Oil terminal delivery",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "A",
+          "x": 0,
+          "loaded": false
+        },
+        {
+          "id": "T21",
+          "kind": "tank",
+          "rail": "A",
+          "x": 12,
+          "loaded": true
+        }
+      ],
+      "goals": [
+        {
+          "car": "T21",
+          "work": [
+            {
+              "site": "L",
+              "action": "unload"
+            }
+          ],
+          "rail": "E",
+          "x": 3020,
+          "loaded": false
+        }
+      ]
+    },
+    {
+      "name": "Warehouse delivery",
+      "stock": [
+        {
+          "id": "D07",
+          "kind": "diesel",
+          "rail": "C",
+          "x": 0,
+          "loaded": false
+        },
+        {
+          "id": "B17",
+          "kind": "box",
+          "rail": "C",
+          "x": 12,
+          "loaded": true
+        }
+      ],
+      "goals": [
+        {
+          "car": "B17",
+          "work": [
+            {
+              "site": "W",
+              "action": "unload"
+            }
+          ],
+          "rail": "C",
+          "x": 80,
+          "loaded": false
+        }
+      ]
+    }
+  ],
+  "stations": [
+    {
+      "id": "ST1",
+      "name": "Riverside",
+      "x": 52,
+      "y": 0
+    },
+    {
+      "id": "ST2",
+      "name": "Oil terminal",
+      "x": 2950,
+      "y": 54
+    }
+  ],
+  "signals": [
+    {
+      "id": "S1",
+      "rail": "A",
+      "end": 1
+    },
+    {
+      "id": "S2",
+      "rail": "D",
+      "end": -1
+    }
+  ],
+  "curves": [
+    {
+      "id": "L1",
+      "from": "A",
+      "to": "D",
+      "line": true
+    }
+  ],
+  "terrain": [
+    {
+      "id": "river0",
+      "kind": "river",
+      "x": -500,
+      "y": 138,
+      "x2": 275,
+      "y2": 111,
+      "width": 39
+    },
+    {
+      "id": "river1",
+      "kind": "river",
+      "x": 275,
+      "y": 111,
+      "x2": 476,
+      "y2": -173,
+      "width": 39
+    },
+    {
+      "id": "river2",
+      "kind": "river",
+      "x": 476,
+      "y": -173,
+      "x2": 1050,
+      "y2": -141,
+      "width": 42
+    },
+    {
+      "id": "river3",
+      "kind": "river",
+      "x": 1050,
+      "y": -141,
+      "x2": 1700,
+      "y2": 220,
+      "width": 42
+    },
+    {
+      "id": "river4",
+      "kind": "river",
+      "x": 1700,
+      "y": 220,
+      "x2": 2340,
+      "y2": 172,
+      "width": 46
+    },
+    {
+      "id": "river5",
+      "kind": "river",
+      "x": 2340,
+      "y": 172,
+      "x2": 3150,
+      "y2": -118,
+      "width": 46
+    },
+    {
+      "id": "river6",
+      "kind": "river",
+      "x": 3150,
+      "y": -118,
+      "x2": 3430,
+      "y2": -180,
+      "width": 42
+    },
+    {
+      "id": "hill7",
+      "kind": "hill",
+      "x": -300,
+      "y": -450,
+      "x2": 360,
+      "y2": -95,
+      "height": 44
+    },
+    {
+      "id": "hill8",
+      "kind": "hill",
+      "x": 165,
+      "y": -146,
+      "x2": 348,
+      "y2": -23,
+      "height": 14
+    },
+    {
+      "id": "hill9",
+      "kind": "hill",
+      "x": -165,
+      "y": 175,
+      "x2": 415,
+      "y2": 477,
+      "height": 61
+    },
+    {
+      "id": "hill10",
+      "kind": "hill",
+      "x": 524,
+      "y": 92,
+      "x2": 1250,
+      "y2": 484,
+      "height": 81
+    },
+    {
+      "id": "hill11",
+      "kind": "hill",
+      "x": 780,
+      "y": -380,
+      "x2": 1473,
+      "y2": -71,
+      "height": 62
+    },
+    {
+      "id": "hill12",
+      "kind": "hill",
+      "x": 1380,
+      "y": -348,
+      "x2": 2390,
+      "y2": -24,
+      "height": 67
+    },
+    {
+      "id": "hill13",
+      "kind": "hill",
+      "x": 1708,
+      "y": 275,
+      "x2": 2436,
+      "y2": 480,
+      "height": 45
+    },
+    {
+      "id": "hill14",
+      "kind": "hill",
+      "x": 2460,
+      "y": 202,
+      "x2": 3180,
+      "y2": 481,
+      "height": 74
+    },
+    {
+      "id": "hill15",
+      "kind": "hill",
+      "x": 2460,
+      "y": -280,
+      "x2": 2920,
+      "y2": -80,
+      "height": 47
+    },
+    {
+      "id": "woods16",
+      "kind": "woods",
+      "x": 192,
+      "y": 60,
+      "x2": 338,
+      "y2": 70
+    },
+    {
+      "id": "woods17",
+      "kind": "woods",
+      "x": 202,
+      "y": -109,
+      "x2": 268,
+      "y2": -61
+    },
+    {
+      "id": "woods18",
+      "kind": "woods",
+      "x": -182,
+      "y": 158,
+      "x2": 246,
+      "y2": 213
+    },
+    {
+      "id": "woods19",
+      "kind": "woods",
+      "x": 543,
+      "y": -128,
+      "x2": 784,
+      "y2": -77
+    },
+    {
+      "id": "woods20",
+      "kind": "woods",
+      "x": 1100,
+      "y": 119,
+      "x2": 1500,
+      "y2": 194
+    },
+    {
+      "id": "woods21",
+      "kind": "woods",
+      "x": 1550,
+      "y": -141,
+      "x2": 1900,
+      "y2": -49
+    },
+    {
+      "id": "woods22",
+      "kind": "woods",
+      "x": 2110,
+      "y": 213,
+      "x2": 2604,
+      "y2": 282
+    },
+    {
+      "id": "woods23",
+      "kind": "woods",
+      "x": 2777,
+      "y": 166,
+      "x2": 3200,
+      "y2": 246
+    },
+    {
+      "id": "woods24",
+      "kind": "woods",
+      "x": 2902,
+      "y": -145,
+      "x2": 3030,
+      "y2": -94
+    }
+  ],
+  "town": [
+    {
+      "id": "Bld1",
+      "building": "station",
+      "x": 6,
+      "y": -27,
+      "heading": 2,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld2",
+      "building": "poplar",
+      "x": -16,
+      "y": -24,
+      "heading": 2,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld3",
+      "building": "poplar",
+      "x": 25,
+      "y": -23,
+      "heading": 0,
+      "variant": 4,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld4",
+      "building": "tree",
+      "x": 31,
+      "y": -32,
+      "heading": 0,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld5",
+      "building": "lamp",
+      "x": -20,
+      "y": -18,
+      "heading": 2,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld6",
+      "building": "lamp",
+      "x": 27,
+      "y": -17,
+      "heading": 2,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld7",
+      "building": "coach",
+      "x": -1,
+      "y": 20.05,
+      "heading": 3,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld8",
+      "building": "lorry",
+      "x": 19,
+      "y": 23.95,
+      "heading": 1,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld9",
+      "building": "lorry",
+      "x": 34,
+      "y": 20.05,
+      "heading": 3,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld10",
+      "building": "car",
+      "x": 50,
+      "y": 29,
+      "heading": 0,
+      "variant": 5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld11",
+      "building": "car",
+      "x": 34,
+      "y": -46.95,
+      "heading": 3,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld12",
+      "building": "coach",
+      "x": 73,
+      "y": -43.05,
+      "heading": 1,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld13",
+      "building": "garden",
+      "x": 7,
+      "y": 37,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld14",
+      "building": "garden",
+      "x": -10,
+      "y": 36,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld15",
+      "building": "garden",
+      "x": 11,
+      "y": 57,
+      "heading": 0,
+      "variant": 2,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld16",
+      "building": "garden",
+      "x": 27,
+      "y": 37,
+      "heading": 0,
+      "variant": 4,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld17",
+      "building": "house",
+      "x": -29,
+      "y": -30,
+      "heading": 2,
+      "variant": 4,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld18",
+      "building": "house",
+      "x": -48,
+      "y": -30,
+      "heading": 2,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld19",
+      "building": "shop",
+      "x": -70,
+      "y": -29,
+      "heading": 2,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld20",
+      "building": "cottage",
+      "x": -89,
+      "y": -29,
+      "heading": 2,
+      "variant": 5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld21",
+      "building": "workshop",
+      "x": 68,
+      "y": 36,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld22",
+      "building": "tanks",
+      "x": 94,
+      "y": 37,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld23",
+      "building": "mill",
+      "x": 125,
+      "y": 37,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld24",
+      "building": "chimney",
+      "x": 147,
+      "y": 54,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld25",
+      "building": "timber",
+      "x": 173,
+      "y": 41,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld26",
+      "building": "poplar",
+      "x": 113,
+      "y": 18,
+      "heading": 2,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld27",
+      "building": "tree",
+      "x": 149,
+      "y": 37,
+      "heading": 2,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld28",
+      "building": "poplar",
+      "x": 153,
+      "y": 20,
+      "heading": 2,
+      "variant": 5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld29",
+      "building": "park",
+      "x": 67,
+      "y": -30,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld30",
+      "building": "house",
+      "x": 88,
+      "y": -30,
+      "heading": 0,
+      "variant": 1,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld31",
+      "building": "flats",
+      "x": 124,
+      "y": -30,
+      "heading": 0,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld32",
+      "building": "poplar",
+      "x": 102,
+      "y": -28,
+      "heading": 0,
+      "variant": 4,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld33",
+      "building": "flats",
+      "x": 17,
+      "y": -61,
+      "heading": 2,
+      "variant": 0,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld34",
+      "building": "house",
+      "x": -11,
+      "y": -61,
+      "heading": 2,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld35",
+      "building": "flats",
+      "x": 75,
+      "y": -61,
+      "heading": 2,
+      "variant": 5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld36",
+      "building": "flats",
+      "x": 110,
+      "y": -61,
+      "heading": 2,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld37",
+      "building": "poplar",
+      "x": 41,
+      "y": -61,
+      "heading": 2,
+      "variant": 3,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld38",
+      "building": "station",
+      "x": 2850,
+      "y": 33,
+      "heading": 2,
+      "variant": 2,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld39",
+      "building": "tanks",
+      "x": 3020,
+      "y": 94,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld40",
+      "building": "tanks",
+      "x": 3048,
+      "y": 94,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld41",
+      "building": "chimney",
+      "x": 3071,
+      "y": 87,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld42",
+      "building": "workshop",
+      "x": 2985,
+      "y": 95,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld43",
+      "building": "mill",
+      "x": 2947,
+      "y": 97,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld44",
+      "building": "poplar",
+      "x": 2922,
+      "y": 88,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld45",
+      "building": "park",
+      "x": 2960,
+      "y": 33,
+      "heading": 0,
+      "variant": 0,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld46",
+      "building": "tree",
+      "heading": 0,
+      "variant": 1,
+      "x": -75,
+      "y": 31,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld47",
+      "building": "tree",
+      "heading": 0,
+      "variant": 1,
+      "x": -66,
+      "y": 31,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld48",
+      "building": "tree",
+      "heading": 0,
+      "variant": 0,
+      "x": -57,
+      "y": 31,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld49",
+      "building": "poplar",
+      "heading": 0,
+      "variant": 4,
+      "x": -49,
+      "y": 30,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld50",
+      "building": "garden",
+      "heading": 0,
+      "variant": 1,
+      "x": -38,
+      "y": 36.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld51",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 4,
+      "x": -108,
+      "y": 23.95
+    },
+    {
+      "id": "Bld52",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 2,
+      "x": -28,
+      "y": 23.95
+    },
+    {
+      "id": "Bld53",
+      "building": "house",
+      "heading": 2,
+      "variant": 4,
+      "x": -108,
+      "y": -61,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld54",
+      "building": "house",
+      "heading": 2,
+      "variant": 3,
+      "x": -89,
+      "y": -59,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld55",
+      "building": "shop",
+      "heading": 2,
+      "variant": 3,
+      "x": -69.5,
+      "y": -59.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld56",
+      "building": "cottage",
+      "heading": 2,
+      "variant": 3,
+      "x": -50,
+      "y": -61,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld57",
+      "building": "garden",
+      "heading": 2,
+      "variant": 3,
+      "x": -34,
+      "y": -59.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld58",
+      "building": "garden",
+      "heading": 2,
+      "variant": 4,
+      "x": 142,
+      "y": -59.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld59",
+      "building": "house",
+      "heading": 2,
+      "variant": 1,
+      "x": 160,
+      "y": -60,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld60",
+      "building": "cottage",
+      "heading": 2,
+      "variant": 3,
+      "x": 178,
+      "y": -60,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld61",
+      "building": "garden",
+      "heading": 2,
+      "variant": 1,
+      "x": 195,
+      "y": -59.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld62",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 1,
+      "x": -59,
+      "y": -46.95
+    },
+    {
+      "id": "Bld63",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 2,
+      "x": -43,
+      "y": -46.95
+    },
+    {
+      "id": "Bld64",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 0,
+      "x": 5,
+      "y": -46.95
+    },
+    {
+      "id": "Bld65",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 1,
+      "x": 21,
+      "y": -46.95
+    },
+    {
+      "id": "Bld66",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 1,
+      "x": 69,
+      "y": -46.95
+    },
+    {
+      "id": "Bld67",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 4,
+      "x": 85,
+      "y": -46.95
+    },
+    {
+      "id": "Bld68",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 5,
+      "x": 101,
+      "y": -46.95
+    },
+    {
+      "id": "Bld69",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 2,
+      "x": 117,
+      "y": -46.95
+    },
+    {
+      "id": "Bld70",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 0,
+      "x": 149,
+      "y": -46.95
+    },
+    {
+      "id": "Bld71",
+      "building": "garden",
+      "heading": 0,
+      "variant": 1,
+      "x": -109,
+      "y": -30.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld72",
+      "building": "garden",
+      "heading": 0,
+      "variant": 4,
+      "x": 148,
+      "y": -30.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld73",
+      "building": "poplar",
+      "heading": 0,
+      "variant": 2,
+      "x": 160,
+      "y": -37,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld74",
+      "building": "house",
+      "heading": 0,
+      "variant": 2,
+      "x": 172,
+      "y": -30,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld75",
+      "building": "poplar",
+      "heading": 0,
+      "variant": 4,
+      "x": 184,
+      "y": -35,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld76",
+      "building": "cottage",
+      "heading": 0,
+      "variant": 1,
+      "x": 196,
+      "y": -29,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld77",
+      "building": "coach",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 3,
+      "x": -91,
+      "y": -43.05
+    },
+    {
+      "id": "Bld78",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 5,
+      "x": -59,
+      "y": -43.05
+    },
+    {
+      "id": "Bld79",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 5,
+      "x": -27,
+      "y": -43.05
+    },
+    {
+      "id": "Bld80",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 3,
+      "x": 21,
+      "y": -43.05
+    },
+    {
+      "id": "Bld81",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 3,
+      "x": 85,
+      "y": -43.05
+    },
+    {
+      "id": "Bld82",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 1,
+      "x": 149,
+      "y": -43.05
+    },
+    {
+      "id": "Bld83",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 3,
+      "x": 165,
+      "y": -43.05
+    },
+    {
+      "id": "Bld84",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 3,
+      "x": 181,
+      "y": -43.05
+    },
+    {
+      "id": "Bld85",
+      "building": "house",
+      "heading": 2,
+      "variant": 1,
+      "x": -78,
+      "y": -106,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld86",
+      "building": "shop",
+      "heading": 2,
+      "variant": 4,
+      "x": -57.5,
+      "y": -104.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld87",
+      "building": "park",
+      "heading": 2,
+      "variant": 3,
+      "x": -34.5,
+      "y": -106.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld88",
+      "building": "park",
+      "heading": 2,
+      "variant": 2,
+      "x": -10.5,
+      "y": -106.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld89",
+      "building": "flats",
+      "heading": 2,
+      "variant": 5,
+      "x": 17,
+      "y": -106,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld90",
+      "building": "shop",
+      "heading": 2,
+      "variant": 1,
+      "x": 43.5,
+      "y": -104.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld91",
+      "building": "bus",
+      "heading": 2,
+      "variant": 1,
+      "x": 63,
+      "y": -101,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld92",
+      "building": "shop",
+      "heading": 2,
+      "variant": 2,
+      "x": 82.5,
+      "y": -104.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld93",
+      "building": "shop",
+      "heading": 2,
+      "variant": 3,
+      "x": 103.5,
+      "y": -104.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld94",
+      "building": "park",
+      "heading": 2,
+      "variant": 0,
+      "x": 126.5,
+      "y": -106.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld95",
+      "building": "flats",
+      "heading": 2,
+      "variant": 4,
+      "x": 155,
+      "y": -106,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld96",
+      "building": "park",
+      "heading": 2,
+      "variant": 1,
+      "x": 183.5,
+      "y": -106.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld97",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 5,
+      "x": -61,
+      "y": -93.95
+    },
+    {
+      "id": "Bld98",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 3,
+      "x": -45,
+      "y": -93.95
+    },
+    {
+      "id": "Bld99",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 0,
+      "x": -13,
+      "y": -93.95
+    },
+    {
+      "id": "Bld100",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 2,
+      "x": 3,
+      "y": -93.95
+    },
+    {
+      "id": "Bld101",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 4,
+      "x": 67,
+      "y": -93.95
+    },
+    {
+      "id": "Bld102",
+      "building": "car",
+      "heading": 3,
+      "station": "ST1",
+      "variant": 4,
+      "x": 147,
+      "y": -93.95
+    },
+    {
+      "id": "Bld103",
+      "building": "park",
+      "heading": 0,
+      "variant": 2,
+      "x": 63.5,
+      "y": 80.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld104",
+      "building": "garden",
+      "heading": 0,
+      "variant": 3,
+      "x": 83,
+      "y": 80.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld105",
+      "building": "tree",
+      "heading": 0,
+      "variant": 1,
+      "x": 95,
+      "y": 75,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld106",
+      "building": "poplar",
+      "heading": 0,
+      "variant": 1,
+      "x": 142,
+      "y": 74,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld107",
+      "building": "coach",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 2,
+      "x": 62,
+      "y": 67.95
+    },
+    {
+      "id": "Bld108",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 4,
+      "x": 94,
+      "y": 67.95
+    },
+    {
+      "id": "Bld109",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 5,
+      "x": 126,
+      "y": 67.95
+    },
+    {
+      "id": "Bld110",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 1,
+      "x": 158,
+      "y": 67.95
+    },
+    {
+      "id": "Bld111",
+      "building": "car",
+      "heading": 1,
+      "station": "ST1",
+      "variant": 3,
+      "x": 174,
+      "y": 67.95
+    },
+    {
+      "id": "Bld112",
+      "building": "park",
+      "heading": 2,
+      "variant": 4,
+      "x": 2962.5,
+      "y": 3.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld113",
+      "building": "house",
+      "heading": 2,
+      "variant": 0,
+      "x": 2984,
+      "y": 4,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld114",
+      "building": "bus",
+      "heading": 2,
+      "variant": 2,
+      "x": 3002,
+      "y": 9,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld115",
+      "building": "bus",
+      "heading": 2,
+      "variant": 3,
+      "x": 3020,
+      "y": 9,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld116",
+      "building": "house",
+      "heading": 2,
+      "variant": 3,
+      "x": 3038,
+      "y": 4,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld117",
+      "building": "house",
+      "heading": 2,
+      "variant": 0,
+      "x": 3056,
+      "y": 4,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld118",
+      "building": "workshop",
+      "heading": 2,
+      "variant": 2,
+      "x": 3079,
+      "y": 2.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld119",
+      "building": "house",
+      "heading": 2,
+      "variant": 5,
+      "x": 3101,
+      "y": 4,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld120",
+      "building": "car",
+      "heading": 3,
+      "station": "ST2",
+      "variant": 2,
+      "x": 2925,
+      "y": 16.05
+    },
+    {
+      "id": "Bld121",
+      "building": "car",
+      "heading": 3,
+      "station": "ST2",
+      "variant": 3,
+      "x": 2957,
+      "y": 16.05
+    },
+    {
+      "id": "Bld122",
+      "building": "car",
+      "heading": 3,
+      "station": "ST2",
+      "variant": 1,
+      "x": 2973,
+      "y": 16.05
+    },
+    {
+      "id": "Bld123",
+      "building": "car",
+      "heading": 3,
+      "station": "ST2",
+      "variant": 4,
+      "x": 2989,
+      "y": 16.05
+    },
+    {
+      "id": "Bld124",
+      "building": "car",
+      "heading": 3,
+      "station": "ST2",
+      "variant": 3,
+      "x": 3037,
+      "y": 16.05
+    },
+    {
+      "id": "Bld125",
+      "building": "car",
+      "heading": 3,
+      "station": "ST2",
+      "variant": 1,
+      "x": 3085,
+      "y": 16.05
+    },
+    {
+      "id": "Bld126",
+      "building": "park",
+      "heading": 0,
+      "variant": 3,
+      "x": 2798.5,
+      "y": 32.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld127",
+      "building": "cottage",
+      "heading": 0,
+      "variant": 2,
+      "x": 2818,
+      "y": 33,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld128",
+      "building": "house",
+      "heading": 0,
+      "variant": 3,
+      "x": 2903,
+      "y": 32,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld129",
+      "building": "house",
+      "heading": 0,
+      "variant": 5,
+      "x": 2922,
+      "y": 32,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld130",
+      "building": "park",
+      "heading": 0,
+      "variant": 4,
+      "x": 2993.5,
+      "y": 32.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld131",
+      "building": "shop",
+      "heading": 0,
+      "variant": 2,
+      "x": 3015.5,
+      "y": 30.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld132",
+      "building": "house",
+      "heading": 0,
+      "variant": 0,
+      "x": 3036,
+      "y": 32,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld133",
+      "building": "workshop",
+      "heading": 0,
+      "variant": 2,
+      "x": 3058,
+      "y": 33.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld134",
+      "building": "house",
+      "heading": 0,
+      "variant": 3,
+      "x": 3081,
+      "y": 32,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld135",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 1,
+      "x": 2893,
+      "y": 19.95
+    },
+    {
+      "id": "Bld136",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 3,
+      "x": 2909,
+      "y": 19.95
+    },
+    {
+      "id": "Bld137",
+      "building": "coach",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 0,
+      "x": 2957,
+      "y": 19.95
+    },
+    {
+      "id": "Bld138",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 3,
+      "x": 2973,
+      "y": 19.95
+    },
+    {
+      "id": "Bld139",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 1,
+      "x": 3021,
+      "y": 19.95
+    },
+    {
+      "id": "Bld140",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 4,
+      "x": 3053,
+      "y": 19.95
+    },
+    {
+      "id": "Bld141",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 5,
+      "x": 3069,
+      "y": 19.95
+    },
+    {
+      "id": "Bld142",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 5,
+      "x": 3085,
+      "y": 19.95
+    },
+    {
+      "id": "Bld143",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 2,
+      "x": 3101,
+      "y": 19.95
+    },
+    {
+      "id": "Bld144",
+      "building": "tree",
+      "heading": 0,
+      "variant": 4,
+      "x": 2924,
+      "y": 127,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld145",
+      "building": "timber",
+      "heading": 0,
+      "variant": 1,
+      "x": 2944,
+      "y": 135,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld146",
+      "building": "mill",
+      "heading": 0,
+      "variant": 0,
+      "x": 2976,
+      "y": 136.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld147",
+      "building": "timber",
+      "heading": 0,
+      "variant": 2,
+      "x": 3043,
+      "y": 135,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld148",
+      "building": "workshop",
+      "heading": 0,
+      "variant": 5,
+      "x": 3071,
+      "y": 133.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld149",
+      "building": "lorry",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 1,
+      "x": 3010,
+      "y": 119.95
+    },
+    {
+      "id": "Bld150",
+      "building": "car",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 0,
+      "x": 3026,
+      "y": 119.95
+    },
+    {
+      "id": "Bld151",
+      "building": "lorry",
+      "heading": 1,
+      "station": "ST2",
+      "variant": 0,
+      "x": 3058,
+      "y": 119.95
+    }
+  ]
+}

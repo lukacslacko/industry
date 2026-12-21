@@ -122,3 +122,45 @@ test('town import checks type, rotation, variant, station, coordinates and uniqu
     assert.throws(() => readLayout(output(bad)))
   }
 })
+
+test('parked vehicles follow the near lane, stay out of junctions and cannot cover the railway', async () => {
+  const { parkAt } = await import('../src/yard/town')
+  const { parked } = await import('../src/yard/lots')
+  const m = town()
+  m.roads.push({ id: 'V', x: 200, x2: 200, y: -55, y2: 106 })
+  const pieces = populate(m, m.roads, { ...settings, vehicles: true })
+  const cars = pieces.filter((p) => parked(p.building))
+  assert.ok(cars.length > 8)
+  for (const p of cars) {
+    if (p.heading % 2) {
+      assert.ok(Math.abs(p.x - 200) > 7)
+      assert.equal(p.y, p.heading === 1 ? 1.95 : -1.95)
+    } else {
+      assert.ok(Math.abs(p.y) > 7)
+      assert.ok(Math.abs(p.y - 64) > 9)
+      assert.equal(p.x, p.heading === 2 ? 198.05 : 201.95)
+    }
+  }
+  assert.deepEqual(townProblems({ ...m, town: pieces }), [])
+  const bus: TownPiece = { id: 'Bus', x: 0, y: 0, heading: 1, building: 'coach', variant: 0 }
+  const a = parkAt(bus, { x: 85.7, y: -0.88 }, m.roads)
+  assert.deepEqual(a, { ...bus, x: 86, y: -1.95, heading: 3 })
+  const b = parkAt(bus, { x: 199, y: 64 }, m.roads)
+  assert.match(lotIssue(new Land(m), b), /railway/)
+  assert.match(lotIssue(new Land({ ...m, town: [a] }), a), /overlap/)
+  assert.match(lotIssue(new Land(m), { ...a, building: 'house' }), /road/)
+})
+test('Riverside line has two independent stations, connected over 2 km, with valid tasks and clear lots', async () => {
+  const { geometry, problems } = await import('../src/yard/layout')
+  const m = readLayout(readFileSync('yards/riverside.json', 'utf8'))
+  assert.ok(geometry(m, m.curves![0]).length > 2000)
+  assert.deepEqual(townProblems(m), [])
+  for (const t of m.tasks) assert.deepEqual(problems(m, t), [])
+  for (const s of m.stations!) {
+    const local = stationView(m, s.id)
+    assert.ok(local.town!.length >= 20)
+    assert.equal(local.curves?.length, 0)
+    assert.ok(local.town!.every((p) => p.station === s.id))
+    assert.deepEqual(townProblems(stationFile(m, s.id)), [])
+  }
+})

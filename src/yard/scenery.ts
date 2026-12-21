@@ -214,7 +214,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   const m = g.map
   const ground = terrain(scene, land)
   const stream = new Stream(scene)
-  townModels(stream, m.town ?? [])
+  townModels(stream, m.town ?? [], m.roads)
   const bends = (m.curves ?? []).map((c) => geometry(m, c))
   const posts = fencePosts(m)
   for (const f of m.fences ?? []) {

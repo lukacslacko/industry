@@ -2,7 +2,8 @@ import * as T from 'three'
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
 import { shrubs, tree } from './planting'
 import { vehicle } from '../street'
-import { lots, type TownPiece } from './lots'
+import { lots, parked, type TownPiece } from './lots'
+import type { Road } from './layout'
 import type { Stream } from './stream'
 
 const plaster = [0xe9b562, 0xedc191, 0xf6daa1, 0xe39773, 0xd4d8bc, 0xf4cf86]
@@ -407,6 +408,11 @@ export function buildingModel(p: TownPiece) {
       case 'tanks':
         industry(m, p)
         break
+      case 'car':
+      case 'coach':
+      case 'lorry':
+        m.add(vehicle(p.building === 'coach' ? 0 : p.building === 'lorry' ? 1 : 2, p.variant))
+        break
       default:
         garden(m, p)
     }
@@ -416,7 +422,7 @@ export function buildingModel(p: TownPiece) {
   return m
 }
 
-export function townModels(stream: Stream, pieces: TownPiece[]) {
+export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[]) {
   const blocks = new Map<string, TownPiece[]>()
   for (const p of pieces) {
     const key = Math.floor(p.x / 64) + ',' + Math.floor(p.y / 64)
@@ -429,7 +435,20 @@ export function townModels(stream: Stream, pieces: TownPiece[]) {
       y = Math.floor(group[0].y / 64) * 64 + 32
     stream.add(-y, x, 465, (root) => {
       root.userData.parcels = group
-      for (const p of group) root.absorb(buildingModel(p))
+      for (const p of group) {
+        const model = buildingModel(p)
+        if (parked(p.building)) {
+          const street = roads.find(
+            (r) =>
+              p.x >= Math.min(r.x, r.x2) - 3.7 &&
+              p.x <= Math.max(r.x, r.x2) + 3.7 &&
+              p.y >= Math.min(r.y, r.y2) - 3.7 &&
+              p.y <= Math.max(r.y, r.y2) + 3.7,
+          )
+          model.position.y = street ? (street.y === street.y2 ? -0.074 : -0.083) : -0.18
+        }
+        root.absorb(model)
+      }
     })
   }
 }

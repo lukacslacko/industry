@@ -1,6 +1,12 @@
 # Yard editor and open shifts
 
-[Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Sajó](../yards/sajo.json) · [Gömöri bend](../yards/bend.json) · [Ladder yard](../yards/ladder.json) · [Operating rules](rules.md#open-shifts)
+[Open the editor](https://lukacslacko.github.io/industry/play/?yard) · [Preview Riverside](https://lukacslacko.github.io/industry/play/?yard=riverside) · [Sajó](../yards/sajo.json) · [Gömöri bend](../yards/bend.json) · [Ladder yard](../yards/ladder.json) · [Operating rules](rules.md#open-shifts)
+
+## Example yards
+
+**Examples** lists the five built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+
+[Riverside line](../yards/riverside.json) connects Riverside and Oil terminal with a 2.6 km line across the river. Use **Edit station** to switch between their plans. The **Free shunt** task starts beside the platform. Two further tasks serve the warehouse and oil terminal. Each building and parked vehicle is a separate town piece.
 
 ## Connect stations
 
@@ -20,6 +26,8 @@ Drag to orbit, Shift-drag or use the arrow keys to pan and scroll to zoom. **H**
 ## Streets and buildings
 
 In **Town**, draw a **Road** or select an existing one. Choose **Populate street** for one road or all roads at this station. Pick village, town centre, industrial, mixed street or gardens and parks. Choose low, medium or high density. Left and right follow the direction from the first point to the second. The arrow on each footprint faces the road.
+
+**Include parked vehicles** adds cars, buses and lorries along clear kerbs. When placed by hand or dragged onto a road, a vehicle snaps to the nearer lane. Use the inspector to fine-tune its position and direction. Parked vehicles stay still during a shift.
 
 Green outlines show the proposal. **New mix** changes the selection. **Add pieces** commits the proposed lots in one undo step. Existing pieces stay in place. The generator skips railway clearances, riverbanks, occupied lots, roads, sites and fences. A busy road may have little space left.
 
@@ -41,7 +49,7 @@ For passenger service, place the train on its own and attach platforms to the st
 
 ## Ladder yard
 
-Choose **Ladder yard** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Set **P1** to diverge onto X1. Leave **P2** and **P3** straight. Reverse across T2 to the fixed bend into T3. Stop at B1, couple and release its brake by hand. Pull both vehicles clear onto A. Leave **P1** set, throw **P2** and reverse onto T1. Brake the wagon and uncouple.
+Choose **Examples → Four-track ladder** to try [the four-track transfer](../yards/ladder.json). D07 starts on A. Set **P1** to diverge onto X1. Leave **P2** and **P3** straight. Reverse across T2 to the fixed bend into T3. Stop at B1, couple and release its brake by hand. Pull both vehicles clear onto A. Leave **P1** set, throw **P2** and reverse onto T1. Brake the wagon and uncouple.
 
 At T2, **P3** operates both curves. Press **E** at the stand beside the middle of the crossing or select **P3** under **Route** while aboard. A vertical bar keeps trains on T2 or X1. A horizontal bar connects A to the left end of T2 and T3 to the right end. Both routes work in either direction. See [the two settings on page 23 of the illustrated rulebook](../docs/yard-rulebook.pdf#page=23) or [read the route descriptions](rules.md#operating-a-double-slip).
 
@@ -53,7 +61,7 @@ With **Slip**, click the arm of an existing crossing to fit its curve. You can a
 
 ## Gömöri bend
 
-Choose **Gömöri** to open the [example](../yards/bend.json). It takes a siding around a 56 m radius corner to a fenced elevator. Save the current yard first. **Undo** also restores the previous layout during the editor session.
+Choose **Examples → Gömöri bend** to open the [example](../yards/bend.json). It takes a siding around a 56 m radius corner to a fenced elevator. Save the current yard first. **Undo** also restores the previous layout during the editor session.
 
 1. Open **SH1** using the shed chain or its route control. Leave P1 straight. Bring D1 to H1, climb down with **G**, couple with **E** and release H1’s brake.
 2. Select **H1** and **M** for the flagman. Hold **R1** before the leading buffers enter the crossing. Open **K1** at a stop. The road control and the gate work separately.
