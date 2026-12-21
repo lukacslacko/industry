@@ -21,6 +21,21 @@ import {
 import { hash, noise, smooth } from '../noise'
 export { hash, noise, smooth } from '../noise'
 export const waterLevel = -1.32
+const seedRange = 0x100000000
+export function newSeed(p: Point) {
+  return hash(Math.floor(p.x), Math.floor(p.y)) * seedRange
+}
+
+// Keep old layouts' river bends until the first edit. Then keep the seed
+// with the shape, independent of the location of either end.
+export function terrainSeed(a: Landscape) {
+  return a.seed ?? (a.kind === 'river' ? newSeed(a) : 0)
+}
+
+type Area = Box & Pick<Landscape, 'seed'>
+export function areaBox(a: Landscape): Area {
+  return { ...lineBox(a), seed: a.seed }
+}
 
 export function hillHeight(a: Landscape) {
   return a.height ?? Math.round(clamp(Math.min(Math.abs(a.x - a.x2), Math.abs(a.y - a.y2)) * 0.23, 2, 160))
@@ -35,12 +50,13 @@ export function relief(a: Landscape, x: number, y: number) {
     v = ((y - cy) * 2) / h
   if (Math.abs(u) >= 1 || Math.abs(v) >= 1) return 0
   const scale = Math.min(w, h)
-  const p = (x - cx) / scale + w * 0.0123,
-    q = (y - cy) / scale + h * 0.0137
+  const phase = (a.seed ?? 0) / seedRange
+  const p = (x - cx) / scale + w * 0.0123 + 41 * phase,
+    q = (y - cy) / scale + h * 0.0137 - 29 * phase
   const bend = noise(p * 2.7, q * 2.7) - 0.5
   const spur = noise(p * 5 + 4.13, q * 5) - 0.5
-  const cross = (w > h ? v : u) + 0.53 * bend + 0.19 * spur
   const along = w > h ? u : v
+  const cross = (w > h ? v : u) + 0.53 * bend + 0.19 * spur + along * 0.48 * Math.sin(2 * Math.PI * phase)
   // Warp both the crest and the toe. Keep the final few metres smooth
   // where the slope meets the surrounding meadow.
   const extent = Math.hypot(cross * 0.96, along + 0.09 * spur)
@@ -54,8 +70,8 @@ export function relief(a: Landscape, x: number, y: number) {
 
 // A shared, closed boundary for planting, water and the plan. Evaluate
 // radial noise on a circle so neither end of the outline has a seam.
-function edge(b: Box, u: number, v: number) {
-  const offset = b.w * 0.039 + b.h * 0.017
+function edge(b: Area, u: number, v: number) {
+  const offset = b.w * 0.039 + b.h * 0.017 + ((b.seed ?? 0) / seedRange) * 43
   return (
     0.846 +
     0.22 * (noise(u * 2.7 + offset, v * 2.7) - 0.5) +
@@ -63,7 +79,7 @@ function edge(b: Box, u: number, v: number) {
     0.036 * (noise(u * 18, v * 18) - 0.5)
   )
 }
-export function outline(b: Box) {
+export function outline(b: Area) {
   return Array.from({ length: 128 }, (_, i) => {
     const a = (2 * Math.PI * i) / 128,
       u = Math.cos(a),
@@ -72,7 +88,7 @@ export function outline(b: Box) {
     return { x: b.x + (u * r * b.w) / 2, y: b.y + (v * r * b.h) / 2 }
   })
 }
-export function edgeDistance(b: Box, x: number, y: number) {
+export function edgeDistance(b: Area, x: number, y: number) {
   if (!b.w || !b.h) return Infinity
   const dx = (2 * (x - b.x)) / b.w,
     dy = (2 * (y - b.y)) / b.h
@@ -92,7 +108,7 @@ export function riverPath(a: Landscape) {
     dy = a.y2 - a.y,
     len = Math.hypot(dx, dy)
   const steps = Math.max(1, Math.ceil(len / 7))
-  const phase = hash(Math.floor(a.x), Math.floor(a.y)) * 6.28
+  const phase = (terrainSeed(a) / seedRange) * 6.28
   return Array.from({ length: steps + 1 }, (_, i) => {
     const t = i / steps,
       d = t * len
@@ -179,7 +195,7 @@ export class Land {
   readonly hard = new Distances()
   readonly banks = new Distances()
   readonly hills: Landscape[] = []
-  readonly woods: Box[] = []
+  readonly woods: Area[] = []
   private grades = new Map<number, number>()
   private horizon = 32
   constructor(m: Layout) {
@@ -188,9 +204,9 @@ export class Land {
         this.hills.push(a)
         this.horizon = Math.max(this.horizon, hillHeight(a) * 2.3 + 24)
       }
-      if (a.kind === 'woods') this.woods.push(lineBox(a))
+      if (a.kind === 'woods') this.woods.push(areaBox(a))
       if (a.kind === 'lake') {
-        const b = lineBox(a)
+        const b = areaBox(a)
         this.banks.add(b.x, b.y, b.w / 2 + 32, b.h / 2 + 32, (x, y) => edgeDistance(b, x, y))
       }
       if (a.kind === 'river') {

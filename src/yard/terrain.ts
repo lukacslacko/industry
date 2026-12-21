@@ -12,6 +12,7 @@ const dust = new T.Color(0xb69b72)
 const stone = new T.Color(0x93806a)
 const shore = new T.Color(0xc2ad77)
 const soil = new T.Color(0x766c42)
+const shale = new T.Color(0xa1977d)
 const water = new T.Color(0x286589)
 const shallows = new T.Color(0x557c67)
 
@@ -55,6 +56,31 @@ function riverSurface() {
 }
 let waterMaterial: T.MeshPhongMaterial | undefined
 const blades = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+
+// Break steep sections into short, layered outcrops, following the local
+// contour. The centre of each slab sits inside the sampled hillside.
+const slab = new T.IcosahedronGeometry(1, 0)
+const faces = slab.attributes.position
+for (let i = 0; i < faces.count; i++) {
+  const x = faces.getX(i),
+    y = faces.getY(i),
+    z = faces.getZ(i)
+  faces.setXYZ(i, x + 0.23 * y, y + 0.21 * x * z, z * (1 - 0.16 * y))
+}
+slab.computeVertexNormals()
+function outcrop(tile: Model, x: number, y: number, h: number, slope: T.Vector3) {
+  const turn = Math.atan2(slope.x, slope.z)
+  const k = hash(x, y)
+  const shift = (hash(y + 39, x) - 0.5) * 2.9
+  const width = 1.05 + k * 2.74
+  const depth = 0.83 + 0.94 * hash(y, x + 23)
+  const colour = k < 0.42 ? 0x776f5c : k < 0.68 ? 0x9c917a : 0x918676
+  x -= shift * Math.sin(turn)
+  y -= shift * Math.cos(turn)
+  tile.part(slab, colour, -y, h - 0.19, x, width, 0.88 * depth, depth, 0.14, turn, -0.17)
+  if (k > 0.48)
+    tile.part(slab, 0xaba08b, -y, h + 0.53, x, width * 0.84, 0.64, depth * 0.79, 0.12, turn + 0.24, -0.17)
+}
 
 // Every edge is sampled on the same global lattice. Central differences
 // use the extra row on either side, including at a tile boundary.
@@ -103,6 +129,15 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
       normal.setXYZ(index, normalVector.x, normalVector.y, normalVector.z)
       if (normalVector.y < 0.92) {
         col.fromBufferAttribute(colors, index).lerp(soil, smooth((0.92 - normalVector.y) * 4) * 0.68)
+        const x = x0 + (i - n / 2) * step,
+          y = y0 + (j - n / 2) * step,
+          h = heights[k]
+        const seam = noise(x / 32 + h / 27, y / 32) * 0.68 + 0.32 * noise(y / 15 + h / 14, x / 22)
+        const rock = smooth((0.93 - normalVector.y) * 4.3) * smooth((seam - 0.35) * 3.2)
+        col.lerp(shale, rock)
+        // Each rim sample belongs to just one tile.
+        if (rock > 0.59 && h > 3 && i < n && j < n && hash(y, x) < rock * 0.47 && land.space(x, y, 5))
+          outcrop(tile, x, y, h, normalVector)
         colors.setXYZ(index, col.r, col.g, col.b)
       }
     }
@@ -118,6 +153,7 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
   mesh.userData.tile = true
   mesh.receiveShadow = true
   tile.add(mesh)
+  tile.finish()
   if (!wet) return
   const pool = new T.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2)
   const ps = pool.attributes.position,

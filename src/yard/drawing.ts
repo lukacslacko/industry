@@ -12,7 +12,6 @@ import {
   tangent,
   spacing,
   lineAt,
-  lineBox,
   joins,
   shedBox,
   gatePost,
@@ -32,7 +31,7 @@ import {
   type Landscape,
 } from './layout'
 import { port } from './district'
-import { riverWidth, riverPath, outline, edgeDistance } from './landform'
+import { riverWidth, riverPath, outline, edgeDistance, areaBox } from './landform'
 import { hillContours } from './contours'
 import type { Shift } from './shift'
 export const esc = (v: unknown) =>
@@ -226,7 +225,7 @@ function terrainPlan(a: Landscape) {
   return svg
 }
 export function landscapeShape(a: Landscape) {
-  const b = lineBox(a)
+  const b = areaBox(a)
   if (a.kind === 'river') {
     const d =
       'M' +

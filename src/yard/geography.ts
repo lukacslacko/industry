@@ -1,4 +1,5 @@
 import { lineBox, type Landscape, type Point, type Road } from './layout'
+import { terrainSeed } from './landform'
 
 export const terrainTools = { river: 'Riv', lake: 'Lake', woods: 'Wood', hill: 'Hill' }
 export type TerrainHandle = 'start' | 'end' | 'move'
@@ -12,13 +13,19 @@ export function fitsArea(a: Landscape) {
   )
 }
 
-export function stretchArea<T extends Road>(a: T, handle: TerrainHandle, p: Point): T {
+export function stretchArea<T extends Road | Landscape>(a: T, handle: TerrainHandle, p: Point): T {
+  if ('kind' in a && a.kind === 'river' && handle !== 'end') a = { ...a, seed: terrainSeed(a) }
   if (handle === 'move') return { ...a, x: a.x + p.x, y: a.y + p.y, x2: a.x2 + p.x, y2: a.y2 + p.y }
   // Road ends stay on the original axis. A landscape has two free corners.
   const x = !('kind' in a) && a.x === a.x2 ? a.x : p.x
   const y = !('kind' in a) && a.y === a.y2 ? a.y : p.y
   if (handle === 'start') return { ...a, x, y }
   return { ...a, x2: x, y2: y }
+}
+
+export function nextShape(a: Landscape) {
+  // Step by the golden ratio so successive bends and ridges look distinct.
+  return (terrainSeed(a) + 0x9e3779b9) >>> 0
 }
 
 export function snapRoad(roads: Road[], p: Point, except?: Road) {

@@ -3,6 +3,7 @@ import {
   isTerrainTool,
   stretchArea,
   snapRoad,
+  nextShape,
   joinBank,
   handles,
   fitsArea,
@@ -98,7 +99,7 @@ import {
 import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
 import { bounds, landscapeShape, diagram, esc, way, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo, dialog } from './ui'
-import { Land, hillHeight, riverWidth } from './landform'
+import { Land, hillHeight, riverWidth, terrainSeed, newSeed } from './landform'
 import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
@@ -1048,6 +1049,7 @@ export function editor() {
         text +=
           num('height', 'Ridge height (1–400 m)', hillHeight(p)) + '<p>Slopes taper near tracks and buildings.</p>'
       if (p.kind === 'river') text += num('width', 'Channel width (6–100 m)', riverWidth(p))
+      text += btn('newShape:' + p.id, 'New shape', 'pale')
     }
     return text + btn('remove', 'Delete ' + esc(p.id), 'remove')
   }
@@ -1558,6 +1560,7 @@ export function editor() {
         if (key === 'facility') facility = val as Facility
       } else if (part) {
         const p = get(allParts(m), part)
+        if ('kind' in p && p.kind === 'river' && (key === 'x' || key === 'y')) p.seed ??= terrainSeed(p)
         if ('name' in p) {
           if (key === 'stationName') p.name = val
           else moveStation(m, p, { x: key === 'stationX' ? v : p.x, y: key === 'stationY' ? v : p.y })
@@ -1673,6 +1676,13 @@ export function editor() {
         focus = { x: b.x, y: b.y, w: Math.max(104, b.w * 1.35), h: Math.max(80, b.h * 1.35) }
         scale = 1
         break
+      }
+      case 'newShape': {
+        const area = get(m.terrain!, id)
+        edit(() => {
+          area.seed = nextShape(area)
+        })
+        return
       }
       case 'locate': {
         tab = 'town'
@@ -2312,7 +2322,7 @@ export function editor() {
         }
         edit(() => {
           const id = nextName(allParts(m), terrainTools[kind])
-          ;(m.terrain ??= []).push({ id, kind, ...a, x2: q.x, y2: q.y })
+          ;(m.terrain ??= []).push({ id, kind, ...a, x2: q.x, y2: q.y, seed: newSeed(a) })
           choose(id)
         })
         return
@@ -2473,7 +2483,7 @@ export function editor() {
       const q = isTerrainTool(tool) ? terrainPoint(p, tool) : grid(p)
       by('coords').textContent = format(q.x) + ' / ' + format(q.y)
       if (isTerrainTool(tool) && start) {
-        const shape = { id: '', kind: tool, ...start, x2: q.x, y2: q.y }
+        const shape = { id: '', kind: tool, ...start, x2: q.x, y2: q.y, seed: newSeed(start) }
         const b = lineBox(shape)
         by('coords').textContent =
           tool === 'river' ? format(Math.hypot(b.w, b.h)) : format(b.w) + ' × ' + format(b.h)

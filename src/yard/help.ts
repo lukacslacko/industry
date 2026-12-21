@@ -228,7 +228,7 @@ export function editorHelp() {
             'Edit station',
             'Choose a yard to draw and snap locally. Switching yards keeps each view. F fits the plan. Tasks can use any destination. Network exports individual yards.',
           ],
-          ['Terrain', 'Click river ends or opposite corners of woods, lakes and hills. Select a feature to move it or drag a gold handle to resize. Adjust channel width or ridge height in the inspector.'],
+          ['Terrain', 'Click river ends or opposite corners of woods, lakes and hills. Select a feature to move it or drag a gold handle to resize. Adjust channel width or ridge height. New shape changes the outline in place.'],
           ['Examples', 'Preview a yard or open it in the editor. Undo restores the previous plan.'],
           ['Find · /', 'Search all stations by name, ID or type. Choose a vehicle to open its task. Enter X and Y in metres to move the map. Use + or − to zoom.'],
           ['Touch', 'Use two fingers to pan and pinch to zoom on the plan or in 3D. Swipe the toolbar to reach more tools.'],

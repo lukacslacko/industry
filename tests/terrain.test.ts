@@ -51,6 +51,45 @@ test('terrain uses a continuous ridge with cuttings around the permanent way', (
   assert.equal(relief({ ...hill, height: 64 }, 0, 0), 2 * relief(hill, 0, 0))
 })
 
+test('moving an old river preserves its bends, changing its shape preserves its ends', async () => {
+  const { nextShape, stretchArea } = await import('../src/yard/geography')
+  const original = riverPath(river)
+  const moved = stretchArea(river, 'move', { x: 4700, y: -993 })
+  const points = riverPath(moved)
+  for (const [i, p] of original.entries()) {
+    assert.ok(Math.abs(points[i].x - p.x - 4700) < 1e-8)
+    assert.ok(Math.abs(points[i].y - p.y + 993) < 1e-8)
+  }
+  const changed = riverPath({ ...moved, seed: nextShape(moved) })
+  assert.deepEqual(changed[0], points[0])
+  assert.deepEqual(changed.at(-1), points.at(-1))
+  assert.ok(changed.some((p, i) => Math.abs(points[i].x - p.x) > 4))
+  assert.equal(river.seed, undefined)
+})
+
+test('shape variations share contours, shorelines and woodland edges with the plan and round-trip', async () => {
+  const { nextShape } = await import('../src/yard/geography')
+  const { areaBox, outline, edgeDistance } = await import('../src/yard/landform')
+  const { landscapeShape } = await import('../src/yard/drawing')
+  for (const kind of ['lake', 'woods', 'hill', 'river'] as const) {
+    const a = { kind, id: 'Lot', x: -350, y: -190, x2: -110, y2: -25 }
+    const changed = { ...a, seed: nextShape(a) }
+    assert.notEqual(landscapeShape(changed), landscapeShape(a))
+    const map = readLayout(output({ ...blank(), terrain: [changed] }))
+    assert.deepEqual(map.terrain, [changed])
+    assert.equal(landscapeShape(changed), landscapeShape(map.terrain![0]))
+    const land = new Land(map)
+    if (kind === 'hill') assert.notEqual(relief(a, -230, -96), relief(changed, -230, -96))
+    if (kind === 'lake' || kind === 'woods')
+      for (const p of outline(areaBox(changed))) {
+        const d = kind === 'lake' ? land.banks.distance(p.x, p.y) : edgeDistance(land.woods[0], p.x, p.y)
+        assert.ok(Math.abs(d) < 1e-5)
+      }
+    for (const seed of [-1, 0x100000000, 2.5])
+      assert.throws(() => readLayout(output({ ...map, terrain: [{ ...a, seed }] })), /scenery/)
+  }
+})
+
 test('river endpoints, winding channel and level bridge clearance share a centreline', () => {
   const map = blank()
   map.terrain = [hill, river]

@@ -67,6 +67,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       check(
         ['river', 'woods', 'hill', 'lake'].includes(a.kind) &&
           [a.x, a.y, a.x2, a.y2].every(number) &&
+          (a.seed === undefined || (Number.isInteger(a.seed) && a.seed >= 0 && a.seed <= 0xffffffff)) &&
           (a.height === undefined ||
             (a.kind === 'hill' && number(a.height) && a.height >= 1 && a.height <= 400)) &&
           (a.width === undefined || (a.kind === 'river' && number(a.width) && a.width >= 6 && a.width <= 100)),

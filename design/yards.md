@@ -21,7 +21,7 @@
 
 Use **Terrain** to work on the landscape without losing the current station view. The whole district shares the same terrain. Moving a station leaves the landscape in place. A click on a feature in the list fits it on the plan.
 
-Select a feature, then drag the shape to move it or a gold handle to resize it. With **Snap** on, river ends snap to nearby river ends. The plan follows the bends and lake shores you’ll see in 3D. Ridges taper into cuttings near the railway, water and buildings. Tracks stay level.
+Select a feature, then drag the shape to move it or a gold handle to resize it. **New shape** changes the contours, bends or outline within the same bounds. With **Snap** on, river ends snap to nearby river ends. Moving a river preserves its bends. Roads and tracks get bridges across water. Ridges taper into cuttings near the railway, water and buildings. Tracks stay level.
 
 ## 3D preview
 
@@ -121,7 +121,7 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `terrain?`, `town?` |
 | Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
-| Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of woods or hill. Optional river `width` (6–100 m) or hill `height` (1–400 m). |
+| Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood or hill. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). |
 | Town piece | `id`, `building`, `x`, `y`, `heading` (0–3, front faces up, right, down or left), `variant` (0–5), `station` in a network. See [piece types and lot dimensions](../src/yard/lots.ts). |
 | Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip or joint. Tracks, curves and switches accept an optional `wired` boolean. |
 | Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |
