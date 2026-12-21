@@ -587,6 +587,7 @@ export function diagram(
     kind: 'Exit' | 'Entry' | 'Shunt',
     clear: boolean,
     piece = id,
+    protects = '',
   ) {
     const p = project(m, at)
     const tilt = (-p.yaw * 180) / Math.PI + (dir === 1 ? 0 : 180)
@@ -600,7 +601,7 @@ export function diagram(
       kind +
       ' ' +
       id +
-      (piece !== id ? ' · Protects ' + piece : '') +
+      (protects ? ' · Protects ' + protects : '') +
       (g ? (clear ? (low ? ' · White' : ' · Green') : ' · Red') : '')
     return group(
       piece,
@@ -616,8 +617,11 @@ export function diagram(
     )
   }
   if (!network)
-    for (const h of g?.signalling.heads ?? lowHeads(m))
-      badges += face(h.id, h, h.dir, 'Shunt', !!lights?.shunts.has(h), h.target)
+    for (const h of g?.signalling.heads ?? lowHeads(m)) {
+      const targets = [...new Set(h.routes.map((r) => r.target))]
+      const select = targets.includes(chosen) ? chosen : targets[0]
+      badges += face(h.id, h, h.dir, 'Shunt', !!lights?.shunts.has(h), select, targets.join(' / '))
+    }
   for (const s of m.signals ?? []) {
     const p = port(m, s),
       linked = lineAt(district, s)

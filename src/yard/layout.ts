@@ -629,6 +629,48 @@ export function parkingSections(m: Layout, t: Rail) {
   for (const g of m.gates ?? []) if (g.rail === t.id) exclude(g.x - 1, g.x + 1)
   return clear
 }
+
+// Keep low heads clear of posts and structures on their own side of
+// the track. A platform on the left need not rule out a right-hand head.
+export const signalOffset = 3.4
+export function signalObstacles(m: Layout, t: Rail, facing: ShuntSignal['facing'], junctionList = junctions(m)) {
+  const spans: { a: number; b: number; id: string }[] = []
+  const exclude = (id: string, a: number, b: number) => spans.push({ id, a: Math.min(a, b), b: Math.max(a, b) })
+  for (const join of joins(m)) {
+    if ((join.from !== t.id && join.to !== t.id) || incline(m, join)) continue
+    for (const n of ends(m, join))
+      if (n.rail === t && !n.stub) exclude(join.id, n.x - n.dir * 3.5, n.x + n.dir * (yardMark.straight + 1.5))
+  }
+  for (const j of junctionList)
+    for (const z of j.zones) if (z.rail === t) exclude(j.d.id, z.start - 1.5, z.end + 1.5)
+  for (const road of m.roads) {
+    const r = localLine(t, road)
+    if (r.x === r.x2 && t.y >= Math.min(r.y, r.y2) && t.y <= Math.max(r.y, r.y2)) exclude(r.id, r.x - 8, r.x + 8)
+  }
+  for (const g of m.gates ?? [])
+    if (g.rail === t.id) exclude(g.id, g.shed === 1 ? t.start : g.x - 5, g.shed === -1 ? t.end : g.x + 5)
+  for (const s of m.sites) {
+    const f = footprint(m, s),
+      q = local(t, f)
+    const w = heading(t) % 2 ? f.h : f.w,
+      h = heading(t) % 2 ? f.w : f.h
+    const side = (dir: Side) => Math.abs(q.y - t.y - signalOffset * dir) < h / 2 + 0.65
+    if (facing ? side(facing) : side(1) || side(-1)) exclude(s.id, q.x - w / 2 - 1, q.x + w / 2 + 1)
+  }
+  return spans
+}
+
+export function shuntIssue(m: Layout, s: ShuntSignal, junctionList = junctions(m)) {
+  const t = get(m.tracks, s.rail)
+  const label = s.id || 'Shunting signal'
+  if (s.x < t.start + 4 || s.x > t.end - 4)
+    return label + ' needs clear track at least 4 m from the end of ' + s.rail + '.'
+  const obstruction =
+    m.shunts?.find((h) => h.id !== s.id && h.rail === t.id && Math.abs(h.x - s.x) < 4) ||
+    signalObstacles(m, t, s.facing, junctionList).find((o) => s.x > o.a + 1e-6 && s.x < o.b - 1e-6)
+  if (obstruction) return label + ' needs clear track away from ' + obstruction.id + '.'
+}
+
 export function problems(m: Layout, task: Task) {
   const errors: string[] = []
   const reject = (message: string) => {
@@ -845,17 +887,8 @@ export function problems(m: Layout, task: Task) {
       if (close(c, size(c) / 2 + 1)) reject('Move ' + c.id + ' clear of gate ' + gate.id + '.')
   }
   for (const s of m.shunts ?? []) {
-    const t = get(m.tracks, s.rail)
-    const close = (p: Position, margin: number) => p.rail === s.rail && Math.abs(p.x - s.x) < margin
-    if (
-      s.x < t.start + 4 ||
-      s.x > t.end - 4 ||
-      band(s, 1.5, yardMark.straight) ||
-      crossings.some((p) => close(p, 8)) ||
-      m.gates?.some((p) => close(p, 5)) ||
-      m.shunts!.some((p) => p !== s && close(p, 4))
-    )
-      reject(s.id + ' needs clear track away from points, road crossings, gates and other signals.')
+    const issue = shuntIssue(m, s, crossingsAt)
+    if (issue) reject(issue)
   }
   for (const s of m.signals ?? []) {
     const t = get(m.tracks, s.rail)

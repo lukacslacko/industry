@@ -90,6 +90,7 @@ import {
   type Station,
   type MainSignal,
   type ShuntSignal,
+  shuntIssue,
   directionArrow,
   stationOf,
   type Cargo,
@@ -453,7 +454,7 @@ export function editor() {
       m = readLayout(output(m))
     } catch (e) {
       restore(prev)
-      if (active === 'switch') tool = active
+      if (active === 'switch' || active === 'signal') tool = active
       if (placing) {
         tool = 'station'
         ;({ source, template, newStation } = placing)
@@ -900,7 +901,7 @@ export function editor() {
         p.through ? '1' : '0',
       )
       if (p.through) {
-        const approaches = lowHeads(m).filter((h) => h.target === p.id)
+        const approaches = lowHeads(m).filter((h) => h.routes.some((r) => r.target === p.id))
         text +=
           '<p>Automatic shunting signals protect approaches from connected tracks.' +
           (approaches.length
@@ -2452,10 +2453,13 @@ export function editor() {
     if (tool === 'signal') {
       const end = signalMode !== 'low' && trackEnd(p)
       const { x, rail } = snap(p)
-      if (end) edit(() => choose(mainSignal(m, end.rail, end.dir)))
+      if (end) editSwitchwork(() => mainSignal(m, end.rail, end.dir))
       else if (signalMode === 'main') message('Pick a free track end.')
-      else if (rail) edit(() => choose(shuntingSignal(m, { rail: rail.id, x }, signalFacing)))
-      else message('Pick a straight track.')
+      else if (rail) {
+        const error = shuntIssue(m, { id: '', x, rail: rail.id, facing: signalFacing })
+        if (error) message(error)
+        else edit(() => choose(shuntingSignal(m, { rail: rail.id, x }, signalFacing)))
+      } else message('Pick a straight track.')
       return
     }
     const { x, y, rail } = snap(p)
@@ -2622,13 +2626,12 @@ export function editor() {
       const end = signalMode !== 'low' && trackEnd(p)
       const { x, rail } = snap(p)
       const at = end || (signalMode !== 'main' && rail && plan(rail, x))
-      by('coords').textContent = end
-        ? 'Station boundary · ' + end.rail.id
-        : at && rail
-          ? 'Shunting · ' + rail.id + ' · ' + format(x)
-          : ''
+      const error = !end && at && rail && shuntIssue(m, { id: '', x, rail: rail.id, facing: signalFacing })
+      by('coords').textContent =
+        error ||
+        (end ? 'Station boundary · ' + end.rail.id : at && rail ? 'Shunting · ' + rail.id + ' · ' + format(x) : '')
       by('ghost').innerHTML = at
-        ? `<circle cx="${at.x}" cy="${at.y}" r="${end ? 3 : 2}" fill="${end ? '#ba3718' : '#2c5069'}" stroke="white"/>`
+        ? `<circle cx="${at.x}" cy="${at.y}" r="${end ? 3 : 2}" fill="${error ? '#d52c1a' : end ? '#ba3718' : '#2c5069'}" stroke="white"/>`
         : ''
       return
     }
@@ -2720,6 +2723,18 @@ export function editor() {
       by('coords').textContent = 'Drop on a straight track'
       if (commit) message('Move cancelled. Drop on a straight track.')
       return
+    }
+    if ('facing' in c) {
+      const issue = shuntIssue(m, { ...c, x, rail: rail.id })
+      if (issue) {
+        by('coords').textContent = issue
+        if (commit) message(issue)
+        else {
+          const q = plan(rail, x)
+          ghost.innerHTML = `<circle cx="${q.x}" cy="${q.y}" r="2" fill="#d52c1a" stroke="white"/>`
+        }
+        return
+      }
     }
     if (commit) {
       edit(() => {

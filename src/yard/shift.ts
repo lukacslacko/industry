@@ -50,7 +50,7 @@ export type Indication = Aspect & {
   distance: number
   head?: LowHead
 }
-type RouteLock = { id: string; by: string; dir: Side; progress: number; release: number }
+type RouteLock = { id: string; by: string; dir: Side; progress: number; release: number; shunt?: boolean }
 type State = {
   stock: Unit[]
   cuts: string[][]
@@ -366,20 +366,38 @@ export class Shift {
     return { entry, shunts }
   }
   routeLock(id: string) {
-    const l = this.s.locks.find((l) => l.id === this.net.leverId(id))
-    if (l && this.stopped && !this.s.block && this.train.every((id) => this.net.parked(this.unit(id)))) return
-    return l?.by
+    const lever = this.net.leverId(id)
+    // A fully berthed arrival can change its onward route. Stopping in
+    // the few metres between a white head and its points must not let a
+    // shunt turn onto a different, possibly occupied, through track.
+    const shunt = this.s.locks.find((l) => l.id === lever && l.shunt)
+    if (shunt) return shunt.by
+    const entry = this.s.locks.find((l) => l.id === lever)
+    if (entry && this.stopped && !this.s.block && this.train.every((id) => this.net.parked(this.unit(id)))) return
+    return entry?.by
   }
-  private moveLocks(d: number) {
+  private updateLocks(d: number, change: Side | 0 = 0) {
     const s = this.s
-    for (const lock of s.locks) lock.progress += d * lock.dir
+    for (const lock of s.locks) {
+      // Progress follows the leading buffer and release follows the
+      // trailing one, even when a cut is made or picked up at a stop.
+      if (change) {
+        if (change === lock.dir) lock.progress += d
+        lock.release += d
+      } else lock.progress += d * lock.dir
+    }
     s.locks = s.locks.filter((lock) => lock.progress >= -1e-6 && lock.progress < lock.release)
-    for (const aspect of this.indications()) {
+  }
+  private moveLocks(d: number, readings: Indication[]) {
+    const s = this.s
+    this.updateLocks(d)
+    for (const aspect of readings) {
       if (!aspect.clear || aspect.distance >= Math.abs(d)) continue
       for (const { id, until } of aspect.locks) {
         s.locks.push({
           id,
           by: aspect.kind + ' ' + aspect.id,
+          shunt: aspect.kind === 'Shunt',
           dir: s.dir,
           progress: Math.abs(d) - aspect.distance,
           release: until + aspect.required,
@@ -423,7 +441,7 @@ export class Shift {
     if (!this.stopped) return 'Stop with power off and at least 50% brake.'
     return this.s.service ? 'Wait for the crew to finish.' : ''
   }
-  limit(dir = this.s.dir) {
+  limit(dir = this.s.dir, readings = this.indications(dir)) {
     const s = this.s
     let limit = this.net.limit(s.stock, this.train, s.points, this.protectedRoads, dir, s.openGates)
     // Traction ends at the engine itself. A diesel can push wagons under
@@ -438,7 +456,7 @@ export class Shift {
       }
     }
     const a = this.map.signals?.length ? this.nextSignal(dir, true) : undefined
-    const stop = this.indications(dir).find((h) => !h.clear)
+    const stop = readings.find((h) => !h.clear)
     const first =
       a && (!stop || a.distance <= stop.distance)
         ? { distance: a.distance, name: 'Signal ' + a.signal.id }
@@ -459,7 +477,14 @@ export class Shift {
     const s = this.s,
       p = get(this.map.switches, id)
     const by = this.routeLock(id)
-    if (by) return id + ' locked by ' + by + '.'
+    if (by)
+      return (
+        id +
+        ' locked by ' +
+        by +
+        '.' +
+        (by.startsWith('Shunt ') && this.stopped ? ' Clear the points or reverse behind the signal.' : '')
+      )
     const locked = this.net.occupied(p, s.stock)
     if (locked) return locked.id + ' axles must clear ' + id + '.'
     s.locks = s.locks.filter((l) => l.id !== id)
@@ -544,6 +569,11 @@ export class Shift {
       return 'Apply a handbrake on ' + id + ' first.'
     }
     delete this.s.authority
+    if (train === this.train) {
+      const rear = train.indexOf(this.engine.id) >= index
+      const detached = rear ? train.slice(0, index) : train.slice(index)
+      this.updateLocks(-detached.reduce((n, id) => n + size(this.unit(id)), 0), rear ? -1 : 1)
+    }
     this.s.cuts.push(train.splice(index))
     if (!this.train.includes(this.s.command.car))
       this.s.command = { car: this.engine.id, target: 'couple', id: '' }
@@ -563,6 +593,11 @@ export class Shift {
       return 'Remove the tail board at this joint first.'
     delete s.authority
     if (distance > 0 && train === this.train) this.move(dir * distance)
+    if (train === this.train)
+      this.updateLocks(
+        other.reduce((n, id) => n + size(this.unit(id)), 0),
+        dir,
+      )
     s.cuts = s.cuts.filter((c) => c !== other)
     if (dir === 1) train.push(...other)
     else train.unshift(...other)
@@ -878,9 +913,9 @@ export class Shift {
     this.s.dir = this.s.dir === 1 ? -1 : 1
     return ''
   }
-  private move(d: number) {
+  private move(d: number, readings = this.indications()) {
     const s = this.s
-    this.moveLocks(d)
+    this.moveLocks(d, readings)
     for (const id of this.train) {
       const car = this.unit(id)
       Object.assign(car, this.net.offset(car, d, s.points))
@@ -952,7 +987,8 @@ export class Shift {
       (s.power === 1 ? 1 : 1 + 0.36 * n)
     const drag = rollingResistance(v) + (s.pressure * 1.65) / (1 + 0.28 * n)
     const speed = Math.max(0, v + (traction - drag) * STEP)
-    const limit = this.limit()
+    const readings = this.indications()
+    const limit = this.limit(s.dir, readings)
     const travel = speed * STEP
     const d = Math.min(travel, limit.distance)
     if (d && crewInPath(this, d * s.dir)) {
@@ -961,7 +997,7 @@ export class Shift {
       this.message = 'Move the flagman clear of the train.'
       return
     }
-    if (d) this.move(d * s.dir)
+    if (d) this.move(d * s.dir, readings)
     s.v = speed * s.dir
     if (speed && (limit.axleStop ? travel > limit.distance : travel >= limit.distance)) {
       const points = limit.contact

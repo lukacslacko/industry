@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { blank, get, size, problems, type Layout, type Side } from '../src/yard/layout'
+import { blank, get, size, problems, shuntIssue, type Layout, type Side } from '../src/yard/layout'
 import { readLayout, output, saveId } from '../src/yard/files'
 import { Shift } from '../src/yard/shift'
 import { groupYard, moveStation, stationFile, copyStation, stationView } from '../src/yard/district'
 import { yardMark } from '../src/track'
 import { removal } from '../src/yard/removal'
+import { drawStraight, initialBlock, placeBlock } from '../src/yard/blocks'
 
 function stations() {
   const m = readLayout(readFileSync('yards/district.json', 'utf8'))
@@ -100,6 +101,48 @@ test('entry cannot use a long approach or the track beyond the exit throat to fi
   assert.ok(Math.abs(g.indications()[0].available - (80 - 2 * yardMark.straight)) < 0.001)
   assert.equal(g.limit().stop, 'Entry S2')
 })
+test('a facing double slip measures from its far bar and an open exit has no receiving length', () => {
+  const m = stations()
+  m.tracks.pop()
+  m.switches = []
+  placeBlock(m, { x: 660, y: -36 }, { ...initialBlock, shape: 'double', station: 'ST2' })
+  let g = drive(m)
+  g.request()
+  const j = g.net.junctions.find((j) => j.through)!
+  assert.equal(g.indications()[0].available, 700 - j.zones[0].end)
+  assert.equal(g.limit().stop, 'Entry S2')
+  const lever = j.arms[0].id
+  g.points(lever)
+  const tip = get(m.tracks, g.indications()[0].track)
+  assert.equal(tip.start, tip.end)
+  assert.equal(g.indications()[0].available, 0)
+  assert.equal(g.limit().stop, 'Entry S2')
+  drawStraight(m, { x: tip.end, y: tip.y }, { x: 798, y: tip.y }, tip.station, tip)
+  tip.wired = true
+  g = drive(m)
+  g.request()
+  g.points(lever)
+  assert.equal(g.lights().entry, 'S2')
+  assert.ok(Math.abs(g.indications()[0].available - 87) < 1e-6)
+})
+test('an exit turnout set against the arrival still leaves a usable berth up to its bar', () => {
+  const m = stations()
+  m.tracks.push({ id: 'B3', station: 'ST2', start: 470, end: 630, y: -45, wired: true })
+  m.switches.push({ id: 'P2', from: 'B1', to: 'B3', dir: -1, at: 675, span: 45 })
+  const g = drive(m)
+  g.request()
+  for (let i = 0; i < 2; i++) {
+    const [entry] = g.indications()
+    assert.equal(entry.clear, true)
+    assert.equal(entry.end, 'P2 clearance')
+    assert.ok(Math.abs(entry.available - (135 - 2 * yardMark.straight)) < 1e-6)
+    assert.deepEqual(
+      entry.locks.map((l) => l.id),
+      ['P1'],
+    )
+    g.points('P2')
+  }
+})
 test('a red entry stops the first buffer on the line. Relining the points releases it and locks the route under the train', () => {
   const m = stations()
   stock(m, 'B1', 648)
@@ -178,7 +221,7 @@ test('a facing switch protects the through road, with an on-sight route past it'
   stock(m, 'B', 201)
   let g = drive(m)
   const [head] = g.signalling.heads
-  assert.equal(head.target, 'B')
+  assert.deepEqual(head.routes, [{ approach: 'P', via: 'P', target: 'B' }])
   assert.equal(head.rail, 'A')
   assert.ok(head.x < 90)
   assert.equal(g.indications()[0].reason, 'On sight')
@@ -218,6 +261,104 @@ test('a shunt off a siding cannot pass a wrongly set trailing switch or enter a 
   assert.match(g.indications()[0].reason, /W/)
   g.unit('W').x = 55
   assert.equal(g.limit().stop, 'Shunt H-P')
+})
+test('one approach signal protects all selected roads through a tight ladder, including both slip arcs', () => {
+  const m = readLayout(readFileSync('yards/ladder.json', 'utf8'))
+  for (const t of m.tracks) t.through = true
+  stock(m, 'T1', 135)
+  let g = drive(m)
+  g.reverse()
+  assert.ok(g.signalling.heads.every((h) => h.rail !== 'X1'))
+  const [approach] = g.signalling.heads.filter((h) => h.rail === 'A')
+  assert.deepEqual(
+    approach.routes.map((r) => r.target),
+    ['T1', 'T2', 'T3'],
+  )
+  assert.ok(approach.x > get(m.switches, 'P1').at)
+  g.points('P1')
+  assert.equal(g.indications().length, 1)
+  assert.equal(g.limit().stop, 'Shunt H-P1')
+  assert.match(g.indications()[0].reason, /B1/)
+  g.points('P2')
+  assert.match(g.indications()[0].reason, /W/)
+  g.points('P2')
+  g.points('P3')
+  assert.ok(g.lights().shunts.has(approach))
+  assert.equal(g.indications()[0].track, 'T2')
+  assert.deepEqual(
+    g.indications()[0].locks.map((l) => l.id),
+    ['P1', 'P2', 'P3'],
+  )
+  // From T3 in the other direction the far side of the same double
+  // slip leads to the electric, not the clear half of T2.
+  m.tasks[0].goals = []
+  m.tasks[0].stock = m.tasks[0].stock.filter((c) => c.id !== 'B1')
+  Object.assign(get(m.tasks[0].stock, 'D07'), { rail: 'T3', x: 30 })
+  g = drive(m)
+  assert.match(g.indications()[0].reason, /Set P1/)
+  g.points('P1')
+  assert.ok(g.indications()[0].clear)
+  g.points('P3')
+  assert.match(g.indications()[0].reason, /V43/)
+  assert.equal(g.limit().stop, 'Shunt H-P5')
+})
+test('a bypassed turnout cannot shorten a manually protected section', () => {
+  const m = local()
+  m.tracks.push({ id: 'B', start: 135, end: 340, y: 9, through: true })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+  m.shunts = [
+    { id: 'H1', rail: 'A', x: 55, facing: 0 },
+    { id: 'H2', rail: 'A', x: 250, facing: 0 },
+  ]
+  stock(m, 'A', 203)
+  const g = drive(m)
+  assert.equal(g.indications()[0].end, 'H2')
+  assert.match(g.indications()[0].reason, /W/)
+  assert.equal(g.limit().stop, 'Shunt H1')
+  g.points('P')
+  assert.equal(g.indications()[0].end, 'H-P')
+  assert.equal(g.lights().shunts.size, 2)
+})
+test('signal posts avoid platforms, road lights and gates on horizontal and rotated approaches', () => {
+  for (const heading of [0, 1, 2, 3]) {
+    const m = local()
+    m.tracks[0].heading = heading
+    m.tracks.push({ id: 'B', heading, start: 135, end: 340, y: 9, through: true })
+    m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+    m.sites.push({ id: 'S', kind: 'platform', x: 64, rail: 'A', side: 1 })
+    const h = { id: 'H1', x: 64, rail: 'A', facing: 1 as Side }
+    assert.match(shuntIssue(m, h)!, /away from S/)
+    assert.match(shuntIssue(m, { ...h, facing: 0 })!, /away from S/)
+    assert.equal(shuntIssue(m, { ...h, facing: -1 }), undefined)
+    m.gates = [{ id: 'G', rail: 'A', x: 169 }]
+    assert.match(shuntIssue(m, { ...h, x: 171 })!, /away from G/)
+    assert.match(shuntIssue(m, { ...h, x: 93 })!, /away from P/)
+    const auto = drive(m).signalling.heads[0]
+    assert.ok(auto.x > 81 && auto.x < 87)
+    assert.equal(shuntIssue(m, { ...auto, facing: auto.dir }), undefined)
+  }
+  const m = local()
+  m.roads.push({ id: 'R', x: 159, y: -42, x2: 159, y2: 42 })
+  assert.match(shuntIssue(m, { id: 'H', x: 162, rail: 'A', facing: 0 })!, /away from R/)
+})
+test('braking just beyond a white head and reloading cannot bypass the route lock. Backing clear releases it', () => {
+  const m = local()
+  m.tracks.push({ id: 'B', start: 135, end: 340, y: 9, through: true })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+  stock(m, 'B', 203)
+  let g = drive(m)
+  g.throttle(1)
+  for (let i = 0; i < 6000 && !g.routeLock('P'); i++) g.tick()
+  g.brake()
+  for (let i = 0; i < 1000 && !g.stopped; i++) g.tick()
+  assert.ok(g.stopped && g.net.parked(g.engine))
+  g = resume(g)
+  assert.match(g.points('P'), /locked by Shunt H-P/)
+  assert.equal(g.reverse(), '')
+  g.throttle(1)
+  for (let i = 0; i < 1000 && g.routeLock('P'); i++) g.tick()
+  assert.match(g.points('P'), /Diverging/)
+  assert.equal(g.limit(1).stop, 'Shunt H-P')
 })
 test('entry also protects a train returning on an occupied line in reverse', () => {
   const m = stations()

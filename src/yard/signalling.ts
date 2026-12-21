@@ -3,6 +3,7 @@ import { beside } from '../sight'
 import {
   boundary,
   allParts,
+  diagonal,
   ends,
   get,
   joins,
@@ -10,6 +11,8 @@ import {
   nextName,
   junctions,
   parkingSections,
+  signalObstacles,
+  signalOffset,
   size,
   world,
   type Curve,
@@ -29,10 +32,9 @@ const sides = [1, -1] as const
 export type LowHead = Position & {
   id: string
   dir: Side
-  // Only an automatic head has a junction to protect. A manual head
-  // divides its track for every route facing it.
-  via?: string
-  target?: string
+  // A manual head has no routes and divides its track for every move.
+  // An automatic one guards all through exits of the same approach.
+  routes: { approach: string; via: string; target: string }[]
 }
 export const mainPosition = (m: Layout, s: MainSignal): Position => ({
   rail: s.rail,
@@ -45,7 +47,7 @@ export const receivingEnd = (m: Layout, line: Curve, dir: Side) =>
 // rotated stations and diagonal approaches to slip switches.
 export function signalPost(m: Layout, p: Position, dir: Side) {
   const at = world(m, p)
-  return { ...beside(at, -3.4 * dir, 0), yaw: at.yaw + (dir === 1 ? Math.PI : 0) }
+  return { ...beside(at, -signalOffset * dir, 0), yaw: at.yaw + (dir === 1 ? Math.PI : 0) }
 }
 export function mainHeads(m: Layout) {
   return (m.signals ?? []).flatMap((s) =>
@@ -65,28 +67,60 @@ export function shuntingSignal(m: Layout, position: Position, facing: ShuntSigna
 export function lowHeads(m: Layout) {
   const heads: LowHead[] = []
   for (const s of m.shunts ?? [])
-    for (const dir of sides) if (!s.facing || s.facing === dir) heads.push({ id: s.id, rail: s.rail, x: s.x, dir })
-  if (!m.tracks.some((t) => t.through)) return heads
+    for (const dir of sides)
+      if (!s.facing || s.facing === dir) heads.push({ id: s.id, rail: s.rail, x: s.x, dir, routes: [] })
+  if (!m.tracks.some((t) => t.through) && !m.diagonals?.some((d) => d.through)) return heads
   const diamonds = junctions(m)
-  for (const p of joins(m)) {
-    if (p.line) continue
-    const pair = ends(m, p)
-    for (const [i, entry] of pair.entries()) {
-      if (!entry.rail.through) continue
-      const { rail: t, x, dir } = pair[1 - i]
-      if (t.end === t.start) continue
-      const j = diamonds.find((j) => j.arms.some((a) => a.id === p.id))
-      const zone = j?.zones.find((z) => z.rail === t)
-      // Stay outside the blade tips and the shared timbers of a diamond.
-      const limit = zone ? (dir === 1 ? zone.start : zone.end) : x
-      const desired = limit - dir * 10
-      const room = parkingSections(m, t).filter(([a, b]) => (dir === 1 ? a < limit : b > limit))
-      const section = dir === 1 ? room.at(-1) : room[0]
-      const [a, b] = section ?? [t.start, t.end]
-      const margin = Math.min(1, (b - a) / 2)
-      const at = Math.min(b - margin, Math.max(a + margin, desired))
-      if (heads.some((a) => a.rail === t.id && a.dir === dir && Math.abs(at - a.x) < 3)) continue
-      heads.push({ id: 'H-' + p.id, rail: t.id, x: at, dir, via: p.id, target: entry.rail.id })
+  const paths = joins(m)
+    .filter((p) => !p.line)
+    .flatMap((p) => {
+      const pair = ends(m, p)
+      return pair.map((to, i) => ({ from: pair[1 - i], to, id: p.id }))
+    })
+  const cache = new Map<string, number[][]>()
+  function protect({ from: { rail: t, x, dir }, id }: (typeof paths)[number], via: string, target: string) {
+    if (t.end === t.start) return
+    const j = diamonds.find((j) => j.arms.some((a) => a.id === id))
+    const zone = j?.zones.find((z) => z.rail === t)
+    // Stay outside the blade tips and the shared timbers of a diamond.
+    const limit = zone ? (dir === 1 ? zone.start : zone.end) : x
+    const desired = limit - dir * 10
+    const key = t.id + ':' + dir
+    if (!cache.has(key)) {
+      let sections = [[t.start, t.end]]
+      for (const { a, b } of signalObstacles(m, t, dir, diamonds))
+        sections = sections.flatMap(([l, r]) =>
+          [
+            [l, Math.min(a, r)],
+            [Math.max(b, l), r],
+          ].filter(([x, y]) => y > x),
+        )
+      cache.set(key, sections)
+    }
+    const room = cache.get(key)!.filter(([a, b]) => (dir === 1 ? a < limit : b > limit))
+    const section = dir === 1 ? room.at(-1) : room[0]
+    const [a, b] = section ?? [t.start, t.end]
+    const margin = Math.min(1, (b - a) / 2)
+    const at = Math.min(b - margin, Math.max(a + margin, desired))
+    const same = heads.find((a) => a.rail === t.id && a.dir === dir && Math.abs(at - a.x) < 4)
+    const route = { approach: id, via, target }
+    if (same) {
+      if (same.routes.length) same.routes.push(route)
+      return
+    }
+    heads.push({ id: 'H-' + id, rail: t.id, x: at, dir, routes: [route] })
+  }
+  for (const path of paths) {
+    if (!path.to.rail.through) continue
+    const { rail, x, dir } = path.from
+    if (!diagonal(rail)) protect(path, path.id, path.to.rail.id)
+    else {
+      // The clearance zones of neighbouring slips can overlap. Never
+      // stop in the middle of a ladder. Protect every possible entrance
+      // before its first set of blades, sharing one head for all exits.
+      for (const input of paths)
+        if (input.to.rail === rail && input.from.dir === dir && (x - input.to.x) * dir > eps)
+          protect(input, path.id, path.to.rail.id)
     }
   }
   return heads
@@ -206,6 +240,40 @@ function locksOn(net: Network, route: Route, stop: number) {
   return [...locks].map(([id, until]) => ({ id, until }))
 }
 
+// A bypassed branch isn't a section boundary. In particular a pair of
+// manual heads still protects the whole stretch of ordinary track between
+// them, even if an automatic signal faces a siding in the middle.
+function protects(net: Network, route: Route, h: LowHead, limit: number) {
+  if (!h.routes.length || net.rails.find((t) => t.id === h.rail)?.through) return true
+  return h.routes.some(({ via, approach }) => {
+    const conflict = route.axleStop && route.distance <= limit + eps
+    const reaches = (id: string) =>
+      route.spans.some((s) => s.rail === id && s.offset < limit) || (conflict && route.stop === net.leverId(id))
+    return reaches(approach) && reaches(via)
+  })
+}
+
+// Hold the choice to bypass a protected road. Where an approach fans
+// out on a diagonal, hold the intervening points up to the chosen exit.
+function bypassLocks(net: Network, route: Route, h: LowHead, limit: number) {
+  let stop = 0
+  for (const { approach } of h.routes) {
+    const n = net.nodes.find((n) => n.id === approach && n.rail.id === h.rail)
+    if (!n) continue
+    const at = findDistance(route, { rail: h.rail, x: n.x })
+    const i = route.spans.findIndex((s) => s.rail === approach)
+    const next = i >= 0 && route.spans[i + 1]
+    const ladder = next && net.map.diagonals?.some((d) => d.id === next.rail)
+    stop = Math.max(stop, next && ladder ? next.offset + next.length : Math.min(at, route.spans[0].length))
+  }
+  return locksOn(net, route, Math.min(limit, stop))
+}
+
+function clearanceBar(n: Network['nodes'][number]) {
+  const zone = n.junction?.zones.find((z) => z.rail === n.rail)
+  return zone ? (n.dir === 1 ? zone.end : zone.start) : n.x + n.dir * yardMark.straight
+}
+
 // Resolve the actual selected road before measuring it. An entry can use
 // the line up to the next facing subdivision, even with wagons beyond it.
 // Approaches, arcs and the opposite ends of long leads are not extra berths.
@@ -235,30 +303,33 @@ export class Signalling {
       end = name
     }
     for (const s of m.signals ?? []) if (s.end === dir) shorten(mainPosition(m, s), s.id)
-    for (const h of this.heads) if (h.dir === dir && (!h.via || shunt)) shorten(h, h.id)
+    for (const h of this.heads) if (h.dir === dir && !h.routes.length) shorten(h, h.id)
+    if (shunt)
+      for (const h of this.heads) {
+        if (h.dir !== dir || !h.routes.length || h === shunt || findDistance(route, h) > limit) continue
+        if (protects(net, route, h, limit)) shorten(h, h.id)
+      }
     if (route.loop && !end) return stop('No end signal on the loop')
-    if (shunt?.via) {
-      const linked = route.spans.some((span) => span.rail === shunt.via && span.offset < limit)
-      if (!linked && route.axleStop && route.stop === net.leverId(shunt.via))
-        return stop('Set ' + route.stop + ' for ' + shunt.target)
-      if (!linked && !net.rails.find((t) => t.id === shunt.rail)?.through) {
-        // A straight movement past the branch may proceed on sight. Hold
-        // the facing points so it cannot be diverted after passing white.
-        const locks = locksOn(net, route, limit).filter((l) => l.id === net.leverId(shunt.via!))
+    if (shunt?.routes.length) {
+      if (!protects(net, route, shunt, limit)) {
+        const locks = bypassLocks(net, route, shunt, limit)
         return { ...answer, reason: 'On sight', locks }
       }
     }
     // A receiving road ends before a trailing turnout at its far end.
     // The branch by which this train arrived is behind its first span.
-    if (!shunt || shunt.via) {
+    if (!shunt || shunt.routes.length) {
       for (const span of route.spans) {
         if (span.offset >= limit) break
         for (const n of net.nodes) {
-          if (n.rail.id !== span.rail || n.dir === dir || n.stub || n.junction) continue
+          if (n.rail.id !== span.rail || n.dir === dir || n.stub || diagonal(n.rail)) continue
+          // Both curves of a double slip share the same clearance zone.
+          // Its trailing blade is not another, earlier receiving track.
+          if (n.junction?.arms.some((a) => a.dir === dir)) continue
           const d = (n.x - span.start) * dir
           const held = route.axleStop && route.stop === net.leverId(n.id) && span === route.spans.at(-1)
           if (d <= eps || (d > span.length + eps && !held)) continue
-          const bar = span.offset + d - yardMark.straight
+          const bar = span.offset + (clearanceBar(n) - span.start) * dir
           if (bar < limit) {
             limit = Math.max(span.offset, bar)
             end = n.id + ' clearance'
@@ -267,8 +338,10 @@ export class Signalling {
       }
     }
     answer.end = end
-    const spans = route.spans.filter((s) => s.offset < limit - eps)
-    const span = spans.reverse().find((s) => m.tracks.some((t) => t.id === s.rail) && s.length > eps)
+    // An undrawn exit really has zero metres. Do not fall back to the
+    // long approach before the last set of points in that case.
+    const spans = route.spans.filter((s) => s.offset <= limit + eps)
+    const span = spans.reverse().find((s) => m.tracks.some((t) => t.id === s.rail))
     if (span) {
       answer.track = span.rail
       const t = get(m.tracks, span.rail)
@@ -276,9 +349,9 @@ export class Signalling {
       let enter = 0
       if (!shunt)
         for (const n of net.nodes) {
-          if (n.rail !== t || n.stub || n.junction || n.dir !== dir) continue
+          if (n.rail !== t || n.stub || n.dir !== dir) continue
           const dx = (n.x - span.start) * dir
-          if (dx >= -eps && dx <= room + eps) enter = Math.max(enter, dx + yardMark.straight)
+          if (dx >= -eps && dx <= room + eps) enter = Math.max(enter, (clearanceBar(n) - span.start) * dir)
         }
       const leave = Math.min(room, limit - span.offset - (end && !end.endsWith(' clearance') ? signalStandOff : 0))
       for (const [a, b] of this.sectionsOn(t)) {
