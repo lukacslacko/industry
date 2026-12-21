@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Model, PI, rand, v } from '../kit'
+import { Model, PI, rand, v } from './kit'
 
 // Keep identical vertices on neighbouring facets together. Darker lower
 // faces give the clusters depth even outside the sun's shadow map.
@@ -29,8 +29,17 @@ const foliage = [
   [0x233d2c, 0x446e31, 0x779638, 0x9aaa31],
 ]
 const palette = () => foliage[Math.floor(rand() * foliage.length)]
-export function tree(m: Model, x: number, z: number, h: number, poplar = false, base = 0, detailed = false) {
-  const w = h * (poplar ? 0.093 : 0.28),
+export function tree(
+  m: Model,
+  x: number,
+  z: number,
+  h: number,
+  poplar = false,
+  base = 0,
+  detailed = false,
+  spread = 1,
+) {
+  const w = h * spread * (poplar ? 0.093 : 0.28),
     p = palette()
   const phase = rand() * PI * 2
   const root = base + h * (poplar ? 0.24 : 0.42)

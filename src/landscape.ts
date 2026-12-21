@@ -3,68 +3,17 @@ import * as T from 'three'
 import { Model, PI, rand, choose, child, v } from './kit'
 import { roadZ, track, J3, I2 } from './sim'
 
-export function lighting(scene: T.Scene, renderer: T.WebGLRenderer) {
-  scene.background = new T.Color(0x9fdaff)
-  scene.fog = new T.FogExp2(0xc0e4ff, 0.005)
-  scene.add(new T.HemisphereLight(0xe0eeff, 0xffcabe, 1.39))
-  const sun = new T.DirectionalLight(0xfff0d5, 3.77)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 8, far: 164 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00012
-  sun.shadow.normalBias = 0.023
-  scene.add(sun, sun.target)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFSoftShadowMap
-  const sky = new T.Mesh(
-    new T.SphereGeometry(385, 32, 18),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader: `varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      fragmentShader: `varying vec3 p;
-        void main(){vec3 dir=normalize(p);
-          vec3 sky=mix(vec3(.65,.886,1.),vec3(.04,.345,.985),smoothstep(-.052,.328,dir.y));
-          float halo=max(0.,dot(dir,normalize(vec3(-.63,.84,-.51))));
-          gl_FragColor=vec4(sky+vec3(.85,.79,.67)*pow(halo,13.),1.);
-          #include <colorspace_fragment>
-        }`,
-    }),
-  )
-  sky.renderOrder = -5
-  scene.add(sky)
-  const clouds = child(sky)
-  for (let i = 0; i < 28; i++) {
-    const angle = rand() * PI * 2,
-      y = 23 + rand() * 67
-    const x = Math.cos(angle) * 224,
-      z = Math.sin(angle) * 224
-    for (let j = 0; j < 13; j++) {
-      const l = j / 13 - 0.5
-      const r = 4 + rand() * 9 * (1 - Math.abs(l) * 1.82)
-      clouds.stone(
-        0xfffbf5,
-        x + l * Math.sin(angle) * 58,
-        y + r * 0.57,
-        z - l * Math.cos(angle) * 58,
-        r * 1.39,
-        r * 0.89,
-        r,
-        1,
-        j,
-      )
-    }
-  }
-  clouds.finish(false)
-  return (x: number, z: number) => {
-    sky.position.set(x, 0, z)
-    const ax = Math.round(x * 2) / 2,
-      az = Math.round(z * 2) / 2
-    sun.position.set(ax - 49, 68, az - 42)
-    sun.target.position.set(ax, 0, az)
-  }
+import { tree as crownTree, shrubs as thicket } from './planting'
+import { meadowPlane } from './meadow'
+// The planted strips in the numbered orders sit between operating
+// tracks. Keep the taller poplars columnar and the hedges clipped.
+export function tree(m: Model, x: number, z: number, h: number, poplar = false) {
+  crownTree(m, x, z, h, poplar, -0.23, x > -34 && x < 33, poplar ? 0.61 : 0.75)
 }
+export function shrubs(m: Model, x: number, z: number, h: number) {
+  thicket(m, x, z, h * 0.52, -0.22)
+}
+export { daylight as lighting } from './sky'
 
 export class Triangles {
   p: number[] = []
@@ -90,134 +39,18 @@ export class Triangles {
   }
 }
 
-const leaves = [0x77a127, 0x608c15, 0x89b025, 0x98b71f, 0x447921, 0x337720]
-export function tree(
-  m: Model,
-  x: number,
-  z: number,
-  h: number,
-  poplar = false,
-  base = 0,
-  detailed = x > -34 && x < 33,
-) {
-  const w = h * (poplar ? 0.092 : 0.286)
-  m.cyl(0x695136, x, base + h * 0.24, z, 0.135 + h * 0.01, h * 0.58, 'y', 7, 0.54)
-  m.stone(0x36541c, x, base + h * 0.484, z, w * 0.927, h * 0.291, w * 0.958, 1)
-  const n = poplar ? 10 : 8
-  for (let j = 0; j < n; j++) {
-    const f = j / n,
-      t = j * 2.39,
-      r = poplar ? (0.9 - 0.37 * f) * w : w * (f < 0.64 ? 0.71 : 0.82)
-    const y = base + h * (poplar ? 0.289 + f * 0.663 : 0.515 + f * 0.293)
-    const s = poplar ? 0.41 * w : w * (1 - f * 0.86)
-    m.stone(
-      choose(j < 3 ? [0x416123, 0x375722, 0x506d22] : leaves),
-      x + s * Math.sin(t),
-      y,
-      z + s * Math.cos(t),
-      r,
-      r * (poplar ? 2.31 : 1.035),
-      r,
-      1,
-      t,
-    )
-    // A second tier of small crowns breaks the silhouette at the sunlit edge.
-    if (h > 8 && detailed) {
-      const a = t + 0.788
-      m.stone(
-        j < 3 ? 0x568121 : [0x79a021, 0x9abe22, 0x85ae18, 0xadbf25][j % 4],
-        x + s * Math.sin(t) + r * 0.812 * Math.sin(a),
-        y + r * 0.31,
-        z + s * Math.cos(t) + r * 0.846 * Math.cos(a),
-        r * 0.55,
-        r * (poplar ? 1.34 : 0.741),
-        r * 0.533,
-        0,
-        t,
-      )
-    }
-  }
-}
-export function shrubs(m: Model, x: number, z: number, h: number, base = 0) {
-  for (let j = -1; j <= 1; j++)
-    m.stone(
-      choose(leaves),
-      x + rand() * 0.35,
-      base + h * 0.305,
-      z + j * h * 0.48,
-      h * 0.64,
-      h * (0.58 + rand() * 0.29),
-      h * 0.66,
-      1,
-      rand() * PI,
-    )
-}
-
 export { roadZ } from './sim'
 export function landscape(scene: T.Scene) {
-  const hills = new Triangles()
-  for (let ring = 0; ring < 2; ring++) {
-    const rows: T.Vector3[][] = []
-    for (let j = 0; j < 4; j++) {
-      const points: T.Vector3[] = []
-      for (let i = 0; i < 132; i++) {
-        const angle = (i * PI) / 66
-        const dist = 108 + ring * 69 + j * 24 + rand() * 12
-        const h =
-          j === 0
-            ? -6
-            : j * (4 + ring * 1.9 + Math.sin(angle * 5 + ring) * 1.74 + Math.cos(9 * angle) * 1.16) + rand() * 6
-        points.push(
-          v(
-            Math.cos(angle) * dist,
-            h,
-            Math.sin(angle) * dist +
-              38 +
-              Math.max(0, Math.sin(angle)) ** 4 * 145 -
-              Math.max(0, -Math.sin(angle)) ** 6 * 163,
-          ),
-        )
-      }
-      points.push(points[0])
-      rows.push(points)
-    }
-    for (let j = 0; j < 3; j++)
-      for (let i = 0; i < 132; i++) {
-        const [a, b, c, d] = [rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1]]
-        const cols = ring
-          ? [0x365b82, 0x2f5c7f, 0x39688c, 0x325573]
-          : [0x44614c, 0x567757, 0x345c58, 0x40665b, 0x507354]
-        hills.add(a, b, c, choose(cols))
-        hills.add(a, d, c, choose(cols))
-      }
-  }
-  hills.build(scene, false)
+  meadowPlane(scene)
   const ground = child(scene)
-  ground.box(0x91aa3a, 0, -0.522, 30, 479, 0.5, 650)
-  for (let j = 0; j < 300; j++) {
-    const angle = rand() * 2 * PI,
-      r = 88 + rand() * 18
-    // The through line continues beyond the shed. Leave a cutting in
-    // the far tree line for the electric and its overhead wires.
-    const x = r * Math.sin(angle)
-    ground.stone(
-      choose(leaves),
-      x > -10 && x < 34
-        ? x < 5
-          ? -11
-          : 35
-        : // The oil spur reaches the far boundary on the west side.
-          Math.cos(angle) > 0 && x < -24
-          ? Math.min(-48, x)
-          : x,
-      3,
-      r * Math.cos(angle) * 1.72 + 33 + Math.max(0, Math.cos(angle)) ** 4 * 98,
-      3 + rand() * 3,
-      4 + rand() * 8,
-      6,
-      1,
-      j,
-    )
+  for (let j = 0; j < 320; j++) {
+    const a = rand() * 2 * PI,
+      r = 84 + rand() * 22
+    const x = r * Math.sin(a),
+      z = r * Math.cos(a) * 1.72 + 33 + Math.max(0, Math.cos(a)) ** 4 * 98
+    // Keep the passenger line, works lead and oil spur clear.
+    const u = x > -10 && x < 34 ? (x < 5 ? -13 : 41) : Math.cos(a) > 0 && x < -24 ? Math.min(-49, x) : x
+    crownTree(ground, u, z, 7 + rand() * 12, j % 4 === 0, -0.27, false, 0.75)
   }
   ground.finish(false)
   for (let k = -75; k < 155; k += 25) {

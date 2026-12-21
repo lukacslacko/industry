@@ -3,7 +3,7 @@ import { tailboard } from '../tailboard'
 import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
-import { daylight } from './sky'
+import { daylight } from '../sky'
 import { engine, boxcar, tanker, fitHandbrake, type Handwheel } from '../stock'
 import { passengerUnit } from '../passenger'
 import { flatCargo } from './cable'
@@ -609,7 +609,8 @@ export function releaseScene(scene: T.Scene, renderer: T.WebGLRenderer) {
       node.geometry.dispose()
       for (const mat of [node.material].flat()) {
         mat.map?.dispose()
-        if (mat instanceof T.ShaderMaterial) mat.uniforms.map?.value?.dispose?.()
+        if (mat instanceof T.ShaderMaterial)
+          for (const cell of Object.values(mat.uniforms)) if (cell.value instanceof T.Texture) cell.value.dispose()
         mat.dispose()
       }
     }

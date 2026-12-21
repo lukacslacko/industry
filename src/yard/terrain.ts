@@ -1,14 +1,13 @@
+import { groundMaterial, meadowTint } from '../meadow'
 import * as T from 'three'
 import { Model, rand, withSeed, choose } from '../kit'
-import { tree, shrubs } from './planting'
+import { tree, shrubs } from '../planting'
 import { Triangles, grass } from '../landscape'
 import { hash, smooth, noise, Land, edgeDistance } from './landform'
 import { release } from './stream'
 
 const size = 96
 const waterLevel = -0.62
-const meadow = new T.Color(0x93aa46)
-const ochre = new T.Color(0xc3b75b)
 const cool = new T.Color(0x51752d)
 const dust = new T.Color(0xb69b72)
 const stone = new T.Color(0x93806a)
@@ -17,25 +16,6 @@ const soil = new T.Color(0x766c42)
 const water = new T.Color(0x286589)
 const shallows = new T.Color(0x557c67)
 
-function grain() {
-  const n = 256,
-    pixels = new Uint8Array(n * n * 4)
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      const p = (j * n + i) * 4
-      const light = 136 + hash(i, j) * 78 + noise(i / 4, j / 4) * 34
-      pixels[p] = pixels[p + 1] = pixels[p + 2] = light
-      pixels[p + 3] = 255
-    }
-  const map = new T.DataTexture(pixels, n, n)
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  map.magFilter = T.LinearFilter
-  map.minFilter = T.LinearMipmapLinearFilter
-  map.generateMipmaps = true
-  map.needsUpdate = true
-  return map
-}
-const groundMaterial = new T.MeshLambertMaterial({ vertexColors: true, map: grain() })
 // The long and short ripples share a periodic height field. Adjacent water
 // tiles meet with the same texture coordinates and no change of phase.
 function riverSurface() {
@@ -104,11 +84,7 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
       position.setY(index, height)
       uv.setXY(index, i / 6, j / 6)
       if (height < waterLevel) wet = true
-      const patch = noise(x / 21, y / 21) * 0.72 + noise(x / 6, y / 6) * 0.28
-      col
-        .copy(meadow)
-        .lerp(ochre, smooth((patch - 0.39) * 2))
-        .lerp(cool, smooth((0.53 - patch) * 2))
+      const patch = meadowTint(col, x, y)
       col.lerp(cool, smooth(height / 32) * 0.37)
       col.lerp(dust, smooth((2 - h + patch) / 3) * 0.86)
       col.lerp(stone, smooth((-1.5 - r + patch * 0.65) / 2.3))

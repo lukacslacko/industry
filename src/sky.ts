@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { noise } from './landform'
+import { noise } from './noise'
 
 // A continuous cylindrical panorama. Sample nested ridges at increasing
 // frequencies, with tones for sunlit meadows, wooded slopes and folds.
@@ -60,6 +60,30 @@ function horizon() {
   map.needsUpdate = true
   return map
 }
+function clouds() {
+  const n = 256,
+    pixels = new Uint8Array(n * n)
+  // Tileable value noise. Let the sky shader combine octaves, so the
+  // silhouettes stay sharp without a large texture or extra meshes.
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const u = i / n,
+        v = j / n
+      const a = 12 * u,
+        b = 12 * v
+      const x = (1 - u) * noise(a, b) + u * noise(a - 12, b)
+      const y = (1 - u) * noise(a, b - 12) + u * noise(a - 12, b - 12)
+      pixels[i + n * j] = 255 * ((1 - v) * x + v * y)
+    }
+  const map = new T.DataTexture(pixels, n, n, T.RedFormat)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  return map
+}
+let cover: T.DataTexture | undefined
 let painting: T.DataTexture | undefined
 export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
   const sky = new T.Mesh(
@@ -67,7 +91,7 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { map: { value: (painting ??= horizon()) } },
+      uniforms: { map: { value: (painting ??= horizon()) }, cover: { value: (cover ??= clouds()) } },
       vertexShader: `varying vec3 p;
       void main(){
         p = position;
@@ -75,12 +99,24 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
       }`,
       fragmentShader: `varying vec3 p;
       uniform sampler2D map;
+      uniform sampler2D cover;
+      float cloudAt(vec2 uv) {
+        return texture2D(cover,uv).r*.52+
+          texture2D(cover,uv*2.35+.3).r*.28+
+          texture2D(cover,uv*5.31+.72).r*.14+
+          texture2D(cover,uv*10.41+.6).r*.06;
+      }
       void main(){
         vec3 dir = normalize(p);
         float angle = atan(dir.z,dir.x)/6.28318530718;
         float elevation = dir.y;
-        vec3 sky = mix(vec3(.71,.875,.94),vec3(.11,.47,.94),smoothstep(.0,.36,elevation));
-        sky = mix(sky,vec3(.027,.18,.62),smoothstep(.34,1.,elevation));
+        vec3 sky = mix(vec3(.62,.85,.98),vec3(.09,.417,.91),smoothstep(.0,.43,elevation));
+        sky = mix(sky,vec3(.027,.18,.62),smoothstep(.42,1.,elevation));
+        vec2 uv=dir.xz/max(.055,dir.y)*vec2(.082,.069);
+        float cloud=cloudAt(uv);
+        float shade=cloudAt(uv-vec2(.003,.005));
+        vec3 white=mix(vec3(.74,.82,.95),vec3(1.,.98,.96),smoothstep(-.05,.08,cloud-shade));
+        sky=mix(sky,white,smoothstep(.57,.71,cloud)*smoothstep(.075,.25,elevation)*.92);
         // Looking down from a hill reveals more of the valley floor.
         // Match the foot of the panorama to the fogged edge of the mesh.
         float depth = max(.018, cameraPosition.y / 560.);

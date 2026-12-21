@@ -85,14 +85,12 @@ function lineOfWay(
   plain = false,
   sample?: (s: number, offset: number) => { x: number; z: number; yaw: number },
   profile?: Profile,
-  yard = false,
 ) {
   const branch = fork?.route ?? false
   const atRail = sample ?? ((s: number, side: number) => track(s, branch, side))
   const junctions: readonly Turnout[] = plain ? [] : local ? [local] : turnouts
   const road = local ? -Infinity : roadZ
-  const bed = yard || (main && plain && !!local)
-  if (bed && end > start) ballast(parent, start, end, (s, d) => atRail(s, offset + d), fork ? -0.006 : 0)
+  if (end > start) ballast(parent, start, end, (s, d) => atRail(s, offset + d), fork ? -0.006 : 0)
   for (let k = start; k < end; k += 28) {
     const m = child(parent)
     const stop = Math.min(end, k + 28)
@@ -109,30 +107,26 @@ function lineOfWay(
       const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined
       const ext = t ? (profile ? profile.branch(s, 0).x : track(s, t.route).x) : 0
       if (plain || !fork || p.z > fork.start + 16.95) {
-        if (!bed) at(0x94806b, ext / 2, -0.287, 3.66 + Math.abs(ext), 0.23, 0.821)
         at(choose(sleepers), ext / 2, -0.169, 2.63 + Math.abs(ext), 0.153, 0.239)
         for (const sign of [-1, 1]) {
-          if (!bed) at(0x978367, sign * 1.88 + (sign * ext > 0 ? ext : 0), -0.318, 0.394, 0.131, 0.798)
-          if (!main || bed) {
-            const slide = t && s - t.start < bladeLength
-            const x = sign * gauge
-            at(
-              slide ? 0x414647 : 0x4d4138,
-              x + ext / 2,
-              -0.097,
-              (slide ? 0.77 : 0.286) + Math.abs(ext),
-              0.037,
-              0.167,
-            )
-            for (const d of [-1, 1]) {
-              if (slide && d !== sign) continue
-              at(0x65574b, x + d * 0.099 + (d * ext > 0 ? ext : 0), -0.067, 0.046, 0.045, 0.057)
-            }
+          const slide = t && s - t.start < bladeLength
+          const x = sign * gauge
+          at(
+            slide ? 0x414647 : 0x4d4138,
+            x + ext / 2,
+            -0.097,
+            (slide ? 0.77 : 0.286) + Math.abs(ext),
+            0.037,
+            0.167,
+          )
+          for (const d of [-1, 1]) {
+            if (slide && d !== sign) continue
+            at(0x65574b, x + d * 0.099 + (d * ext > 0 ? ext : 0), -0.067, 0.046, 0.045, 0.057)
           }
         }
       }
       if (!plain && fork && s - fork.start < 7) continue
-      for (let j = 0; j < (bed ? 8 : main ? 4 : 15); j++) {
+      for (let j = 0; j < (main ? 8 : 13); j++) {
         const u = (rand() - 0.5) * 4.1,
           a = atRail(s + (rand() - 0.5) * 0.612, offset + u)
         if (Math.abs(u) < 1.28 && Math.abs(a.z - p.z) < 0.164) continue
@@ -140,7 +134,7 @@ function lineOfWay(
         m.stone(
           choose(stones),
           a.x,
-          (bed ? -0.164 : -0.172) - Math.max(0, Math.abs(u) - 1.512) * 0.208,
+          -0.164 - Math.max(0, Math.abs(u) - 1.512) * 0.208,
           a.z,
           r,
           r * 0.71,
@@ -152,7 +146,7 @@ function lineOfWay(
     }
     for (const sign of [-1, 1]) {
       const railPoint = (s: number) => atRail(s, offset + sign * gauge)
-      if (bed && main && !sample) {
+      if (plain && !fork && !sample) {
         railSegment(m, railPoint(k), railPoint(stop))
         continue
       }
@@ -408,17 +402,16 @@ export function tangentJunction(parent: T.Object3D, theta: number, id: string) {
     false,
     profile.branch,
     profile,
-    true,
   )
-  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint, false, undefined, profile, true)
+  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint, false, undefined, profile)
   return switchGear(parent, localPoint, { lever: id, profile })
 }
 // The editor mirrors the same two half-curves used by the fixed yard.
 // Suppress the second frog where the branch continues as a stub.
 export function yardJunction(parent: T.Object3D, arc: number, stub: boolean, id: string) {
-  lineOfWay(parent, 0, 0, arc, localPoint, false, localPoint, stub, undefined, undefined, true)
+  lineOfWay(parent, 0, 0, arc, localPoint, false, localPoint, stub)
   if (stub) return
-  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint, false, undefined, undefined, true)
+  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint)
   return switchGear(parent, localPoint, { lever: id })
 }
 export function yardBend(
