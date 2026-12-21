@@ -74,11 +74,15 @@ export type Switch = {
 export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & { line?: true; wired?: boolean }
 export type Station = Point & { id: string; name: string }
 export type MainSignal = { id: string; rail: string; end: Side }
+export const crops = { grain: 'Wheat', green: 'Row crops', soil: 'Ploughed soil' }
+export type Crop = keyof typeof crops
 export type Landscape = Road & {
-  kind: 'river' | 'woods' | 'hill' | 'lake'
+  kind: 'river' | 'woods' | 'hill' | 'lake' | 'field'
   width?: number
   height?: number
   seed?: number
+  crop?: Crop
+  rows?: 'x' | 'y'
 }
 export const boundary = (r: Rail, end: Side) => (end === 1 ? r.end : r.start)
 export const lineAt = (m: Layout, s: MainSignal) =>

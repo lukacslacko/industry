@@ -3,7 +3,8 @@ import * as T from 'three'
 import { Model, rand, withSeed, choose } from '../kit'
 import { tree, shrubs, distantTree } from '../planting'
 import { Triangles, grass } from '../landscape'
-import { hash, smooth, noise, Land, edgeDistance, waterLevel } from './landform'
+import { hash, smooth, noise, Land, edgeDistance, fieldAt, nearby, waterLevel } from './landform'
+import { cultivated, furrows, markRows, tintCrop } from './crops'
 import { release } from './stream'
 import { tileSize as size, distantLand } from './distance'
 
@@ -85,12 +86,15 @@ function outcrop(tile: Model, x: number, y: number, h: number, slope: T.Vector3)
 // Every edge is sampled on the same global lattice. Central differences
 // use the extra row on either side, including at a tile boundary.
 function surface(tile: Model, land: Land, x0: number, y0: number) {
+  const fields = nearby(land.fields, x0, y0, size)
+  const woods = fields.length ? nearby(land.woods, x0, y0, size) : []
   const n = size / 2,
     step = size / n
   const side = n + 3,
     heights = new Float32Array(side * side)
   const geo = new T.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2)
   const { position, normal, uv } = geo.attributes
+  const rows = fields.length ? new T.BufferAttribute(new Float32Array(position.count * 2), 2) : undefined
   const colors = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
   let wet = false
   const col = new T.Color()
@@ -110,6 +114,11 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
       uv.setXY(index, i / 6, j / 6)
       if (height < waterLevel) wet = true
       const patch = meadowTint(col, x, y)
+      const field = fields.length ? fieldAt(fields, x, y) : undefined
+      if (field && rows && r > 2 && h > 2 && b > 3 && !woods.some((a) => edgeDistance(a, x, y) < 0)) {
+        tintCrop(col, field, x, y)
+        markRows(rows, index, field)
+      }
       col.lerp(cool, smooth(height / 32) * 0.37)
       col.lerp(dust, smooth((2 - h + patch) / 3) * 0.86)
       col.lerp(stone, smooth((-1.5 - r + patch * 0.65) / 2.3))
@@ -148,7 +157,8 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
     position.setZ(i, u)
   }
   geo.setAttribute('color', colors)
-  const mesh = new T.Mesh(geo, groundMaterial)
+  if (rows) geo.setAttribute('cropRows', rows)
+  const mesh = new T.Mesh(geo, rows ? cultivated : groundMaterial)
   mesh.position.set(-y0, 0, x0)
   mesh.userData.tile = true
   mesh.receiveShadow = true
@@ -239,9 +249,8 @@ function grove(tile: Model, land: Land, x0: number, y0: number, detail = 2) {
     else if (detail === 1)
       tile.stone(seed < 0.5 ? 0x547225 : 0x69902e, -y, base + h * 0.41, x, h * 1.27, h * 0.86, h, 0, seed * 6.28)
   }
-  const woods = land.woods.filter(
-    (b) => Math.abs(x0 - b.x) < (b.w + size) / 2 && Math.abs(y0 - b.y) < (b.h + size) / 2,
-  )
+  const woods = nearby(land.woods, x0, y0, size)
+  const fields = nearby(land.fields, x0, y0, size)
   for (let i = 0; i < 320; i++) {
     const x = x0 + size * (rand() - 0.5),
       y = y0 + size * (rand() - 0.5)
@@ -253,6 +262,7 @@ function grove(tile: Model, land: Land, x0: number, y0: number, detail = 2) {
       (q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2 && edgeDistance(q, x, y) < 0,
     )
     const bank = b < 5
+    if (!forest && !bank && fieldAt(fields, x, y)) continue
     const height = land.height(x, y)
     if (
       gap > 4.5 &&
@@ -282,6 +292,8 @@ function grove(tile: Model, land: Land, x0: number, y0: number, detail = 2) {
 
 function verge(tile: Model, land: Land, x0: number, y0: number) {
   const bladesMesh = new Triangles()
+  const fields = nearby(land.fields, x0, y0, size)
+  furrows(tile, land, x0, y0, size, fields)
   for (let j = 0; j < 4800; j++) {
     const x = x0 + size * (rand() - 0.5),
       y = y0 + size * (rand() - 0.5)
@@ -290,6 +302,7 @@ function verge(tile: Model, land: Land, x0: number, y0: number) {
     // The pavement extends 1.33 m past the road clearance. Allow room for
     // the outer blades in a clump, including on north–south streets.
     if (gap < -3.1 || built < 2.28 || land.banks.distance(x, y) < 2.9) continue
+    if (gap > 1.5 && fieldAt(fields, x, y)) continue
     const patch = noise(x / 7, y / 7)
     if (gap > 4 && built > 3 && patch < 0.74) continue
     const base = land.height(x, y)

@@ -31,7 +31,7 @@ import {
   type Landscape,
 } from './layout'
 import { port } from './district'
-import { riverWidth, riverPath, outline, edgeDistance, areaBox } from './landform'
+import { riverWidth, riverPath, outline, edgeDistance, areaBox, farm } from './landform'
 import { hillContours } from './contours'
 import type { Shift } from './shift'
 export const esc = (v: unknown) =>
@@ -226,6 +226,16 @@ function terrainPlan(a: Landscape) {
 }
 export function landscapeShape(a: Landscape) {
   const b = areaBox(a)
+  if (a.kind === 'field') {
+    const { crop, vertical } = farm(a)
+    const tint = { grain: '#e8c175', green: '#a7c271', soil: '#c59067' }[crop]
+    const w = vertical ? b.h : b.w,
+      h = vertical ? b.w : b.h
+    const n = Math.min(42, Math.max(2, Math.floor(h / 5)))
+    let rows = ''
+    for (let j = 1; j < n; j++) rows += `M${-w / 2} ${h * (j / n - 0.5)}h${w}`
+    return `<g transform="translate(${b.x} ${b.y}) rotate(${vertical ? 90 : 0})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="1" fill="${tint}"/><path d="${rows}" stroke="#4e503a" opacity=".23" stroke-width="1" vector-effect="non-scaling-stroke"/></g>`
+  }
   if (a.kind === 'river') {
     const d =
       'M' +
@@ -284,7 +294,7 @@ export function diagram(
     stock = ''
   const group = (id: string, inner: string) =>
     '<g data-piece="' + id + '" ' + (chosen === id ? 'class="picked"' : '') + '>' + inner + '</g>'
-  const layer = { hill: 0, woods: 1, lake: 2, river: 3 }
+  const layer = { hill: 0, field: 1, woods: 2, lake: 3, river: 4 }
   const land = [...(m.terrain ?? [])]
     .sort((a, b) => layer[a.kind] - layer[b.kind])
     .map((a) => group(a.id, terrainPlan(a)))

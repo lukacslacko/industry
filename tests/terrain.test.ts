@@ -14,6 +14,61 @@ import { Shift } from '../src/yard/shift'
 
 const hill: Landscape = { id: 'Hill', kind: 'hill', x: -100, y: -100, x2: 100, y2: 100, height: 32 }
 const river: Landscape = { id: 'River', kind: 'river', x: 10, y: -125, x2: 15, y2: 125, width: 20 }
+const plot: Landscape = { id: 'Plot', kind: 'field', x: -72, y: -53, x2: 72, y2: 53 }
+
+test('fields remember crop and row direction across edits, search and JSON import', async () => {
+  const { farm, fieldAt, nearby } = await import('../src/yard/landform')
+  const { landscapeShape } = await import('../src/yard/drawing')
+  const { matches, places } = await import('../src/yard/find')
+  const turn: Landscape = { ...plot, rows: 'y', crop: 'green', id: 'Plot2' }
+  const expected = [plot, turn]
+  const m = readLayout(output({ ...blank(), terrain: expected }))
+  assert.deepEqual(m.terrain, expected)
+  const land = new Land(m)
+  assert.equal(farm(plot).vertical, false)
+  assert.equal(farm({ ...plot, x2: -4 }).vertical, true)
+  assert.equal(farm(turn).vertical, true)
+  assert.equal(farm(plot).crop, 'grain')
+  assert.equal(fieldAt(land.fields, 6, 18)?.crop, 'green')
+  assert.equal(fieldAt(land.fields, 79, 0), undefined)
+  assert.deepEqual(nearby(land.fields, 130, 4, 96), [])
+  assert.equal(nearby(land.fields, 100, 4, 96).length, 2)
+  assert.notEqual(landscapeShape(turn), landscapeShape({ ...turn, rows: 'x' }))
+  assert.notEqual(landscapeShape(turn), landscapeShape({ ...turn, crop: 'soil' }))
+  assert.deepEqual(
+    matches(places(m, 0), 'wheat').map((p) => p.id),
+    ['Plot'],
+  )
+  for (const props of [{ crop: '__proto__' }, { rows: 'z' }, { kind: 'hill', crop: 'grain' }]) {
+    assert.throws(() => readLayout(JSON.stringify({ ...m, terrain: [{ ...plot, ...props }] })), /Invalid scenery/)
+  }
+})
+
+test('raised crop rows follow the ground and leave space at water, woodland and infrastructure', async () => {
+  const { furrows } = await import('../src/yard/crops')
+  const { edgeDistance } = await import('../src/yard/landform')
+  for (const rows of ['x', 'y'] as const) {
+    const m = blank()
+    m.terrain = [river, { ...plot, rows }, { kind: 'woods', id: 'W', x: -46, y: -46, x2: -24, y2: -20 }]
+    m.tracks.push({ id: 'A', start: -96, end: 96, y: 0 })
+    m.roads.push({ id: 'R', x: -90, x2: 90, y: 21, y2: 21 })
+    m.town = [{ id: 'H', x: -28, y: 36, building: 'house', variant: 0, heading: 0 }]
+    const land = new Land(m)
+    const model = new Model()
+    furrows(model, land, 0, 0, tileSize, land.fields)
+    const mesh = model.children[0]
+    assert.ok(mesh instanceof Mesh)
+    const pos = mesh.geometry.attributes.position
+    assert.ok(pos.count > 500)
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getZ(i),
+        y = -pos.getX(i)
+      assert.ok(land.space(x, y, 0.6))
+      assert.ok(edgeDistance(land.woods[0], x, y) > -2)
+      assert.ok(Math.abs(pos.getY(i) - land.height(x, y)) < 1.6)
+    }
+  }
+})
 
 test('contours follow separate summits without bridging the saddles between them', () => {
   const a = { ...hill, x: 11, x2: 700, y: 22, y2: 200 }

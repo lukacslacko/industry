@@ -526,6 +526,276 @@
       "y": -145,
       "x2": 3030,
       "y2": -94
+    },
+    {
+      "id": "Field1",
+      "kind": "field",
+      "x": 414,
+      "y": -85,
+      "x2": 617,
+      "y2": -10,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field2",
+      "kind": "field",
+      "x": 435,
+      "y": 14,
+      "x2": 543,
+      "y2": 127,
+      "crop": "green",
+      "rows": "y"
+    },
+    {
+      "id": "Field3",
+      "kind": "field",
+      "x": 549,
+      "y": 15,
+      "x2": 725,
+      "y2": 110,
+      "crop": "soil",
+      "rows": "x"
+    },
+    {
+      "id": "Field4",
+      "kind": "field",
+      "x": 622,
+      "y": -68,
+      "x2": 722,
+      "y2": -10,
+      "crop": "green",
+      "rows": "y"
+    },
+    {
+      "id": "Field5",
+      "kind": "field",
+      "x": 727,
+      "y": -126,
+      "x2": 878,
+      "y2": -7,
+      "crop": "soil",
+      "rows": "y"
+    },
+    {
+      "id": "Field6",
+      "kind": "field",
+      "x": 884,
+      "y": -103,
+      "x2": 1093,
+      "y2": -6,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field7",
+      "kind": "field",
+      "x": 731,
+      "y": 23,
+      "x2": 866,
+      "y2": 106,
+      "crop": "grain",
+      "rows": "y"
+    },
+    {
+      "id": "Field8",
+      "kind": "field",
+      "x": 873,
+      "y": 25,
+      "x2": 940,
+      "y2": 123,
+      "crop": "green",
+      "rows": "x"
+    },
+    {
+      "id": "Field9",
+      "kind": "field",
+      "x": 944,
+      "y": 26,
+      "x2": 1137,
+      "y2": 112,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field10",
+      "kind": "field",
+      "x": 1103,
+      "y": -89,
+      "x2": 1320,
+      "y2": 6,
+      "crop": "green",
+      "rows": "x"
+    },
+    {
+      "id": "Field11",
+      "kind": "field",
+      "x": 1143,
+      "y": 43,
+      "x2": 1422,
+      "y2": 114,
+      "crop": "soil",
+      "rows": "y"
+    },
+    {
+      "id": "Field12",
+      "kind": "field",
+      "x": 1362,
+      "y": -32,
+      "x2": 1482,
+      "y2": 18,
+      "crop": "grain",
+      "rows": "y"
+    },
+    {
+      "id": "Field13",
+      "kind": "field",
+      "x": 1488,
+      "y": -74,
+      "x2": 1666,
+      "y2": 17,
+      "crop": "green",
+      "rows": "x"
+    },
+    {
+      "id": "Field14",
+      "kind": "field",
+      "x": 1518,
+      "y": 49,
+      "x2": 1649,
+      "y2": 142,
+      "crop": "grain",
+      "rows": "y"
+    },
+    {
+      "id": "Field15",
+      "kind": "field",
+      "x": 1673,
+      "y": -45,
+      "x2": 1807,
+      "y2": 20,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field16",
+      "kind": "field",
+      "x": 1654,
+      "y": 54,
+      "x2": 1846,
+      "y2": 177,
+      "crop": "green",
+      "rows": "x"
+    },
+    {
+      "id": "Field17",
+      "kind": "field",
+      "x": 1812,
+      "y": -109,
+      "x2": 2024,
+      "y2": 22,
+      "crop": "soil",
+      "rows": "y"
+    },
+    {
+      "id": "Field18",
+      "kind": "field",
+      "x": 1852,
+      "y": 57,
+      "x2": 1959,
+      "y2": 180,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field19",
+      "kind": "field",
+      "x": 1965,
+      "y": 58,
+      "x2": 2082,
+      "y2": 134,
+      "crop": "soil",
+      "rows": "x"
+    },
+    {
+      "id": "Field20",
+      "kind": "field",
+      "x": 2030,
+      "y": -52,
+      "x2": 2273,
+      "y2": 29,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field21",
+      "kind": "field",
+      "x": 2089,
+      "y": 63,
+      "x2": 2249,
+      "y2": 150,
+      "crop": "green",
+      "rows": "y"
+    },
+    {
+      "id": "Field22",
+      "kind": "field",
+      "x": 2280,
+      "y": -58,
+      "x2": 2369,
+      "y2": 31,
+      "crop": "green",
+      "rows": "y"
+    },
+    {
+      "id": "Field23",
+      "kind": "field",
+      "x": 2254,
+      "y": 64,
+      "x2": 2416,
+      "y2": 122,
+      "crop": "grain",
+      "rows": "x"
+    },
+    {
+      "id": "Field24",
+      "kind": "field",
+      "x": 2374,
+      "y": -87,
+      "x2": 2523,
+      "y2": 34,
+      "crop": "soil",
+      "rows": "x"
+    },
+    {
+      "id": "Field25",
+      "kind": "field",
+      "x": 2421,
+      "y": 68,
+      "x2": 2575,
+      "y2": 139,
+      "crop": "green",
+      "rows": "x"
+    },
+    {
+      "id": "Field26",
+      "kind": "field",
+      "x": 2529,
+      "y": -78,
+      "x2": 2767,
+      "y2": 39,
+      "crop": "grain",
+      "rows": "y"
+    },
+    {
+      "id": "Field27",
+      "kind": "field",
+      "x": 2582,
+      "y": 73,
+      "x2": 2764,
+      "y2": 197,
+      "crop": "soil",
+      "rows": "y"
     }
   ],
   "town": [

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { groundMaterial, meadowTint } from '../meadow'
 import { type Model } from '../kit'
-import { type Land, waterLevel, noise, hash, edgeDistance, smooth } from './landform'
+import { type Land, waterLevel, noise, hash, edgeDistance, smooth, fieldAt, nearby } from './landform'
+import { tintCrop } from './crops'
 
 // Keep the full two-metre spacing around the rim. A distant tile can then
 // touch a detailed one on any edge without cracks or vertical skirts.
@@ -63,9 +64,8 @@ export function distantLand(tile: Model, land: Land, x0: number, y0: number) {
   const pos = geo.attributes.position
   const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
   const color = new T.Color()
-  const woods = land.woods.filter(
-    (b) => Math.abs(x0 - b.x) < (b.w + tileSize) / 2 && Math.abs(y0 - b.y) < (b.h + tileSize) / 2,
-  )
+  const woods = nearby(land.woods, x0, y0, tileSize)
+  const fields = nearby(land.fields, x0, y0, tileSize)
   let wet = false
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getZ(i),
@@ -80,6 +80,8 @@ export function distantLand(tile: Model, land: Land, x0: number, y0: number) {
     const wooded = woods.some((b) => edgeDistance(b, x, y) < 0)
     const cover = wooded ? 1 : smooth(noise(x / 42, y / 42) * 1.8 - 0.64 + smooth(h / 28) * 0.46)
     color.lerp(crops[Math.floor(field * crops.length)], 0.6).lerp(forest, cover)
+    const parcel = fieldAt(fields, x, y)
+    if (parcel && !wooded && land.space(x, y, 2)) tintCrop(color, parcel, x, y)
     colors.setXYZ(i, color.r, color.g, color.b)
   }
   geo.setAttribute('color', colors)

@@ -1,4 +1,4 @@
-import { diagonal, runningRails, sites, vehicles, type Layout, type Point } from './layout'
+import { crops, diagonal, runningRails, sites, vehicles, type Layout, type Point } from './layout'
 import { lots } from './lots'
 import { esc } from './drawing'
 import { field } from './ui'
@@ -58,7 +58,13 @@ export function places(m: Layout, active: number) {
       add('tasks', c.id, vehicles[c.kind], tracks.get(c.rail), m.tasks[i].name + ' · ' + c.rail, c.kind, i)
   }
   for (const a of m.terrain ?? [])
-    add('terrain', a.id, a.kind[0].toUpperCase() + a.kind.slice(1), undefined, 'Terrain')
+    add(
+      'terrain',
+      a.id,
+      a.kind[0].toUpperCase() + a.kind.slice(1),
+      undefined,
+      a.kind === 'field' ? crops[a.crop ?? 'grain'] : 'Terrain',
+    )
   for (const p of m.town ?? []) add('town', p.id, lots[p.building].name, p.station, '', p.building)
   return items
 }

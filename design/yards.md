@@ -23,6 +23,8 @@ Use **Terrain** to work on the landscape without losing the current station view
 
 Select a feature, then drag the shape to move it or a gold handle to resize it. **New shape** changes the contours, bends or outline within the same bounds. With **Snap** on, river ends snap to nearby river ends. Moving a river preserves its bends. Roads and tracks get bridges across water. Ridges taper into cuttings near the railway, water and buildings. Tracks stay level.
 
+Choose **Field** and mark two opposite corners. Select wheat, row crops or ploughed soil. Rows follow the longer side until you set a direction. The 3D view leaves space for track, buildings, roads, woods and water. Each field can be changed or moved separately.
+
 ## 3D preview
 
 Press **V** or choose **3D preview** at any stage, even before placing a train. The preview uses the task’s starting positions and includes proposed street lots. It leaves shift progress alone. Select a piece on the plan first to frame it, or use the location menu in the preview.
@@ -121,7 +123,7 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `terrain?`, `town?` |
 | Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
-| Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood or hill. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). |
+| Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood, hill or field. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). A field accepts `crop` (`grain`, `green` or `soil`) and `rows` (`x` or `y`). |
 | Town piece | `id`, `building`, `x`, `y`, `heading` (0–3, front faces up, right, down or left), `variant` (0–5), `station` in a network. See [piece types and lot dimensions](../src/yard/lots.ts). |
 | Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip or joint. Tracks, curves and switches accept an optional `wired` boolean. |
 | Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |

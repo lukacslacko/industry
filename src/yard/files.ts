@@ -2,6 +2,7 @@ import { lots, townLimit } from './lots'
 import { convertLadders } from './ladder'
 import {
   geometry,
+  crops,
   sites,
   vehicles,
   incline,
@@ -65,8 +66,11 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     list(m.terrain, 256)
     for (const a of m.terrain)
       check(
-        ['river', 'woods', 'hill', 'lake'].includes(a.kind) &&
+        ['river', 'woods', 'hill', 'lake', 'field'].includes(a.kind) &&
           [a.x, a.y, a.x2, a.y2].every(number) &&
+          (a.crop === undefined ||
+            (a.kind === 'field' && typeof a.crop === 'string' && Object.hasOwn(crops, a.crop))) &&
+          (a.rows === undefined || (a.kind === 'field' && (a.rows === 'x' || a.rows === 'y'))) &&
           (a.seed === undefined || (Number.isInteger(a.seed) && a.seed >= 0 && a.seed <= 0xffffffff)) &&
           (a.height === undefined ||
             (a.kind === 'hill' && number(a.height) && a.height >= 1 && a.height <= 400)) &&

@@ -13,6 +13,7 @@ import {
   runningRails,
   shedBox,
   type Box,
+  type Crop,
   type Landscape,
   type Layout,
   type Point,
@@ -35,6 +36,23 @@ export function terrainSeed(a: Landscape) {
 type Area = Box & Pick<Landscape, 'seed'>
 export function areaBox(a: Landscape): Area {
   return { ...lineBox(a), seed: a.seed }
+}
+
+export type Field = Box & { crop: Crop; vertical: boolean }
+export function farm(a: Landscape): Field {
+  const b = lineBox(a)
+  return { ...b, crop: a.crop ?? 'grain', vertical: a.rows ? a.rows === 'y' : b.h > b.w }
+}
+
+export function nearby<T extends Box>(areas: T[], x: number, y: number, size: number) {
+  return areas.filter((b) => Math.abs(x - b.x) <= (b.w + size) / 2 && Math.abs(y - b.y) <= (b.h + size) / 2)
+}
+
+export function fieldAt(fields: Field[], x: number, y: number) {
+  for (let i = fields.length - 1; i >= 0; i--) {
+    const b = fields[i]
+    if (Math.abs(x - b.x) < b.w / 2 - 0.6 && Math.abs(y - b.y) < b.h / 2 - 0.6) return b
+  }
 }
 
 export function hillHeight(a: Landscape) {
@@ -196,6 +214,7 @@ export class Land {
   readonly banks = new Distances()
   readonly hills: Landscape[] = []
   readonly woods: Area[] = []
+  readonly fields: Field[] = []
   private grades = new Map<number, number>()
   private horizon = 32
   constructor(m: Layout) {
@@ -205,6 +224,7 @@ export class Land {
         this.horizon = Math.max(this.horizon, hillHeight(a) * 2.3 + 24)
       }
       if (a.kind === 'woods') this.woods.push(areaBox(a))
+      if (a.kind === 'field') this.fields.push(farm(a))
       if (a.kind === 'lake') {
         const b = areaBox(a)
         this.banks.add(b.x, b.y, b.w / 2 + 32, b.h / 2 + 32, (x, y) => edgeDistance(b, x, y))

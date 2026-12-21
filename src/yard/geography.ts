@@ -1,7 +1,7 @@
 import { lineBox, type Landscape, type Point, type Road } from './layout'
 import { terrainSeed } from './landform'
 
-export const terrainTools = { river: 'Riv', lake: 'Lake', woods: 'Wood', hill: 'Hill' }
+export const terrainTools = { river: 'Riv', lake: 'Lake', woods: 'Wood', hill: 'Hill', field: 'Field' }
 export type TerrainHandle = 'start' | 'end' | 'move'
 export function isTerrainTool(tool: string): tool is Landscape['kind'] {
   return Object.hasOwn(terrainTools, tool)

@@ -41,6 +41,7 @@ import {
   blank,
   lineBox,
   type Landscape,
+  crops,
   type Road,
   parkingSections,
   designCurve,
@@ -99,7 +100,7 @@ import {
 import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
 import { bounds, landscapeShape, diagram, esc, way, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo, dialog } from './ui'
-import { Land, hillHeight, riverWidth, terrainSeed, newSeed } from './landform'
+import { Land, hillHeight, riverWidth, terrainSeed, newSeed, farm } from './landform'
 import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
@@ -110,6 +111,7 @@ const tools = {
   lake: ['Lake', 'M2 14c-1-4 3-4 4-7s3-5 7-3 3 6 6 7 5 5 2 7-8-1-11 1-7-1-8-5zM7 14q2-2 5 0t5 0'],
   woods: ['Woods', 'M10 19H2l5-8H4L9 3l5 8h-3l5 8H9v3M16 8l2-4 4 7h-3l4 8h-5v3'],
   hill: ['Hill', 'M2 19L10 6l5 8 3-5 5 10zM7 11h6'],
+  field: ['Field', 'M2 7h20M2 21l8-14M9 21l3-14M16 21L14 7M22 21L16 7M6 4h12'],
   track: ['Track', 'M2 8h20M2 16h20M5 5v14M12 5v14M19 5v14'],
   curve: ['Curve', 'M2 19C13 19 11 8 22 8M2 14C11 14 9 3 22 3M5 12v8M17 2v8M9 8l6 6'],
   turn: ['90° turn', 'M2 21C2 10 10 2 21 2M8 21C8 14 14 8 21 8M1 17h9M17 1v9M5 6l7 7'],
@@ -134,6 +136,7 @@ const help: Record<Tool, string> = {
   lake: 'Click opposite corners of the lake. Keep the shoreline clear of buildings.',
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
+  field: 'Click opposite corners. Choose the crop and row direction after placing the field.',
   select: 'Click to edit. Drag a site, gate, town piece or vehicle to move it. Drag empty space to pan.',
   track: 'Click two points in order of increasing distance. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
@@ -1049,7 +1052,20 @@ export function editor() {
         text +=
           num('height', 'Ridge height (1–400 m)', hillHeight(p)) + '<p>Slopes taper near tracks and buildings.</p>'
       if (p.kind === 'river') text += num('width', 'Channel width (6–100 m)', riverWidth(p))
-      text += btn('newShape:' + p.id, 'New shape', 'pale')
+      if (p.kind === 'field') {
+        const plot = farm(p)
+        text +=
+          select('crop', 'Crop', options(crops), plot.crop) +
+          select(
+            'rows',
+            'Row direction',
+            [
+              ['x', 'Horizontal'],
+              ['y', 'Vertical'],
+            ],
+            plot.vertical ? 'y' : 'x',
+          )
+      } else text += btn('newShape:' + p.id, 'New shape', 'pale')
     }
     return text + btn('remove', 'Delete ' + esc(p.id), 'remove')
   }
@@ -1176,7 +1192,7 @@ export function editor() {
         '<h3>Terrain</h3><p>Choose a tool, then mark two points. Terrain is shared across stations.</p>' +
         [...(m.terrain ?? [])]
           .sort((a, b) => distance(a) - distance(b))
-          .map((a) => row('area:' + a.id, a.id, tools[a.kind][0]))
+          .map((a) => row('area:' + a.id, a.id, a.kind === 'field' ? crops[a.crop ?? 'grain'] : tools[a.kind][0]))
           .join('')
       )
     }
@@ -1574,7 +1590,7 @@ export function editor() {
           const next = Math.abs(get(m.tracks, p.from).y - get(m.tracks, p.to).y)
           if (p.span === switchSpan(gap, true) || (p.span !== undefined && p.span < switchSpan(next, false)))
             p.span = switchSpan(next, true)
-        } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind', 'building'].includes(key) ? val : v })
+        } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind', 'building', 'crop', 'rows'].includes(key) ? val : v })
       } else if (selected) {
         const c = get(t.stock, selected)
         if (key === 'unit') {
@@ -2322,7 +2338,14 @@ export function editor() {
         }
         edit(() => {
           const id = nextName(allParts(m), terrainTools[kind])
-          ;(m.terrain ??= []).push({ id, kind, ...a, x2: q.x, y2: q.y, seed: newSeed(a) })
+          ;(m.terrain ??= []).push({
+            id,
+            kind,
+            ...a,
+            x2: q.x,
+            y2: q.y,
+            seed: kind === 'field' ? undefined : newSeed(a),
+          })
           choose(id)
         })
         return
