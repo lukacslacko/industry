@@ -548,7 +548,9 @@ export function play(
           op = goal.work[p.count]
         const target = op ? get(map.sites, op.site) : goal.rail ? { rail: goal.rail, x: goal.x } : undefined
         const d =
-          target?.x !== undefined ? g.net.pathDistance(c, { rail: target.rail, x: target.x }, s.points) : Infinity
+          target?.x !== undefined
+            ? g.net.pathDistance(c, { rail: target.rail, x: target.x }, s.points, s.dir)
+            : Infinity
         const gap = Number.isFinite(d) ? directionArrow(map, c, d) + ' ' + format(Math.abs(d)) : ''
         const station = target ? stationOf(map, target.rail)?.name : ''
         const label = op

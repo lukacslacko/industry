@@ -4,11 +4,22 @@
 
 ## Example yards
 
-**Examples** lists the six built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+**Examples** lists the seven built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+
+[Branch and loop](../yards/junction.json) has four stations. Click **Junction** to try editing a ladder. Select X1 to see how each row works. T2 has a through track and a double slip. The next row has three arms and the last is a fixed curve. Try extending T3 to the left with **Add through track**. Press **Undo** to restore the original ladder.
 
 [Riverside line](../yards/riverside.json) connects Riverside and Oil terminal with a 2.6 km line across the river. Choose either station in **Network** to edit its local plan. The **Free shunt** task starts beside the platform. Two further tasks serve the warehouse and oil terminal. Each building and parked vehicle is a separate town piece.
 
 ![Riverside station with the Town tools open](../docs/images/yard-editor.webp)
+
+## Drive the circuit
+
+[Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction), choose **Open in editor** and select **West to Lakeside via the loop** under **Active task**. Start the task. M1 is at West facing Junction. Keep the same direction throughout. At each call, stop on the platform's centre mark, brake and press **R**. Wait for boarding to finish.
+
+1. Make the first call at **W**. Fit the tail board and return to the cab. Leave all points straight. In **Route**, hold **R1** for both tracks. Press **J** to request **S4**. Check the entry at **S1** and the crossing lights. Open the road again after the rear clears it.
+2. Call at **J**. Request **S2** to East and call at **E**. Request **S5** for the return line. It runs around the south side of Junction and re-enters West at **S3**.
+3. Call at **W** again. Set only **P1** to diverge and hold **R1**. Request **S4**. Take the diagonal across the ladder. Reopen **R1** once clear.
+4. Follow the bend to the north. Stop short of **S9** unless it has cleared. Once the train is clear of the line from West, request **S9** for Lakeside. Call at **Lake** to finish.
 
 ## Move around the plan
 

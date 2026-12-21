@@ -4,18 +4,26 @@ import ladder from '../../yards/ladder.json'
 import bend from '../../yards/bend.json'
 import riverside from '../../yards/riverside.json'
 import signals from '../../yards/signals.json'
+import junction from '../../yards/junction.json'
 import sajoView from './examples/example.webp'
 import valleyView from './examples/district.webp'
 import ladderView from './examples/fan.webp'
 import bendView from './examples/bend.webp'
 import riverView from './examples/riverside.webp'
 import signalView from './examples/signals.webp'
+import junctionView from './examples/junction.webp'
 import { btn, dialog } from './ui'
 import { readLayout } from './files'
 import { esc } from './drawing'
 import type { Layout } from './layout'
 
 const examples = [
+  {
+    id: 'junction',
+    map: junction,
+    image: junctionView,
+    description: 'Three exits, a ladder and a passenger circuit',
+  },
   {
     id: 'riverside',
     map: riverside,

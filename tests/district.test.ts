@@ -174,7 +174,7 @@ test('red protects the leading end, green expires on entry, rear overhang holds 
 // Drive by the same throttle and brake used in play. Predict the stop using
 // a copy of the running shift, without teleporting the train to a marker.
 function drive(g: Shift, id: string, p: Position, maxNotch = 4) {
-  const remaining = () => g.s.dir * g.net.pathDistance(g.unit(id), p, g.s.points)
+  const remaining = () => g.s.dir * g.net.pathDistance(g.unit(id), p, g.s.points, g.s.dir)
   const d = remaining()
   assert.ok(d > 0 && Number.isFinite(d))
   assert.equal(g.throttle(d > 100 ? maxNotch : 2), '')
@@ -195,6 +195,50 @@ function drive(g: Shift, id: string, p: Position, maxNotch = 4) {
   }
   assert.fail('missed destination')
 }
+
+test('a passenger can follow the longer return line, call again at West and take the angled third exit', () => {
+  const m = readLayout(readFileSync('yards/junction.json', 'utf8'))
+  for (const t of m.tasks) assert.deepEqual(problems(m, t), [])
+  let g = new Shift(m, m.tasks[1])
+  const call = (id: string) => {
+    assert.equal(g.available()[0]?.site, id)
+    assert.match(g.start(), /stop/)
+    wait(g)
+    g = resume(g)
+  }
+  const depart = (signal: string, entry: string) => {
+    assert.equal(g.nextSignal()?.signal.id, signal)
+    assert.match(g.request(), /Clear to/)
+    assert.equal(g.lights().entry, entry)
+  }
+  call('W')
+  markForDeparture(g)
+  assert.match(g.road('R1'), /held/)
+  depart('S4', 'S1')
+  drive(g, 'M1', get(m.sites, 'J'))
+  assert.match(g.road('R1'), /open/)
+  call('J')
+  depart('S2', 'S6')
+  drive(g, 'M1', get(m.sites, 'E'))
+  call('E')
+  const west = get(m.sites, 'W')
+  assert.ok(g.net.pathDistance(g.engine, west, g.s.points) < 0)
+  assert.ok(g.guidance().delta > 2200)
+  depart('S5', 'S3')
+  assert.equal(g.guidance().reason, '')
+  drive(g, 'M1', west)
+  call('W')
+  assert.match(g.points('P1'), /Diverging/)
+  assert.match(g.road('R1'), /held/)
+  depart('S4', 'S1')
+  drive(g, 'M1', { rail: 'T5', x: 138 })
+  assert.match(g.road('R1'), /open/)
+  depart('S9', 'S8')
+  drive(g, 'M1', get(m.sites, 'Lake'))
+  call('Lake')
+  assert.ok(g.complete)
+  assert.equal(g.s.penalty, 0)
+})
 
 test('both Riverside deliveries can be driven, unloaded and secured without penalties', () => {
   const m = readLayout(readFileSync('yards/riverside.json', 'utf8'))

@@ -6,7 +6,9 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 ## Yard editor and open shifts
 
-[![Riverside line in the yard editor’s 3D preview](docs/images/riverside.webp)](https://lukacslacko.github.io/industry/play/?yard=riverside)
+[![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
+
+[Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction) to try a four-track ladder and a station with three exits. Choose **Open in editor** and click **Junction** to edit the ladder. For the [passenger run](design/yards.md#drive-the-circuit), choose **West to Lakeside via the loop** under **Active task**.
 
 [Preview Riverside line](https://lukacslacko.github.io/industry/play/?yard=riverside) to explore two stations, a 2.6 km line and editable streets. Drag to orbit, scroll to zoom and press **H** to hide the controls. **Open in editor** loads the example. **Undo** restores your previous plan.
 
@@ -14,7 +16,7 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 **Town** lets you [populate streets](design/yards.md#streets-and-buildings) by type, density and side. Use **Place piece** to add individual buildings, trees, street furniture and parked vehicles. Drag to move or press **R** to rotate. In **Terrain**, draw hills, woods, fields, lakes and rivers. Press **V** to preview a selection in 3D. Click a town piece in the preview to edit it.
 
-Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists all six yards.
+Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists seven yards.
 
 [**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, press **X**, set **P1** to diverge and watch **H-P1** turn white. Back onto B1 and stop before S2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
 

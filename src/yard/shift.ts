@@ -855,7 +855,7 @@ export class Shift {
       }
     } else {
       const target: Position = a.target === 'site' ? get(this.map.sites, a.id) : { rail: a.id, x: a.x! }
-      delta = this.net.pathDistance(u, target, s.points)
+      delta = this.net.pathDistance(u, target, s.points, dir)
       label = u.id + ' → ' + a.id + (a.target === 'track' ? ' · ' + a.x + ' m' : '')
       if (a.target === 'site' && u.kind === 'hopper' && get(this.map.sites, a.id).kind === 'grain') {
         if (u.loaded)

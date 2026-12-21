@@ -262,9 +262,20 @@ export class Network {
     }
     return Number.isFinite(best) ? command * Math.max(0, best * command) : Infinity
   }
-  pathDistance(a: Position, b: Position, points: string[]) {
-    const ahead = findDistance(this.trace(a, 1, points), b)
-    const back = findDistance(this.trace(a, -1, points), b)
+  pathDistance(a: Position, b: Position, points: string[], travel?: Side) {
+    const forward = this.trace(a, 1, points)
+    const reverse = this.trace(a, -1, points)
+    const ahead = findDistance(forward, b)
+    const back = findDistance(reverse, b)
+    // On a circuit the driver picks a line by facing it. A shorter line
+    // behind the train must not turn the flag back halfway to the next call.
+    // Keep local spotting and physical clearances on the shortest path.
+    if (travel && Number.isFinite(ahead) && Number.isFinite(back)) {
+      const other = travel === 1 ? reverse : forward
+      const d = travel === 1 ? back : ahead
+      if (other.spans.some((s) => s.offset < d && this.map.curves?.some((c) => c.line && c.id === s.rail)))
+        return travel === 1 ? ahead : -back
+    }
     return ahead <= back ? ahead : -back
   }
   // Search only moves in the requested direction. At each facing turnout
