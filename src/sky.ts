@@ -85,7 +85,7 @@ function clouds() {
 }
 let cover: T.DataTexture | undefined
 let painting: T.DataTexture | undefined
-export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
+export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = false) {
   const sky = new T.Mesh(
     new T.SphereGeometry(1, 48, 32),
     new T.ShaderMaterial({
@@ -117,12 +117,11 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
         float shade=cloudAt(uv-vec2(.003,.005));
         vec3 white=mix(vec3(.74,.82,.95),vec3(1.,.98,.96),smoothstep(-.05,.08,cloud-shade));
         sky=mix(sky,white,smoothstep(.57,.71,cloud)*smoothstep(.075,.25,elevation)*.92);
-        // Looking down from a hill reveals more of the valley floor.
-        // Match the foot of the panorama to the fogged edge of the mesh.
-        float depth = max(.018, cameraPosition.y / 560.);
-        float slope = elevation >= 0. ? elevation : elevation*.045/depth;
+        // The entire distant range drops as the eye rises. Keeping its
+        // angular height fixed avoids stretching the foot of the hills.
+        float slope = elevation + max(0.,cameraPosition.y-6.)/2400.;
         vec4 mountains = texture2D(map,vec2(angle,(slope+.045)/.235));
-        vec3 haze = vec3(.195,.347,.386);
+        vec3 haze = vec3(.208,.375,.441);
         sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.045,.012,slope)),mountains.a);
         float halo=max(0.,dot(dir,normalize(vec3(-.69,.67,-.52))));
         gl_FragColor=vec4(sky+vec3(.85,.72,.47)*pow(halo,12.),1.);
@@ -133,7 +132,7 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
   sky.frustumCulled = false
   sky.renderOrder = -5
   scene.add(sky)
-  const fog = new T.Fog(0x7a9fa7, 30, 410)
+  const fog = district ? new T.FogExp2(0x7fa5b1, 0.00152) : new T.Fog(0x7fa5b1, 30, 410)
   scene.fog = fog
   scene.add(new T.HemisphereLight(0xcfe3ff, 0xffd0ae, 1.48))
   const sun = new T.DirectionalLight(0xffe6bd, 4.14)
@@ -146,8 +145,8 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
   scene.add(sun, sun.target)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
-  return (x: number, z: number, radius = 48) => {
-    fog.near = Math.max(30, Math.min(140, radius * 0.66 - 20))
+  return (x: number, z: number, radius = 48, elevation = 0) => {
+    if (fog instanceof T.Fog) fog.near = Math.max(30, Math.min(140, radius * 0.66 - 20))
     const r = Math.max(48, Math.min(150, Math.ceil(radius / 12) * 12))
     if (sun.shadow.camera.right !== r) {
       Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 4 * r + 180 })
@@ -156,7 +155,8 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
     const ax = Math.round(x * 2) / 2,
       az = Math.round(z * 2) / 2
     const scale = 1 + r / 130
-    sun.position.set(ax - 64 * scale, 70 * scale, az - 53 * scale)
-    sun.target.position.set(ax, 0, az)
+    const ay = Math.round(elevation * 2) / 2
+    sun.position.set(ax - 64 * scale, ay + 70 * scale, az - 53 * scale)
+    sun.target.position.set(ax, ay, az)
   }
 }

@@ -17,6 +17,7 @@ import { child, v, PI, iron, ivory, black } from '../kit'
 import { world, size, get, powered, type Unit } from './layout'
 import { scenery } from './scenery'
 import { Land } from './landform'
+import { farPlane } from './distance'
 import { makeWaypoint } from '../waypoint'
 import { bodyPose, assignment, driverWindow, type Ground } from './ground'
 import { beside, groundGesture, windowZ, windowX } from '../sight'
@@ -26,9 +27,9 @@ const up = v(0, 1, 0)
 export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const s = g.s,
     scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(51, 1, 0.075, 410)
+    camera = new T.PerspectiveCamera(51, 1, 0.075, farPlane)
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  const illuminate = daylight(scene, renderer)
+  const illuminate = daylight(scene, renderer, true)
   const land = new Land(g.map)
   const elevation = (w: { x: number; z: number }) => Math.max(0, land.height(w.z, -w.x) + 0.18)
   const decor = scenery(scene, g, land)
@@ -323,7 +324,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       aim?.kind === 'gate' ? 2.04 : aim?.kind === 'road' || aim?.kind === 'point' ? 1.62 : 1.32,
     )
     decor(camera.position)
-    illuminate(centre.x, centre.z, camera.position.distanceTo(centre) * 0.88)
+    illuminate(centre.x, centre.z, camera.position.distanceTo(centre) * 0.88, elevation(centre))
     renderer.render(scene, camera)
     const head = w
       ? v(w.x, 1.69, w.z)

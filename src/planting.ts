@@ -29,6 +29,33 @@ const foliage = [
   [0x233d2c, 0x446e31, 0x779638, 0x9aaa31],
 ]
 const palette = () => foliage[Math.floor(rand() * foliage.length)]
+
+// The same palette and proportions as the foreground models. Above the
+// tree line, a single crown is enough to preserve the distant silhouette.
+export function distantTree(
+  m: Model,
+  x: number,
+  z: number,
+  h: number,
+  poplar: boolean,
+  base: number,
+  far: boolean,
+) {
+  const p = palette(),
+    a = rand() * 2 * PI
+  const w = h * (poplar ? 0.116 : 0.413)
+  const crown = h * (poplar ? 0.45 : 0.35)
+  const y = base + h * (poplar ? 0.55 : 0.6)
+  if (far) {
+    m.part(leaf, p[1], x, y, z, w, crown * 1.18, w, 0, a)
+    return
+  }
+  m.part(leaf, p[0], x, y - crown * 0.34, z, w, crown * 0.87, w, 0, a)
+  m.part(leaf, p[1], x + w * 0.4, y, z - w * 0.13, w * 0.78, crown * 0.86, w * 0.81, 0, a + 1)
+  m.part(leaf, p[2], x - w * 0.22, y + crown * 0.45, z, w * 0.66, crown * 0.69, w * 0.7, 0, a + 2)
+  if (!poplar) m.box(0x58432f, x, base + h * 0.16, z, 0.41, h * 0.46, 0.43)
+}
+
 export function tree(
   m: Model,
   x: number,

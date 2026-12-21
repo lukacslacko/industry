@@ -11,6 +11,7 @@ import { scenery } from './scenery'
 import { rollingStock, releaseScene } from './view'
 import { btn, option } from './ui'
 import { twoFingers } from './gesture'
+import { farPlane } from './distance'
 
 // Build a fresh initial state. No shift is read, advanced or saved here.
 export function previewYard(
@@ -32,7 +33,7 @@ export function previewYard(
   }
   const g = new Shift(m, task)
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(42, 1, 0.12, 520)
+  const camera = new T.PerspectiveCamera(42, 1, 0.12, farPlane)
   const land = new Land(m)
   const decor = scenery(scene, g, land)
   const stock = rollingStock(scene, g)
@@ -64,7 +65,7 @@ export function previewYard(
     '</footer>'
   const canvas = panel.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  const light = daylight(scene, renderer)
+  const light = daylight(scene, renderer, true)
   const target = v(0, 0, 0)
   let yaw = 0,
     pitch = 0,
@@ -83,7 +84,7 @@ export function previewYard(
     camera.position.y = Math.max(camera.position.y, land.height(camera.position.z, -camera.position.x) + 1.4)
     camera.lookAt(target)
     decor(camera.position)
-    light(target.x, target.z, zoom * 0.97)
+    light(target.x, target.z, zoom * 0.97, target.y - eye)
     renderer.render(scene, camera)
   }
   const invalidate = () => {

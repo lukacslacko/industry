@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
-import { shrubs, tree } from '../planting'
+import { distantTree, shrubs, tree } from '../planting'
 import { vehicle } from '../street'
 import { lots, parked, type TownPiece } from './lots'
 import type { Road } from './layout'
@@ -78,7 +78,7 @@ function fence(m: Model, x: number, z: number, w: number, l: number) {
       i % 4 ? 0.07 : 0.19,
     )
 }
-function home(m: Model, p: TownPiece) {
+function home(m: Model, p: TownPiece, far: boolean) {
   const k = p.variant,
     station = p.building === 'station',
     small = p.building === 'cottage'
@@ -88,6 +88,11 @@ function home(m: Model, p: TownPiece) {
     h = floors * 3.23 + 0.82
   const x = station ? -1 : small ? 1.7 : 0.6
   m.box(station ? 0xf0b64f : plaster[k], x, h / 2, 0, w, h, l)
+  if (far) {
+    m.part(hip, tiles[k], x, h, 0, w / 2 + 0.39, station ? 2.45 : 1.98, l / 2 + 0.38)
+    if (!station) distantTree(m, -5.08, -4.75, 7.3 + k * 0.68, true, -0.16, true)
+    return
+  }
   m.box(plinth, x, 0.17, 0, w + 0.21, 0.69, l + 0.21)
   m.box(frames, x, h - 0.18, 0, w + 0.34, 0.29, l + 0.34)
   roof(m, tiles[k], x, h, w, l, station ? 2.45 : 1.98)
@@ -164,7 +169,7 @@ function home(m: Model, p: TownPiece) {
   tree(m, -5.08, -4.75, 7.3 + k * 0.68, true, -0.16, true)
 }
 
-function block(m: Model, p: TownPiece) {
+function block(m: Model, p: TownPiece, far: boolean) {
   const k = p.variant,
     shop = p.building === 'shop'
   const l = shop ? 17 : 27,
@@ -174,6 +179,13 @@ function block(m: Model, p: TownPiece) {
   const wall = shop ? plaster[k] : [0xe9d9c7, 0xe4cfb5, 0xcacac6, 0xf7debc, 0xeacdb0, 0xeacba3][k]
   const accent = [0xc98443, 0xc97142, 0x899474, 0x40807c, 0x987159, 0x977054][k]
   m.box(wall, 0, h / 2, 0, w, h, l)
+  if (far) {
+    if (shop) m.part(hip, tiles[k], 0, h, 0, w / 2 + 0.39, 1.58, l / 2 + 0.38)
+    else m.box(0x736d68, 0, h, 0, w + 0.65, 0.28, l + 0.6)
+    for (const a of sides)
+      for (let i = 0; i < floors; i++) m.box(0x788080, (a * w) / 2, 1.88 + i * 3.04, 0, 0.18, 1.4, l - 1.8)
+    return
+  }
   m.box(plinth, 0, 0.14, 0, w + 0.18, 0.72, l + 0.23)
   if (shop) roof(m, tiles[k], 0, h, w, l, 1.58)
   else {
@@ -224,7 +236,7 @@ function block(m: Model, p: TownPiece) {
   }
 }
 
-function factory(m: Model, p: TownPiece) {
+function factory(m: Model, p: TownPiece, far: boolean) {
   const mill = p.building === 'mill',
     k = p.variant
   const w = mill ? 19 : 13,
@@ -237,6 +249,10 @@ function factory(m: Model, p: TownPiece) {
   const blue = [0x2873af, 0x427876, 0x4c758e, 0x4a697e, 0x2d6798, 0x3c7368][k]
   m.box(0xaaa18e, 0, -0.15, 0, w + 5.9, 0.15, l + 2.9)
   m.box(wall, x, h / 2, 0, w, h, l)
+  if (far) {
+    m.box(mill ? 0x99928a : blue, x, h + 0.55, 0, w + 0.69, 1.12, l + 0.48)
+    return
+  }
   m.box(plinth, x, 0.36, 0, w + 0.13, 0.98, l + 0.12)
   const n = mill ? 5 : 1
   const pitch = l / n
@@ -316,7 +332,7 @@ function factory(m: Model, p: TownPiece) {
   for (let j = 0; j < 7; j++) m.box(0xd09a52, f + 1.76, j * 0.24, 1.5, 1.35, 0.2, 1.62)
 }
 
-function industry(m: Model, p: TownPiece) {
+function industry(m: Model, p: TownPiece, far: boolean) {
   if (p.building === 'chimney') {
     m.box(0xb36a44, 0, 2.16, 0, 5.8, 4.61, 5.8)
     const height = [33, 25.5, 19, 41, 28, 22][p.variant]
@@ -343,6 +359,7 @@ function industry(m: Model, p: TownPiece) {
       const h = [12, 14, 16, 10, 9, 18][p.variant]
       m.cyl(0xf6e9d8, 0, h / 2, z, 3.21, h, 'y', 20)
       m.cyl(0xe4d6c6, 0, h + 0.5, z, 3.27, 1, 'y', 20, 0.13)
+      if (far) continue
       m.torus(0xd69932, 0, h + 0.82, z, 3.23, 0.061, 'y')
       for (let j = 0; j < 14; j++)
         m.box(
@@ -359,7 +376,7 @@ function industry(m: Model, p: TownPiece) {
       m.box(0x984633, 4.41, 4.85, z, 3, 0.32, 0.38)
     }
     m.cyl(0x884433, 5.68, 4.85, 0, 0.21, 23, 'z')
-  } else {
+  } else if (!far) {
     m.box(0xc8b69b, 0, -0.11, 0, 21.98, 0.16, 27.98)
     for (const a of sides) for (const z of [-11, 0, 11]) m.box(iron, -5 + 4 * a, 2.51, z, 0.24, 5.21, 0.23)
     for (const a of sides) m.box(0x686b68, -5 + 2.4 * a, 5.53, 0, 5.23, 0.26, 25, 0, 0, -0.23 * a)
@@ -426,35 +443,45 @@ function garden(m: Model, p: TownPiece) {
   }
 }
 
-export function buildingModel(p: TownPiece) {
+export function buildingModel(p: TownPiece, far = false) {
   const m = new Model()
   withSeed(p.variant * 27893 + 5, () => {
     switch (p.building) {
       case 'house':
       case 'station':
       case 'cottage':
-        home(m, p)
+        home(m, p, far)
         break
       case 'shop':
       case 'flats':
-        block(m, p)
+        block(m, p, far)
         break
       case 'mill':
       case 'workshop':
-        factory(m, p)
+        factory(m, p, far)
         break
       case 'timber':
       case 'chimney':
       case 'tanks':
-        industry(m, p)
+        industry(m, p, far)
         break
       case 'car':
       case 'coach':
       case 'lorry':
-        m.add(vehicle(p.building === 'coach' ? 0 : p.building === 'lorry' ? 1 : 2, p.variant))
+        if (!far) m.add(vehicle(p.building === 'coach' ? 0 : p.building === 'lorry' ? 1 : 2, p.variant))
         break
       default:
-        garden(m, p)
+        if (!far) garden(m, p)
+        else if (p.building === 'tree' || p.building === 'poplar' || p.building === 'park')
+          distantTree(
+            m,
+            0,
+            0,
+            (p.building === 'poplar' ? 13 : 7) + p.variant * 0.74,
+            p.building === 'poplar',
+            -0.16,
+            true,
+          )
     }
   })
   m.position.set(-p.y, 0, p.x)
@@ -473,11 +500,11 @@ export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[]) {
   for (const group of blocks.values()) {
     const x = Math.floor(group[0].x / 64) * 64 + 32,
       y = Math.floor(group[0].y / 64) * 64 + 32
-    stream.add(-y, x, 465, (root) => {
+    const build = (far: boolean) => (root: Model) => {
       root.userData.parcels = group
       for (const p of group) {
-        const model = buildingModel(p)
-        if (parked(p.building)) {
+        const model = buildingModel(p, far)
+        if (!far && parked(p.building)) {
           const street = roads.find(
             (r) =>
               p.x >= Math.min(r.x, r.x2) - 3.7 &&
@@ -489,6 +516,7 @@ export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[]) {
         }
         root.absorb(model)
       }
-    })
+    }
+    stream.add(-y, x, 465, build(false), build(true))
   }
 }

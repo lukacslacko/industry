@@ -256,6 +256,13 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   }
 }
 
+// A continuous ballast strip in the distance keeps the line visible
+// across the valley, well beyond the last detailed sleepers and fittings.
+function embankment(root: Model, x: number, z: number, yaw: number, length: number) {
+  root.box(0x937760, x, -0.29, z, 4.12, 0.44, length + 0.18, 0, yaw)
+  root.box(0x605147, x, -0.08, z, 2.07, 0.18, length + 0.11, 0, yaw)
+}
+
 export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   const m = g.map
   const ground = terrain(scene, land)
@@ -295,8 +302,18 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
     for (let start = 0; start < arc.length; start += 112) {
       const length = Math.min(112, arc.length - start)
       const mid = arc.at(start + length / 2)
-      stream.add(mid.x, mid.z, 495, (root) =>
-        withSeed(start + 351, () => yardBend(root, { length, at: (s, d) => arc.at(start + s, d) })),
+      stream.add(
+        mid.x,
+        mid.z,
+        495,
+        (root) => withSeed(start + 351, () => yardBend(root, { length, at: (s, d) => arc.at(start + s, d) })),
+        (root) => {
+          for (let d = 0; d < length; d += 6) {
+            const span = Math.min(6, length - d)
+            const p = arc.at(start + d + span / 2)
+            embankment(root, p.x, p.z, p.yaw, span)
+          }
+        },
       )
     }
   }
@@ -349,11 +366,17 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       for (let start = a; start < b; start += 112) {
         const end = Math.min(b, start + 112)
         const mid = plan(t, (start + end) / 2)
-        stream.add(-mid.y, mid.x, 495, (root) => {
-          root.rotation.copy(group.rotation)
-          root.position.copy(group.position)
-          withSeed(start * 871 + 9, () => yardStraight(root, -t.y, start, end))
-        })
+        stream.add(
+          -mid.y,
+          mid.x,
+          495,
+          (root) => {
+            root.rotation.copy(group.rotation)
+            root.position.copy(group.position)
+            withSeed(start * 871 + 9, () => yardStraight(root, -t.y, start, end))
+          },
+          (root) => embankment(root, -mid.y, mid.x, group.rotation.y, end - start),
+        )
       }
     }
     const nodes = g.net.nodes.filter((q) => q.rail === t)

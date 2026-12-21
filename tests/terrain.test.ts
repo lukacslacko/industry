@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Scene, InstancedMesh } from 'three'
+import { Box3, Scene, InstancedMesh, Mesh } from 'three'
+import { Model } from '../src/kit'
+import { distantLand, tileSize } from '../src/yard/distance'
 import { blank, geometry, problems, type Landscape } from '../src/yard/layout'
 import { readLayout, output } from '../src/yard/files'
 import { placeStation, linkStations } from '../src/yard/district'
@@ -126,6 +128,55 @@ test('the scenery stream releases old buffers and only builds sections near the 
   assert.equal(disposed, 1)
   assert.equal(builds, 2)
   assert.equal(scene.children.length, 1)
+})
+
+test('distant ground has a watertight two-metre rim and covers exactly one tile', () => {
+  const m = blank()
+  m.terrain = [hill, river]
+  const model = new Model(),
+    land = new Land(m)
+  distantLand(model, land, 0, 0)
+  const ground = model.children[0]
+  assert.ok(ground instanceof Mesh)
+  const pos = ground.geometry.attributes.position
+  const index = ground.geometry.index!
+  const rim = new Set<string>()
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getZ(i),
+      y = -pos.getX(i)
+    if (Math.max(Math.abs(x), Math.abs(y)) !== tileSize / 2) continue
+    assert.equal(x % 2 === 0 && y % 2 === 0, true)
+    assert.equal(pos.getY(i), Math.fround(land.height(x, y)))
+    rim.add(x + ',' + y)
+  }
+  assert.equal(rim.size, (4 * tileSize) / 2)
+  let area = 0
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    const signed =
+      ((pos.getZ(b) - pos.getZ(a)) * (pos.getX(c) - pos.getX(a)) -
+        (pos.getX(b) - pos.getX(a)) * (pos.getZ(c) - pos.getZ(a))) /
+      2
+    assert.ok(signed > 0)
+    area += signed
+  }
+  assert.equal(area, tileSize ** 2)
+})
+
+test('streamed models change detail at a distance and release both versions', () => {
+  const scene = new Scene(),
+    stream = new Stream(scene)
+  const log: string[] = []
+  const record = (name: string) => (m: Model) => {
+    log.push(name)
+    m.box(0, 0, 0, 0, 1, 1, 1)
+  }
+  stream.add(0, 0, 400, record('full'), record('far'))
+  for (const x of [900, 600, 375, 418, 482, 1000, 1230]) {
+    stream.update(x, 0)
+    assert.equal(scene.children.length, x < 1100 ? 1 : 0)
+  }
+  assert.deepEqual(log, ['far', 'full', 'far'])
 })
 
 test('ballast follows the sampled curve, slopes away from level sleepers and joins adjoining sections', async () => {

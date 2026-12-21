@@ -120,6 +120,8 @@ export function streets(stream: Stream, roads: Road[], land: Land) {
             strip.box(0xffedbe, x - s * 1.74, 7.45, z, 0.96, 0.104, 0.34)
           }
         }
+      }, (root) => {
+        root.box(0x626367, -p.y, -0.3, p.x, along ? 7.4 : end - start, 0.47, along ? end - start : 7.4)
       })
     }
   }

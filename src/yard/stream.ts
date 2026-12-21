@@ -11,14 +11,23 @@ export function release(section: T.Object3D) {
   })
 }
 
-type Section = { x: number; z: number; radius: number; build: (m: Model) => void; root?: Model }
+type Build = (m: Model) => void
+type Section = {
+  x: number
+  z: number
+  radius: number
+  build: Build
+  distant?: Build
+  active?: Build
+  root?: Model
+}
 export class Stream {
   private sections: Section[] = []
   private lastX = Infinity
   private lastZ = Infinity
   constructor(private scene: T.Scene) {}
-  add(x: number, z: number, radius: number, build: (m: Model) => void) {
-    this.sections.push({ x, z, radius, build })
+  add(x: number, z: number, radius: number, build: Build, distant?: Build) {
+    this.sections.push({ x, z, radius, build, distant })
   }
   update(x: number, z: number) {
     if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 < 64) return
@@ -26,13 +35,16 @@ export class Stream {
     this.lastZ = z
     for (const s of this.sections) {
       const d = (s.x - x) ** 2 + (s.z - z) ** 2
-      if (!s.root && d < s.radius ** 2) {
+      const near = s.radius + (s.active === s.build ? 64 : 0)
+      const build = d < near ** 2 ? s.build : d < 1100 ** 2 ? s.distant : undefined
+      if (s.active === build) continue
+      if (s.root) release(s.root)
+      s.active = build
+      s.root = undefined
+      if (build) {
         s.root = new Model()
-        s.build(s.root)
-        this.scene.add(s.root.finish())
-      } else if (s.root && d > (s.radius + 64) ** 2) {
-        release(s.root)
-        s.root = undefined
+        build(s.root)
+        this.scene.add(s.root.finish(build === s.build))
       }
     }
   }
