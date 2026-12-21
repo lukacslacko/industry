@@ -70,6 +70,26 @@ test('raised crop rows follow the ground and leave space at water, woodland and 
   }
 })
 
+test('canopy shade meets across tile boundaries and survives changes in model detail', async () => {
+  const { Woodland } = await import('../src/yard/woodland')
+  const m = blank()
+  m.terrain = [{ kind: 'woods', id: 'W', x: -180, y: -180, x2: 180, y2: 180 }]
+  const wood = new Woodland(new Land(m))
+  const original = wood.shade(0, 0, 2)
+  const side = tileSize / 2 + 1
+  assert.ok(original.some((v) => v > 0.3))
+  assert.ok(original.every((v) => v >= 0 && v <= 0.5))
+  const east = wood.shade(tileSize, 0, 2)
+  const north = wood.shade(0, -tileSize, 2)
+  for (let i = 0; i < side; i++) {
+    assert.equal(original[i * side + side - 1], east[i * side])
+    assert.equal(original[i], north[north.length - side + i])
+  }
+  for (const detail of [2, 1, 0]) wood.draw(new Model(), 0, 0, detail)
+  assert.deepEqual(original, wood.shade(0, 0, 2))
+  assert.deepEqual(original, new Woodland(new Land(m)).shade(0, 0, 2))
+})
+
 test('contours follow separate summits without bridging the saddles between them', () => {
   const a = { ...hill, x: 11, x2: 700, y: 22, y2: 200 }
   const levels = [0.06, 0.38, 0.7]

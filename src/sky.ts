@@ -123,7 +123,7 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = f
         vec4 mountains = texture2D(map,vec2(angle,(slope+.045)/.235));
         vec3 haze = vec3(.208,.375,.441);
         sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.045,.012,slope)),mountains.a);
-        float halo=max(0.,dot(dir,normalize(vec3(-.69,.67,-.52))));
+        float halo=max(0.,dot(dir,normalize(vec3(-.78,.64,-.31))));
         gl_FragColor=vec4(sky+vec3(.85,.72,.47)*pow(halo,12.),1.);
         #include <colorspace_fragment>
       }`,
@@ -134,8 +134,8 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = f
   scene.add(sky)
   const fog = district ? new T.FogExp2(0x7fa5b1, 0.00152) : new T.Fog(0x7fa5b1, 30, 410)
   scene.fog = fog
-  scene.add(new T.HemisphereLight(0xcfe3ff, 0xffd0ae, 1.48))
-  const sun = new T.DirectionalLight(0xffe6bd, 4.14)
+  scene.add(new T.HemisphereLight(0xcfe3ff, 0xffd0ae, 1.42))
+  const sun = new T.DirectionalLight(0xffe6bd, 4.31)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 3, far: 240 })
@@ -156,7 +156,7 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = f
       az = Math.round(z * 2) / 2
     const scale = 1 + r / 130
     const ay = Math.round(elevation * 2) / 2
-    sun.position.set(ax - 64 * scale, ay + 70 * scale, az - 53 * scale)
+    sun.position.set(ax - 78 * scale, ay + 64 * scale, az - 31 * scale)
     sun.target.position.set(ax, ay, az)
   }
 }

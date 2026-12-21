@@ -1,7 +1,8 @@
 import { groundMaterial, meadowTint } from '../meadow'
 import * as T from 'three'
 import { Model, rand, withSeed, choose } from '../kit'
-import { tree, shrubs, distantTree } from '../planting'
+import { shrubs } from '../planting'
+import { Woodland } from './woodland'
 import { Triangles, grass } from '../landscape'
 import { hash, smooth, noise, Land, edgeDistance, fieldAt, nearby, waterLevel } from './landform'
 import { cultivated, furrows, markRows, tintCrop } from './crops'
@@ -85,11 +86,12 @@ function outcrop(tile: Model, x: number, y: number, h: number, slope: T.Vector3)
 
 // Every edge is sampled on the same global lattice. Central differences
 // use the extra row on either side, including at a tile boundary.
-function surface(tile: Model, land: Land, x0: number, y0: number) {
+function surface(tile: Model, land: Land, x0: number, y0: number, woodland: Woodland) {
   const fields = nearby(land.fields, x0, y0, size)
   const woods = fields.length ? nearby(land.woods, x0, y0, size) : []
   const n = size / 2,
     step = size / n
+  const shade = woodland.shade(x0, y0, step)
   const side = n + 3,
     heights = new Float32Array(side * side)
   const geo = new T.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2)
@@ -123,7 +125,7 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
       col.lerp(dust, smooth((2 - h + patch) / 3) * 0.86)
       col.lerp(stone, smooth((-1.5 - r + patch * 0.65) / 2.3))
       col.lerp(shore, smooth((3 - b) / 3))
-      col.multiplyScalar(0.94 + hash(x, y) * 0.29)
+      col.multiplyScalar((0.94 + hash(x, y) * 0.29) * (1 - shade[index]))
       colors.setXYZ(index, col.r, col.g, col.b)
     }
   const normalVector = new T.Vector3()
@@ -240,63 +242,16 @@ function bankPlants(tile: Model, land: Land, x0: number, y0: number) {
   if (reeds.p.length) reeds.build(tile, true, blades)
 }
 
-// Groups of trees leave clearings between them. The same seed determines
-// the grove edge, understory and distant crowns on every visit.
-function grove(tile: Model, land: Land, x0: number, y0: number, detail = 2) {
-  function bush(x: number, y: number, h: number, base: number) {
-    const seed = rand()
-    if (detail === 2) withSeed(seed * 4294967296, () => shrubs(tile, -y, x, h, base))
-    else if (detail === 1)
-      tile.stone(seed < 0.5 ? 0x547225 : 0x69902e, -y, base + h * 0.41, x, h * 1.27, h * 0.86, h, 0, seed * 6.28)
-  }
-  const woods = nearby(land.woods, x0, y0, size)
-  const fields = nearby(land.fields, x0, y0, size)
-  for (let i = 0; i < 320; i++) {
-    const x = x0 + size * (rand() - 0.5),
-      y = y0 + size * (rand() - 0.5)
-    const gap = Math.min(land.rail.distance(x, y), land.hard.distance(x, y))
-    const b = land.banks.distance(x, y)
-    if (b < 0.3) continue
-    const patch = noise(x / 28 + 19, y / 28) * 0.64 + noise(x / 7, y / 7) * 0.36
-    const forest = woods.some(
-      (q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2 && edgeDistance(q, x, y) < 0,
-    )
-    const bank = b < 5
-    if (!forest && !bank && fieldAt(fields, x, y)) continue
-    const height = land.height(x, y)
-    if (
-      gap > 4.5 &&
-      b > 1 &&
-      (forest || (gap > 10 && land.rail.distance(x, y) > 22) || bank) &&
-      patch > (forest ? 0.22 : bank ? 0.44 : height > 2 ? 0.48 : 0.58) &&
-      rand() < (forest ? 0.78 : 0.48)
-    ) {
-      const poplar = rand() < (bank ? 0.58 : 0.19)
-      const h = 6 + rand() * 7 + (poplar ? 4 : 0)
-      // Isolate each model's random draws, so changing detail never moves
-      // the neighbouring trees, including while orbiting a preview.
-      withSeed(rand() * 4294967296, () => {
-        if (detail < 2) distantTree(tile, -y, x, h, poplar, height - 0.14, detail === 0)
-        else tree(tile, -y, x, h, poplar, height - 0.14, gap < 18 || bank)
-      })
-      if (gap > 6 && rand() < 0.38) bush(x + 0.85, y + 0.58, 1.3 + rand(), height)
-    } else if (gap > 1.6 && (bank || forest || patch > 0.53) && rand() < 0.39) {
-      const h = 0.55 + rand() * 1.14
-      bush(x, y, h, height - 0.12)
-      if (gap > 3.1 && rand() < 0.57)
-        bush(x + 0.7, y - h * 1.2, h * 0.77, land.height(x + 0.7, y - h * 1.2) - 0.08)
-    }
-  }
-  tile.finish(detail === 2)
-}
-
+// The blades and planted rows have the most vertices per square metre.
+// Stream smaller patches here so approaching a field costs less per frame.
+const vergeSize = size / 2
 function verge(tile: Model, land: Land, x0: number, y0: number) {
   const bladesMesh = new Triangles()
-  const fields = nearby(land.fields, x0, y0, size)
-  furrows(tile, land, x0, y0, size, fields)
-  for (let j = 0; j < 4800; j++) {
-    const x = x0 + size * (rand() - 0.5),
-      y = y0 + size * (rand() - 0.5)
+  const fields = nearby(land.fields, x0, y0, vergeSize)
+  furrows(tile, land, x0, y0, vergeSize, fields)
+  for (let j = 0; j < 1200; j++) {
+    const x = x0 + vergeSize * (rand() - 0.5),
+      y = y0 + vergeSize * (rand() - 0.5)
     const gap = land.rail.distance(x, y)
     const built = land.hard.distance(x, y)
     // The pavement extends 1.33 m past the road clearance. Allow room for
@@ -325,6 +280,12 @@ function verge(tile: Model, land: Land, x0: number, y0: number) {
 
 export function terrain(scene: T.Scene, land: Land) {
   const tiles = new Map<string, Model>()
+  const woodland = new Woodland(land)
+  const stand = (detail: number) => (tile: Model, _: Land, x: number, y: number) =>
+    woodland.draw(tile, x, y, detail)
+  const grove = stand(2),
+    canopy = stand(1),
+    treeline = stand(0)
   let lastX = Infinity,
     lastY = Infinity
   return (wx: number, wz: number) => {
@@ -334,28 +295,32 @@ export function terrain(scene: T.Scene, land: Land) {
     lastX = x
     lastY = y
     const needed = new Set<string>()
-    const cx = Math.round(x / size),
-      cy = Math.round(y / size)
-    for (let i = cx - 14; i <= cx + 14; i++)
-      for (let j = cy - 14; j <= cy + 14; j++) {
-        const d = Math.hypot(i * size - x, j * size - y)
-        const key = i + ',' + j
-        const load = (name: string, range: number, build: typeof surface) => {
-          const id = name + key
-          if (d > range + (tiles.has(id) ? 35 : 0)) return false
-          needed.add(id)
-          if (tiles.has(id)) return true
-          const tile = new Model()
-          withSeed(hash(i + 15, j + 9) * 4294967296, () => build(tile, land, i * size, j * size))
-          tiles.set(id, tile)
-          scene.add(tile)
-          return true
+    type Load = (name: string, range: number, build: typeof surface) => boolean
+    const ring = (step: number, count: number, visit: (load: Load) => void) => {
+      const cx = Math.round(x / step),
+        cy = Math.round(y / step)
+      for (let i = cx - count; i <= cx + count; i++)
+        for (let j = cy - count; j <= cy + count; j++) {
+          const d = Math.hypot(i * step - x, j * step - y)
+          const key = i + ',' + j
+          visit((name, range, build) => {
+            const id = name + key
+            if (d > range + (tiles.has(id) ? step * 0.36 : 0)) return false
+            needed.add(id)
+            if (tiles.has(id)) return true
+            const tile = new Model()
+            withSeed(hash(i + 15, j + 9) * 4294967296, () => build(tile, land, i * step, j * step, woodland))
+            tiles.set(id, tile)
+            scene.add(tile)
+            return true
+          })
         }
-        if (!load('ground', 439, surface)) load('far', 1240, distantLand)
-        if (!load('grove', 198, grove) && !load('canopy', 445, (m, l, x, y) => grove(m, l, x, y, 1)))
-          load('treeline', 980, (m, l, x, y) => grove(m, l, x, y, 0))
-        load('grass', 152, verge)
-      }
+    }
+    ring(size, 14, (load) => {
+      if (!load('ground', 439, surface)) load('far', 1240, distantLand)
+      if (!load('grove', 198, grove) && !load('canopy', 445, canopy)) load('treeline', 980, treeline)
+    })
+    ring(vergeSize, 3, (load) => load('grass', 122, verge))
     for (const [id, tile] of tiles)
       if (!needed.has(id)) {
         release(tile)

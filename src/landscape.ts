@@ -17,11 +17,15 @@ export { daylight as lighting } from './sky'
 
 export class Triangles {
   p: number[] = []
-  colors: number[] = []
+  private colors: number[] = []
+  private palette = new Map<number, T.Color>()
   add(a: T.Vector3, b: T.Vector3, c: T.Vector3, color: number, lighten = 1) {
-    const col = new T.Color(color)
-    this.p.push(...a.toArray(), ...b.toArray(), ...c.toArray())
-    this.colors.push(...col.toArray(), ...col.toArray(), ...col.multiplyScalar(lighten).toArray())
+    // A single verge can contain tens of thousands of blades, all drawn
+    // from a handful of colours. Convert each swatch to linear RGB once.
+    let col = this.palette.get(color)
+    if (!col) this.palette.set(color, (col = new T.Color(color)))
+    this.p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
+    this.colors.push(col.r, col.g, col.b, col.r, col.g, col.b, col.r * lighten, col.g * lighten, col.b * lighten)
   }
   build(scene: T.Object3D, lit: boolean, material?: T.Material) {
     const geo = new T.BufferGeometry()
