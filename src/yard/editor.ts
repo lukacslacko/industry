@@ -9,6 +9,7 @@ import {
   type TerrainHandle,
 } from './geography'
 import { browseExamples, exampleYard } from './examples'
+import { sample, catalogue, variants } from './catalogue'
 import type { previewYard } from './preview'
 import './yard.css'
 import { findPlace, places, type Match } from './find'
@@ -513,8 +514,8 @@ export function editor() {
     ]
   }
   function lotControls(p: Pick<TownPiece, 'building' | 'heading' | 'variant'>) {
-    const type = lots[p.building]
     return (
+      sample(p.building, p.variant) +
       select(
         'building',
         'Piece',
@@ -533,18 +534,9 @@ export function editor() {
           ],
           String(p.heading),
         ),
-        select(
-          'variant',
-          'Variant',
-          [0, 1, 2, 3, 4, 5].map((i) => [String(i), String(i + 1)]),
-          String(p.variant),
-        ),
+        select('variant', 'Variant', variants, String(p.variant)),
       ) +
-      '<p>' +
-      type.w +
-      ' × ' +
-      type.h +
-      ' m</p><div class="controls">' +
+      '<div class="controls">' +
       btn('rotateLot', 'Rotate · R') +
       btn('nextLot', 'Next variant') +
       '</div>'
@@ -1667,6 +1659,18 @@ export function editor() {
             ;(m.town ??= []).push(station)
             choose(station.id)
           })
+        return
+      }
+      case 'catalogue': {
+        const p = m.town?.find((q) => q.id === part)
+        catalogue(p?.building ?? building, p?.variant ?? variant, (type, look) => {
+          if (p) edit(() => Object.assign(p, { building: type, variant: look }))
+          else {
+            building = type
+            variant = look
+            draw()
+          }
+        })
         return
       }
       case 'copyLot': {

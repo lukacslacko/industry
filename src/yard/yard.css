@@ -1279,6 +1279,78 @@ dialog.yardPreview[open] {
   accent-color: var(--sea);
 }
 
+.piecePhoto {
+  display: block;
+  width: 114px;
+  aspect-ratio: 3 / 2;
+  flex: none;
+  background: url('./town.webp') var(--column) var(--row) / 600% var(--rows) no-repeat;
+}
+.yards button.pieceSample {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  justify-content: space-evenly;
+  background-color: #e9ebd9;
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+  text-align: left;
+}
+.pieceSample small,
+.pieceGrid small {
+  display: block;
+  font-weight: 500;
+  color: #46605b;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.15;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.yardDialog[open]:has(.pieceGrid) {
+  width: min(94vw, 880px);
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 2vw, 21px);
+}
+.yardDialog:has(.pieceGrid) label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.yardDialog:has(.pieceGrid) select {
+  width: 110px;
+  margin-top: 0;
+}
+.pieceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 45%), 1fr));
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.pieceGrid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: #f1f0df;
+  border: 1px solid transparent;
+  white-space: normal;
+}
+.pieceGrid button[aria-pressed='true'] {
+  background-color: #e0ebe0;
+  border-color: var(--sea);
+}
+.pieceGrid .piecePhoto {
+  width: min(116px, 100%);
+  margin-bottom: 5px;
+}
+.yardDialog:has(.pieceGrid) footer {
+  margin-top: 12px;
+}
 .yardDialog:has(.examples) {
   width: min(94vw, 775px);
 }

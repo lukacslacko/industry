@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Town piece thumbnails</title>
+  <p>Run npm run dev and open /tools/town.html. Save the sheet as src/yard/town.webp.</p>
+  <a id="sheet" download="town.webp">Rendering…</a>
+  <script type="module">
+    import * as T from 'three'
+    import { buildingModel } from '../src/yard/buildings'
+    import { lots, parked } from '../src/yard/lots'
+
+    // One row per piece and one column per variant, in the order used by the inspector.
+    const w = 180,
+      h = 120,
+      types = Object.keys(lots)
+    const sheet = document.createElement('canvas')
+    sheet.width = 6 * w
+    sheet.height = types.length * h
+    const context = sheet.getContext('2d')
+    const scene = new T.Scene()
+    const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 300)
+    const renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
+    renderer.setSize(2 * w, 2 * h)
+    scene.add(new T.HemisphereLight(0xd8eaff, 0xffd0ae, 1.86))
+    const sun = new T.DirectionalLight(0xffe6bd, 3.64)
+    sun.position.set(13, 19, 6)
+    scene.add(sun)
+    for (const [j, building] of types.entries()) {
+      for (let variant = 0; variant < 6; variant++) {
+        const model = buildingModel({ id: '', x: 0, y: 0, heading: 0, building, variant }).finish()
+        scene.add(model)
+        if (parked(building)) camera.position.set(59, 39, -94)
+        else camera.position.set(90, 51, -54)
+        camera.lookAt(0, 0, 0)
+        camera.updateMatrixWorld()
+        const box = new T.Box3().setFromObject(model).applyMatrix4(camera.matrixWorldInverse)
+        const size = box.getSize(new T.Vector3())
+        const centre = box.getCenter(new T.Vector3())
+        const width = Math.max(size.x, (size.y * w) / h) * 1.05
+        camera.left = centre.x - width / 2
+        camera.right = centre.x + width / 2
+        camera.top = centre.y + (width * h) / w / 2
+        camera.bottom = centre.y - (width * h) / w / 2
+        camera.updateProjectionMatrix()
+        renderer.render(scene, camera)
+        context.drawImage(renderer.domElement, variant * w, j * h, w, h)
+        model.removeFromParent()
+        model.traverse((node) => {
+          if (node instanceof T.InstancedMesh) node.dispose()
+        })
+      }
+    }
+    renderer.dispose()
+    sheet.toBlob(
+      (blob) => {
+        const link = document.getElementById('sheet')
+        link.href = URL.createObjectURL(blob)
+        link.textContent = 'Save town.webp'
+        document.body.append(document.createElement('br'), sheet)
+      },
+      'image/webp',
+      0.91,
+    )
+  </script>
+</html>
