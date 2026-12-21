@@ -11,6 +11,7 @@ import {
   toPort,
   angle,
   connectCurve,
+  nextQuarter,
   type Layout,
   type Side,
 } from '../src/yard/layout'
@@ -166,6 +167,31 @@ test('a circuit through two reversing connections keeps every wagon in order and
     assert.equal(!!g.engine.reversed, i % 2 === 0)
   }
   assert.ok(g.s.travel > lap)
+})
+
+test('a diagonal can join parallel tracks already connected by a half turn without disturbing the arcs', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  const a = m.tracks[0]
+  a.start = -720
+  connectCurve(m, a, 1, { x: 141, y: 60 }, 0, true)
+  const tip = nextQuarter(m, m.curves![0])!
+  connectCurve(m, tip.track, tip.dir, tip.end, 801, true)
+  const arcs = () => m.curves!.map((c) => geometry(m, c).at(42))
+  const before = arcs()
+  drawDiagonal(m, { x: -669, y: 0 }, { x: -69, y: 120 }, a.station)
+  assert.deepEqual(arcs(), before)
+  const g = ready(m, 'T1', -698)
+  assert.deepEqual(
+    g.net.trace(g.engine, 1, []).spans.map((s) => s.rail),
+    ['T1', 'C1', 'T2', 'C2', 'T3'],
+  )
+  const across = g.net.trace(g.engine, 1, ['P1', 'P2'])
+  assert.deepEqual(
+    across.spans.map((s) => s.rail),
+    ['T1', 'P1', 'X1', 'P2', 'T3', 'C2', 'T2', 'C1', 'T1'],
+  )
+  assert.equal(across.spans.at(-1)!.dir, -1)
 })
 
 test('a third end around a right angle gains working boundary signals, even with no exit straight', () => {

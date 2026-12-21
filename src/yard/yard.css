@@ -1715,7 +1715,11 @@ dialog.yardPreview[open] {
   padding: 10px 0 3px;
   font-size: 13px;
 }
-#routePreview:not(:empty) {
+#routePreview {
+  height: 2.6em;
+  line-height: 1.3;
+  overflow: auto;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--sea);
 }

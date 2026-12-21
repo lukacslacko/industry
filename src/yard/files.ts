@@ -136,15 +136,11 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       get(m.tracks, c.to)
       check(
         !('at' in c) &&
+          [c.fromEnd, c.toEnd].every((d) => d === undefined || d === 1 || d === -1) &&
+          !samePort(fromPort(c), toPort(c)) &&
           (c.line === true
-            ? [c.fromEnd, c.toEnd].every((d) => d === undefined || d === 1 || d === -1) &&
-              !samePort(fromPort(c), toPort(c)) &&
-              (c.alignment === undefined || validAlignment(c.alignment))
-            : c.line === undefined &&
-              c.from !== c.to &&
-              c.fromEnd === undefined &&
-              c.toEnd === undefined &&
-              c.alignment === undefined),
+            ? c.alignment === undefined || validAlignment(c.alignment)
+            : c.line === undefined && c.from !== c.to && c.alignment === undefined),
         'Invalid curve ' + c.id + '.',
       )
     }

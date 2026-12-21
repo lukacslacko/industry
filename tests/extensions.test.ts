@@ -10,11 +10,15 @@ import { readLayout, output, saveId } from '../src/yard/files'
 import { Shift, transferTime } from '../src/yard/shift'
 import { Ground, bodyPose, crossingPlaces, equipment } from '../src/yard/ground'
 import { Network } from '../src/yard/network'
+import { mainSignal, placeStation } from '../src/yard/district'
 import {
   directionArrow,
   addFence,
   blank,
   connectCurve,
+  designCurve,
+  nextQuarter,
+  wired,
   ends,
   get,
   geometry,
@@ -135,6 +139,73 @@ test('quarter turns from both ends of all headings preserve gauge, tangency, arc
           'Place a diesel, electric locomotive or passenger train for this task.',
         ])
       }
+})
+
+test('either drawing direction joins existing local curves and turns without moving equipment', () => {
+  for (const h of [0, 1, 2, 3])
+    for (const dir of signs)
+      for (const side of signs)
+        for (const quarter of [true, false]) {
+          const m = blank()
+          placeStation(m, { x: 0, y: 0 }, h)
+          const r = m.tracks[0]
+          const dest = plan(r, dir * 177, side * (quarter ? 96 : 18))
+          const t = designCurve(m, r, dir, dest, 96, quarter).to
+          // The two clicked ends both have the same chainage sign.
+          const b = { ...t, heading: (heading(t) + 2) % 4, start: -t.end, end: -t.start, y: -t.y }
+          m.tracks.push(b)
+          const x = (b.start + b.end) / 2
+          m.sites.push({ id: 'W', kind: 'warehouse', rail: b.id, x, side })
+          m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: b.id, x, loaded: false })
+          mainSignal(m, b, 1)
+          mainSignal(m, b, -1)
+          const before = structuredClone([m.tracks, m.sites, m.tasks])
+          const draft = designCurve(m, r, dir, dest, 0, quarter, true)
+          assert.equal(draft.error, '')
+          assert.equal(draft.existing, b)
+          const id = connectCurve(m, r, dir, dest, 0, quarter, true)
+          assert.deepEqual([m.tracks, m.sites, m.tasks], before)
+          assert.deepEqual(
+            m.signals!.map((s) => s.end),
+            [-dir, -dir],
+          )
+          const restored = readLayout(output(m))
+          assert.deepEqual(problems(restored, restored.tasks[0]), [])
+          const net = new Network(restored)
+          const start = { rail: r.id, x: dir * 72 }
+          const length = geometry(m, get(m.curves!, id)).length
+          near(length, draft.shape.length)
+          const d = (length + 19) * dir
+          const end = net.offset(start, d, [])
+          assert.equal(end.rail, b.id)
+          assert.equal(end.reversed, true)
+          near(net.offset(end, -d, []).x, start.x)
+          near(net.pathDistance(end, start, []), -d)
+        }
+})
+
+test('continuing a quarter turn from either end completes the semicircle and carries wire over its joint', () => {
+  for (const dir of signs)
+    for (const side of signs) {
+      const m = blank()
+      placeStation(m, { x: 0, y: 0 })
+      const t = m.tracks[0]
+      connectCurve(m, t, dir, { x: dir * 141, y: side * 60 }, 0, true)
+      const tip = nextQuarter(m, m.curves![0])!
+      assert.deepEqual(tip.end, { x: dir * 81, y: side * 120 })
+      connectCurve(m, tip.track, tip.dir, tip.end, 90, true)
+      const other = m.tracks[2]
+      assert.equal(heading(other), 2)
+      t.wired = other.wired = true
+      for (const c of m.curves!) assert.ok(wired(m, c.id))
+      t.wired = false
+      for (const c of m.curves!) assert.equal(wired(m, c.id), false)
+      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: 0, loaded: false })
+      assert.deepEqual(problems(m, m.tasks[0]), [])
+      const end = new Network(m).offset({ rail: 'T1', x: 0 }, dir * (81 + 60 * Math.PI + 42), [])
+      assert.equal(end.rail, other.id)
+      near(end.x, dir * -39)
+    }
 })
 
 test('two tangent arcs can join existing ends. Impossible radii and track obstructions are reported', () => {

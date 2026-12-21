@@ -62,6 +62,7 @@ import {
   type Road,
   parkingSections,
   designCurve,
+  nextQuarter,
   plan,
   local,
   heading,
@@ -977,7 +978,7 @@ export function editor() {
         ' · Radius ' +
         format(curve.radius) +
         '</p><p>Move the connected track ends to change the curve.</p>'
-      if (curve.quarter && !curve.reason && freeTip(p)) text += btn('half', 'Continue to 180°', 'pale')
+      if (nextQuarter(m, p)) text += btn('half', 'Continue to 180°', 'pale')
     } else if ('shed' in p && p.shed) {
       text +=
         pair(
@@ -1508,16 +1509,6 @@ export function editor() {
     }
     by('inspector').scrollTop = 0
   }
-  function freeTip(p: { from: string; to: string }) {
-    for (const dir of [1, -1] as Side[]) {
-      const track = get(m.tracks, dir === 1 ? p.to : p.from)
-      if (
-        track.start === track.end &&
-        !joins(m).some((q) => (dir === 1 ? q.from === track.id : q.to === track.id))
-      )
-        return { track, dir }
-    }
-  }
   function changeId(old: string, id: string) {
     get(allParts(m), old).id = id
     for (const p of joins(m)) {
@@ -1965,12 +1956,9 @@ export function editor() {
         return
       case 'half': {
         const c = get(m.curves!, part)
-        const tip = freeTip(c)
+        const tip = nextQuarter(m, c)
         if (!tip) return
-        const { track, dir } = tip
-        const r = geometry(m, c).radius
-        const sense = (heading(get(m.tracks, c.to)) - heading(get(m.tracks, c.from)) + 4) % 4 === 1 ? 1 : -1
-        const end = plan(track, track.end + dir * r, track.y + sense * dir * r)
+        const { track, dir, end } = tip
         edit(() => choose(connectCurve(m, track, dir, end, 0, true)))
         fit()
         return
@@ -2211,10 +2199,8 @@ export function editor() {
   function curvePreview(a: Point, b: Point) {
     const from = trackEnd(a)!
     const dir = from.dir
-    const to = trackEnd(b)
     const d = designCurve(m, from.rail, dir, b, extension, tool === 'turn', gridOn)
-    const shape = d.shape
-    const error = to && to.dir !== -dir ? 'Choose the opposite end of the other track.' : d.error
+    const { shape, error } = d
     const path = Array.from({ length: 61 }, (_, i) => {
       const p = shape.at((i * shape.length) / 60)
       return (i ? 'L' : 'M') + p.z + ' ' + -p.x

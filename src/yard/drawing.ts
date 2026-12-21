@@ -350,7 +350,7 @@ export function diagram(
     const path = pathLine(plan(r, r.start), plan(r, r.end))
     if (r.start === r.end) {
       const p = plan(r, r.start)
-      if (!g && !network && !m.curves?.some((c) => c.from === r.id && m.curves?.some((d) => d.to === r.id)))
+      if (!g && !network && joins(district).filter((c) => c.from === r.id || c.to === r.id).length < 2)
         rails += group(
           r.id,
           `<circle cx="${p.x}" cy="${p.y}" r="2" fill="#faf6dd" stroke="#1b6262" stroke-width=".79"/>`,

@@ -9,7 +9,7 @@ export const spacing = 9,
   trackGrid = 3
 export type Side = 1 | -1
 // Heading is the clockwise quarter-turn from the original horizontal grid.
-// Keep chainage increasing through every curve, even after a half turn.
+// Chainage is local to the track, independent of travel direction.
 export type Rail = {
   wired?: boolean
   through?: boolean
@@ -78,8 +78,8 @@ export type Switch = {
   at: number
   dir: Side
 }
-// A station curve follows increasing distance. A line can leave and
-// enter either physical end, including two ends of the same straight.
+// Both local curves and lines can meet either physical end. A line
+// can also return to the opposite end of the same straight.
 export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & {
   line?: true
   wired?: boolean
@@ -202,20 +202,23 @@ export function wired(m: Layout, id: string) {
   if (t) return !!t.wired
   const p = get(joins(m), id)
   // Look through invisible arc joints to the nearest actual station tracks.
-  function supplied(start: string, forward: boolean) {
+  function supplied(start: string) {
     let r = get(runningRails(m), start)
+    let previous = p
     const seen = new Set<string>()
     while (r.start === r.end) {
       if (seen.has(r.id)) return false
       seen.add(r.id)
-      const c = m.curves?.find((u) => (forward ? u.from : u.to) === r.id)
-      if (!c) return false
-      if (c.wired !== undefined) return c.wired
-      r = get(m.tracks, forward ? c.to : c.from)
+      const next = joins(m).find((q) => q !== previous && (q.from === r.id || q.to === r.id))
+      if (!next) return false
+      if (next.wired !== undefined) return next.wired
+      if (next.line) return true
+      previous = next
+      r = get(runningRails(m), next.from === r.id ? next.to : next.from)
     }
     return !!r.wired
   }
-  return p.wired ?? (!!p.line || (supplied(p.from, false) && supplied(p.to, true)))
+  return p.wired ?? (!!p.line || (supplied(p.from) && supplied(p.to)))
 }
 export const joins = (m: Layout): Curve[] => [...m.switches, ...(m.curves ?? [])]
 // A tangent port can have no straight yet. Only accept it at an actual
@@ -317,8 +320,8 @@ export function lineAnchors(m: Layout, p: Curve) {
 }
 export type Geometry = ReturnType<typeof joinShape> & { samples?: () => Point[] }
 export function geometry(m: Layout, p: Curve): Geometry {
-  if (!p.line) return joinShape(get(m.tracks, p.from), get(m.tracks, p.to))
   const { l, r, a, b } = lineAnchors(m, p)
+  if (!p.line) return joinShape(l, r)
   if (p.alignment) {
     const path = alignmentShape(a, b, p.alignment)
     if (path) return path
@@ -571,19 +574,33 @@ export function designCurve(
 ) {
   const x = dir === 1 ? from.end : from.start
   const aim = local(from, p)
-  const existing = m.tracks.find(
-    (t) =>
-      t !== from &&
-      t.station === from.station &&
-      Math.hypot(plan(t, dir === 1 ? t.start : t.end).x - p.x, plan(t, dir === 1 ? t.start : t.end).y - p.y) <
-        0.01,
-  )
   const side = aim.y >= from.y ? 1 : -1
   const step = snap ? trackGrid : 1
   const radius =
     step *
     Math.max(Math.ceil(50 / step), Math.round((Math.abs(aim.x - x) + Math.abs(aim.y - from.y)) / (2 * step)))
   const end = quarter ? plan(from, x + dir * radius, from.y + side * radius) : p
+  // A click at either free end is an exact attachment. When snapping a
+  // quarter turn, also recognise an end at the projected tangent point.
+  const used = (t: Rail, end: Side) =>
+    m.gates?.some((g) => g.rail === t.id && g.shed === -end) ||
+    joins(m).some(
+      (j) => (j.from === t.id || j.to === t.id) && ends(m, j).some((e) => e.rail === t && e.stub && e.dir === end),
+    )
+  const at = (p: Point) =>
+    m.tracks.find((t) => {
+      if (t === from || t.station !== from.station) return false
+      const a = local(t, p)
+      return Math.abs(a.y - t.y) < 0.01 && Math.min(Math.abs(t.start - a.x), Math.abs(t.end - a.x)) < 0.01
+    })
+  const hit = at(p)
+  const existing = hit ?? (quarter ? at(end) : undefined)
+  let targetEnd = -dir as Side
+  if (existing) {
+    const x = local(existing, hit ? p : end).x
+    if (existing.start === existing.end ? used(existing, targetEnd) : Math.abs(x - boundary(existing, dir)) < 0.01)
+      targetEnd = dir
+  }
   const h = (heading(from) + (quarter ? side * dir : 0) + 4) % 4
   const z = rotate(-h, end.x, end.y)
   const to = existing ?? {
@@ -594,11 +611,17 @@ export function designCurve(
     start: z.x + (dir === 1 ? 0 : -extension),
     end: z.x + (dir === 1 ? extension : 0),
   }
-  const l = dir === 1 ? from : to,
-    r = dir === 1 ? to : from
+  const tangent = orientedEnd(to, targetEnd === dir)
+  const l = dir === 1 ? from : tangent,
+    r = dir === 1 ? tangent : from
   const shape = joinShape(l, r)
-  const error = shape.quarter !== quarter ? 'Choose a matching track end.' : shape.reason
-  return { to, l, r, shape, error, existing }
+  const error =
+    used(from, dir) || (existing && used(existing, targetEnd))
+      ? 'Choose a free track end.'
+      : shape.quarter !== quarter
+        ? 'Choose a matching track end.'
+        : shape.reason
+  return { to, l, r, shape, error, existing, targetEnd }
 }
 export function connectCurve(
   m: Layout,
@@ -609,16 +632,13 @@ export function connectCurve(
   quarter = false,
   snap = false,
 ) {
-  const { to, error, existing } = designCurve(m, from, dir, end, extension, quarter, snap)
+  const { to, error, existing, targetEnd } = designCurve(m, from, dir, end, extension, quarter, snap)
   if (error) throw Error(error)
-  const used = (r: Rail, d: number) =>
-    joins(m).some((p) => ends(m, p).some((e) => e.rail === r && e.stub && e.dir === d))
-  if (used(from, dir) || (existing && used(existing, -dir))) throw Error('Choose a free track end.')
   // A free boundary travels with its track end. Joining two existing
   // ends instead makes both of them internal to the station.
   if (existing && m.signals)
     m.signals = m.signals.filter(
-      (s) => !(s.rail === from.id && s.end === dir) && !(s.rail === to.id && s.end === -dir),
+      (s) => !(s.rail === from.id && s.end === dir) && !(s.rail === to.id && s.end === targetEnd),
     )
   else {
     const signal = m.signals?.find((s) => s.rail === from.id && s.end === dir)
@@ -626,8 +646,33 @@ export function connectCurve(
   }
   if (!existing) m.tracks.push(to)
   const id = nextName(allParts(m), 'C')
-  ;(m.curves ??= []).push({ id, from: dir === 1 ? from.id : to.id, to: dir === 1 ? to.id : from.id })
+  const curve: Curve = { id, from: dir === 1 ? from.id : to.id, to: dir === 1 ? to.id : from.id }
+  if (targetEnd === dir) {
+    if (dir === 1) curve.toEnd = 1
+    else curve.fromEnd = -1
+  }
+  ;(m.curves ??= []).push(curve)
   return id
+}
+
+// Continue the arc in the same physical turning direction. At the
+// first end of the curve the player is travelling along it in reverse.
+export function nextQuarter(m: Layout, c: Curve) {
+  const shape = geometry(m, c)
+  if (c.line || !shape.quarter || shape.reason) return
+  const { l, r } = lineAnchors(m, c)
+  const turn = (heading(r) - heading(l) + 4) % 4 === 1 ? 1 : -1
+  for (const [port, sense] of [
+    [toPort(c), turn],
+    [fromPort(c), -turn],
+  ] as const) {
+    const track = get(m.tracks, port.rail)
+    if (track.start !== track.end || joins(m).some((j) => j !== c && (j.from === track.id || j.to === track.id)))
+      continue
+    const dir = -port.end as Side
+    const change = dir * shape.radius
+    return { track, dir, end: plan(track, track.end + change, track.y + sense * change) }
+  }
 }
 
 export const siteLength = (s: Site) => (s.kind === 'platform' ? 34 : 20)

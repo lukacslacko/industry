@@ -1,18 +1,18 @@
-import { diagonal, heading, joins, junctions, runningRails, type Layout, type Rail, type Side } from './layout'
+import { diagonal, heading, junctions, runningRails, type Layout, type Rail, type Side } from './layout'
 
 const back = (dir: Side) => -dir as Side
 
 // Two tracks drawn in opposite directions still have the same physical
-// gauge. Reverse chainage across a whole connected group, keeping all
-// objects and line ends in their exact world positions.
+// gauge. All arms at a switch must agree on chainage. Curves and lines
+// accept either end so reversal stops there, preserving other sidings.
 export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
   if (heading(t) === h) return
   const group = new Set([t.id])
   let previous = 0
   while (previous < group.size) {
     previous = group.size
-    for (const j of joins(m))
-      if (!j.line && (group.has(j.from) || group.has(j.to))) {
+    for (const j of m.switches)
+      if (group.has(j.from) || group.has(j.to)) {
         group.add(j.from)
         group.add(j.to)
       }
@@ -36,10 +36,8 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
       p.dir = back(p.dir)
     }
   for (const c of m.curves ?? []) {
-    if (c.line) {
-      if (group.has(c.from)) c.fromEnd = back(c.fromEnd ?? 1)
-      if (group.has(c.to)) c.toEnd = back(c.toEnd ?? -1)
-    } else if (group.has(c.from)) [c.from, c.to] = [c.to, c.from]
+    if (group.has(c.from)) c.fromEnd = back(c.fromEnd ?? 1)
+    if (group.has(c.to)) c.toEnd = back(c.toEnd ?? -1)
   }
   for (const s of m.shunts ?? [])
     if (group.has(s.rail)) {
