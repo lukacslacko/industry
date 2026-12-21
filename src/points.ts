@@ -57,13 +57,19 @@ export function alignment(s: Sim, t: Turnout) {
 
 // The stock rails are fixed. Only the facing tips travel, each on the
 // gauge side of its own stock rail. The heels join the closure rails.
-export function blade(t: Turnout, curved: boolean, d: number, movement: number) {
+export function blade(
+  t: Turnout,
+  curved: boolean,
+  d: number,
+  movement: number,
+  profile?: ReturnType<typeof tangentCrossing>,
+) {
   const side = curved ? -t.side : t.side
-  const edge = track(t.start + d, curved && t.route, side * gauge)
+  const turn = profile ? profile.branch(d, side * gauge) : track(t.start + d, t.route, side * gauge)
+  const edge = curved ? turn : track(t.start + d, false, side * gauge)
   const width = headWidth * (0.145 + 0.855 * clamp(d / 3.6, 0, 1))
   const open = curved ? 1 - movement : movement
-  const branchX = track(t.start + d, t.route, side * gauge).x
-  const seat = Math.max(0, (headWidth + width) / 2 - Math.abs(branchX - side * gauge))
+  const seat = Math.max(0, (headWidth + width) / 2 - Math.abs(turn.x - side * gauge))
   const gap = seat + throwDistance * open * (1 - d / bladeLength) ** 2
   return { x: edge.x - side * gap, z: edge.z, width }
 }
@@ -77,9 +83,19 @@ export const frogStart = -1.2,
 export const crossingDistance = (curved: boolean, d: number) =>
   curved ? radius * Math.asin((frogZ + d) / (radius + gauge)) : frogZ + d
 export const curvedX = (d: number) => radius - Math.sqrt((radius + gauge) ** 2 - (frogZ + d) ** 2)
-// The last part of a shallow turnout can already be on the tangent at
-// the frog. Intersect the actual offset rail there, not a longer circle.
-export function tangentCrossing(theta: number) {
+// A snapped toe changes the radius even when the ladder angle is unchanged.
+// The blades, rails and crossing all follow that arc and its exit tangent.
+export function tangentCrossing({ theta, radius }: { theta: number; radius: number }) {
+  const branch = (s: number, offset: number) => {
+    const a = Math.min(theta, s / radius),
+      extra = Math.max(0, s - radius * theta)
+    return {
+      x: (radius + offset) * Math.cos(a) - radius - extra * Math.sin(a),
+      z: (radius + offset) * Math.sin(a) + extra * Math.cos(a),
+      yaw: -a,
+    }
+  }
+  // The crossing nose can already be on the tangent at shallow angles.
   const r = radius + gauge
   const z0 = r * Math.sin(theta),
     x0 = radius - r * Math.cos(theta)
@@ -92,6 +108,7 @@ export function tangentCrossing(theta: number) {
         ? radius * Math.asin((z + d) / r)
         : radius * theta + (z + d - z0) / Math.cos(theta)
   return {
+    branch,
     at,
     x: (d: number) =>
       z + d <= z0 ? radius - Math.sqrt(r * r - (z + d) ** 2) : x0 + (z + d - z0) * Math.tan(theta),

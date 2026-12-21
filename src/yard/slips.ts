@@ -378,10 +378,10 @@ export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Update
       const base = child(scene, a.x, 0, a.z)
       base.rotation.y = a.yaw
       base.scale.set(a.flip, 1, a.dir)
-      const toggle = tangentJunction(base, j.theta, sw.id)
+      const { toggle, straight, extra } = tangentJunction(base, j, sw.id)
       animatePoints(g, sw.id, toggle, updates)
       for (const e of ends(g.map, sw)) {
-        const length = e.stub ? -Math.max(0, 17 - j.length) : 17
+        const length = e.stub ? -extra : straight
         trim(e.rail.id, e.x, e.x + e.dir * length)
       }
       base.finish()

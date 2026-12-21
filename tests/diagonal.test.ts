@@ -7,6 +7,8 @@ import { drawStraight, parallelRow, endBranch, addThrough, moveBlock, removeBloc
 import { removal } from '../src/yard/removal'
 import { output, readLayout, openNetwork, saveId } from '../src/yard/files'
 import { Network } from '../src/yard/network'
+import { dieselAxle } from '../src/track'
+import { guardLength, tangentCrossing } from '../src/points'
 import { blank, get, plan, rotate, problems, type Layout } from '../src/yard/layout'
 
 const at = (n: number, v = 0) => ({ x: n * 45 + v, y: n * 9 })
@@ -87,6 +89,31 @@ test('two, three and four approaches make a curve, switch and a single-lever dou
   assert.equal(travel([rows(m)[3].arms[0].id]), 'T4')
   for (const arm of arms) assert.equal(travel([arm.id]), 'T3')
   assert.equal(travel([rows(m)[1].arms[0].id]), 'T2')
+})
+
+test('grid turnouts hold the lever and stop trailing axles up to the end of each check rail', () => {
+  const m = blank()
+  drawStraight(m, at(0, -90), at(0, 90))
+  drawStraight(m, at(1), at(1, 120))
+  drawStraight(m, at(2), at(2, 120))
+  drawDiagonal(m, at(0), at(2))
+  const n = net(m)
+  assert.deepEqual(n.levers.map((p) => p.id), ['P1', 'P2'])
+  for (const p of n.levers) {
+    for (const e of n.nodes.filter((q) => q.id === p.id)) {
+      const frog = tangentCrossing(e.junction!).at(e.stub)
+      const away = e.stub ? -e.dir : e.dir
+      const end = e.x + away * (frog + guardLength / 2 - (e.stub ? e.length : 0))
+      const x = end + away * (dieselAxle - 0.01)
+      const c = { id: 'D', kind: 'diesel' as const, rail: e.rail.id, x, loaded: false }
+      assert.equal(n.occupied(p, [c]), c)
+      c.x += away * 0.02
+      assert.equal(n.occupied(p, [c]), undefined)
+      const approach = n.trace(c, away > 0 ? -1 : 1, e.stub ? [] : [p.id])
+      assert.equal(approach.stop, p.id)
+      assert.ok(approach.axleStop && Math.abs(approach.distance - dieselAxle - 0.01) < 1e-7)
+    }
+  }
 })
 
 test('drag in either direction, join short strokes or lay intermediate rows later on either axis', () => {

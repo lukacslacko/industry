@@ -57,21 +57,7 @@ export function railSegment(m: Model, a: Point, b: Point, w = headWidth) {
   m.box(0xd0cdd0, x, 0.001, z, w * 0.7, 0.004, l, 0, yaw)
 }
 
-type Profile = ReturnType<typeof tangentCrossing> & {
-  branch: (s: number, offset: number) => { x: number; z: number; yaw: number }
-}
-export function tangentBranch(theta: number) {
-  const branch = (s: number, offset: number) => {
-    const a = Math.min(theta, s / radius),
-      extra = Math.max(0, s - radius * theta)
-    return {
-      x: (radius + offset) * Math.cos(a) - radius - extra * Math.sin(a),
-      z: (radius + offset) * Math.sin(a) + extra * Math.cos(a),
-      yaw: -a,
-    }
-  }
-  return { ...tangentCrossing(theta), branch }
-}
+type Profile = ReturnType<typeof tangentCrossing>
 // Long timbers under the turnout support both routes. The diverging
 // route only receives its own sleepers once the tracks separate.
 function lineOfWay(
@@ -247,7 +233,7 @@ function switchGear(
   }
   const drive = pointDrive(scene, t, rods, x, z, lever)
   const blades = bladePair(scene, (curved, fraction, progress) =>
-    blade(t, curved, fraction * bladeLength, progress),
+    blade(t, curved, fraction * bladeLength, progress, profile),
   )
   let previous = -1
   return (s: Sim | number) => {
@@ -389,22 +375,17 @@ export function bladePair(
   }
 }
 // A single turnout ending on a constant tangent instead of a reverse curve.
-export function tangentJunction(parent: T.Object3D, theta: number, id: string) {
-  const profile = tangentBranch(theta)
-  lineOfWay(
-    parent,
-    0,
-    0,
-    Math.max(17, theta * radius),
-    localPoint,
-    false,
-    localPoint,
-    false,
-    profile.branch,
-    profile,
-  )
-  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint, false, undefined, profile)
-  return switchGear(parent, localPoint, { lever: id, profile })
+export function tangentJunction(
+  parent: T.Object3D,
+  arc: { theta: number; radius: number; length: number },
+  id: string,
+) {
+  const profile = tangentCrossing(arc)
+  const straight = 17
+  const branch = Math.max(straight, arc.length)
+  lineOfWay(parent, 0, 0, branch, localPoint, false, localPoint, false, profile.branch, profile)
+  lineOfWay(parent, 0, 0, straight, undefined, false, localPoint, false, undefined, profile)
+  return { toggle: switchGear(parent, localPoint, { lever: id, profile }), straight, extra: branch - arc.length }
 }
 // The editor mirrors the same two half-curves used by the fixed yard.
 // Suppress the second frog where the branch continues as a stub.

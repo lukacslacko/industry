@@ -34,15 +34,19 @@ const branchStop = yardMark.curved + 0.2
 // The crossing nose lies at the intersection of the two gauge lines.
 export const noseAt = (j: Junction) => gauge / Math.tan(j.theta / 2)
 type Node = Network['nodes'][number]
-const diamondRoom = (j: Junction) => noseAt(j) + guardLength / 2
-const straightRoom = (n: Node) =>
-  !n.junction
-    ? switchEnd(false)
-    : n.junction.through
-      ? diamondRoom(n.junction) + n.junction.toe
-      : Math.max(switchEnd(false), 2 * n.junction.toe) + 0.5
-const stubRoom = (n: Node) =>
-  n.junction?.through ? diamondRoom(n.junction) - n.junction.toe : Math.max(0, switchEnd(true) + 0.5 - n.length)
+// At shallow angles the nose is beyond the arc, on the same tangent as
+// a diamond. Measure from the blade tips on the straight and from the
+// end of the arc on the branch. Keep the older, steeper turnouts clear too.
+const tangentRoom = (j: Junction) => noseAt(j) + guardLength / 2
+function straightRoom({ junction: j }: Node) {
+  if (!j) return switchEnd(false)
+  const end = tangentRoom(j) + j.toe
+  return j.through ? end : Math.max(end, Math.max(switchEnd(false), 2 * j.toe) + 0.5)
+}
+function stubRoom({ junction: j, length }: Node) {
+  const end = j ? tangentRoom(j) - j.toe : 0
+  return j?.through ? end : Math.max(end, 0, switchEnd(true) + 0.5 - length)
+}
 const axleOffset = (u: Unit) =>
   u.kind === 'diesel' ? dieselAxle : u.kind === 'electric' ? 5.65 : u.kind === 'passenger' ? 15.5 : wagonAxle
 // Local distance from a set of blades towards the fork, in metres along
@@ -209,7 +213,7 @@ export class Network {
           if (j.arms.some((a) => a.id === c.rail)) return true
           const zone = j.zones.find((z) => z.rail.id === c.rail)
           if (!zone) return false
-          if (j.through) return Math.abs(c.x - zone.mid) < diamondRoom(j) + axle - eps
+          if (j.through) return Math.abs(c.x - zone.mid) < tangentRoom(j) + axle - eps
           if (zone.rail !== n.rail) return false
           if (n.stub) return (n.x - c.x) * n.dir < stubRoom(n) + axle - eps
           const dx = (c.x - n.x) * n.dir

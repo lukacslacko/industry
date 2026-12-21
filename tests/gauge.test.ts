@@ -429,6 +429,56 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
   }
 })
 
+test('both railheads meet the straights at grid and legacy ladder turnouts', async () => {
+  const { blank, ends, world } = await import('../src/yard/layout')
+  const { layLadder } = await import('../src/yard/ladder')
+  const { Shift } = await import('../src/yard/shift')
+  const { slipTrack } = await import('../src/yard/slips')
+  const { gauge: half, headWidth, bladeLength } = await import('../src/points')
+  const { beside } = await import('../src/sight')
+  for (const grid of [true, false])
+    for (const dir of [-1, 1] as const)
+      for (const side of [-1, 1] as const) {
+        const m = blank()
+        m.tracks.push({ id: 'T1', start: -81, end: 81, y: 0, heading: dir > 0 ? 0 : 1 })
+        layLadder(m, m.tracks[0], -51 * dir, dir, side, ['out', 'through', 'out'], 90, grid)
+        const g = new Shift(m, m.tasks[0])
+        // P1 branches off the straight, P2 off the diagonal. Isolate each
+        // assembly so the neighbouring plain rails cannot mask a gap.
+        for (const id of ['P1', 'P2']) {
+          const scene = new Scene()
+          const j = g.net.junctions.find((q) => q.arms[0]?.id === id)!
+          const updates: (() => void)[] = []
+          const cuts = slipTrack(scene, g, j, updates)
+          assert.equal(cuts.length, 2)
+          scene.updateMatrixWorld(true)
+          const check = (rail: string, x: number) => {
+            const p = world(m, { rail, x })
+            for (const sign of [-1, 1])
+              for (const edge of [-1, 1]) {
+                const a = beside(p, sign * half + edge * (headWidth / 2 - 0.003), 0)
+                const ray = new Raycaster(new Vector3(a.x, 0.1, a.z), new Vector3(0, -1, 0), 0, 0.11)
+                const where = `${id} at ${rail} ${x} (grid ${grid}, ${dir}, ${side})`
+                assert.ok(ray.intersectObject(scene).length, where)
+              }
+          }
+          for (const c of cuts) {
+            const e = ends(m, j.arms[0]).find((n) => n.rail.id === c.id)!
+            const end = e.stub ? -e.dir : e.dir
+            check(c.id, end > 0 ? c.end - 0.01 : c.start + 0.01)
+          }
+          const toe = ends(m, j.arms[0]).find((e) => !e.stub)!
+          for (const d of [bladeLength - 1.5, bladeLength + 0.02]) check(toe.rail.id, toe.x + toe.dir * d)
+          assert.match(g.points(id), /Diverging/)
+          g.s.elapsed += 0.6
+          for (const update of updates) update()
+          scene.updateMatrixWorld(true)
+          for (const d of [bladeLength - 1.5, bladeLength - 0.02, bladeLength + 0.02, j.length - 0.01])
+            check(id, toe.dir > 0 ? d : j.length - d)
+        }
+      }
+})
+
 test('open slip blades clear the stock rails from tip to heel on new and legacy diamonds', async () => {
   const { junctions } = await import('../src/yard/layout')
   const { diamondPlan } = await import('../src/yard/slips')
