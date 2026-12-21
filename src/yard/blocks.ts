@@ -1,5 +1,5 @@
-import { align } from './align'
-import { fitDiagonal } from './diagonal'
+import { align, joinRails } from './align'
+import { diagonalReach, fitDiagonal } from './diagonal'
 // The editor treats a switch and its tangent approaches as one movable part.
 // The simulation still runs on ordinary tracks, point blades and slip arcs.
 import {
@@ -276,7 +276,6 @@ export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
 // A rail which already projects past the tangent becomes a through row.
 // Match the whole shared bed so a gap of a few metres never leaves an
 // isolated port beside a rail that would overlap the diagonal.
-const diagonalReach = (slope: number) => 3.2 * (1 + Math.abs(slope))
 function fitExit(
   m: Layout,
   axis: Rail,
@@ -641,13 +640,14 @@ export function drawStraight(m: Layout, a: Point, b: Point, station?: string, or
       const d = incline(m, p)
       if (!d?.automatic || !close(p.at, boundary(t, p.dir))) return false
       const { x } = intersection(t, d)
-      return left <= x + trackGrid && right >= x - trackGrid
+      const reach = diagonalReach(d.slope)
+      return left <= x + reach && right >= x - reach
     })
   })
   const h = origin ? heading(origin) : matches.length ? heading(matches[0]) : axis
   const p = rotate(-h, a.x, a.y),
     q = rotate(-h, b.x, b.y)
-  let lo = Math.min(p.x, q.x),
+  const lo = Math.min(p.x, q.x),
     hi = Math.max(p.x, q.x)
   for (const t of matches) align(m, t, h, origin)
   const keep = matches.find((t) => !t.support && t.end > t.start) ?? matches[0]
@@ -657,44 +657,7 @@ export function drawStraight(m: Layout, a: Point, b: Point, station?: string, or
     for (const d of m.diagonals ?? []) if (d.automatic) fitDiagonal(m, d, t)
     return t.id
   }
-  lo = Math.min(lo, ...matches.map((t) => t.start))
-  hi = Math.max(hi, ...matches.map((t) => t.end))
-  const joined = matches.filter((t) => t !== keep)
-  for (const t of matches) {
-    const bound = joins(m).flatMap((p) =>
-      ends(m, p)
-        .filter((e) => e.rail === t && e.stub)
-        .map((e) => ({ p, e })),
-    )
-    for (const { p, e } of bound)
-      if ((e.dir === 1 ? hi > e.x : lo < e.x) && !('at' in p))
-        throw Error('A curve uses this end of ' + t.id + '.')
-    if (joined.length && m.signals)
-      m.signals = m.signals.filter((s) => s.rail !== t.id || (s.end === 1 ? hi === t.end : lo === t.start))
-    for (const g of m.gates ?? [])
-      if (g.rail === t.id && g.shed && (g.shed === 1 ? lo < t.start : hi > t.end))
-        throw Error(g.id + ' uses this end of ' + t.id + '.')
-  }
-  keep.start = lo
-  keep.end = hi
-  delete keep.support
-  for (const t of joined) {
-    for (const j of joins(m)) {
-      if (j.from === t.id) j.from = keep.id
-      if (j.to === t.id) j.to = keep.id
-    }
-    for (const a of [
-      ...m.sites,
-      ...(m.gates ?? []),
-      ...(m.signals ?? []),
-      ...(m.shunts ?? []),
-      ...m.tasks.flatMap((t) => [...t.stock, ...t.goals]),
-    ])
-      if (a.rail === t.id) a.rail = keep.id
-    keep.wired ||= t.wired
-    keep.through ||= t.through
-    m.tracks.splice(m.tracks.indexOf(t), 1)
-  }
+  joinRails(m, keep, matches, lo, hi)
   for (const p of m.switches)
     if (p.from === keep.id || p.to === keep.id) {
       const d = incline(m, p)

@@ -870,10 +870,12 @@ export function editor() {
       )
     if ('name' in p)
       return (
-        field('stationName', 'Station name', p.name) +
-        pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
+        '<div class="controls">' +
         btn('zoom:' + p.id, 'Edit station', 'gold') +
         btn('tool:station', '+ Add station', 'pale') +
+        '</div>' +
+        field('stationName', 'Station name', p.name) +
+        pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
         btn('stationFile:' + p.id, 'Save station JSON', 'pale') +
         '<p>Station files include tracks, equipment and town pieces. Tasks, trains and terrain stay in the network.</p>' +
         '<p>Drag the station name to move all its tracks and vehicles.</p>' +
@@ -1462,6 +1464,13 @@ export function editor() {
       checked = m
       checkedTask = task()
       errors = [...problems(m, task()), ...townProblems(m)]
+    }
+    // An empty task is normal while drawing track. Offer a way to start
+    // a train from the local plan and leave the network tools unobstructed.
+    if (!task().stock.length && errors.length === 1) {
+      by('launch').hidden = !railPlan() || tool !== 'select' || !!part || !planMap.tracks.length
+      by('launch').innerHTML = btn('tool:car', 'Place a locomotive', 'gold')
+      return
     }
     const { saved, restart } = progress()
     const label = saved

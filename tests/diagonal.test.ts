@@ -107,6 +107,41 @@ test('a loose tip extends to a siding, a through rail or the next row without a 
   assert.equal(net(m).levers.length, 0)
 })
 
+test('two straight ends in the same crossing form one through row and keep all outside equipment', () => {
+  for (const before of [true, false])
+    for (const reverse of [true, false])
+      for (const gap of [3, 6, 12, 18]) {
+        const m = blank()
+        drawStraight(m, at(0, -180), at(0, 180))
+        drawStraight(m, at(2, -180), at(2, 180))
+        drawStraight(m, at(1, -135), at(1, -gap))
+        if (before) drawDiagonal(m, at(0), at(2))
+        const a = at(1, gap),
+          b = at(1, 135)
+        drawStraight(m, reverse ? b : a, reverse ? a : b)
+        const owner = m.tracks.at(-1)!
+        const x = owner.heading === 2 ? -135 : 135
+        m.tasks[0].stock.push({ id: 'W', kind: 'box', rail: owner.id, x, loaded: false })
+        m.tasks[0].goals.push({ car: 'W', rail: owner.id, x, work: [] })
+        m.gates = [{ id: 'G', rail: owner.id, x: (x / 135) * 99 }]
+        if (!before) drawDiagonal(m, at(0), at(2))
+        assert.deepEqual(labels(m), ['Switch', 'Double slip', 'Switch'])
+        assert.equal(m.tracks.length, 3)
+        const joint = rows(m)[1]
+        assert.equal(joint.h.id, 'T3')
+        for (const a of [...m.gates, ...m.tasks[0].stock, ...m.tasks[0].goals]) {
+          assert.equal(a.rail, 'T3')
+          assert.equal(a.x, a === m.gates[0] ? 99 : 135)
+        }
+        m.tasks[0].stock.unshift({ id: 'D', kind: 'diesel', rail: 'T3', x: 159, loaded: false })
+        assert.equal(net(m).levers.length, 3)
+        endBranch(m, joint.arms[0], joint.h, true)
+        assert.equal(m.tracks.length, 4)
+        assert.deepEqual(labels(m), ['Switch', 'Switch', 'Switch'])
+        net(m)
+      }
+})
+
 test('cut and reconnect either straight leg, keeping distant wagon, target, gate and end signal', () => {
   for (let i = 0; i < 4; i++) {
     const m = openNetwork(ladder(3)),

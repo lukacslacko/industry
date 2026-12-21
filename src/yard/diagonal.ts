@@ -1,4 +1,4 @@
-import { align } from './align'
+import { align, joinRails } from './align'
 import { addSlip, connectionType } from './ladder'
 import {
   allParts,
@@ -29,6 +29,7 @@ import {
 const sides = [-1, 1] as const
 const eps = 1e-5
 const pointLead = 15
+export const diagonalReach = (slope: number) => 3.2 * (1 + Math.abs(slope))
 const close = (x: number, y: number) => Math.abs(x - y) < eps
 const other = (i: Side) => -i as Side
 const field = (dir: Side) => (dir === 1 ? 'end' : 'start')
@@ -198,16 +199,30 @@ function fitRow(m: Layout, d: Diagonal, t: Rail) {
 export function fitDiagonal(m: Layout, d: Diagonal, only?: Rail, ignore?: Rail) {
   const h = heading(d),
     toe = slipToe(d)
-  const rows = only ? [only] : [...m.tracks]
-  const connected = new Set<number>()
-  for (const t of rows) {
+  if (only && (only.station !== d.station || heading(only) % 2 !== h % 2)) return
+  const y = only && (heading(only) === h ? only.y : -only.y)
+  const reach = diagonalReach(d.slope)
+  const rows: Rail[][] = []
+  for (const t of m.tracks) {
     if (t === ignore || t.station !== d.station || heading(t) % 2 !== h % 2) continue
     const sign = heading(t) === h ? 1 : -1
+    if (y !== undefined && !close(t.y * sign, y)) continue
     const { s, x } = intersection({ ...t, y: t.y * sign }, d)
     if (s < d.start - toe - eps || s > d.end + toe + eps) continue
-    const reach = 3.2 * (1 + Math.abs(d.slope))
     if (x * sign < t.start - reach || x * sign > t.end + reach) continue
-    align(m, t, h, d)
+    // Two separately drawn straights may both reach the same joint.
+    // Count their legs together so a double slip has just one lever.
+    const row = rows.find(([a]) => close(heading(a) === h ? a.y : -a.y, t.y * sign))
+    if (row) row.push(t)
+    else rows.push([t])
+  }
+  const connected = new Set<number>()
+  for (const row of rows) {
+    if (only && !row.includes(only)) continue
+    for (const t of row) align(m, t, h, d)
+    const t = only ?? row.find((a) => !a.support && a.start !== a.end) ?? row[0]
+    if (row.length > 1) joinRails(m, t, row)
+    const { s } = intersection(t, d)
     if (t.support && t.start === t.end && s > d.start && s < d.end) {
       m.switches = m.switches.filter((p) => p.from !== t.id || p.to !== d.id)
       if (!joins(m).some((p) => p.from === t.id || p.to === t.id)) {

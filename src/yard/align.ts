@@ -1,4 +1,14 @@
-import { diagonal, heading, junctions, runningRails, type Layout, type Rail, type Side } from './layout'
+import {
+  diagonal,
+  ends,
+  heading,
+  joins,
+  junctions,
+  runningRails,
+  type Layout,
+  type Rail,
+  type Side,
+} from './layout'
 
 const back = (dir: Side) => -dir as Side
 
@@ -58,5 +68,50 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
   for (const task of m.tasks) {
     for (const car of task.stock) if (group.has(car.rail)) car.x = -car.x
     for (const goal of task.goals) if (goal.rail && group.has(goal.rail) && goal.x !== undefined) goal.x = -goal.x
+  }
+}
+
+// Join collinear rails once their headings agree. Keep the outside ends
+// and transfer all attached items before discarding redundant records.
+export function joinRails(m: Layout, keep: Rail, matches: Rail[], lo = keep.start, hi = keep.end) {
+  lo = Math.min(lo, ...matches.map((t) => t.start))
+  hi = Math.max(hi, ...matches.map((t) => t.end))
+  const joined = matches.filter((t) => t !== keep)
+  for (const t of matches) {
+    const bound = joins(m)
+      .filter((p) => p.from === t.id || p.to === t.id)
+      .flatMap((p) =>
+        ends(m, p)
+          .filter((e) => e.rail === t && e.stub)
+          .map((e) => ({ p, e })),
+      )
+    for (const { p, e } of bound)
+      if ((e.dir === 1 ? hi > e.x : lo < e.x) && !('at' in p))
+        throw Error('A curve uses this end of ' + t.id + '.')
+    if (joined.length && m.signals)
+      m.signals = m.signals.filter((s) => s.rail !== t.id || (s.end === 1 ? hi === t.end : lo === t.start))
+    for (const g of m.gates ?? [])
+      if (g.rail === t.id && g.shed && (g.shed === 1 ? lo < t.start : hi > t.end))
+        throw Error(g.id + ' uses this end of ' + t.id + '.')
+  }
+  keep.start = lo
+  keep.end = hi
+  delete keep.support
+  for (const t of joined) {
+    for (const j of joins(m)) {
+      if (j.from === t.id) j.from = keep.id
+      if (j.to === t.id) j.to = keep.id
+    }
+    for (const a of [
+      ...m.sites,
+      ...(m.gates ?? []),
+      ...(m.signals ?? []),
+      ...(m.shunts ?? []),
+      ...m.tasks.flatMap((t) => [...t.stock, ...t.goals]),
+    ])
+      if (a.rail === t.id) a.rail = keep.id
+    keep.wired ||= t.wired
+    keep.through ||= t.through
+    m.tracks.splice(m.tracks.indexOf(t), 1)
   }
 }
