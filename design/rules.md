@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 34 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 35 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -128,7 +128,7 @@ In Network, place a station and click its name or tracks to edit that station. T
 
 Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. Extending an unlinked end carries the signal with it, including around a bend. Joining two ends inside a station removes the boundary signals between them. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
 
-Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever.
+Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever. You can draw the two straights in either direction.
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
@@ -160,9 +160,19 @@ For B1 on T3, throw P1 for X1. Leave P2 and P3 straight. Reverse across T2 and a
 
 The last axle must clear the junction before you change P3. Park beyond the white–black–white bar to clear the other track.
 
+## Branch and loop
+
+Open Branch and loop in Examples. Click Junction to edit its three exits. Select the diagonal X1. At T3, Add through track gives P4 a fourth arm. P4 now works a double slip. Undo restores the original switch.
+
+Choose West to Lakeside via the loop. Call at W with R. Fit the tail board and return to the cab. Leave all points straight. Hold R1, check the crossing lights and request S4 with J. Reopen R1 once clear. Call at J, request S2 and call at E. Keep going forward. Request S5 for the return line and call at W again.
+
+Before leaving West a second time, set only P1 diverging. Hold R1 and request S4. Reopen R1 after clearing the crossing. Request S9 once clear of L1. Follow the branch to Lakeside and call at Lake.
+
 ## Stations and main signals
 
 In Network, use Line to join any two free track ends. Click the two arrows or drag from one to the other. The arrows point out of the station. A line runs both ways. Link two ends of the same station for a return loop. To add another exit, draw a branch in the station. It can turn through 90° before reaching the boundary.
+
+If you delete a bend with no straight beyond it, its signal returns to the surviving track end. The line follows if there is room. Check the list of affected items before confirming any removal. Undo restores the previous layout.
 
 Line adds the main signals automatically. Signal can also mark an unconnected end in Layout. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
 

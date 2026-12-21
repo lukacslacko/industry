@@ -13,6 +13,7 @@ import {
   local,
   nextName,
   plan,
+  pruneTips,
   rotate,
   spacing,
   slipSlope,
@@ -21,6 +22,7 @@ import {
   type Diagonal,
   type Junction,
   type Layout,
+  type MainSignal,
   type Point,
   type Rail,
   type Side,
@@ -217,6 +219,7 @@ export function fitDiagonal(m: Layout, d: Diagonal, only?: Rail, ignore?: Rail) 
     else rows.push([t])
   }
   const connected = new Set<number>()
+  const advancing = new Map<Side, MainSignal>()
   for (const row of rows) {
     if (only && !row.includes(only)) continue
     for (const t of row) align(m, t, h, d)
@@ -224,8 +227,14 @@ export function fitDiagonal(m: Layout, d: Diagonal, only?: Rail, ignore?: Rail) 
     if (row.length > 1) joinRails(m, t, row)
     const { s } = intersection(t, d)
     if (t.support && t.start === t.end && s > d.start && s < d.end) {
+      const signal = m.signals?.find((p) => p.rail === t.id)
+      if (signal && lineAt(m, signal)) throw Error('A line already starts at ' + signal.id + '.')
       m.switches = m.switches.filter((p) => p.from !== t.id || p.to !== d.id)
       if (!joins(m).some((p) => p.from === t.id || p.to === t.id)) {
+        if (signal) {
+          advancing.set(signal.end, signal)
+          m.signals = m.signals!.filter((p) => p !== signal)
+        }
         m.tracks.splice(m.tracks.indexOf(t), 1)
         continue
       }
@@ -254,6 +263,8 @@ export function fitDiagonal(m: Layout, d: Diagonal, only?: Rail, ignore?: Rail) 
     }
     m.tracks.push(t)
     addSlip(m, t, d, dir)
+    const signal = advancing.get(other(dir))
+    if (signal) m.signals!.push({ ...signal, rail: t.id })
   }
 }
 
@@ -329,10 +340,7 @@ function keepRuns(m: Layout, d: Diagonal, runs: Junction[][], ignore?: Rail) {
     active.push(run)
   }
   for (const q of active) fitDiagonal(m, q, undefined, ignore)
-  const attached = new Set(joins(m).flatMap((p) => [p.from, p.to]))
-  m.tracks = m.tracks.filter(
-    (t) => !(t.support && t.start === t.end && original.some((p) => p.from === t.id) && !attached.has(t.id)),
-  )
+  pruneTips(m, new Set(original.map((p) => p.from)))
   return active[0]?.id ?? ''
 }
 

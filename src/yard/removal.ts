@@ -1,10 +1,46 @@
-import { detachRow } from './diagonal'
+import { cutDiagonal, detachRow } from './diagonal'
+import { freeEnds, lineChoice } from './district'
 import { removeBlock } from './blocks'
-import { allParts, joins, lineAt, openTip, type Layout } from './layout'
+import {
+  allParts,
+  ends,
+  fromPort,
+  get,
+  joins,
+  lineAt,
+  pruneTips,
+  samePort,
+  toPort,
+  type Curve,
+  type Layout,
+} from './layout'
+
+// Retract a boundary carried around a bend back to the remaining track.
+// Refit a connected line if possible. Any lost link is listed before the
+// edit is applied, and the signal at the other station stays in place.
+function restoreBoundary(original: Layout, m: Layout, bend: Curve) {
+  const a = fromPort(bend),
+    b = toPort(bend)
+  for (const [lost, next] of [
+    [a, b],
+    [b, a],
+  ]) {
+    if (m.tracks.some((t) => t.id === lost.rail) || !freeEnds(m).some((p) => samePort(p, next))) continue
+    const signal = original.signals?.find((s) => s.rail === lost.rail && s.end === -lost.end)
+    if (!signal || m.signals?.some((s) => samePort(s, next))) continue
+    ;(m.signals ??= []).push({ ...signal, ...next })
+    const line = lineAt(original, signal)
+    if (!line) continue
+    const other = samePort(fromPort(line), signal) ? toPort(line) : fromPort(line)
+    if (!m.signals?.some((s) => samePort(s, other))) continue
+    const route = lineChoice(m, next, other)
+    if (!route.reason) (m.curves ??= []).push({ ...route.c, id: line.id, wired: line.wired })
+  }
+}
 
 // Dry-run the complete edit. The inspector can list the actual consequences
 // in every task before anything is changed in the draft or undo history.
-export function removal(original: Layout, id: string) {
+export function removal(original: Layout, id: string, section?: number) {
   const m = structuredClone(original)
   const affected: string[] = []
   const station = m.stations?.some((s) => s.id === id)
@@ -23,18 +59,25 @@ export function removal(original: Layout, id: string) {
     !('at' in attached[0]) &&
     !attached[0].line &&
     !sites.size &&
-    !signals.length &&
+    !lines.some(Boolean) &&
     !m.shunts?.some((p) => tracks.has(p.rail)) &&
     !gates.length &&
     !m.tasks.some((t) => [...t.stock, ...t.goals].some((p) => p.rail === id))
   ) {
-    if (attached[0].from === id) track.start = track.end
-    else track.end = track.start
+    const tip = ends(m, attached[0]).find((e) => e.rail === track)!
+    track.start = track.end = tip.x
     return { map: m, affected }
   }
   if (m.switches.some((p) => p.id === id) || m.diagonals?.some((d) => d.id === id)) {
-    removeBlock(m, id)
-    return { map: m, affected }
+    let focus = ''
+    if (section !== undefined) focus = cutDiagonal(m, get(m.diagonals!, id), section)
+    else removeBlock(m, id)
+    const lost = [
+      ...(original.signals ?? []).filter((s) => !m.signals?.some((q) => q.id === s.id)),
+      ...(original.curves ?? []).filter((c) => c.line && !m.curves?.some((q) => q.id === c.id)),
+    ]
+    if (lost.length) affected.push('Layout · ' + lost.map((p) => p.id).join(', '))
+    return { map: m, affected, focus }
   }
   for (const p of [...m.switches]) {
     if (!m.switches.includes(p) || !attached.includes(p)) continue
@@ -48,7 +91,9 @@ export function removal(original: Layout, id: string) {
   m.signals = m.signals?.filter((s) => !signals.includes(s))
   m.sites = m.sites.filter((s) => !sites.has(s.id))
   m.tracks = m.tracks.filter((t) => !tracks.has(t.id))
-  m.tracks = m.tracks.filter((t) => t.start !== t.end || openTip(m, t))
+  pruneTips(m)
+  const bend = original.curves?.find((c) => c.id === id && !c.line)
+  if (bend) restoreBoundary(original, m, bend)
   m.stations = m.stations?.filter((s) => s.id !== id)
   m.terrain = m.terrain?.filter((t) => t.id !== id)
   const stay = (p: { id: string; station?: string }) => p.id !== id && p.station !== id

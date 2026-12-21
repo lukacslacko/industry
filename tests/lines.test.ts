@@ -322,6 +322,74 @@ test('cut and reunite a straight with both ends on one return line', () => {
   ready(m, 'T1', 48)
 })
 
+test('removing a bend returns the boundary to its track and refits the same line when possible', () => {
+  for (const dir of [-1, 1] as const)
+    for (const linked of [true, false]) {
+      const m = blank()
+      placeStation(m, { x: 0, y: 0 })
+      const signal = m.signals!.find((s) => s.end === dir)!
+      connectCurve(m, m.tracks[0], dir, { x: 141 * dir, y: 60 }, 0, true)
+      assert.equal(signal.rail, 'T2')
+      if (linked) {
+        placeStation(m, { x: 141 * dir, y: 450 }, 1)
+        linkStations(m, signal, m.signals![2])
+      }
+      const { map, affected } = removal(m, 'C1')
+      assert.deepEqual(affected, [])
+      assert.deepEqual(get(map.signals!, signal.id), { id: signal.id, rail: 'T1', end: dir })
+      assert.ok(!map.tracks.some((t) => t.id === 'T2'))
+      const g = ready(map, 'T1', 0, dir)
+      assert.equal(g.nextSignal()!.signal.id, signal.id)
+      assert.equal(g.nextSignal()!.line?.id, linked ? 'L1' : undefined)
+      if (linked) {
+        assert.match(g.request(), /Clear to/)
+        assert.ok(g.lights().entry)
+      }
+      assert.equal(signal.rail, 'T2')
+      readLayout(output(removal(m, 'T1').map))
+    }
+})
+
+test('removing a reversed exit straight leaves the correct bend tip and signal', () => {
+  const m = blank()
+  const station = placeStation(m, { x: 0, y: 0 })
+  drawStraight(m, { x: 240, y: 18 }, { x: 168, y: 18 }, station)
+  const signal = mainSignal(m, m.tracks[1], -1)
+  connectCurve(m, m.tracks[0], 1, { x: 168, y: 18 }, 0)
+  const { map, affected } = removal(m, 'T2')
+  assert.deepEqual(affected, [])
+  assert.deepEqual(port(map, get(map.signals!, signal)), { x: 168, y: 18 })
+  assert.equal(map.tracks[1].start, map.tracks[1].end)
+  ready(structuredClone(map))
+  const shortened = removal(map, 'C1')
+  assert.deepEqual(get(shortened.map.signals!, signal), { id: signal, rail: 'T1', end: 1 })
+  ready(shortened.map)
+})
+
+test('cutting a ladder previews the affected branch line and removes no unrelated signals', () => {
+  const m = blank()
+  const base = placeStation(m, { x: 0, y: 0 })
+  drawDiagonal(m, { x: -45, y: 0 }, { x: 0, y: 9 }, base)
+  const departure = mainSignal(m, m.tracks[1], 1)
+  drawStraight(m, { x: -81, y: 9 }, { x: 81, y: 9 }, base)
+  drawDiagonal(m, { x: 0, y: 9 }, { x: 45, y: 18 }, base)
+  const branch = freeEnds(m).find((s) => s.rail === 'T3')!
+  placeStation(m, { x: 450, y: 18 })
+  const east = m.signals!.find((s) => s.rail === 'T4' && s.end === -1)!
+  const line = linkStations(m, branch, east)
+  const linked = m.signals!.find((s) => s.rail === 'T3')!
+  for (const section of [1, undefined]) {
+    const { map, affected } = removal(m, 'X1', section)
+    assert.ok(affected.some((s) => s.includes(line) && s.includes(linked.id)))
+    assert.equal(map.diagonals?.length, section === 1 ? 1 : 0)
+    assert.equal(map.curves?.length, 0)
+    assert.deepEqual(get(map.signals!, east.id), east)
+    assert.ok(map.signals?.some((s) => s.id === departure))
+    ready(map, 'T1', 60)
+  }
+  assert.ok(lineAt(m, linked))
+})
+
 test('one end cannot be used twice, malformed endpoints and invalid alignments fail import', () => {
   const m = pair(),
     [a, b, c, d] = m.signals!

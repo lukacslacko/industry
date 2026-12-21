@@ -37,7 +37,7 @@ import {
 import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
 import { project, centreline, fromPort, toPort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
-import { cutDiagonal, diagonalStart, drawDiagonal, fitDiagonal, rowsOn, rowLabel } from './diagonal'
+import { diagonalStart, drawDiagonal, fitDiagonal, rowsOn, rowLabel } from './diagonal'
 import { removal } from './removal'
 import { lowHeads, shuntingSignal } from './signalling'
 import {
@@ -1846,9 +1846,6 @@ export function editor() {
         previewBlock(start)
         return
       }
-      case 'cutRun':
-        editSwitchwork(() => cutDiagonal(m, get(m.diagonals!, id), Number(command.split(':')[2])))
-        return
       case 'replaceBlock':
         editSwitchwork(() => replaceBlock(m, id, command.split(':')[2] as Shape, gridOn))
         return
@@ -1914,6 +1911,9 @@ export function editor() {
         editorHelp()
         return
       case 'new':
+        axis = 0
+        extension = 0
+        gridOn = true
         replace(blank())
         return
       case 'examples':
@@ -2047,17 +2047,34 @@ export function editor() {
       case 'piece':
         choose(id)
         break
+      case 'cutRun':
       case 'remove': {
-        const { map, affected } = removal(m, part)
-        const apply = () =>
+        const cut = cmd === 'cutRun'
+        const target = cut ? id : part
+        let result
+        try {
+          result = removal(m, target, cut ? Number(command.split(':')[2]) : undefined)
+        } catch (e) {
+          return message((e as Error).message)
+        }
+        const { map, affected, focus } = result
+        const apply = () => {
+          if (cut) {
+            editSwitchwork(() => {
+              m = map
+              return focus ?? ''
+            })
+            return
+          }
           edit(() => {
-            if (m.stations?.some((s) => s.id === part)) views.delete(part)
+            if (m.stations?.some((s) => s.id === target)) views.delete(target)
             m = map
             resetSelection()
           })
+        }
         if (affected.length)
           dialog(
-            'Delete ' + part + '?',
+            cut ? 'Remove section of ' + target + '?' : 'Delete ' + target + '?',
             '<p>Also removes</p><ul>' +
               affected.map((a) => '<li>' + esc(a) + '</li>').join('') +
               '</ul><p>Undo restores the whole edit.</p>',

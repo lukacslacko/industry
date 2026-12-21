@@ -28,6 +28,7 @@ import {
   nextName,
   outwardGrid,
   plan,
+  pruneTips,
   rotate,
   rowGap,
   siding,
@@ -499,6 +500,7 @@ function free(m: Layout, t: Rail, ignore: Switch[]) {
   )
 }
 function clean(m: Layout, ids: Set<string>) {
+  pruneTips(m, ids)
   m.tracks = m.tracks.filter((t) => !(ids.has(t.id) && (t.support || t.start === t.end) && free(m, t, [])))
 }
 export function removeBlock(m: Layout, id: string) {

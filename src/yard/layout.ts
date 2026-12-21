@@ -231,6 +231,20 @@ export function openTip(m: Layout, t: Rail) {
     return ends(m, p).some((e) => e.rail === t && e.stub)
   })
 }
+// A zero-length tangent is part of the local junction that created it.
+// It cannot be the only station track under a signal or line.
+export function pruneTips(m: Layout, candidates?: Set<string>) {
+  const dropped = new Set(
+    m.tracks
+      .filter((t) => t.start === t.end && (!candidates || candidates.has(t.id)) && !openTip(m, t))
+      .map((t) => t.id),
+  )
+  if (!dropped.size) return
+  m.tracks = m.tracks.filter((t) => !dropped.has(t.id))
+  m.signals = m.signals?.filter((s) => !dropped.has(s.rail))
+  m.curves = m.curves?.filter((c) => !dropped.has(c.from) && !dropped.has(c.to))
+}
+
 // A tangent pair of opposite circular arcs. Distance is measured on the
 // centreline, so going backwards uses the same sleeper and wheel positions.
 export function bend(x: number, y: number, x2: number, y2: number) {
