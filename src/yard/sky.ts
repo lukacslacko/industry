@@ -5,13 +5,14 @@ import { noise } from './landform'
 // frequencies, with tones for sunlit meadows, wooded slopes and folds.
 function horizon() {
   const w = 4096,
-    h = 256
+    h = 288
   const pixels = new Uint8Array(w * h * 4)
-  const tint = new T.Color()
+  const tint = new T.Color(),
+    rooftops = new T.Color(0xe4b687)
   const bands = [
     [0x5384ab, 0x6799ba, 0x83aabe],
     [0x38698d, 0x527e94, 0x8ca49b],
-    [0x345969, 0x517563, 0x94a552],
+    [0x274f59, 0x4d755c, 0xa2ae50],
   ].map((p) => p.map((c) => new T.Color(c)))
   for (let i = 0; i < w; i++) {
     const a = (2 * Math.PI * i) / w,
@@ -36,6 +37,12 @@ function horizon() {
           noise(x * 82 + d * 1.1, y * 82 + d * 2.7 + 7 * k) + 0.2 * noise(x * 234 + d * 6, y * 234 + d * 11)
         tint.copy(shadow).lerp(base, Math.min(1, fold * 0.85 + 0.36 + ridge * 0.38))
         if (d > 0.15 && field > 0.86) tint.lerp(grass, 0.39)
+        if (k === 2 && d > 0.45) {
+          const parcel = noise(Math.floor(x * 185 + d * 0.91), Math.floor(y * 185 + d * 21))
+          if (parcel > 0.49) tint.lerp(grass, (parcel - 0.49) * 0.37)
+          if (parcel > 0.59 && field > 0.7 && noise(x * 512 + d * 184, y * 512 + d * 42) > 0.79)
+            tint.lerp(rooftops, 0.39)
+        }
         tint.multiplyScalar(0.95 + 0.08 * noise(x * 192 + d * 15, y * 192 + d * 9))
         const p = 4 * (i + w * j)
         pixels[p] = 255 * tint.r
@@ -74,9 +81,13 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
         float elevation = dir.y;
         vec3 sky = mix(vec3(.71,.875,.94),vec3(.11,.47,.94),smoothstep(.0,.36,elevation));
         sky = mix(sky,vec3(.027,.18,.62),smoothstep(.34,1.,elevation));
-        vec4 mountains = texture2D(map,vec2(angle,(elevation+.045)/.235));
-        vec3 haze = vec3(.32,.49,.535);
-        sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.14,.008,elevation)),mountains.a);
+        // Looking down from a hill reveals more of the valley floor.
+        // Match the foot of the panorama to the fogged edge of the mesh.
+        float depth = max(.018, cameraPosition.y / 560.);
+        float slope = elevation >= 0. ? elevation : elevation*.045/depth;
+        vec4 mountains = texture2D(map,vec2(angle,(slope+.045)/.235));
+        vec3 haze = vec3(.195,.347,.386);
+        sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.045,.012,slope)),mountains.a);
         float halo=max(0.,dot(dir,normalize(vec3(-.69,.67,-.52))));
         gl_FragColor=vec4(sky+vec3(.85,.72,.47)*pow(halo,12.),1.);
         #include <colorspace_fragment>
@@ -86,7 +97,8 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
   sky.frustumCulled = false
   sky.renderOrder = -5
   scene.add(sky)
-  scene.fog = new T.FogExp2(0x99babe, 0.00436)
+  const fog = new T.Fog(0x7a9fa7, 30, 410)
+  scene.fog = fog
   scene.add(new T.HemisphereLight(0xcfe3ff, 0xffd0ae, 1.48))
   const sun = new T.DirectionalLight(0xffe6bd, 4.14)
   sun.castShadow = true
@@ -99,6 +111,7 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   return (x: number, z: number, radius = 48) => {
+    fog.near = Math.max(30, Math.min(140, radius * 0.66 - 20))
     const r = Math.max(48, Math.min(150, Math.ceil(radius / 12) * 12))
     if (sun.shadow.camera.right !== r) {
       Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 4 * r + 180 })

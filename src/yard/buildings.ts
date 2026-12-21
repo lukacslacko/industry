@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
-import { shrubs, tree } from '../landscape'
+import { shrubs, tree } from './planting'
 import { vehicle } from '../street'
 import { lots, type TownPiece } from './lots'
 import type { Stream } from './stream'

@@ -38,7 +38,6 @@ export function previewYard(
   for (const update of stock.trackers) update(0)
   stock.diesel?.lights(true)
   const targets = viewpoints(m, task, focus, owner, part, selected, proposal)
-  const haze = new T.Fog(0x99babe, 0, 412)
 
   const panel = document.createElement('dialog')
   panel.className = 'yardPreview'
@@ -59,7 +58,6 @@ export function previewYard(
   const canvas = panel.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   const light = daylight(scene, renderer)
-  scene.fog = haze
   const target = v(0, 0, 0)
   let yaw = 0,
     pitch = 0,
@@ -77,7 +75,6 @@ export function previewYard(
       .add(target)
     camera.position.y = Math.max(camera.position.y, land.height(camera.position.z, -camera.position.x) + 1.4)
     camera.lookAt(target)
-    haze.near = Math.max(0, zoom * 0.64 - 20)
     decor(camera.position)
     light(target.x, target.z, zoom * 0.97)
     renderer.render(scene, camera)
@@ -163,7 +160,11 @@ export function previewYard(
     zoom = clamp(zoom * Math.exp(e.deltaY * 0.0017), 5, 235)
     invalidate()
   }
-  const toggle = () => panel.classList.toggle('clean')
+  const toggle = () => {
+    panel.classList.toggle('clean')
+    canvas.tabIndex = -1
+    canvas.focus({ preventScroll: true })
+  }
   panel.querySelector('select')!.onchange = jump
   panel.onclick = (e) => {
     const action = (e.target as HTMLElement).dataset.act

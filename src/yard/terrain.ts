@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Model, rand, withSeed, choose } from '../kit'
-import { tree, shrubs, Triangles, grass } from '../landscape'
+import { tree, shrubs } from './planting'
+import { Triangles, grass } from '../landscape'
 import { hash, smooth, noise, Land } from './landform'
 import { release } from './stream'
 
@@ -13,8 +14,8 @@ const dust = new T.Color(0xb69b72)
 const stone = new T.Color(0x93806a)
 const shore = new T.Color(0xc2ad77)
 const soil = new T.Color(0x766c42)
-const water = new T.Color(0x287a98)
-const shallows = new T.Color(0x73b1a1)
+const water = new T.Color(0x286589)
+const shallows = new T.Color(0x557c67)
 
 function grain() {
   const n = 256,
@@ -35,7 +36,45 @@ function grain() {
   return map
 }
 const groundMaterial = new T.MeshLambertMaterial({ vertexColors: true, map: grain() })
-const waterMaterial = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x9eccdd, shininess: 40 })
+// The long and short ripples share a periodic height field. Adjacent water
+// tiles meet with the same texture coordinates and no change of phase.
+function riverSurface() {
+  const n = 256,
+    pixels = new Uint8ClampedArray(n * n * 4)
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const u = (i / n) * 2 * Math.PI,
+        v = (j / n) * 2 * Math.PI
+      const a = 3 * Math.sin(v * 4 + u * 2) + 1.2 * Math.sin(u * 7 - v * 10)
+      const b =
+        Math.sin(u * 33 + v * 5 + a) * 0.4 +
+        Math.sin(u * 67 + v * 8 + a) * 0.33 +
+        Math.sin(u * 15 - v * 3 + a) * 0.27
+      const l = 183 + b * 63 + hash(i, j) * 18
+      const t = (i + n * j) * 4
+      pixels[t] = l
+      pixels[t + 1] = l
+      pixels[t + 2] = l
+      pixels[t + 3] = 255
+    }
+  const map = new T.DataTexture(new Uint8Array(pixels.buffer), n, n)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.generateMipmaps = true
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.repeat.set(8, 8)
+  map.needsUpdate = true
+  return new T.MeshPhongMaterial({
+    map,
+    bumpMap: map,
+    bumpScale: 0.105,
+    vertexColors: true,
+    specular: 0x9eccdd,
+    shininess: 86,
+    emissive: 0x091427,
+  })
+}
+let waterMaterial: T.MeshPhongMaterial | undefined
 const blades = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
 
 // Every edge is sampled on the same global lattice. Central differences
@@ -114,18 +153,70 @@ function surface(tile: Model, land: Land, x0: number, y0: number) {
     const t = land.banks.distance(x, y)
     col
       .copy(water)
-      .lerp(shallows, smooth((t + 6) / 6))
+      .lerp(shallows, smooth((t + 4 * noise(x / 7, y / 7) + 0.5) / 2.8))
       .multiplyScalar(0.92 + 0.19 * noise(x / 6, y / 6))
     tints.setXYZ(i, col.r, col.g, col.b)
     ps.setY(i, waterLevel + 0.025 * noise(x * 1.1, y * 0.25))
   }
   pool.setAttribute('color', tints)
   pool.computeVertexNormals()
-  const river = new T.Mesh(pool, waterMaterial)
+  const river = new T.Mesh(pool, (waterMaterial ??= riverSurface()))
   river.position.set(-y0, 0, x0)
   river.userData.tile = true
   river.receiveShadow = true
   tile.add(river)
+  bankPlants(tile, land, x0, y0)
+}
+
+function bankPlants(tile: Model, land: Land, x0: number, y0: number) {
+  const reeds = new Triangles()
+  for (let j = 0; j < 3200; j++) {
+    const x = x0 + size * (rand() - 0.5),
+      y = y0 + size * (rand() - 0.5)
+    const b = land.banks.distance(x, y)
+    if (b > 3 || land.rail.distance(x, y) < 0.4 || land.hard.distance(x, y) < 0.4) continue
+    if (b < -1.1) {
+      if (rand() < 0.045) {
+        const l = 0.34 + rand() * 0.83
+        for (let i = 0; i < 3; i++)
+          tile.box(
+            choose([0x93d1dc, 0x68aabb, 0x41879f]),
+            -y + i * 0.13,
+            waterLevel + 0.029,
+            x + rand() * 0.66,
+            0.034,
+            0.01,
+            l * rand(),
+          )
+      }
+      continue
+    }
+    const patch = noise(x / 7, y / 7)
+    const base = land.height(x, y)
+    if (patch > 0.61 && b > 1.3 && rand() < 0.38) shrubs(tile, -y, x, rand() * 1.1 + 0.63, base - 0.17)
+    if (patch > 0.46) {
+      const h = 0.5 + rand() * 0.69
+      for (let i = 0; i < 11; i++)
+        grass(reeds, -y + rand() * 0.69 - 0.33, x + rand() * 0.65 - 0.32, h, false, base - 0.23)
+    } else if (b > -0.3) {
+      for (let i = 0; i < 4; i++) {
+        const r = 0.11 + rand() * 0.24
+        tile.stone(
+          choose([0x9f9076, 0xb7af8b, 0x736d59, 0x8c8167]),
+          -y + rand() * 0.55,
+          base - 0.08,
+          x + rand() * 0.47,
+          r,
+          r * 0.79,
+          r * 0.87,
+          0,
+          i,
+        )
+      }
+    }
+  }
+  tile.finish()
+  if (reeds.p.length) reeds.build(tile, true, blades)
 }
 
 // Groups of trees leave clearings between them. The same seed determines
@@ -134,26 +225,12 @@ function grove(tile: Model, land: Land, x0: number, y0: number) {
   const woods = land.woods.filter(
     (b) => Math.abs(x0 - b.x) < (b.w + size) / 2 && Math.abs(y0 - b.y) < (b.h + size) / 2,
   )
-  const dense = new Model()
-  tile.add(dense)
   for (let i = 0; i < 320; i++) {
     const x = x0 + size * (rand() - 0.5),
       y = y0 + size * (rand() - 0.5)
     const gap = Math.min(land.rail.distance(x, y), land.hard.distance(x, y))
     const b = land.banks.distance(x, y)
-    if (b < -0.3) {
-      if (b < -2)
-        tile.box(
-          choose([0x96d5df, 0x68bbcc, 0x4ca3ba]),
-          -y,
-          waterLevel + 0.031,
-          x,
-          0.084,
-          0.013,
-          0.5 + rand() * 2.9,
-        )
-      continue
-    }
+    if (b < 0.3) continue
     const patch = noise(x / 28 + 19, y / 28) * 0.64 + noise(x / 7, y / 7) * 0.36
     const forest = woods.some((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2)
     const height = land.height(x, y)
@@ -167,29 +244,16 @@ function grove(tile: Model, land: Land, x0: number, y0: number) {
     ) {
       const poplar = rand() < (bank ? 0.58 : 0.19)
       const h = 6 + rand() * 7 + (poplar ? 4 : 0)
-      if (forest || gap < 22 || bank) tree(dense, -y, x, h, poplar, height - 0.14, true)
-      else {
-        const r = h * (poplar ? 0.108 : 0.285)
-        dense.box(0x625133, -y, height + h * 0.23, x, 0.34, h * 0.6, 0.34)
-        for (let j = 0; j < 4; j++)
-          dense.stone(
-            choose(j < 2 ? [0x395b24, 0x426325] : [0x68872e, 0x85942d, 0x618021]),
-            -y + r * Math.sin(j * 2.39) * 0.55,
-            height + h * (0.43 + 0.102 * j),
-            x + r * Math.cos(j * 2.39) * 0.55,
-            r,
-            h * 0.28,
-            r,
-            0,
-            j,
-          )
-      }
-    } else if (gap > 1.3 && (bank || forest || patch > 0.48) && rand() < 0.49) {
-      shrubs(dense, -y, x, 0.55 + rand() * 1.16, height)
+      tree(tile, -y, x, h, poplar, height - 0.14, gap < 18 || bank)
+      if (gap > 6 && rand() < 0.38) shrubs(tile, -y - 0.58, x + 0.85, 1.3 + rand(), height)
+    } else if (gap > 1.6 && (bank || forest || patch > 0.53) && rand() < 0.39) {
+      const h = 0.55 + rand() * 1.14
+      shrubs(tile, -y, x, h, height - 0.12)
+      if (gap > 3.1 && rand() < 0.57)
+        shrubs(tile, -y + h * 1.2, x + 0.7, h * 0.77, land.height(x + 0.7, y - h * 1.2) - 0.08)
     }
   }
-  tile.finish(false)
-  dense.finish()
+  tile.finish()
 }
 
 function verge(tile: Model, land: Land, x0: number, y0: number) {
@@ -198,10 +262,24 @@ function verge(tile: Model, land: Land, x0: number, y0: number) {
     const x = x0 + size * (rand() - 0.5),
       y = y0 + size * (rand() - 0.5)
     const gap = land.rail.distance(x, y)
-    if (gap < -3.2 || land.hard.distance(x, y) < 0.4 || land.banks.distance(x, y) < 1.5) continue
-    if (gap > 6 || land.height(x, y) > 0) continue
-    const h = (0.25 + rand() ** 2 * 0.42) * Math.min(1, (gap + 3.45) * 0.82)
-    for (let i = 0; i < 9; i++) grass(bladesMesh, -y + rand() * 0.46, x + rand() * 0.57, h, i === 0 && j % 6 === 0)
+    const built = land.hard.distance(x, y)
+    if (gap < -3.1 || built < 0.73 || land.banks.distance(x, y) < 2.9) continue
+    const patch = noise(x / 7, y / 7)
+    if (gap > 4 && built > 3 && patch < 0.74) continue
+    const base = land.height(x, y)
+    if (base > 0.3) continue
+    const h = (0.19 + rand() ** 2 * 0.46 + patch * 0.12) * Math.min(1, (gap + 3.26) * 0.88)
+    const spread = rand() * 0.68 + 0.27
+    const flowers = patch > 0.58 && rand() < 0.44
+    for (let i = 0; i < 8; i++)
+      grass(
+        bladesMesh,
+        -y + (rand() - 0.5) * spread,
+        x + (rand() - 0.5) * spread * 1.8,
+        h,
+        flowers && i % 3 === 0,
+        base - 0.068,
+      )
   }
   if (bladesMesh.p.length) bladesMesh.build(tile, true, blades)
 }

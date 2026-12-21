@@ -15,7 +15,7 @@ function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Viewpoint 
       ...box,
       ...centre[Math.floor(centre.length / 2)],
       distance: clamp(Math.max(box.w, box.h) * 1.12, 38, 190),
-      pitch: 0.57,
+      pitch: 'kind' in p && p.kind === 'hill' ? 0.26 : 0.57,
     }
   }
   if ('rail' in p) {

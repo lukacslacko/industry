@@ -1,3 +1,4 @@
+import { ballast } from '../ballast'
 import * as T from 'three'
 import { child, black, iron, steel, choose, rand, type Model } from '../kit'
 import { gauge, headWidth, guardLength, localPoint } from '../points'
@@ -172,6 +173,13 @@ function diamondSteel(m: Model, j: Junction, q: Plan) {
 
 function diamondBed(m: Model, q: Plan) {
   const { cut, c, k, G, outer, nose } = q
+  // Put the second bed just below the first where the gravel overlaps.
+  for (const sign of signs) {
+    ballast(m, -cut, cut, (s, offset) => ({
+      x: s * q.s * sign + offset * c,
+      z: s * c - offset * q.s * sign,
+    }), sign * 0.003)
+  }
   // A single set of long sleepers and slide chairs under both roads.
   const n = Math.round((cut * c) / 0.7)
   for (const z of signs) {

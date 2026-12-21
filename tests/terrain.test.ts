@@ -88,3 +88,30 @@ test('the scenery stream releases old buffers and only builds sections near the 
   assert.equal(builds, 2)
   assert.equal(scene.children.length, 1)
 })
+
+test('ballast follows the sampled curve, slopes away from level sleepers and joins adjoining sections', async () => {
+  const { ballast } = await import('../src/ballast')
+  const { Mesh } = await import('three')
+  const scene = new Scene()
+  const at = (s: number, side: number) => ({
+    x: 50 - (50 - side) * Math.cos(s / 50),
+    z: (50 - side) * Math.sin(s / 50),
+  })
+  ballast(scene, 0, 45, at)
+  ballast(scene, 45, 51.25, at)
+  const [a, b] = scene.children.map((child) => {
+    assert.ok(child instanceof Mesh)
+    assert.equal(child.userData.tile, true)
+    const { position, normal } = child.geometry.attributes
+    for (let i = 0; i < position.count; i++) {
+      assert.ok(normal.getY(i) > 0.94)
+      assert.ok(position.getY(i) < -0.15)
+    }
+    assert.ok(position.getY(0) < position.getY(1))
+    return position
+  })
+  for (let j = 0; j < 4; j++) {
+    assert.equal(a.getX(a.count - 4 + j), b.getX(j))
+    assert.equal(a.getZ(a.count - 4 + j), b.getZ(j))
+  }
+})
