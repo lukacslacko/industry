@@ -294,8 +294,16 @@ export function diagram(
     yards = '',
     roads = '',
     stock = ''
+  const picked = new Set([chosen])
+  if (!g && chosen) {
+    const d = m.diagonals?.find((d) => d.id === chosen || m.switches.some((p) => p.id === chosen && p.to === d.id))
+    if (d) {
+      picked.add(d.id)
+      for (const p of m.switches) if (p.to === d.id) picked.add(p.id)
+    }
+  }
   const group = (id: string, inner: string) =>
-    '<g data-piece="' + id + '" ' + (chosen === id ? 'class="picked"' : '') + '>' + inner + '</g>'
+    '<g data-piece="' + id + '" ' + (picked.has(id) ? 'class="picked"' : '') + '>' + inner + '</g>'
   const layer = { hill: 0, field: 1, woods: 2, lake: 3, river: 4 }
   const land = [...(m.terrain ?? [])]
     .sort((a, b) => layer[a.kind] - layer[b.kind])
@@ -444,6 +452,16 @@ export function diagram(
         )
       }
   }
+  if (!g && !network)
+    for (const j of junctionList) {
+      if (!j.through) continue
+      const a = plan(j.h, j.x)
+      const title = ['Diamond', 'Single slip', 'Double slip'][j.arms.length]
+      top += group(
+        j.arms[0]?.id ?? j.d.id,
+        `<circle cx="${a.x}" cy="${a.y}" r="3" fill="transparent"><title>${title} · Edit routes</title></circle>`,
+      )
+    }
   for (const s of m.sites) {
     const p = footprint(m, s),
       r = get(m.tracks, s.rail)

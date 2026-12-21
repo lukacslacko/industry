@@ -11,6 +11,7 @@ import {
   powered,
   get,
   allParts,
+  openTip,
   slipSlope,
   switchSpan,
   type Layout,
@@ -152,8 +153,8 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   for (const r of runningRails(m)) {
     check(
       [r.start, r.end, r.y].every(number) &&
-        (r.end > r.start ||
-          (r.end === r.start && !!m.curves?.some((c) => !c.line && (r.id === c.from || r.id === c.to)))) &&
+        (r.end > r.start || openTip(m, r)) &&
+        (r.support === undefined || r.support === true) &&
         (r.heading === undefined || [0, 1, 2, 3].includes(r.heading)),
       'Invalid track ' + r.id + '. Use metres between −25000 and 25000.',
     )

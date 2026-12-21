@@ -1616,3 +1616,74 @@ dialog.yardPreview[open] {
     text-shadow: 0 0 3px var(--paper);
   }
 }
+
+#inspector .switchCards,
+#inspector .switchAim {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+#inspector .switchAim {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#inspector :is(.switchCards, .switchAim) button {
+  display: flex;
+  padding: 7px 4px;
+  flex-direction: column;
+  align-items: center;
+  font-size: 13px;
+  gap: 3px;
+  border: 1px solid #becbbc;
+}
+#inspector .switchAim button {
+  font-size: 20px;
+}
+#inspector :is(.switchCards, .switchAim) button[aria-pressed='true'] {
+  background: #18564f;
+  border-color: #18564f;
+  color: #fffdf2;
+}
+#inspector .switchCards svg {
+  display: block;
+  width: 82px;
+  height: 30px;
+  fill: none;
+  stroke-linecap: round;
+  stroke: currentColor;
+  stroke-width: 2.8;
+}
+#inspector .switchCards svg .branch {
+  stroke: #bf571a;
+  stroke-width: 3.2;
+}
+#inspector .switchCards [aria-pressed='true'] .branch {
+  stroke: #ffce5b;
+}
+.switchRow,
+.switchEnd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.switchRow {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  font-size: 13px;
+}
+.switchEnd button {
+  flex: auto;
+}
+.switchMore {
+  margin: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.switchMore summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+  color: var(--sea);
+}

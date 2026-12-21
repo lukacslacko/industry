@@ -198,11 +198,9 @@ export function editorHelp() {
             'Wires',
             'Select a track or connection and set Overhead wires. Station tracks start bare. Lines start wired.',
           ],
-          [
-            'Slip',
-            'Click a track to start or extend a diagonal. At a crossing, click the arm to connect. One lever sets both curves of a double slip.',
-          ],
-          ['Switch', 'Choose a side and direction, then click the first toe. The switch reuses an existing approach where it fits.'],
+          ['Switch', 'Pick a shape and direction. Press R to rotate. Click a rail or the grid, then draw from the gold + or add a through track.'],
+          ['Edit switch', 'Drag along the track or nudge 3 m. Remove keeps drawn rails and equipment. Select a crossing to change between a diamond, a single slip or a double slip.'],
+          ['Ladder', 'Add or remove a row at either end of the diagonal. Each row meets the next parallel track.'],
           ['Road', 'Pick both ends. Cross a straight track to add a crossing.'],
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
           [

@@ -19,11 +19,32 @@ import { twoFingers } from './gesture'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { planPaint, townSymbols } from './symbols'
+import { combineTurnout, splitTurnout } from './ladder'
 import {
-  slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip,
-  compactTurnout, combineTurnout, splitTurnout, type Arm,
-} from './ladder'
+  initialBlock,
+  placeBlock,
+  replaceBlock,
+  addThrough,
+  grow,
+  removeRow,
+  moveBlock,
+  changeRoutes,
+  drawStraight,
+  shapes,
+  type Routes,
+  type Shape,
+} from './blocks'
+import {
+  palette,
+  directions,
+  turnoutPanel,
+  diagonalPanel,
+  trackLinks,
+  tipHandles,
+  tipDirection,
+} from './switchPanel'
 import { project } from './layout'
+import { removal } from './removal'
 import {
   stationFile,
   stationView,
@@ -70,22 +91,17 @@ import {
   actions,
   sites,
   vehicles,
-  spacing,
-  turnoutShape,
   incline,
   ends,
   junctions,
   runningRails,
   diagonal,
-  type Diagonal,
   wired,
   cargoLabel,
   nextName,
   allParts,
   get,
-  siding,
   size,
-  switchSpan,
   trackGrid,
   type Gate,
   type Box,
@@ -129,7 +145,6 @@ const tools = {
   curve: ['Curve', 'M2 19C13 19 11 8 22 8M2 14C11 14 9 3 22 3M5 12v8M17 2v8M9 8l6 6'],
   turn: ['90° turn', 'M2 21C2 10 10 2 21 2M8 21C8 14 14 8 21 8M1 17h9M17 1v9M5 6l7 7'],
   switch: ['Switch', 'M2 17h20M2 17C14 17 12 6 22 6M5 14v6M16 14v6M15 5l4 6'],
-  ladder: ['Slip', 'M1 4h22M1 12h22M1 20h22M3 20Q6 20 9 15L15 7Q18 4 21 4'],
   road: ['Road', 'M2 6h20M2 18h20M2 12h4m4 0h4m4 0h4'],
   building: ['Place piece', 'M3 20V9l7-6 7 6v11H3M8 20v-6h4v6M17 7h4v13h-4'],
   populate: ['Populate street', 'M2 21V9l4-3 4 3v12H2M10 21V3h8v18H10M18 10h4v11h-4M13 7h2M13 11h2M13 15h2'],
@@ -150,14 +165,13 @@ const help: Record<Tool, string> = {
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
   field: 'Click opposite corners. Choose the crop and row direction after placing the field.',
-  select: 'Click to edit. Drag a site, gate, town piece or vehicle to move it. Drag empty space to pan.',
+  select: 'Click to edit. Drag a switch, site, gate or vehicle to move it. Drag empty space to pan.',
   track: 'Click two points in order of increasing distance. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
-  ladder: 'Click a track to start or extend a diagonal. At a crossing, click the arm you want to connect.',
-  switch: 'Click the first toe. The branch connects to an existing approach when it reaches one.',
+  switch: 'Choose a shape and click on a rail or the grid. R rotates.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
   populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
@@ -197,16 +211,11 @@ export function editor() {
     selected = '',
     start: Point | undefined,
     tab = 'layout'
-  const arms: Arm[] = ['out', 'through', 'out', 'through', 'out']
-  let rows = 1
-  let nextThrough = false
-  const exits = () => arms.slice(0, rows)
+  const block = { ...initialBlock }
+  const placement = () => ({ ...block, grid: gridOn, station: owner })
   let side: Side = 1,
-    dir: Side = 1,
-    length = 74,
     extension = 0,
     gridOn = true,
-    gap = spacing,
     startLoad = '0',
     facility: Facility = 'grain',
     kind: Vehicle = 'hopper'
@@ -324,7 +333,7 @@ export function editor() {
     const metres = w / svg.clientWidth
     paintLots?.({ x: focus.x, y: focus.y, w, h }, metres)
     const area = m.terrain?.find((a) => a.id === part) ?? m.roads.find((a) => a.id === part)
-    by('handles').innerHTML = area ? handles(area, metres) : ''
+    by('handles').innerHTML = area ? handles(area, metres) : part && railPlan() ? tipHandles(m,part,metres) : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     by('rows').setAttribute('patternTransform', 'scale(' + gridScale + ')')
@@ -400,6 +409,7 @@ export function editor() {
   }
   function edit(fn: () => void) {
     const prev = snapshot()
+    const active = tool
     const placing = tool === 'station' ? { source, template, newStation } : undefined
     message()
     try {
@@ -436,6 +446,7 @@ export function editor() {
       m = readLayout(output(m))
     } catch (e) {
       restore(prev)
+      if (active === 'switch') tool = active
       if (placing) {
         tool = 'station'
         ;({ source, template, newStation } = placing)
@@ -452,14 +463,27 @@ export function editor() {
     }
     draw()
   }
+  let reference: Layout | undefined
+  let issues: Set<string>[]
+  function baseline() {
+    if (m !== reference) {
+      reference = m
+      issues = m.tasks.map((t) => new Set(problems(m, t)))
+    }
+    return issues
+  }
+  function blockConflict(yard: Layout, before: Set<string>[]) {
+    for (const [i, t] of yard.tasks.entries()) {
+      const conflict = problems(yard, t).find((p) => !before[i].has(p) && !p.startsWith('Connect '))
+      if (conflict) return conflict
+    }
+  }
   function editSwitchwork(fn: () => string) {
     edit(() => {
-      const before = m.tasks.map((t) => new Set(problems(m, t)))
+      const before = baseline()
       const focus = fn()
-      for (const [i, t] of m.tasks.entries()) {
-        const conflict = problems(m, t).find((p) => !before[i].has(p))
-        if (conflict) throw Error(conflict)
-      }
+      const conflict = blockConflict(m, before)
+      if (conflict) throw Error(conflict)
       choose(focus)
     })
   }
@@ -527,11 +551,7 @@ export function editor() {
       } else if ('start' in p) {
         const a = plan(p, p.start),
           b = plan(p, p.end)
-        centreOn(
-          partView(m, p),
-          Math.max(130, Math.abs(b.x - a.x) + 52),
-          Math.max(88, Math.abs(b.y - a.y) + 52),
-        )
+        centreOn(partView(m, p), Math.max(130, Math.abs(b.x - a.x) + 52), Math.max(88, Math.abs(b.y - a.y) + 52))
       } else if ('line' in p && p.line) {
         const [a, b] = ends(m, p).map((e) => plan(e.rail, e.x))
         centreOn(
@@ -734,79 +754,8 @@ export function editor() {
 
       case 'shed':
         return '<p>Use E at the yellow chain to open both doors. Park the diesel about 9 m from the buffers.</p>'
-      case 'ladder': {
-        return (
-          pair(
-            select(
-              'dir',
-              'Direction',
-              [
-                ['1', 'Increasing'],
-                ['-1', 'Decreasing'],
-              ],
-              String(dir),
-            ),
-            place(),
-          ) +
-          pair(
-            select(
-              'rows',
-              'Added rows',
-              ['1', '2', '3', '4', '5'].map((x) => [x, x]),
-              String(rows),
-            ),
-            num('length', 'Arm length (m)', length),
-          ) +
-          exits()
-            .map((arm, k) =>
-              select(
-                'arm' + k,
-                'Track ' + (k + 2),
-                [
-                  ['out', 'Exit only'],
-                  ['through', k === rows - 1 ? 'Through track' : 'Through + both slips'],
-                  ...(k === rows - 1
-                    ? []
-                    : [
-                        ['in', 'Entry only'],
-                        ['throughIn', 'Through + entry slip'],
-                        ['throughOut', 'Through + exit slip'],
-                      ]),
-                ],
-                arm,
-              ),
-            )
-            .join('') +
-          '<p>Each row is 9 m across and 45 m along. Existing tracks are reused. Select a diagonal to add one row or fit individual slips.</p>'
-        )
-      }
       case 'switch':
-        return (
-          pair(
-            select(
-              'dir',
-              'Branches',
-              [
-                ['1', 'Increasing'],
-                ['-1', 'Decreasing'],
-              ],
-              String(dir),
-            ),
-            place(),
-          ) +
-          select(
-            'gap',
-            'Track spacing',
-            [
-              ['9', '9 m'],
-              ['18', '18 m'],
-            ],
-            String(gap),
-          ) +
-          num('length', 'New siding length (m)', length) +
-          '<p>' + switchSpan(gap, gridOn) +
-          ' m between toes. The switch uses the existing approach when it reaches the branch.</p>'
-        )
+        return palette(block)
       case 'platform':
         return place()
       case 'industry':
@@ -842,62 +791,6 @@ export function editor() {
   }
   function locationFields(p: { rail: string; x: number }) {
     return pair(select('rail', 'Track', tracks(), p.rail), num('x', 'Centre (m)', p.x))
-  }
-  function diagonalFields(d: Diagonal) {
-    const crossings = junctions(m)
-      .filter((j) => j.d === d)
-      .sort((a, b) => a.s - b.s)
-    const arrow = (i: number) => ['→', '↓', '←', '↑'][(heading(d) + (i > 0 ? 0 : 2)) % 4]
-    const added = pair(
-      select(
-        'nextThrough',
-        'New row',
-        [
-          ['0', 'Siding'],
-          ['1', 'Through'],
-        ],
-        String(+nextThrough),
-      ),
-      num('nextLength', 'Length (m)', length),
-    )
-    return (
-      '<h3>Extend ' +
-      esc(d.id) +
-      '</h3>' +
-      added +
-      pair(
-        ...(([-1, 1] as const).map((i) => btn('grow:' + d.id + ':' + i, 'Add row ' + arrow(i), 'pale')) as [
-          string,
-          string,
-        ]),
-      ) +
-      (compactTurnout(m, d) ? btn('combineTurnout:' + d.id, 'Convert to switch', 'pale') : '') +
-      crossings
-        .map(
-          (j) =>
-            '<h3>' +
-            esc(j.h.id) +
-            ' · ' +
-            (j.through
-              ? ['Diamond', 'Single slip', 'Double slip'][j.arms.length]
-              : j.arms.length
-                ? connectionType(m, j.arms[0])
-                : 'Open end') +
-            '</h3>' +
-            (doubleSlip(j) ? '<p>Both curves use lever ' + esc(j.arms[0].id) + '.</p>' : '') +
-            ([-1, 1] as const)
-              .map((i) => {
-                const sw = j.arms.find((p) => p.dir === i)
-                const label = esc(j.h.id) + ' ' + arrow(i) + ' ' + esc(d.id)
-                if (sw) return row('piece:' + sw.id, sw.id, label)
-                if ((i > 0 ? j.x - j.h.start : j.h.end - j.x) > 0 && (i > 0 ? d.end - j.s : j.s - d.start) > 0)
-                  return btn('slip:' + d.id + ':' + j.h.id + ':' + i, '+ ' + label, 'pale')
-                return ''
-              })
-              .join(''),
-        )
-        .join('')
-    )
   }
   function piece() {
     const p = get(allParts(m), part)
@@ -946,9 +839,11 @@ export function editor() {
         btn('network', 'Network') +
         btn('remove', 'Delete signal', 'remove')
       )
-    if ('start' in p && diagonal(p)) return text + diagonalFields(p) + btn('remove', 'Remove diagonal', 'remove')
+    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text)
     if ('start' in p)
-      text +=
+      text =
+        trackLinks(m, p) +
+        text +
         pair(num('start', 'Start (m)', p.start), num('end', 'End (m)', p.end)) +
         num('y', 'Lateral offset (m)', p.y) +
         '<p>Increasing distance ' +
@@ -960,39 +855,11 @@ export function editor() {
         (parkingSections(m, p)
           .map(([a, b]) => '<p>' + digits(a) + ' – ' + format(b) + ' · ' + format(b - a) + ' clear</p>')
           .join('') || '<p>No clear space</p>')
-    else if ('at' in p && incline(m, p)) {
-      const d = incline(m, p)!
-      return (
-        text +
-        '<h3>' +
-        connectionType(m, p) +
-        ' · ' +
-        p.from +
-        ' / ' +
-        p.to +
-        '</h3>' +
-        btn('piece:' + p.to, 'Edit diagonal ' + p.to, 'pale') +
-        btn('remove', 'Remove ' + p.id + ' only', 'remove') +
-        diagonalFields(d)
-      )
-    } else if ('at' in p)
-      text +=
-        pair(select('from', 'From', tracks(), p.from), select('to', 'To', tracks(), p.to)) +
-        num('at', 'First toe (m)', p.at) +
-        select(
-          'dir',
-          'Direction',
-          [
-            ['1', 'Increasing'],
-            ['-1', 'Decreasing'],
-          ],
-          String(p.dir),
-        ) +
-        '<p>Second toe at ' +
-        format(p.at + p.dir * turnoutShape(m, p).dx) +
-        '. Both ends use the same control.</p>' +
-        btn('splitTurnout:' + p.id, 'Convert to slip connection', 'pale')
-    else if ('from' in p) {
+    else if ('at' in p) {
+      const d = incline(m, p)
+      if (d) return diagonalPanel(m, d, p.id, text)
+      return turnoutPanel(m, p, text + num('at', 'First point (m)', p.at))
+    } else if ('from' in p) {
       const curve = geometry(m, p)
       if (p.line) {
         const stations = [stationOf(m, p.from), stationOf(m, p.to)]
@@ -1322,15 +1189,16 @@ export function editor() {
             .join('')
         : '') +
       (yard.diagonals?.length
-        ? '<h3>Diagonals</h3>' +
+        ? '<h3>Ladders and crossings</h3>' +
           yard.diagonals
             .map((d) => row('piece:' + d.id, d.id, format(d.end - d.start) + (d.wired ? ' · Wired' : '')))
             .join('')
         : '') +
       '<h3>Switches</h3>' +
-      yard.switches
-        .map((p) => row('piece:' + p.id, p.id, incline(m, p) ? slipLabel(m, p) : p.from + ' → ' + p.to))
+      yard.switches.filter(p=>!incline(m,p))
+        .map((p) => row('piece:' + p.id, p.id, p.from + ' → ' + p.to))
         .join('') +
+      btn('tool:switch','+ Place switch','pale')+
       (yard.gates?.length
         ? '<h3>Gates and sheds</h3>' +
           yard.gates
@@ -1485,6 +1353,8 @@ export function editor() {
   }
   function choose(id = '', car = '') {
     resetSelection()
+    if (id && m.tracks.some((t) => t.id === id && t.start === t.end))
+      id = m.switches.find((p) => p.from === id || p.to === id)?.id ?? id
     part = id
     selected = car
     if (car) tab = 'tasks'
@@ -1554,10 +1424,14 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
-    if (key === 'nextThrough' || key === 'nextLength') {
-      if (key === 'nextThrough') nextThrough = !!v
-      else length = clamp(v, 14, 500)
+    if (tool === 'switch' && (key === 'gap' || key === 'vertical')) {
+      if (key === 'gap') block.gap = v
+      else block.vertical = !!v
       draw()
+      return
+    }
+    if (part && key === 'at' && m.switches.some((p) => p.id === part)) {
+      editSwitchwork(() => moveBlock(m, part, v - get(m.switches, part).at, gridOn))
       return
     }
     if (tool === 'building' && ['building', 'heading', 'variant'].includes(key)) {
@@ -1602,20 +1476,12 @@ export function editor() {
       if (key === 'name') m.name = val
       else if (key === 'taskName') t.name = val
       else if (tool !== 'select') {
-        if (key === 'dir') dir = v as Side
         if (key === 'side') side = v as Side
-        if (key === 'length') length = clamp(v, 14, 500)
         if (key === 'kind') {
           kind = val as Vehicle
           startLoad = '0'
         }
         if (key === 'extension') extension = v <= 0 ? 0 : clamp(v, 14, 500)
-        if (key === 'gap') gap = v
-        if (key === 'rows') {
-          rows = v
-          if (!['out', 'through'].includes(arms[rows - 1])) arms[rows - 1] = 'out'
-        }
-        if (key.startsWith('arm')) arms[Number(key.slice(3))] = val as Arm
         if (key === 'startLoad') startLoad = val
         if (key === 'facility') facility = val as Facility
       } else if (part) {
@@ -1628,13 +1494,10 @@ export function editor() {
         else if (key === 'wired' && ('start' in p || 'from' in p)) {
           if (val === 'auto') delete p.wired
           else p.wired = !!v
-        } else if ('at' in p && !incline(m, p) && (key === 'from' || key === 'to')) {
-          const gap = Math.abs(get(m.tracks, p.from).y - get(m.tracks, p.to).y)
-          p[key] = val
-          const next = Math.abs(get(m.tracks, p.from).y - get(m.tracks, p.to).y)
-          if (p.span === switchSpan(gap, true) || (p.span !== undefined && p.span < switchSpan(next, false)))
-            p.span = switchSpan(next, true)
-        } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind', 'building', 'crop', 'rows'].includes(key) ? val : v })
+        } else {
+          if('start' in p) delete p.support
+          Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind', 'building', 'crop', 'rows'].includes(key) ? val : v })
+        }
       } else if (selected) {
         const c = get(t.stock, selected)
         if (key === 'unit') {
@@ -1818,19 +1681,56 @@ export function editor() {
         else variant = (variant + 1) % 6
         break
       }
-      case 'grow': {
-        const sense = Number(command.split(':')[2]) as Side
-        editSwitchwork(() => {
-          const d = get(m.diagonals ?? [], id)
-          extendDiagonal(m, d, sense, nextThrough ? 'through' : 'out', length, gridOn)
-          return id
-        })
-        fit()
+      case 'shape':
+        block.shape = id as Shape
+        break
+      case 'aim': {
+        const j = directions.findIndex(([x, y]) => x === block.dx && y === block.dy)
+        ;[block.dx, block.dy] = directions[id === undefined ? (j + 1) % 4 : Number(id)]
+        break
+      }
+      case 'replaceBlock':
+        editSwitchwork(() => replaceBlock(m, id, command.split(':')[2] as Shape, gridOn))
+        return
+      case 'flipBlock': {
+        const p = get(m.switches, id)
+        editSwitchwork(() =>
+          replaceBlock(m, id, ends(m, p).every((e) => !e.stub) ? 'crossover' : 'turnout', gridOn, true),
+        )
         return
       }
-      case 'slip': {
-        const [, , rail, sense] = command.split(':')
-        editSwitchwork(() => addSlip(m, get(m.tracks, rail), get(m.diagonals ?? [], id), Number(sense) as Side).id)
+      case 'shiftBlock':
+        editSwitchwork(() => moveBlock(m, id, trackGrid * Number(command.split(':')[2]), gridOn))
+        return
+      case 'extendTip': {
+        const t = get(m.tracks, id)
+        resetSelection()
+        tool = 'track'
+        start = plan(t, t.start)
+        break
+      }
+      case 'through':
+        editSwitchwork(() => addThrough(m, get(m.switches, id), get(m.tracks, command.split(':')[2]), gridOn))
+        return
+      case 'grow':
+      case 'trim': {
+        const [, , sign, mode] = command.split(':')
+        const sense = Number(sign) as Side
+        editSwitchwork(() => {
+          const d = get(m.diagonals ?? [], id)
+          return cmd === 'grow' ? grow(m, d, sense, mode === 'through', gridOn) : removeRow(m, d, sense)
+        })
+        return
+      }
+      case 'routes': {
+        const [, , rail, mode] = command.split(':')
+        editSwitchwork(() =>
+          changeRoutes(
+            m,
+            junctions(m).find((j) => j.d.id === id && j.h.id === rail)!,
+            mode as Routes,
+          ),
+        )
         return
       }
       case 'splitTurnout':
@@ -1977,89 +1877,26 @@ export function editor() {
       case 'piece':
         choose(id)
         break
-      case 'remove':
-        edit(() => {
-          const signal = m.signals?.find((s) => s.id === part)
-          if (signal && lineAt(m, signal)) throw Error('Remove the connected line first.')
-          if (m.stations?.some((s) => s.id === part)) {
-            const tracks = m.tracks.filter((t) => t.station === part)
-            if (
-              tracks.length > 1 ||
-              tracks.some(
-                (t) =>
-                  joins(m).some((c) => c.from === t.id || c.to === t.id) ||
-                  m.sites.some((s) => s.rail === t.id) ||
-                  m.gates?.some((g) => g.rail === t.id) ||
-                  m.tasks.some(
-                    (k) => k.stock.some((u) => u.rail === t.id) || k.goals.some((g) => g.rail === t.id),
-                  ),
-              ) ||
-              [...m.roads, ...(m.fences ?? []), ...(m.town ?? [])].some((r) => r.station === part)
-            )
-              throw Error('Remove connections and yard equipment first.')
-            views.delete(part)
-            m.tracks = m.tracks.filter((t) => t.station !== part)
-            m.signals = m.signals?.filter((s) => !tracks.some((t) => s.rail === t.id))
-          }
-          const t = m.tracks.find((r) => r.id === part)
-          if (t && t.start !== t.end) {
-            const linked = joins(m).filter((c) => c.from === part || c.to === part)
-            if (
-              linked.length === 1 &&
-              !('at' in linked[0]) &&
-              !linked[0].line &&
-              ![
-                ...m.sites,
-                ...(m.gates ?? []),
-                ...(m.signals ?? []),
-                ...m.tasks.flatMap((a) => [...a.stock, ...a.goals]),
-              ].some((p) => p.rail === part)
-            ) {
-              if (linked[0].from === t.id) t.start = t.end
-              else t.end = t.start
-              resetSelection()
-              return
-            }
-          }
-          if (
-            m.tracks.some((r) => r.id === part) &&
-            (m.signals?.some((s) => s.rail === part) ||
-              joins(m).some((q) => q.from === part || q.to === part) ||
-              m.gates?.some((s) => s.rail === part) ||
-              m.sites.some((s) => s.rail === part) ||
-              m.tasks.some((t) => t.stock.some((u) => u.rail === part) || t.goals.some((g) => g.rail === part)))
+      case 'remove': {
+        const { map, affected } = removal(m, part)
+        const apply = () =>
+          edit(() => {
+            if (m.stations?.some((s) => s.id === part)) views.delete(part)
+            m = map
+            resetSelection()
+          })
+        if (affected.length)
+          dialog(
+            'Delete ' + part + '?',
+            '<p>Also removes</p><ul>' +
+              affected.map((a) => '<li>' + esc(a) + '</li>').join('') +
+              '</ul><p>Undo restores the whole edit.</p>',
+            'Delete together',
+            apply,
           )
-            throw Error('Move or delete connections, gates, sites and vehicle references to ' + part + ' first.')
-          if (m.tasks.some((t) => t.goals.some((g) => g.work.some((op) => op.site === part))))
-            throw Error('Remove the operations at ' + part + ' from Tasks first.')
-          if (m.diagonals?.some((d) => d.id === part) && m.switches.some((p) => p.to === part))
-            throw Error('Remove the connections to ' + part + ' first.')
-          const branch = m.switches.find((p) => p.id === part)
-          const stay = branch && incline(m, branch)
-          for (const list of [
-            m.diagonals ?? [],
-            m.tracks,
-            m.sites,
-            m.switches,
-            m.roads,
-            m.gates ?? [],
-            m.curves ?? [],
-            m.fences ?? [],
-            m.stations ?? [],
-            m.signals ?? [],
-            m.terrain ?? [],
-            m.town ?? [],
-          ]) {
-            const i = list.findIndex((p) => p.id === part)
-            if (i >= 0) list.splice(i, 1)
-          }
-          m.tracks = m.tracks.filter(
-            (t) => t.start !== t.end || m.curves?.some((c) => c.from === t.id || c.to === t.id),
-          )
-          if (stay) choose(stay.id)
-          else resetSelection()
-        })
+        else apply()
         return
+      }
       case 'removeUnit':
         edit(() => {
           t.stock = t.stock.filter((c) => c.id !== selected)
@@ -2158,7 +1995,7 @@ export function editor() {
       if (e.key === '+' || e.key === '=') act('in')
       if (e.key === '-') act('out')
     }
-    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act(tool === 'switch' ? 'aim' : 'rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (part) act('remove')
       if (selected) act('removeUnit')
@@ -2174,12 +2011,7 @@ export function editor() {
     )
     const dist = (q: Point) => Math.hypot(q.x - pos.x, q.y - pos.y)
     return candidates
-      .filter(
-        (q) =>
-          dist(q) <= 4.3 &&
-          (q.rail.end !== q.rail.start ||
-            !m.curves?.some((c) => (q.dir === 1 ? c.from === q.rail.id : c.to === q.rail.id))),
-      )
+      .filter((q) => dist(q) <= 4.3 && (q.rail.end !== q.rail.start || tipDirection(m, q.rail) === q.dir))
       .sort((a, b) => dist(a) - dist(b))[0]
   }
   function curvePreview(a: Point, b: Point) {
@@ -2237,6 +2069,13 @@ export function editor() {
     if (tool === 'track') {
       if (!start) return trackEnd(pos) ?? { x, y }
       const existing = trackEnd(start)
+      const other = trackEnd(pos)
+      if (
+        other &&
+        (!existing || heading(existing.rail) % 2 === heading(other.rail) % 2) &&
+        Math.abs(local(other.rail, start).y - other.rail.y) < 1e-5
+      )
+        return other
       if (existing) {
         const r = existing.rail
         return plan(r, snapValue(local(r, pos).x))
@@ -2276,10 +2115,70 @@ export function editor() {
     return { x, y, rail }
   }
   const grid = (p: Point) => ({ x: snapValue(p.x), y: snapValue(p.y) })
-  function placeSwitchwork(map: Layout, rail: Rail, x: number) {
-    if (tool === 'ladder') return laySlip(map, rail, x, dir, side, exits(), length, gridOn)
-    const focus = siding(map, rail, x, dir, side, length, gap, gridOn)
-    return { focus, group: [get(map.switches, focus)], line: undefined }
+  function alongTrack(id: string, from: Point, to: Point) {
+    const branch = m.switches.find((p) => p.id === id)
+    const rail = branch ? get(m.tracks, branch.from) : get(m.diagonals ?? [], id)
+    return snapValue(rotate(-heading(rail), to.x - from.x, to.y - from.y).x)
+  }
+  function previewBlock(point: Point, moving?: { id: string; dx: number }) {
+    const ghost = structuredClone({ ...m, town: [], terrain: [] })
+    let html = ''
+    let label = ''
+    try {
+      const id = moving ? moveBlock(ghost, moving.id, moving.dx, gridOn) : placeBlock(ghost, point, placement())
+      const sw = ghost.switches.find((p) => p.id === id)
+      const d = sw ? incline(ghost, sw) : ghost.diagonals?.find((d) => d.id === id)
+      const group = ghost.switches.filter((p) => (d ? p.to === d.id : p === sw))
+      const error = blockConflict(ghost, baseline())
+      const colour = error ? '#b53f23' : '#087557'
+      const path = (line: string) =>
+        '<path fill="none" stroke="' +
+        colour +
+        '" stroke-width="3.6" d="' +
+        line +
+        '"/><path fill="none" stroke="#fff9cd" stroke-width=".66" d="' +
+        line +
+        '"/>'
+      if (d) html += path(pathLine(plan(d, d.start), plan(d, d.end)))
+      for (const row of ghost.tracks) {
+        const old = m.tracks.find((t) => t.id === row.id)
+        if (!old || old.start !== row.start || old.end !== row.end) {
+          if (row.start === row.end) {
+            const q = plan(row, row.start)
+            html +=
+              '<circle cx="' +
+              q.x +
+              '" cy="' +
+              q.y +
+              '" r="2.35" stroke="' +
+              colour +
+              '" fill="#ffda62" stroke-width=".7"/>'
+          } else if (!old || old.support) html += path(pathLine(plan(row, row.start), plan(row, row.end)))
+          else
+            for (const end of ['start', 'end'] as const)
+              if (old[end] !== row[end]) html += path(pathLine(plan(old, old[end]), plan(row, row[end])))
+        }
+      }
+      for (const r of group) {
+        const l = ends(ghost, r)[0].length
+        html += path(
+          Array.from({ length: 45 }, (_, i) => {
+            const a = project(ghost, { rail: r.id, x: (i * l) / 44 })
+            return (i ? 'L' : 'M') + a.x + ' ' + a.y
+          }).join(''),
+        )
+      }
+      label =
+        error ||
+        (moving
+          ? id + ' · ' + format(moving.dx)
+          : shapes[block.shape] + ' · ' + [...new Set(group.flatMap((p) => [p.from, p.to]))].join(' / '))
+    } catch (error) {
+      label = (error as Error).message
+      html = '<circle fill="#bd4124" cx="' + point.x + '" cy="' + point.y + '" r="3"/>'
+    }
+    by('ghost').innerHTML = html
+    by('coords').textContent = label
   }
   const ownerAt = (id?: string) => {
     const part = allParts(m).find((t) => t.id === id)
@@ -2404,6 +2303,10 @@ export function editor() {
         return
       }
     }
+    if (tool === 'switch') {
+      editSwitchwork(() => placeBlock(m, p, placement()))
+      return
+    }
     if (tool === 'signal') {
       const end = trackEnd(p)
       if (!end) {
@@ -2469,33 +2372,17 @@ export function editor() {
         return
       }
       const a = start
-      if (Math.abs(x - a.x) + Math.abs(y - a.y) < (tool === 'road' ? 4 : 14)) {
+      const from = trackEnd(a)?.rail,
+        to = trackEnd({ x, y })?.rail
+      const minimum = tool === 'road' ? 4 : from && to && from !== to ? 0.1 : 14
+      if (Math.abs(x - a.x) + Math.abs(y - a.y) < minimum) {
         message('Move the second end farther away.')
         return
       }
       edit(() => {
         if (tool === 'road') m.roads.push({ id: nextName(allParts(m), 'R'), x: a.x, y: a.y, x2: x, y2: y })
         else {
-          const origin = trackEnd(a)
-          const h = origin ? heading(origin.rail) : a.x === x ? (y > a.y ? 1 : 3) : x > a.x ? 0 : 2
-          const p = rotate(-h, a.x, a.y),
-            q = rotate(-h, x, y)
-          const lo = Math.min(p.x, q.x),
-            hi = Math.max(p.x, q.x)
-          const r = localMap().tracks.find(
-            (t) => heading(t) === h && t.y === p.y && (t.start === hi || t.end === lo),
-          )
-          if (r) {
-            r.start = Math.min(lo, r.start)
-            r.end = Math.max(hi, r.end)
-          } else
-            m.tracks.push({
-              id: nextName(allParts(m), 'T'),
-              heading: h || undefined,
-              start: lo,
-              end: hi,
-              y: p.y,
-            })
+          drawStraight(m, a, { x, y }, owner, from, gridOn)
         }
         start = undefined
       })
@@ -2506,10 +2393,6 @@ export function editor() {
       return
     }
     if (rail.station) owner = rail.station
-    if (tool === 'ladder' || tool === 'switch') {
-      editSwitchwork(() => placeSwitchwork(m, rail, x).focus)
-      return
-    }
     edit(() => {
       if (tool === 'shed') {
         const id = nextName(allParts(m), 'SH')
@@ -2547,6 +2430,7 @@ export function editor() {
     })
   }
   function preview(p: Point) {
+    if (tool === 'switch') return previewBlock(p)
     if (tool === 'populate') return
     if (tool === 'building') {
       const q = candidate(p)
@@ -2624,39 +2508,7 @@ export function editor() {
           : '<path d="' + pathLine(start, { x, y }) + '" stroke="#39585c" stroke-width="7"/>'
         : '<circle cx="' + x + '" cy="' + y + '" r="2" fill="#ce4328"/>'
     else if (rail && tool !== 'select') {
-      if (tool === 'ladder' || tool === 'switch') {
-        const ghost = {
-          ...m,
-          tracks: m.tracks.map((t) => ({ ...t })),
-          switches: m.switches.map((p) => ({ ...p })),
-          diagonals: m.diagonals?.map((d) => ({ ...d })) ?? [],
-        }
-        try {
-          const { group, line: d, focus } = placeSwitchwork(ghost, get(ghost.tracks, rail.id), x)
-          if (d) h += way(pathLine(plan(d, d.start), plan(d, d.end)), true)
-          const edit = group.find((p) => p.id === focus)
-          if (edit) by('coords').textContent = focus + ' · ' + slipLabel(ghost, edit)
-          for (const row of ghost.tracks) {
-            const old = m.tracks.find((t) => t.id === row.id)
-            if (!old || old.start !== row.start || old.end !== row.end)
-              h += way(pathLine(plan(row, row.start), plan(row, row.end)), true)
-          }
-          for (const r of group) {
-            const l = ends(ghost, r)[0].length
-            h += way(
-              Array.from({ length: 45 }, (_, i) => {
-                const a = project(ghost, { rail: r.id, x: (i * l) / 44 })
-                return (i ? 'L' : 'M') + a.x + ' ' + a.y
-              }).join(''),
-              true,
-            )
-          }
-        } catch (error) {
-          by('coords').textContent = (error as Error).message
-          const a = plan(rail, x)
-          h = '<circle fill="#bd4124" cx="' + a.x + '" cy="' + a.y + '" r="3"/>'
-        }
-      } else if (tool === 'shed') {
+      if (tool === 'shed') {
         const d = nearEnd(rail, x)
         h = shedPlan(shedAt(rail, d) - d * shedFront, rail.y, d)
       } else if (tool === 'gate') {
@@ -2678,7 +2530,7 @@ export function editor() {
       }
     }
     by('ghost').innerHTML =
-      rail && heading(rail) && tool !== 'ladder' && tool !== 'track' && tool !== 'curve' && tool !== 'turn'
+      rail && heading(rail) && tool !== 'track' && tool !== 'curve' && tool !== 'turn'
         ? `<g transform="rotate(${90 * heading(rail)})">${h}</g>`
         : h
   }
@@ -2690,6 +2542,7 @@ export function editor() {
         cx: number
         cy: number
         drag: boolean
+        block?: string
         hit?: string
         unit?: string
         move?: Move
@@ -2754,6 +2607,11 @@ export function editor() {
   svg.onpointerdown = (e) => {
     const el = e.target as Element,
       p = point(e)
+    const tip = el.closest<SVGElement>('[data-tip]')?.dataset.tip
+    if (tip) {
+      act('extendTip:' + tip)
+      return
+    }
     const hit = el.closest<SVGElement>('[data-piece]')?.dataset.piece,
       unit = el.closest<SVGElement>('[data-unit]')?.dataset.unit
     const piece =
@@ -2773,6 +2631,12 @@ export function editor() {
       hit,
       unit,
       move,
+      block:
+        tool === 'select' &&
+        railPlan() &&
+        (m.switches.some((p) => p.id === hit) || m.diagonals?.some((d) => d.id === hit))
+          ? hit
+          : undefined,
       area:
         tool === 'select' && hit === part
           ? (m.terrain?.find((a) => a.id === hit) ?? m.roads.find((a) => a.id === hit))
@@ -2790,6 +2654,11 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (down.block) {
+          const q = point(e)
+          previewBlock(q, { id: down.block, dx: alongTrack(down.block, down.at, q) })
+          return
+        }
         if (down.area) {
           const next = reshape(down.area, down.handle, point(e), down.at)
           const b = lineBox(next)
@@ -2839,6 +2708,10 @@ export function editor() {
     if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
+    } else if (down?.block) {
+      const id = down.block,
+        dx = alongTrack(id, down.at, point(e))
+      editSwitchwork(() => moveBlock(m, id, dx, gridOn))
     } else if (down?.area) {
       const a = down.area
       const next = reshape(a, down.handle, point(e), down.at)

@@ -11,6 +11,9 @@ export type Side = 1 | -1
 // Keep chainage increasing through every curve, even after a half turn.
 export type Rail = {
   wired?: boolean
+  // Minimum straight supplied with a switch block. Drawing more rail
+  // takes ownership of it so removing the block keeps the new track.
+  support?: true
   station?: string
   id: string
   start: number
@@ -195,6 +198,16 @@ export function wired(m: Layout, id: string) {
   return p.wired ?? (!!p.line || (supplied(p.from, false) && supplied(p.to, true)))
 }
 export const joins = (m: Layout): Curve[] => [...m.switches, ...(m.curves ?? [])]
+// A tangent port can have no straight yet. Only accept it at an actual
+// connection. Running through a loose zero-length rail would be ambiguous.
+export function openTip(m: Layout, t: Rail) {
+  if (t.start !== t.end || diagonal(t)) return false
+  if (m.curves?.some((c) => !c.line && (t.id === c.from || t.id === c.to))) return true
+  return m.switches.some((p) => {
+    if (p.from !== t.id && p.to !== t.id) return false
+    return ends(m, p).some((e) => e.rail === t && e.stub)
+  })
+}
 // A tangent pair of opposite circular arcs. Distance is measured on the
 // centreline, so going backwards uses the same sleeper and wheel positions.
 export function bend(x: number, y: number, x2: number, y2: number) {
@@ -618,10 +631,7 @@ export function problems(m: Layout, task: Task) {
   const cuts = joins(m).flatMap((sw) => ends(m, sw).map((e) => ({ ...e, sw })))
   if (!m.tracks.length) reject('Draw a track to begin.')
   for (const t of m.tracks) {
-    if (
-      t.end - t.start < 14 &&
-      !(t.end === t.start && m.curves?.some((c) => !c.line && (t.id === c.from || t.id === c.to)))
-    )
+    if (t.end - t.start < 14 && !openTip(m, t))
       reject(t.id + ' needs at least 14 m of straight track.')
     for (const b of m.tracks)
       if (t !== b && overlapsRail(t, b)) reject(t.id + ' overlaps ' + b.id + '. Keep tracks one row apart.')
@@ -658,8 +668,8 @@ export function problems(m: Layout, task: Task) {
     if (
       c.x < t.start ||
       c.x > t.end ||
-      (!c.stub && (c.dir === 1 ? c.x - t.start : t.end - c.x) < 6) ||
-      (!c.stub && (c.dir === 1 ? t.end - c.x : c.x - t.start) < 19)
+      (!c.stub && (c.dir === 1 ? c.x - t.start : t.end - c.x) < 6 - 1e-6) ||
+      (!c.stub && (c.dir === 1 ? t.end - c.x : c.x - t.start) < 19 - 1e-6)
     )
       reject(c.sw.id + ' needs 6 m behind the points and 19 m ahead on ' + t.id + '.')
     for (const d of cuts)
@@ -683,10 +693,12 @@ export function problems(m: Layout, task: Task) {
           (k) => k !== j && k.d === j.d &&
             k.arms.some((p) => Math.abs(boundary(j.d, i) - (k.s + p.dir * k.toe)) < 1e-6),
         )
+        const tip = z.rail === j.h && j.h.start === j.h.end &&
+          j.arms.some((a) => ends(m, a).every((e) => e.stub))
         if (
           l < 0
             ? Math.abs(l + j.toe) > 1e-5 || !j.arms.some((p) => p.dir === (z.rail === j.h ? i : -i))
-            : l < clearance && !joinedEnd
+            : l < clearance - 1e-6 && !joinedEnd && !tip
         )
           reject('Check the ends of ' + z.rail.id + ' at ' + j.d.id + '.')
       }
