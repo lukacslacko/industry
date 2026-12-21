@@ -3,7 +3,7 @@ import { tailboard } from '../tailboard'
 import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
-import { lighting } from '../landscape'
+import { daylight } from './sky'
 import { engine, boxcar, tanker, fitHandbrake, type Handwheel } from '../stock'
 import { passengerUnit } from '../passenger'
 import { flatCargo } from './cable'
@@ -16,6 +16,7 @@ import { clamp } from '../track'
 import { child, v, PI, iron, ivory, black } from '../kit'
 import { world, size, get, powered, type Unit } from './layout'
 import { scenery } from './scenery'
+import { Land } from './landform'
 import { makeWaypoint } from '../waypoint'
 import { bodyPose, assignment, driverWindow, type Ground } from './ground'
 import { beside, groundGesture, windowZ, windowX } from '../sight'
@@ -27,8 +28,10 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     scene = new T.Scene(),
     camera = new T.PerspectiveCamera(51, 1, 0.075, 410)
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  const illuminate = lighting(scene, renderer)
-  const decor = scenery(scene, g)
+  const illuminate = daylight(scene, renderer)
+  const land = new Land(g.map)
+  const elevation = (w: { x: number; z: number }) => Math.max(0, land.height(w.z, -w.x) + 0.18)
+  const decor = scenery(scene, g, land)
   const diesel = g.solo ? undefined : engine(g.engine.id)
   const electric = g.engine.kind === 'electric' ? electricLoco() : undefined
   const localTrain = g.engine.kind === 'passenger' ? passengerUnit(scene, g.engine.id) : undefined
@@ -256,7 +259,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       walk.length = 0
       current = undefined
       lift = 0
-      pos.set(w.x, 0, w.z)
+      pos.set(w.x, elevation(w), w.z)
       const cab = local(g.engine, driverWindow(g) * windowX, 3.1, windowZ)
       const gesture = groundGesture(w, cab, driverWindow(g), loco.m.rotation.y)
       drawWorker({
@@ -316,12 +319,11 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   }
   function view(dt: number, flag: ReturnType<Shift['guidance']>['flag'], aim?: import('./ground').Choice) {
     for (const update of trackers) update(dt)
-    decor()
     const w = ground.walker,
       d = s.crew.driver
     driver.visible = (watching || style !== 1) && !d
     drawDriver({
-      pos: d ? v(d.x, 0, d.z) : pos,
+      pos: d ? v(d.x, elevation(d), d.z) : pos,
       side: -1,
       end: 1,
       visible: !!d && (watching || style !== 1),
@@ -384,11 +386,11 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       const along = s.crew.flagman ? 1 : -end
       centre = pos
       const offset = v(side * 0.82, 1.04, along * 4.95).applyAxisAngle(up, angle)
-      const target = pos.clone().setY(1.04 + lift * 0.89)
+      const target = pos.clone().setY((s.crew.flagman ? pos.y : 0) + 1.04 + lift * 0.89)
       camera.position.copy(target).add(offset)
       camera.lookAt(target)
     } else if (style === 0 || style === 3) {
-      if (style === 0 && w) centre = v(w.x, 0, w.z)
+      if (style === 0 && w) centre = v(w.x, elevation(w), w.z)
       else if (style === 3) centre = vehicles.get(u.id)!.position
       else
         centre = local(
@@ -412,9 +414,10 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
           Math.cos(yaw) * Math.cos(pitch) * zoom,
         )
         .add(centre)
-      camera.lookAt(centre.x, 1.48, centre.z)
+      camera.position.y = Math.max(camera.position.y, elevation(camera.position) + 1.1)
+      camera.lookAt(centre.x, centre.y + 1.48, centre.z)
     } else if (w) {
-      centre = camera.position.set(w.x, 1.69, w.z)
+      centre = camera.position.set(w.x, elevation(w) + 1.69, w.z)
       camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ')
     } else if (style === 1) {
       eye += (lean - eye) * (1 - Math.exp(-10 * dt))
@@ -443,7 +446,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       !watching && !spotting && aim && aim.distance > 2.1 ? v(aim.x, 0, aim.z) : undefined,
       aim?.kind === 'gate' ? 2.04 : aim?.kind === 'road' || aim?.kind === 'point' ? 1.62 : 1.32,
     )
-    illuminate(centre.x, centre.z)
+    decor(camera.position)
+    illuminate(centre.x, centre.z, camera.position.distanceTo(centre) * 0.88)
     renderer.render(scene, camera)
     const head = w
       ? v(w.x, 1.69, w.z)

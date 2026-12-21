@@ -31,6 +31,7 @@ import {
   type Landscape,
 } from './layout'
 import { port } from './district'
+import { riverWidth, riverPath, relief, hillHeight } from './landform'
 import type { Shift } from './shift'
 export const esc = (v: unknown) =>
   String(v)
@@ -209,26 +210,52 @@ function sign(kind: Facility) {
       return '<path stroke="#fbbb66" stroke-width="1.5" d="M-8 0h16m-16 2.5h16M-8 -2.5h16"/>'
   }
 }
+const terrainCache = new WeakMap<Landscape, { key: string; svg: string }>()
 function terrainPlan(a: Landscape) {
+  const key = JSON.stringify(a),
+    old = terrainCache.get(a)
+  if (old?.key === key) return old.svg
+  const svg = landscapeShape(a)
+  terrainCache.set(a, { key, svg })
+  return svg
+}
+function landscapeShape(a: Landscape) {
   const b = lineBox(a)
   if (a.kind === 'river') {
-    const d = pathLine(a, { x: a.x2, y: a.y2 })
-    return (
-      '<path d="' +
-      d +
-      '" stroke="#76b7ce" stroke-width="14" stroke-linecap="round"/>' +
-      '<path d="' +
-      d +
-      '" stroke="#bce3e5" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="7 4 2 17"/>'
-    )
+    const d =
+      'M' +
+      riverPath(a)
+        .map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1))
+        .join('L')
+    const width = riverWidth(a)
+    return `<path d="${d}" stroke="#8ac4ca" stroke-width="${width + 3}" stroke-linecap="round" fill="none"/><path d="${d}" stroke="#589bbb" stroke-width="${width - 1}" stroke-linecap="round" fill="none"/>`
   }
-  if (a.kind === 'hill')
-    return [1, 0.7, 0.4]
+  if (a.kind === 'hill') {
+    // Trace the outer crossings of nested height contours along radial
+    // samples of exactly the same ridge used for the 3D terrain.
+    const levels = [0.06, 0.22, 0.38, 0.54, 0.7]
+    const loops = levels.map(() => [] as string[])
+    for (let j = 0; j < 56; j++) {
+      const theta = (j * Math.PI) / 28
+      const u = Math.cos(theta),
+        v = Math.sin(theta)
+      let index = 0
+      for (let i = 32; i >= 0 && index < levels.length; i--) {
+        const d = i / Math.max(Math.abs(u), Math.abs(v)) / 64
+        const x = b.x + b.w * u * d,
+          y = b.y + b.h * v * d
+        const h = relief(a, x, y) / hillHeight(a)
+        while (index < levels.length && (h >= levels[index] || i === 0))
+          loops[index++].push(x.toFixed(1) + ' ' + y.toFixed(1))
+      }
+    }
+    return loops
       .map(
-        (f) =>
-          `<ellipse cx="${b.x}" cy="${b.y}" rx="${(f * b.w) / 2}" ry="${(f * b.h) / 2}" fill="#b5bd77" stroke="#8f9b57" stroke-width=".8"/>`,
+        (p, i) =>
+          `<path d="M${p.join('L')}Z" fill="${['#c4cd95', '#b9c488', '#b0bd7b', '#a5b372', '#99ab6e'][i]}" stroke="#919f64" stroke-width=".6"/>`,
       )
       .join('')
+  }
   const cols = Math.min(9, Math.floor(b.w / 14)),
     rows = Math.min(6, Math.floor(b.h / 14))
   let trees = ''
@@ -318,6 +345,9 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     rails += group(
       g?.net.leverId(p.id) ?? p.id,
       (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') +
+        (network && p.line
+          ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="3" vector-effect="non-scaling-stroke"/>`
+          : '') +
         way(path, set) +
         (!g && wired(m, p.id) ? wire(path) : ''),
     )
@@ -352,13 +382,19 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
       const q = project(m, { rail: p.id, x: a.length / 2 })
       top += group(
         p.id,
-        tag(
-          p.line ? p.id + ' · ' + Math.round(a.length) + ' m' : p.id,
-          q.x,
-          q.y - (p.line ? 10 : 5),
-          '#426d66',
-          p.line ? 10 : 5,
-        ),
+        (network && p.line ? `<g data-badge="${q.x} ${q.y}">` : '') +
+          tag(
+            p.line
+              ? p.id +
+                  ' · ' +
+                  (a.length >= 1000 ? (a.length / 1000).toFixed(2) + ' km' : Math.round(a.length) + ' m')
+              : p.id,
+            network && p.line ? 0 : q.x,
+            (network && p.line ? 0 : q.y) - (p.line ? 10 : 5),
+            '#426d66',
+            p.line ? 10 : 5,
+          ) +
+          (network && p.line ? '</g>' : ''),
       )
     }
     for (const n of [a, b])

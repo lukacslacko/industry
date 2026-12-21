@@ -1,0 +1,113 @@
+import * as T from 'three'
+import { noise } from './landform'
+
+// A continuous cylindrical panorama. Sample nested ridges at increasing
+// frequencies, with tones for sunlit meadows, wooded slopes and folds.
+function horizon() {
+  const w = 4096,
+    h = 256
+  const pixels = new Uint8Array(w * h * 4)
+  const tint = new T.Color()
+  const bands = [
+    [0x5384ab, 0x6799ba, 0x83aabe],
+    [0x38698d, 0x527e94, 0x8ca49b],
+    [0x345969, 0x517563, 0x94a552],
+  ].map((p) => p.map((c) => new T.Color(c)))
+  for (let i = 0; i < w; i++) {
+    const a = (2 * Math.PI * i) / w,
+      x = Math.cos(a),
+      y = Math.sin(a)
+    for (let k = 0; k < 3; k++) {
+      const detail = (s: number) => noise(11 * k + x * s, 5 * k + y * s) - 0.5
+      const peak =
+        0.075 -
+        0.026 * k +
+        detail(4 + k) * 0.039 +
+        detail(13) * 0.017 +
+        detail(32) * 0.009 +
+        detail(78) * 0.004 +
+        detail(204) * 0.002
+      const [shadow, base, grass] = bands[k]
+      const ridge = detail(26) + 0.5 * detail(43)
+      for (let j = 0; j < h && (j / h) * 0.235 - 0.045 < peak; j++) {
+        const d = (peak + 0.045 - (j / h) * 0.235) * 30
+        const fold = noise(x * 27 + d * 0.72, y * 27 - d * 0.56 + 18 * k)
+        const field =
+          noise(x * 82 + d * 1.1, y * 82 + d * 2.7 + 7 * k) + 0.2 * noise(x * 234 + d * 6, y * 234 + d * 11)
+        tint.copy(shadow).lerp(base, Math.min(1, fold * 0.85 + 0.36 + ridge * 0.38))
+        if (d > 0.15 && field > 0.86) tint.lerp(grass, 0.39)
+        tint.multiplyScalar(0.95 + 0.08 * noise(x * 192 + d * 15, y * 192 + d * 9))
+        const p = 4 * (i + w * j)
+        pixels[p] = 255 * tint.r
+        pixels[p + 1] = 255 * tint.g
+        pixels[p + 2] = 255 * tint.b
+        pixels[p + 3] = 255
+      }
+    }
+  }
+  const map = new T.DataTexture(pixels, w, h)
+  map.wrapS = T.RepeatWrapping
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipMapLinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  return map
+}
+let painting: T.DataTexture | undefined
+export function daylight(scene: T.Scene, renderer: T.WebGLRenderer) {
+  const sky = new T.Mesh(
+    new T.SphereGeometry(1, 48, 32),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      uniforms: { map: { value: (painting ??= horizon()) } },
+      vertexShader: `varying vec3 p;
+      void main(){
+        p = position;
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix)*p,1.0)).xyww;
+      }`,
+      fragmentShader: `varying vec3 p;
+      uniform sampler2D map;
+      void main(){
+        vec3 dir = normalize(p);
+        float angle = atan(dir.z,dir.x)/6.28318530718;
+        float elevation = dir.y;
+        vec3 sky = mix(vec3(.71,.875,.94),vec3(.11,.47,.94),smoothstep(.0,.36,elevation));
+        sky = mix(sky,vec3(.027,.18,.62),smoothstep(.34,1.,elevation));
+        vec4 mountains = texture2D(map,vec2(angle,(elevation+.045)/.235));
+        vec3 haze = vec3(.32,.49,.535);
+        sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.14,.008,elevation)),mountains.a);
+        float halo=max(0.,dot(dir,normalize(vec3(-.69,.67,-.52))));
+        gl_FragColor=vec4(sky+vec3(.85,.72,.47)*pow(halo,12.),1.);
+        #include <colorspace_fragment>
+      }`,
+    }),
+  )
+  sky.frustumCulled = false
+  sky.renderOrder = -5
+  scene.add(sky)
+  scene.fog = new T.FogExp2(0x99babe, 0.00436)
+  scene.add(new T.HemisphereLight(0xcfe3ff, 0xffd0ae, 1.48))
+  const sun = new T.DirectionalLight(0xffe6bd, 4.14)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 3, far: 240 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.bias = -0.00009
+  sun.shadow.normalBias = 0.018
+  scene.add(sun, sun.target)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  return (x: number, z: number, radius = 48) => {
+    const r = Math.max(48, Math.min(150, Math.ceil(radius / 12) * 12))
+    if (sun.shadow.camera.right !== r) {
+      Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 4 * r + 180 })
+      sun.shadow.camera.updateProjectionMatrix()
+    }
+    const ax = Math.round(x * 2) / 2,
+      az = Math.round(z * 2) / 2
+    const scale = 1 + r / 130
+    sun.position.set(ax - 64 * scale, 70 * scale, az - 53 * scale)
+    sun.target.position.set(ax, 0, az)
+  }
+}

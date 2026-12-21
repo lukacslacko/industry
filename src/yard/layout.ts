@@ -71,7 +71,7 @@ export type Switch = {
 export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & { line?: true; wired?: boolean }
 export type Station = Point & { id: string; name: string }
 export type MainSignal = { id: string; rail: string; end: Side }
-export type Landscape = Road & { kind: 'river' | 'woods' | 'hill' }
+export type Landscape = Road & { kind: 'river' | 'woods' | 'hill'; width?: number; height?: number }
 export const boundary = (r: Rail, end: Side) => (end === 1 ? r.end : r.start)
 export const lineAt = (m: Layout, s: MainSignal) =>
   m.curves?.find((c) => c.line && (s.end === 1 ? c.from : c.to) === s.rail)
@@ -895,7 +895,7 @@ function overlapsRail(t: Rail, b: Rail) {
     return u.x > t.start - 6 && u.x < t.end + 6 && t.y > Math.min(u.y, v.y) - 6 && t.y < Math.max(u.y, v.y) + 6
   return Math.abs(t.y - u.y) < spacing && t.end >= Math.min(u.x, v.x) - 2 && Math.max(u.x, v.x) >= t.start - 2
 }
-type Box = { x: number; y: number; w: number; h: number }
+export type Box = { x: number; y: number; w: number; h: number }
 // Clip the finite segment to both axes of an expanded rectangle.
 function cutsBox(s: Road, b: Box, extra: number) {
   let lo = 0,
@@ -976,13 +976,15 @@ function validateEdges(m: Layout, reject: (s: string) => void) {
   }
   // Sample the common centreline once per metre. Check the actual curve,
   // allowing objects in the unused corners of its bounding rectangle.
-  const previous: { id: string; points: Point[]; bounds: Box; plain: boolean }[] = []
+  // Group metre samples into 24 m spans. Broad-phase rejection avoids
+  // comparing every metre of one long main line to every metre of another.
+  const previous: { id: string; points: Point[][]; bounds: Box; plain: boolean }[] = []
   for (const p of joins(m)) {
     if (incline(m, p)) continue
     const plain = !('at' in p)
     const [a, b] = ends(m, p)
-    if (plain) {
-      const curve = geometry(m, p)
+    const curve = plain ? geometry(m, p) : undefined
+    if (curve) {
       if (curve.reason) {
         reject(p.id + ' · ' + curve.reason)
         continue
@@ -998,7 +1000,15 @@ function validateEdges(m: Layout, reject: (s: string) => void) {
       continue
     const pts: Point[] = []
     const steps = Math.ceil(a.length)
-    for (let i = 0; i <= steps; i++) pts.push(project(m, { rail: p.id, x: (i * a.length) / steps }))
+    for (let i = 0; i <= steps; i++) {
+      const d = (i * a.length) / (steps || 1)
+      if (curve) {
+        const q = curve.at(d)
+        pts.push({ x: q.z, y: -q.x })
+      } else pts.push(project(m, { rail: p.id, x: d }))
+    }
+    const chunks: Point[][] = []
+    for (let i = 0; i < pts.length; i += 24) chunks.push(pts.slice(i, i + 24))
     const l = plan(a.rail, a.x),
       r = plan(b.rail, b.x)
     const bounds = lineBox({ id: p.id, ...l, x2: r.x, y2: r.y })
@@ -1020,7 +1030,7 @@ function validateEdges(m: Layout, reject: (s: string) => void) {
         if (pts.some((q) => Math.abs(q.x - l.x) < l.w / 2 + 3.1 && Math.abs(q.y - l.y) < l.h / 2 + 3.1))
           reject(p.id + ' fouls ' + l.id + '.')
       for (const r of m.roads)
-        if (pts.some((q) => cutsBox(r, { ...q, w: 0, h: 0 }, 6.6)))
+        if (cutsBox(r, bounds, 6.6) && pts.some((q) => cutsBox(r, { ...q, w: 0, h: 0 }, 6.6)))
           reject(r.id + ' crosses ' + p.id + '. Cross a straight instead.')
     }
     for (const v of previous)
@@ -1033,9 +1043,16 @@ function validateEdges(m: Layout, reject: (s: string) => void) {
         ) &&
         Math.abs(v.bounds.x - bounds.x) < (bounds.w + v.bounds.w) / 2 + 6 &&
         Math.abs(v.bounds.y - bounds.y) < (bounds.h + v.bounds.h) / 2 + 6 &&
-        pts.some((q) => v.points.some((k) => Math.abs(q.x - k.x) < 6 && (q.x - k.x) ** 2 + (q.y - k.y) ** 2 < 36))
+        chunks.some((u) =>
+          v.points.some(
+            (w) =>
+              Math.abs(u[0].x - w[0].x) < 54 &&
+              Math.abs(u[0].y - w[0].y) < 54 &&
+              u.some((q) => w.some((k) => (q.x - k.x) ** 2 + (q.y - k.y) ** 2 < 36)),
+          ),
+        )
       )
         reject(p.id + ' fouls ' + v.id + '.')
-    previous.push({ id: p.id, points: pts, bounds, plain })
+    previous.push({ id: p.id, points: chunks, bounds, plain })
   }
 }

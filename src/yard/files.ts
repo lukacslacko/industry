@@ -1,5 +1,6 @@
 import { convertLadders } from './ladder'
 import {
+  geometry,
   sites,
   vehicles,
   incline,
@@ -23,7 +24,7 @@ function id(x: unknown) {
   return typeof x === 'string' && /^[\p{L}\d][\p{L}\d_-]{0,9}$/u.test(x)
 }
 function number(x: number) {
-  return Number.isFinite(x) && Math.abs(x) <= 1000
+  return Number.isFinite(x) && Math.abs(x) <= 25000
 }
 function list(a: unknown, n: number) {
   check(
@@ -45,23 +46,27 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   check(data.length < 1_000_000, 'Choose a yard JSON under 1 MB.')
   const m: Layout = JSON.parse(data)
   check(m?.version === 1 && name(m.name), 'Expected a version 1 yard with a name.')
-  list(m.tracks, 80)
+  list(m.tracks, 320)
   if (m.stations !== undefined) {
-    list(m.stations, 24)
+    list(m.stations, 64)
     for (const s of m.stations) check(name(s.name) && number(s.x) && number(s.y), 'Invalid station.')
   }
   if (m.signals !== undefined) {
-    list(m.signals, 100)
+    list(m.signals, 256)
     for (const s of m.signals) {
       get(m.tracks, s.rail)
       check([1, -1].includes(s.end), 'Invalid signal end.')
     }
   }
   if (m.terrain !== undefined) {
-    list(m.terrain, 64)
+    list(m.terrain, 256)
     for (const a of m.terrain)
       check(
-        ['river', 'woods', 'hill'].includes(a.kind) && [a.x, a.y, a.x2, a.y2].every(number),
+        ['river', 'woods', 'hill'].includes(a.kind) &&
+          [a.x, a.y, a.x2, a.y2].every(number) &&
+          (a.height === undefined ||
+            (a.kind === 'hill' && number(a.height) && a.height >= 1 && a.height <= 400)) &&
+          (a.width === undefined || (a.kind === 'river' && number(a.width) && a.width >= 6 && a.width <= 100)),
         'Invalid scenery.',
       )
   }
@@ -73,12 +78,12 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   }
   for (const t of m.tracks) check(!('slope' in t), 'Use diagonals for oblique track.')
 
-  list(m.roads, 64)
-  list(m.sites, 40)
+  list(m.roads, 512)
+  list(m.sites, 160)
   for (const part of [...runningRails(m), ...m.roads])
     if (m.stations?.length || part.station !== undefined) get(m.stations ?? [], part.station!)
   if (m.curves !== undefined) {
-    list(m.curves, 40)
+    list(m.curves, 160)
     for (const c of m.curves) {
       get(m.tracks, c.from)
       get(m.tracks, c.to)
@@ -99,7 +104,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     check(length < 5000, 'Keep total fencing under 5 km.')
   }
   if (m.gates !== undefined) {
-    list(m.gates, 40)
+    list(m.gates, 160)
     for (const gate of m.gates) {
       get(m.tracks, gate.rail)
       check(
@@ -120,11 +125,15 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
         (r.end > r.start ||
           (r.end === r.start && !!m.curves?.some((c) => !c.line && (r.id === c.from || r.id === c.to)))) &&
         (r.heading === undefined || [0, 1, 2, 3].includes(r.heading)),
-      'Invalid track ' + r.id + '. Use metres between −1000 and 1000.',
+      'Invalid track ' + r.id + '. Use metres between −25000 and 25000.',
     )
     total += r.end - r.start
   }
-  check(total < 6000, 'Keep the total straight track under 6 km.')
+  for (const c of m.curves ?? []) {
+    const path = geometry(m, c)
+    if (!path.reason) total += path.length
+  }
+  check(total <= 100000, 'Keep straight tracks, curves and lines within 100 km in total.')
   for (const p of m.switches)
     if ('ladder' in p)
       check(id(p.ladder) && number(p.at) && [1, -1].includes(p.dir), 'Invalid ladder on ' + p.id + '.')
@@ -156,6 +165,12 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     )
   }
   for (const r of m.roads) check([r.x, r.y, r.x2, r.y2].every(number), 'Invalid road ' + r.id + '.')
+  const length = (r: { x: number; y: number; x2: number; y2: number }) => Math.hypot(r.x2 - r.x, r.y2 - r.y)
+  check(m.roads.reduce((sum, r) => sum + length(r), 0) <= 100000, 'Keep roads within 100 km in total.')
+  check(
+    (m.terrain ?? []).reduce((sum, r) => sum + (r.kind === 'river' ? length(r) : 0), 0) <= 100000,
+    'Keep rivers within 100 km in total.',
+  )
   for (const s of m.sites) {
     get(m.tracks, s.rail)
     check(

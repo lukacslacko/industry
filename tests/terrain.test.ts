@@ -1,0 +1,90 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Scene, InstancedMesh } from 'three'
+import { blank, geometry, problems, type Landscape } from '../src/yard/layout'
+import { readLayout, output } from '../src/yard/files'
+import { placeStation, linkStations } from '../src/yard/district'
+import { Stream } from '../src/yard/stream'
+import { Land, relief, riverPath } from '../src/yard/landform'
+import { Shift } from '../src/yard/shift'
+
+const hill: Landscape = { id: 'Hill', kind: 'hill', x: -100, y: -100, x2: 100, y2: 100, height: 32 }
+const river: Landscape = { id: 'River', kind: 'river', x: 10, y: -125, x2: 15, y2: 125, width: 20 }
+
+test('terrain uses a continuous ridge with cuttings around the permanent way', () => {
+  const map = blank()
+  map.terrain = [hill]
+  map.tracks.push({ id: 'A', start: -90, end: 90, y: 0 })
+  map.roads.push({ id: 'R', x: -90, x2: 90, y: 50, y2: 50 })
+  const land = new Land(map)
+  for (const x of [-90, -65, 0, 45, 90]) {
+    assert.equal(relief(hill, x, -100), 0)
+    assert.equal(relief(hill, x, 100), 0)
+    assert.ok(land.height(x, 0) < 0)
+    assert.ok(land.height(x, 50) < 0)
+  }
+  assert.ok(land.height(0, -25) > 6)
+  assert.ok(Math.abs(land.height(0, -25) - land.height(0.001, -25)) < 0.01)
+  assert.ok(relief(hill, 0, 0) > 10)
+  assert.equal(relief({ ...hill, height: 64 }, 0, 0), 2 * relief(hill, 0, 0))
+})
+
+test('river endpoints, winding channel and level bridge clearance share a centreline', () => {
+  const map = blank()
+  map.terrain = [hill, river]
+  const points = riverPath(river)
+  const land = new Land(map)
+  assert.deepEqual(points[0], { x: 10, y: -125 })
+  assert.deepEqual(points.at(-1), { x: 15, y: 125 })
+  assert.ok(points.some((p) => Math.abs(p.x - 12.5) > 4))
+  for (const p of points) {
+    assert.ok(land.height(p.x, p.y) < -1)
+    assert.ok(land.banks.distance(p.x, p.y) <= -9.99)
+    assert.ok(!land.space(p.x, p.y, 1))
+  }
+  assert.throws(() => readLayout(output({ ...map, terrain: [{ ...hill, height: -1 }] })), /scenery/)
+  assert.throws(() => readLayout(output({ ...map, terrain: [{ ...river, width: 500 }] })), /scenery/)
+})
+
+test('a multi-kilometre line and station tracks round-trip, validate and support a shift', () => {
+  const m = blank()
+  placeStation(m, { x: -12000, y: 7000 })
+  placeStation(m, { x: 16000, y: 7500 })
+  linkStations(m, m.signals![1], m.signals![2])
+  m.tracks[0].start = -20000
+  m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: -12000, loaded: false })
+  const map = readLayout(output(m))
+  assert.deepEqual(problems(map, map.tasks[0]), [])
+  const line = geometry(map, map.curves![0])
+  assert.ok(line.length > 27840)
+  const land = new Land(map)
+  const mid = line.at(line.length / 2)
+  assert.ok(!land.space(mid.z, -mid.x, 1))
+  assert.ok(land.space(mid.z, -mid.x + 25, 1))
+  const g = new Shift(map, map.tasks[0])
+  assert.equal(g.limit().stop, 'Signal S2')
+  m.tracks[0].start = -25001
+  assert.throws(() => readLayout(output(m)), /25000/)
+})
+
+test('the scenery stream releases old buffers and only builds sections near the camera', () => {
+  const scene = new Scene(),
+    stream = new Stream(scene)
+  let builds = 0,
+    disposed = 0
+  for (let i = 0; i < 100; i++)
+    stream.add(i * 1000, 0, 400, (m) => {
+      builds++
+      m.box(0, i * 1000, 0, 0, 1, 1, 1)
+    })
+  stream.update(0, 0)
+  scene.traverse((n) => {
+    if (n instanceof InstancedMesh) n.addEventListener('dispose', () => disposed++)
+  })
+  stream.update(30, 0)
+  assert.equal(builds, 1)
+  stream.update(9000, 0)
+  assert.equal(disposed, 1)
+  assert.equal(builds, 2)
+  assert.equal(scene.children.length, 1)
+})

@@ -15,6 +15,7 @@ import {
   serves,
   powered,
   cargoLabel,
+  project,
   stationOf,
   directionArrow,
   type Layout,
@@ -322,7 +323,16 @@ export function play(
     zoom.setAttribute('aria-pressed', String(yard.watching))
     cameras.forEach((_, i) => control('cam:' + i).classList.toggle('active', !yard.watching && i === yard.mode))
   }
+  const networkFrame = railFrame(map).split(' ').map(Number)
   function plan() {
+    // At district scale the train is a pixel. Follow the active crew on the
+    // live strip and retain the whole network in the order window.
+    if (networkFrame[2] > 950 || networkFrame[3] > 440) {
+      const p = ground.walker ? { x: ground.walker.z, y: -ground.walker.x } : project(map, g.engine)
+      const live = by('live')
+      const w = clamp((120 * live.clientWidth) / Math.max(1, live.clientHeight), 220, 580)
+      live.setAttribute('viewBox', [p.x - w / 2, p.y - 60, w, 120].join(' '))
+    }
     by('live').innerHTML = diagram(map, t, '', s.command.car, g)
     nextPlan = s.elapsed + 0.13
   }

@@ -74,29 +74,41 @@ export class Triangles {
     this.p.push(...a.toArray(), ...b.toArray(), ...c.toArray())
     this.colors.push(...col.toArray(), ...col.toArray(), ...col.multiplyScalar(lighten).toArray())
   }
-  build(scene: T.Scene, lit: boolean) {
+  build(scene: T.Object3D, lit: boolean, material?: T.Material) {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(this.p, 3))
     geo.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     geo.computeVertexNormals()
     const opts = { vertexColors: true, side: T.DoubleSide }
-    const mesh = new T.Mesh(geo, lit ? new T.MeshLambertMaterial(opts) : new T.MeshBasicMaterial(opts))
+    const mesh = new T.Mesh(
+      geo,
+      material ?? (lit ? new T.MeshLambertMaterial(opts) : new T.MeshBasicMaterial(opts)),
+    )
+    mesh.userData.tile = true
     mesh.receiveShadow = lit
     scene.add(mesh)
   }
 }
 
 const leaves = [0x77a127, 0x608c15, 0x89b025, 0x98b71f, 0x447921, 0x337720]
-export function tree(m: Model, x: number, z: number, h: number, poplar = false) {
+export function tree(
+  m: Model,
+  x: number,
+  z: number,
+  h: number,
+  poplar = false,
+  base = 0,
+  detailed = x > -34 && x < 33,
+) {
   const w = h * (poplar ? 0.092 : 0.286)
-  m.cyl(0x695136, x, h * 0.24, z, 0.135 + h * 0.01, h * 0.58, 'y', 7, 0.54)
-  m.stone(0x36541c, x, h * 0.484, z, w * 0.927, h * 0.291, w * 0.958, 1)
+  m.cyl(0x695136, x, base + h * 0.24, z, 0.135 + h * 0.01, h * 0.58, 'y', 7, 0.54)
+  m.stone(0x36541c, x, base + h * 0.484, z, w * 0.927, h * 0.291, w * 0.958, 1)
   const n = poplar ? 10 : 8
   for (let j = 0; j < n; j++) {
     const f = j / n,
       t = j * 2.39,
       r = poplar ? (0.9 - 0.37 * f) * w : w * (f < 0.64 ? 0.71 : 0.82)
-    const y = h * (poplar ? 0.289 + f * 0.663 : 0.515 + f * 0.293)
+    const y = base + h * (poplar ? 0.289 + f * 0.663 : 0.515 + f * 0.293)
     const s = poplar ? 0.41 * w : w * (1 - f * 0.86)
     m.stone(
       choose(j < 3 ? [0x416123, 0x375722, 0x506d22] : leaves),
@@ -110,7 +122,7 @@ export function tree(m: Model, x: number, z: number, h: number, poplar = false) 
       t,
     )
     // A second tier of small crowns breaks the silhouette at the sunlit edge.
-    if (h > 8 && x > -34 && x < 33) {
+    if (h > 8 && detailed) {
       const a = t + 0.788
       m.stone(
         j < 3 ? 0x568121 : [0x79a021, 0x9abe22, 0x85ae18, 0xadbf25][j % 4],
@@ -126,12 +138,12 @@ export function tree(m: Model, x: number, z: number, h: number, poplar = false) 
     }
   }
 }
-export function shrubs(m: Model, x: number, z: number, h: number) {
+export function shrubs(m: Model, x: number, z: number, h: number, base = 0) {
   for (let j = -1; j <= 1; j++)
     m.stone(
       choose(leaves),
       x + rand() * 0.35,
-      h * 0.305,
+      base + h * 0.305,
       z + j * h * 0.48,
       h * 0.64,
       h * (0.58 + rand() * 0.29),

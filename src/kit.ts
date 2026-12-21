@@ -286,3 +286,14 @@ export const rand = () => {
   return seed / 4294967296
 }
 export const choose = (p: number[]) => p[Math.floor(rand() * p.length)]
+
+// Recreated scenery sections must look identical when the camera returns.
+export function withSeed(value: number, build: () => void) {
+  const previous = seed
+  seed = value >>> 0
+  try {
+    build()
+  } finally {
+    seed = previous
+  }
+}

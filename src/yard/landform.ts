@@ -1,0 +1,202 @@
+import { clamp } from '../track'
+import {
+  ends,
+  footprint,
+  geometry,
+  get,
+  joins,
+  lineBox,
+  oriented,
+  plan,
+  project,
+  runningRails,
+  shedBox,
+  type Box,
+  type Landscape,
+  type Layout,
+  type Point,
+} from './layout'
+
+// World-space samples are independent of tile order, camera and reloads.
+export function hash(x: number, y: number) {
+  let h = Math.imul(x, 0x1f1f1f1f) ^ Math.imul(y, 0x76ad452b)
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b)
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+export function smooth(t: number) {
+  t = clamp(t, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+export function noise(x: number, y: number) {
+  const i = Math.floor(x),
+    j = Math.floor(y),
+    u = smooth(x - i),
+    v = smooth(y - j)
+  const a = hash(i, j) * (1 - u) + hash(i + 1, j) * u
+  return a + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u - a) * v
+}
+
+export function hillHeight(a: Landscape) {
+  return a.height ?? Math.round(clamp(Math.min(Math.abs(a.x - a.x2), Math.abs(a.y - a.y2)) * 0.23, 2, 160))
+}
+
+// A warped ridge with branching spurs and smaller gullies. Window the
+// displacement at the boundary, so adjoining hills have no vertical seam.
+export function relief(a: Landscape, x: number, y: number) {
+  const { w, h, x: cx, y: cy } = lineBox(a)
+  if (!w || !h) return 0
+  const u = ((x - cx) * 2) / w,
+    v = ((y - cy) * 2) / h
+  if (Math.abs(u) >= 1 || Math.abs(v) >= 1) return 0
+  const scale = Math.min(w, h)
+  const p = x / scale,
+    q = y / scale
+  const bend = noise(p * 2.7, q * 2.7) - 0.5
+  const spur = noise(p * 5 + 4.13, q * 5) - 0.5
+  const cross = (w > h ? v : u) + 0.44 * bend + 0.14 * spur
+  const along = w > h ? u : v
+  const mask = smooth((1 - Math.max(Math.abs(u), Math.abs(v))) * 3)
+  const ridge = Math.max(0, 1 - Math.hypot(cross, along * 0.7))
+  const folds = 1 - Math.abs(2 * noise(p * 6 + 2 * bend, q * 6 + spur) - 1)
+  return (
+    hillHeight(a) * mask * ridge * (0.79 + 0.41 * bend + 0.21 * spur + 0.23 * folds + 0.09 * noise(p * 17, q * 17))
+  )
+}
+
+export const riverWidth = (a: Landscape) => a.width ?? 14
+
+// Keep both clicked endpoints fixed so reaches can join. Share the same
+// centreline with the plan, bridge spans, bank mesh and planting exclusions.
+export function riverPath(a: Landscape) {
+  const dx = a.x2 - a.x,
+    dy = a.y2 - a.y,
+    len = Math.hypot(dx, dy)
+  const steps = Math.max(1, Math.ceil(len / 7))
+  const phase = hash(Math.floor(a.x), Math.floor(a.y)) * 6.28
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps,
+      d = t * len
+    const f =
+      i === 0 || i === steps
+        ? 0
+        : Math.min(0.058, 12 / len) *
+          Math.sin(Math.PI * t) *
+          (Math.sin(d / 46 + phase) + 0.28 * Math.sin(d / 17 + 1.6 * phase))
+    return { x: a.x + dx * t - dy * f, y: a.y + dy * t + dx * f }
+  })
+}
+
+type Distance = (x: number, y: number) => number
+const cell = 48
+const key = (i: number, j: number) => i * 10000 + j
+// Store distance functions in a sparse grid. Each query only visits nearby
+// spans, even along a line many kilometres long.
+class Distances {
+  private bins = new Map<number, Distance[]>()
+  add(x: number, y: number, w: number, h: number, fn: Distance) {
+    for (let i = Math.floor((x - w) / cell); i <= Math.floor((x + w) / cell); i++)
+      for (let j = Math.floor((y - h) / cell); j <= Math.floor((y + h) / cell); j++) {
+        const k = key(i, j)
+        let bin = this.bins.get(k)
+        if (!bin) this.bins.set(k, (bin = []))
+        bin.push(fn)
+      }
+  }
+  distance(x: number, y: number) {
+    let best = 32
+    const bin = this.bins.get(key(Math.floor(x / cell), Math.floor(y / cell)))
+    if (bin) for (const fn of bin) best = Math.min(best, fn(x, y))
+    return best
+  }
+  box(b: Box, extra = 0) {
+    const w = b.w / 2 + extra,
+      h = b.h / 2 + extra
+    this.add(b.x, b.y, w + 32, h + 32, (x, y) => Math.max(Math.abs(x - b.x) - w, Math.abs(y - b.y) - h))
+  }
+  span(a: Point, b: Point, r: number) {
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      len2 = dx * dx + dy * dy || 1
+    this.add(a.x + dx / 2, a.y + dy / 2, Math.abs(dx) / 2 + r + 32, Math.abs(dy) / 2 + r + 32, (x, y) => {
+      const u = x - a.x,
+        v = y - a.y,
+        t = clamp((u * dx + v * dy) / len2, 0, 1)
+      return Math.sqrt((u - t * dx) ** 2 + (v - t * dy) ** 2) - r
+    })
+  }
+}
+
+// All distances in plan metres. The railway remains level through cuttings.
+export class Land {
+  readonly rail = new Distances()
+  readonly hard = new Distances()
+  readonly banks = new Distances()
+  readonly hills: Landscape[] = []
+  readonly woods: Box[] = []
+  constructor(m: Layout) {
+    for (const a of m.terrain ?? []) {
+      if (a.kind === 'hill') this.hills.push(a)
+      if (a.kind === 'woods') this.woods.push(lineBox(a))
+      if (a.kind === 'river') {
+        const points = riverPath(a)
+        for (let i = 1; i < points.length; i++) this.banks.span(points[i - 1], points[i], riverWidth(a) / 2)
+      }
+    }
+    for (const t of runningRails(m)) {
+      for (let d = t.start; d < t.end; d += 80) this.rail.span(plan(t, d), plan(t, Math.min(d + 80, t.end)), 5)
+    }
+    for (const c of joins(m)) {
+      const curve = 'at' in c ? undefined : geometry(m, c)
+      if (curve?.reason) continue
+      const length = curve?.length ?? ends(m, c)[0].length
+      const point = (d: number) => {
+        if (!curve) return project(m, { rail: c.id, x: d })
+        const p = curve.at(d)
+        return { x: p.z, y: -p.x }
+      }
+      let prev = point(0)
+      for (let d = 0; d < length; d += 10) {
+        const next = point(Math.min(length, d + 10))
+        this.rail.span(prev, next, 5.3)
+        prev = next
+      }
+    }
+    for (const r of m.roads) this.hard.box(lineBox(r), 4)
+    for (const f of m.fences ?? []) this.hard.span(f, { x: f.x2, y: f.y2 }, 0.35)
+    for (const a of m.sites) {
+      this.hard.box(footprint(m, a))
+      const t = get(m.tracks, a.rail)
+      this.hard.box(oriented(t, { x: a.x, y: t.y, w: 6, h: 10 }))
+    }
+    for (const g of m.gates ?? []) if (g.shed) this.hard.box(shedBox(m, g))
+  }
+  space(x: number, y: number, r: number) {
+    return this.rail.distance(x, y) > r && this.hard.distance(x, y) > r && this.banks.distance(x, y) > r + 1
+  }
+  height(
+    x: number,
+    y: number,
+    rail = this.rail.distance(x, y),
+    hard = this.hard.distance(x, y),
+    bank = this.banks.distance(x, y),
+  ) {
+    const gap = Math.min(rail, hard)
+    let hill = 0
+    for (const a of this.hills) {
+      if (x < Math.min(a.x, a.x2) || x > Math.max(a.x, a.x2) || y < Math.min(a.y, a.y2) || y > Math.max(a.y, a.y2))
+        continue
+      hill = Math.max(hill, relief(a, x, y))
+    }
+    const roll = 2.6 * (noise(x / 80 + 43, y / 80) - 0.4) + 0.48 * (noise(x / 13, y / 13) - 0.5)
+    // Taper slopes into the right of way. A wet channel is always below
+    // the valley floor, with space beneath the deck at a bridge.
+    const rise =
+      (Math.min(hill, Math.max(0, gap - 2) * 0.74 + hill * smooth((gap - 17) / 15)) + Math.max(-0.18, roll)) *
+      smooth((gap - 2) / 11) *
+      smooth(bank / 8)
+    return -0.18 - 0.081 * smooth((-rail - 1.6) / 1.4) + rise - 1.65 * smooth((2.3 - bank) / 6)
+  }
+}

@@ -73,6 +73,7 @@ import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './fil
 import { bounds, diagram, esc, way, curve, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
+import { hillHeight, riverWidth } from './landform'
 import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
@@ -240,7 +241,7 @@ export function editor() {
       h = w / ratio
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
     const metres = w / svg.clientWidth
-    const gridScale = 10 ** Math.max(0, Math.ceil(Math.log10(metres)))
+    const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     by('rows').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     for (const rect of svg.querySelectorAll('#paper rect')) {
@@ -268,7 +269,7 @@ export function editor() {
   resize.observe(svg)
   const fit = () => {
     focus = bounds(network() ? m : { ...localMap(), terrain: [] })
-    scale = 1
+    scale = network() ? 0.8 : 1
     view()
   }
   const snapshot = () => JSON.stringify({ m, n, owner, tab })
@@ -751,6 +752,12 @@ export function editor() {
       text +=
         pair(num('x', 'From X', p.x), num('y', 'From Y', p.y)) +
         pair(num('x2', 'To X', p.x2), num('y2', 'To Y', p.y2))
+    if ('x2' in p && 'kind' in p) {
+      if (p.kind === 'hill')
+        text +=
+          num('height', 'Ridge height (1–400 m)', hillHeight(p)) + '<p>Slopes taper near tracks and buildings.</p>'
+      if (p.kind === 'river') text += num('width', 'Channel width (6–100 m)', riverWidth(p))
+    }
     return text + btn('remove', 'Delete ' + esc(p.id), 'remove')
   }
   const workSites = (c: Unit) => m.sites.filter((s) => serves(s, c.kind))

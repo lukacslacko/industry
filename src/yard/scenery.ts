@@ -14,14 +14,16 @@ import {
   green,
   v,
   PI,
-  rand,
+  withSeed,
   Model,
 } from '../kit'
 import { cableWorks } from './cable'
-import { country, lineEquipment, riverDistance } from './line'
+import { lineEquipment } from './line'
+import { Land } from './landform'
+import { terrain } from './terrain'
+import { Stream } from './stream'
 import { stationOf } from './layout'
 import { worker } from '../worker'
-import { tree, shrubs, Triangles, grass } from '../landscape'
 import { vehicle } from '../street'
 import { railRepeater, roadSignal, crossingCabinet } from '../crossing'
 import { signs } from '../steps'
@@ -31,23 +33,7 @@ import { loadingMarks } from '../loading'
 import { shedModel } from '../shed'
 import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
 import { incline, diagonal, turnoutShape } from './layout'
-import {
-  get,
-  plan,
-  angle,
-  railBox,
-  fencePosts,
-  oriented,
-  sites,
-  world,
-  ends,
-  footprint,
-  type Site,
-  geometry,
-  lineBox,
-  shedBox,
-} from './layout'
-import { bounds } from './drawing'
+import { get, plan, angle, fencePosts, sites, world, type Site, geometry, lineBox, shedBox } from './layout'
 import { crossingPlaces, equipment } from './ground'
 import { tolerance, transferTime, type Shift } from './shift'
 
@@ -223,51 +209,16 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   }
 }
 
-export function scenery(scene: T.Scene, g: Shift) {
-  const m = g.map,
-    b = bounds(m)
-  const ground = child(scene),
-    plants = child(scene)
-  ground.box(0x91aa3a, -b.y, -0.45, b.x, b.h + 950, 0.54, b.w + 950)
-  ground.finish(false)
-  // Keep decorative trees and housing outside the editable rectangle.
-  for (const a of [-1, 1])
-    for (let i = 0; i < b.w + 140; i += 6) {
-      const x = -b.y + a * (b.h / 2 + rand() * 10),
-        z = b.x - b.w / 2 - 70 + i
-      if (rand() < 0.78) tree(plants, x, z, 7 + rand() * 8, rand() < 0.59)
-      shrubs(plants, x - a * 2, z, 1.1 + rand())
-      if (i % 36 === 0) {
-        const h = 8 + rand() * 13
-        plants.box(i % 72 ? 0xe4b274 : 0xf0d8ae, x + a * 23, h / 2, z, 13, h, 27)
-        plants.box(0xb85431, x + a * 23, h, z, 13.6, 0.75, 27.6)
-        for (let j = 2; j < h - 1; j += 3.1)
-          for (let k = -4; k <= 4; k++) plants.box(glass, x + a * 16.46, j, z + k * 2.794, 0.11, 1.58, 1.283)
-      }
-    }
-  for (const a of [-1, 1])
-    for (let i = 0; i < b.h + 90; i += 4)
-      tree(plants, -b.y - b.h / 2 - 45 + i, b.x + a * (b.w / 2 + rand() * 12), 6 + rand() * 11, rand() < 0.38)
-  // Reserve rail, curve, road and work-site clearances before planting the verges.
-  const reserved = m.roads.map((r) => ({
-    x: (r.x + r.x2) / 2,
-    y: (r.y + r.y2) / 2,
-    w: Math.abs(r.x - r.x2) + 8,
-    h: Math.abs(r.y - r.y2) + 8,
-  }))
-  reserved.push(...m.sites.map((s) => footprint(m, s)))
-  for (const s of m.sites) {
-    const r = get(m.tracks, s.rail)
-    reserved.push(oriented(r, { x: s.x, y: r.y, w: 6, h: 10 }))
-  }
-  for (const c of g.net.crossings) {
-    const r = get(m.tracks, c.rail)
-    reserved.push(oriented(r, { x: c.x, y: r.y, w: 13.6, h: 12 }))
-  }
+export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
+  const m = g.map
+  const ground = terrain(scene, land)
+  const stream = new Stream(scene)
+  const space = (x: number, y: number, r: number) => land.space(x, y, r)
+  const bends = (m.curves ?? []).map((c) => geometry(m, c))
+  const plants = child(scene)
   const posts = fencePosts(m)
   for (const f of m.fences ?? []) {
     const box = lineBox(f)
-    reserved.push({ ...box, w: box.w + 0.8, h: box.h + 0.8 })
     const fence = child(scene, -box.y, 0, box.x)
     fence.rotation.y = Math.atan2(f.y - f.y2, f.x2 - f.x)
     const length = Math.hypot(box.w, box.h),
@@ -292,59 +243,13 @@ export function scenery(scene: T.Scene, g: Shift) {
     }
     fence.finish()
   }
-  for (const gate of m.gates ?? []) if (gate.shed) reserved.push(shedBox(m, gate))
-  for (const p of m.switches) {
-    const [a, b] = ends(m, p)
-    const u = plan(a.rail, a.x),
-      v = plan(b.rail, b.x)
-    reserved.push({
-      x: (u.x + v.x) / 2,
-      y: (u.y + v.y) / 2,
-      w: Math.abs(u.x - v.x) + 9,
-      h: Math.abs(u.y - v.y) + 10,
-    })
-  }
-  const clear = (x: number, y: number, margin: number) =>
-    !m.terrain?.some((a) => a.kind === 'river' && riverDistance(a, x, y) < 8 + margin) &&
-    !reserved.some((f) => Math.abs(f.x - x) < f.w / 2 + margin && Math.abs(f.y - y) < f.h / 2 + margin)
-  const trackBoxes = m.tracks.map(railBox)
-  for (const d of m.diagonals ?? [])
-    for (let x = d.start; x <= d.end; x += 3) {
-      const p = plan(d, x)
-      const b = { ...p, w: 4, h: 4 }
-      reserved.push(b)
-      trackBoxes.push(b)
-    }
-  // Follow the arcs when planting the verge. A rectangular exclusion
-  // would leave a large empty field on both sides of a quarter turn.
-  const bends = (m.curves ?? []).map((c) => geometry(m, c))
-  for (const arc of bends) {
-    for (let d = 0; d < arc.length; d += 4) {
-      const p = arc.at(d + Math.min(2, (arc.length - d) / 2))
-      trackBoxes.push({ x: p.z, y: -p.x, w: 4, h: 4 })
-    }
-  }
-  const space = (x: number, y: number, margin: number) =>
-    clear(x, y, margin) &&
-    !trackBoxes.some((b) => Math.abs(x - b.x) < b.w / 2 + 3 + margin && Math.abs(y - b.y) < b.h / 2 + 3 + margin)
-  for (const t of m.tracks)
-    for (const d of [-1, 1]) {
-      for (let z = t.start + 6; z < t.end; z += 7) {
-        const p = plan(t, z, t.y + d * (10 + rand() * 3)),
-          x = -p.y
-        if (space(p.x, p.y, 3.4)) {
-          if (d === -1 && rand() < 0.65 && !m.stations?.length) tree(plants, x, p.x, 7 + rand() * 8, true)
-          if (rand() < 0.65) shrubs(plants, x + d, p.x, 1.1 + rand() * 1.2)
-        }
-      }
-    }
   // Lanes have no timetable in open shifts. Add a parking bay on an
   // unobstructed stretch, leaving crossings and nearby sidings clear.
   for (const r of m.roads)
     if (r.y === r.y2) {
       let bay = false
       for (let z = Math.min(r.x, r.x2) + 12; z < Math.max(r.x, r.x2) - 7; z += 27) {
-        const side = r.y <= b.y ? 1 : -1,
+        const side = r.y <= 0 ? 1 : -1,
           x = -r.y + side * 5
         if (!space(z, -x, 0.55)) continue
         plants.cyl(iron, x, 3.27, z, 0.085, 6.87)
@@ -353,53 +258,23 @@ export function scenery(scene: T.Scene, g: Shift) {
         if (bay || !space(z + 8, r.y - side * 11, 6.6)) continue
         bay = true
         plants.box(0x969487, x + side * 3, -0.24, z + 8, 8, 0.31, 14)
-        const bus = vehicle(r.y <= b.y ? 0 : 1)
+        const bus = vehicle(r.y <= 0 ? 0 : 1)
         bus.position.set(x + side * 2, -0.08, z + 8)
         bus.rotation.y = PI / 2
         scene.add(bus)
       }
     }
-  for (const arc of bends)
-    for (const side of signs) {
-      for (let d = 4; d < arc.length; d += 7 + rand() * 4) {
-        const p = arc.at(d, side * (12 + rand() * 4))
-        if (!space(p.z, -p.x, 3.8)) continue
-        if (side === 1 && rand() < 0.72 && !m.stations?.length) tree(plants, p.x, p.z, 7 + rand() * 7, true)
-        if (rand() < 0.74) shrubs(plants, p.x, p.z, 1.3 + rand())
-      }
-    }
-  const cover = new Triangles()
-  const density = Math.min(
-    72,
-    Math.round(
-      39000 /
-        m.tracks.reduce(
-          (sum, t) => sum + t.end - t.start,
-          bends.reduce((total, c) => total + c.length, 0),
-        ),
-    ),
-  )
-  for (const t of m.tracks) {
-    for (let j = 0; j < (t.end - t.start) * density; j++) {
-      const z = t.start + rand() * (t.end - t.start),
-        dx = (j % 2 ? 1 : -1) * (1.85 + rand() ** 1.6 * 5.7),
-        p = plan(t, z, t.y - dx)
-      if (!clear(p.x, p.y, 0.27)) continue
-      const h = (0.22 + 0.37 * rand() ** 2) * Math.min(1, Math.abs(dx) - 1.15)
-      grass(cover, -p.y, p.x, h, j % 14 === 0)
+  const updates = m.sites.map((s) => factory(scene, s, g))
+  updates.push(lineEquipment(scene, g, land, stream))
+  for (const arc of bends) {
+    for (let start = 0; start < arc.length; start += 112) {
+      const length = Math.min(112, arc.length - start)
+      const mid = arc.at(start + length / 2)
+      stream.add(mid.x, mid.z, 495, (root) =>
+        withSeed(start + 351, () => yardBend(root, { length, at: (s, d) => arc.at(start + s, d) })),
+      )
     }
   }
-  for (const arc of bends)
-    for (let j = 0; j < arc.length * density; j++) {
-      const dx = (j % 2 ? 1 : -1) * (2.06 + rand() ** 1.6 * 5.7)
-      const p = arc.at(rand() * arc.length, dx)
-      if (clear(p.z, -p.x, 0.28)) grass(cover, p.x, p.z, 0.19 + 0.34 * rand() ** 2, j % 14 === 0)
-    }
-  cover.build(scene, true)
-  country(plants, g, space)
-  const updates = m.sites.map((s) => factory(scene, s, g))
-  updates.push(lineEquipment(scene, g, space))
-  for (const arc of bends) yardBend(scene, arc)
   for (const gate of m.gates ?? []) {
     if (!gate.shed) continue
     const box = shedBox(m, gate)
@@ -445,6 +320,17 @@ export function scenery(scene: T.Scene, g: Shift) {
       const o = plan(t, 0, 0)
       group.position.set(-o.y, 0, o.x)
     }
+    const straight = (a: number, b: number) => {
+      for (let start = a; start < b; start += 112) {
+        const end = Math.min(b, start + 112)
+        const mid = plan(t, (start + end) / 2)
+        stream.add(-mid.y, mid.x, 495, (root) => {
+          root.rotation.copy(group.rotation)
+          root.position.copy(group.position)
+          withSeed(start * 871 + 9, () => yardStraight(root, -t.y, start, end))
+        })
+      }
+    }
     const nodes = g.net.nodes.filter((q) => q.rail === t)
     let x = t.start
     const spans = nodes
@@ -452,10 +338,10 @@ export function scenery(scene: T.Scene, g: Shift) {
       .map((n) => ({ start: n.x - (n.dir === 1 ? 0 : 17), end: n.x + (n.dir === 1 ? 17 : 0) }))
       .concat(cuts.filter((c) => c.id === t.id))
     for (const n of spans.sort((a, b) => a.start - b.start)) {
-      yardStraight(group, -t.y, x, n.start)
+      straight(x, n.start)
       x = Math.max(x, n.end)
     }
-    yardStraight(group, -t.y, x, t.end)
+    straight(x, t.end)
     for (const d of [-1, 1]) {
       const at = d === 1 ? t.end : t.start
       if (
@@ -538,7 +424,10 @@ export function scenery(scene: T.Scene, g: Shift) {
     }
     crossing.finish()
   }
-  ground.finish()
   plants.finish()
-  return () => updates.forEach((f) => f())
+  return (camera: { x: number; z: number } = world(m, g.engine)) => {
+    ground(camera.x, camera.z)
+    stream.update(camera.x, camera.z)
+    updates.forEach((f) => f())
+  }
 }
