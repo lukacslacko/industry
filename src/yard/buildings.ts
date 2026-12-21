@@ -1,7 +1,7 @@
-import * as T from 'three'
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
 import { distantTree, shrubs, tree } from '../planting'
 import { vehicle } from '../street'
+import { hip, tiledHip } from './roofs'
 import { lots, parked, type TownPiece } from './lots'
 import type { Road } from './layout'
 import type { Stream } from './stream'
@@ -11,41 +11,20 @@ const tiles = [0xcd5734, 0xb64c2a, 0xd66a46, 0x9d4432, 0xa84825, 0xda7944]
 const frames = 0xffefcf,
   plinth = 0x9c8b7b
 const sides = [-1, 1]
-const hip = new T.BufferGeometry()
-// Unit hip roof, short ridge, separate face normals.
-const A = [-1, 0, -1],
-  B = [1, 0, -1],
-  C = [1, 0, 1],
-  D = [-1, 0, 1],
-  E = [0, 1, -0.62],
-  F = [0, 1, 0.62]
-hip.setAttribute(
-  'position',
-  new T.Float32BufferAttribute([A, E, B, B, E, F, B, F, C, C, F, D, D, F, E, A, D, E].flat(), 3),
-)
-hip.computeVertexNormals()
 
 function roof(m: Model, color: number, x: number, h: number, w: number, l: number, rise: number) {
   m.box(0x664337, x, h, 0, w + 0.66, 0.23, l + 0.67)
-  m.part(hip, color, x, h + 0.09, 0, w / 2 + 0.39, rise, l / 2 + 0.38)
-  m.box(0xe18250, x, h + rise + 0.12, 0, 0.2, 0.16, l * 0.64)
+  const width = w / 2 + 0.39,
+    length = l / 2 + 0.38
+  m.part(tiledHip(width, rise, length), color, x, h + 0.09, 0, width, rise, length)
+  m.cyl(color, x, h + rise + 0.12, 0, 0.127, length * 1.26, 'z', 8)
   for (const a of sides) {
     const edge = x + a * (w / 2 + 0.31)
     m.box(0x735145, edge, h - 0.08, 0, 0.13, 0.16, l + 0.78)
-    for (let i = 1; i < 10; i++) {
-      const s = i / 10
-      m.box(
-        i % 2 ? 0xa64a2c : 0xb75636,
-        x + (w / 2 + 0.39) * a * (1 - s),
-        h + 0.09 + rise * s,
-        0,
-        0.072,
-        0.054,
-        (l + 0.71) * (1 - s * 0.38),
-      )
-    }
-    for (const z of sides)
+    for (const z of sides) {
+      m.line(color, v(x + width * a, h + 0.1, z * length), v(x, h + rise + 0.1, z * length * 0.62), 0.122)
       m.box(0x795b49, x + (w / 2 + 0.08) * a, (h - 0.1) / 2, z * (l / 2 - 0.32), 0.115, h, 0.115)
+    }
   }
   for (const z of [-0.26, 0.27]) {
     if (l < 14 && z > 0) continue

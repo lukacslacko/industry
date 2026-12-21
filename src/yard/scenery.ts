@@ -1,4 +1,5 @@
 import { townModels } from './buildings'
+import { waitingPassengers } from './travellers'
 import { slipTrack, animatePoints } from './slips'
 import * as T from 'three'
 import {
@@ -111,11 +112,11 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
           m.box(0x985029, 5.36, 1.19 + i * 0.16, z, 0.108, 0.138, 2.91)
         }
         for (const a of [-1, 1]) {
-          m.box(iron, 5, 0.86, z + a, 0.26, 0.59, 0.1)
+          m.box(iron, 5, 0.86, z + a, 0.26, 0.52, 0.1)
           m.box(iron, 5.43, 1.27, z + a, 0.094, 0.86, 0.086)
         }
-        worker(m, 4.45, h + 0.067, z + 2.28).rotation.y = PI
       }
+      waitingPassengers(m, h + 0.067)
       for (const z of [-15.6, 15.6]) {
         m.box(0xe4d5bb, 7.44, h + 0.28, z, 1.48, 0.46, 1.06)
         m.box(0x886141, 7.44, h + 0.52, z, 1.35, 0.04, 0.96)

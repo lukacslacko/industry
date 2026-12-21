@@ -16,6 +16,8 @@ export const glass = 0x244458,
 export const paint = new T.MeshLambertMaterial({ side: T.FrontSide })
 const tinted = new T.MeshLambertMaterial({vertexColors:true})
 const geometries = new Map<string, T.BufferGeometry>()
+// A geometry can carry its own shared texture without losing instancing.
+export const surfaceMaterials = new WeakMap<T.BufferGeometry, T.Material>()
 function shape(key: string, make: () => T.BufferGeometry) {
   if (!geometries.has(key)) geometries.set(key, make())
   return geometries.get(key)!
@@ -152,7 +154,8 @@ export class Model extends T.Group {
   }
   finish(shadow = true) {
     for (const { geom, transforms, colors } of this.batches.values()) {
-      const m = new T.InstancedMesh(geom, geom.attributes.color ? tinted : paint, colors.length)
+      const material = surfaceMaterials.get(geom) ?? (geom.attributes.color ? tinted : paint)
+      const m = new T.InstancedMesh(geom, material, colors.length)
       m.instanceMatrix.array.set(transforms)
       colors.forEach((c, i) => m.setColorAt(i, temp.setHex(c)))
       m.castShadow = shadow

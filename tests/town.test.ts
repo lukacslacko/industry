@@ -18,6 +18,35 @@ function town() {
   return m
 }
 const sajo = () => readLayout(readFileSync('yards/sajo.json', 'utf8'))
+test('street roofs share a material and tile pitch across building sizes and still batch by geometry', async () => {
+  const { Model, surfaceMaterials } = await import('../src/kit')
+  const { hip, tiledHip } = await import('../src/yard/roofs')
+  const { InstancedMesh } = await import('three')
+  const a = tiledHip(4.89, 2.45, 12.88)
+  const b = tiledHip(3.89, 1.98, 4.38)
+  assert.equal(a, tiledHip(4.89, 2.45, 12.88))
+  assert.equal(surfaceMaterials.get(a), surfaceMaterials.get(b))
+  assert.equal(hip.attributes.uv, undefined)
+  for (const [g, length] of [
+    [a, 12.88],
+    [b, 4.38],
+  ] as const) {
+    const { uv, position } = g.attributes
+    assert.equal(uv.count, position.count)
+    assert.ok(Array.from(uv.array).every(Number.isFinite))
+    assert.ok(Math.abs((uv.getX(8) - uv.getX(6)) / (length * 2) - 1 / (0.32 * 16)) < 1e-6)
+  }
+  const row = new Model()
+  for (let j = 0; j < 20; j++) row.part(a, 0xbc6039, 0, 0, j * 30)
+  row.finish()
+  assert.equal(row.children.length, 1)
+  const mesh = row.children[0]
+  assert.ok(mesh instanceof InstancedMesh)
+  assert.equal(mesh.count, 20)
+  assert.equal(mesh.material, surfaceMaterials.get(a))
+  assert.ok(mesh.material.map.generateMipmaps)
+})
+
 test('a station building faces its platform on every heading and remains a separate lot', async () => {
   const { stationBuilding } = await import('../src/yard/town')
   const { plan } = await import('../src/yard/layout')
