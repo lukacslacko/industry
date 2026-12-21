@@ -11,6 +11,7 @@ import {
   placeBlock,
   dropBlock,
   replaceBlock,
+  collapseLadder,
   endBranch,
   initialBlock,
   addThrough,
@@ -21,6 +22,7 @@ import {
   grow,
   removeRow,
   routes,
+  terminal,
   type Shape,
 } from '../src/yard/blocks'
 
@@ -318,4 +320,101 @@ test('reversing a loose crossover and growing a ladder at the back leave only re
     removeBlock(m, d.id)
     assert.equal(m.tracks.length, 0)
   }
+})
+
+test('a live turnout or crossover converts to a ladder and back with its siding and wagon still connected', () => {
+  for (const grid of [true, false])
+    for (const gap of [9, 18])
+      for (const dx of [-1, 1] as const)
+        for (const shape of ['turnout', 'crossover'] as const) {
+          const m = blank()
+          m.tracks.push({ id: 'M', start: -230, end: 235, y: 0 })
+          const id = placeBlock(m, origin, { ...initialBlock, shape, gap, grid, dx })
+          const p = get(m.switches, id)
+          const t = get(m.tracks, p.to)
+          drawStraight(m, plan(t, dx === 1 ? t.end : t.start), plan(t, dx * 219), undefined, t, grid)
+          m.tasks[0].stock.push(
+            { id: 'D', kind: 'diesel', rail: 'M', x: -dx * 120, loaded: false },
+            { id: 'W', kind: 'box', rail: t.id, x: dx * 140, loaded: false },
+          )
+          const original = structuredClone(m.tasks)
+          valid(m)
+          const ladder = dropBlock(m, origin, { ...initialBlock, shape: 'ladder', grid }, id)
+          assert.equal(m.tracks.length, 2)
+          assert.ok(m.switches.some((a) => a.from === t.id))
+          valid(m)
+          const d = get(m.diagonals!, ladder)
+          const converted = structuredClone(m)
+          const exit = converted.switches.find((a) => a.from === t.id)!
+          const approach = get(converted.tracks, exit.from)
+          if (shape === 'turnout') addThrough(converted, exit, approach, grid)
+          valid(converted)
+          grow(converted, converted.diagonals![0], dx, false, grid)
+          valid(converted)
+          removeRow(converted, converted.diagonals![0], dx)
+          valid(converted)
+          const back = grid ? collapseLadder(m, d, grid) : replaceBlock(m, ladder, shape, grid)
+          assert.equal(back, id)
+          assert.equal(m.tracks.length, 2)
+          assert.equal(m.switches[0].to, t.id)
+          assert.equal(
+            ends(m, m.switches[0]).some((e) => e.stub),
+            shape === 'turnout',
+          )
+          assert.deepEqual(m.tasks, original)
+          valid(m)
+        }
+})
+
+test('a drawn siding at the end of a new ladder stays connected when replaced with a turnout', () => {
+  for (const grid of [true, false]) {
+    const m = blank()
+    m.tracks.push({ id: 'A', start: -130, end: 180, y: 0 })
+    const id = placeBlock(m, origin, { ...initialBlock, shape: 'ladder', grid })
+    const t = m.tracks[1],
+      x = t.start
+    drawStraight(m, plan(t, t.end), plan(t, 218), undefined, t, grid)
+    m.tasks[0].stock.push(
+      { id: 'D', kind: 'diesel', rail: 'A', x: -90, loaded: false },
+      { id: 'B', kind: 'box', rail: t.id, x: 172, loaded: false },
+    )
+    replaceBlock(m, id, 'turnout', grid)
+    assert.equal(m.tracks.length, 2)
+    assert.equal(m.switches[0].to, t.id)
+    assert.equal(t.start, x)
+    valid(m)
+  }
+})
+
+test('a drop on any existing ladder row replaces only that row and supplies missing continuations', () => {
+  const file = readFileSync('yards/ladder.json', 'utf8')
+  for (const row of ['A', 'T1', 'T2', 'T3'])
+    for (const shape of ['diamond', 'single', 'double'] as const) {
+      const m = readLayout(file)
+      const tasks = structuredClone(m.tasks)
+      const picked = () => junctions(m).find((j) => j.h.id === row)!
+      const j = picked(),
+        end = terminal(j)
+      const otherArms = m.switches.filter((a) => a.from !== row).map((a) => a.id)
+      const result = dropBlock(m, plan(j.h, j.x), { ...initialBlock, shape }, j.arms[0].id)
+      assert.equal(result, 'X1')
+      assert.equal(picked().through, true)
+      assert.equal(routes(picked()), shape === 'single' ? 'plus' : shape)
+      assert.equal(junctions(m).length, end ? 5 : 4)
+      for (const id of otherArms) assert.ok(m.switches.some((s) => s.id === id))
+      // Removing the slip may isolate a goal, but the stock and work
+      // remain in the file to reconnect or undo.
+      const check = () =>
+        assert.deepEqual(
+          problems(readLayout(output(m)), m.tasks[0]).filter((p) => !p.startsWith('Connect ')),
+          [],
+        )
+      check()
+      if (end) {
+        removeRow(m, j.d, end)
+        assert.equal(junctions(m).length, 4)
+        check()
+      }
+      assert.deepEqual(m.tasks, tasks)
+    }
 })

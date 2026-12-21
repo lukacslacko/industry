@@ -41,10 +41,13 @@ export function addSlip(m: Layout, h: Rail, d: Diagonal, dir: Side) {
   return p
 }
 
-function nextDiagonalRow(d: Diagonal, dir: Side) {
+export function nextDiagonalRow(d: Diagonal, dir: Side) {
   const pitch = Math.hypot(d.slope, 1) * spacing
   const toe = slipToe(d)
-  const n = Math.round((boundary(d, dir) + dir * toe) / pitch) + dir
+  // A steep converted crossover may need two rows to leave room for
+  // opposing arcs. Compute the next centre from the end of the tangent.
+  const step = Math.max(1, Math.ceil((2 * toe - 1e-6) / pitch))
+  const n = Math.round((boundary(d, dir) + dir * toe) / pitch) + dir * step
   return {
     x: d.origin + n * spacing * Math.abs(d.slope),
     y: d.y + n * spacing * Math.sign(d.slope),

@@ -89,11 +89,11 @@ At T2, **P3** operates both curves. Press **E** at the stand beside the middle o
 
 To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
 
-Choose **Switch → Ladder** and click the starting track or the grid. Select the diagonal to add **Branch** or **Through** at either end. The next row sits 9 m across and 45 m along. A branch ends at a bend. A through row continues in both directions. Use **− Row** to remove the last connection at either end.
+Choose **Switch → Ladder** and click the starting track or the grid. Select the diagonal to add **Branch** or **Through** at either end. The next row sits 9 m across and 45 m along. A branch ends at a bend. A through row continues in both directions. Choose **Remove row** at either end to trim the last connection.
 
-Use **Convert to ladder** to split a compatible turnout into two arcs. A diagonal with just two compatible connections offers **Convert to turnout**. Both edits reuse the existing approach tracks.
+Use **Convert to ladder** to split a compatible turnout or crossover into two arcs. A diagonal with just two compatible connections offers **Convert to turnout**. Both edits reuse the existing approach tracks. A converted ladder follows the old angle and may need two rows to fit a new exit.
 
-Choose **Diamond**, **Single slip** or **Double slip** in the Switch palette. Click at the crossing centre. Select it to change the available routes in place. A diamond has no curved path, a single slip has one and a double slip has both. The first curve identifies the shared lever. **Remove whole switch** removes the diagonal and its curved connections. Drawn approach rails stay in place.
+Choose **Diamond**, **Single slip** or **Double slip** in the Switch palette. Click at the crossing centre. Select it to change the available routes in place. A diamond has no curved path, a single slip has one and a double slip has both. The first curve identifies the shared lever. **Double slip here** continues both rails as needed. **Remove slip** keeps the straight routes. In ladders of three or more rows, Delete on a point changes only that row. To remove the whole diagonal, use the button labelled with the total number of rows. The rails you drew remain.
 
 ## Gömöri bend
 

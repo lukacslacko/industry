@@ -1,6 +1,14 @@
 // The editor treats a switch and its tangent approaches as one movable part.
 // The simulation still runs on ordinary tracks, point blades and slip arcs.
-import { addSlip, extendDiagonal, layLadder } from './ladder'
+import {
+  addSlip,
+  combineTurnout,
+  compactTurnout,
+  extendDiagonal,
+  layLadder,
+  nextDiagonalRow,
+  splitTurnout,
+} from './ladder'
 import {
   allParts,
   boundary,
@@ -225,7 +233,10 @@ export function addThrough(m: Layout, p: Switch, rail: Rail, grid: boolean) {
   const d = incline(m, p)
   if (d) {
     const j = intersection(rail, d)
-    straight(m, rail, j.x, 1, 15, 15, grid, p)
+    const room = Math.max(15, j.toe + 6)
+    straight(m, rail, j.x, 1, room, room, grid, p)
+    const q = intersection(rail, d)
+    p.at = q.x - p.dir * q.toe
   } else {
     const e = ends(m, p).find((a) => a.rail === rail)!
     straight(m, rail, e.x, e.dir, 6, 19, grid, p)
@@ -328,10 +339,7 @@ function fitExit(
 }
 
 function diagonalExit(m: Layout, d: Diagonal, dir: Side, through: boolean, grid: boolean) {
-  const pitch = spacing * Math.hypot(d.slope, 1)
-  const n = Math.round(boundary(d, dir) / pitch) + dir
-  const x = d.origin + n * spacing * Math.abs(d.slope)
-  const y = d.y + n * spacing * Math.sign(d.slope)
+  const { x, y } = nextDiagonalRow(d, dir)
   // The axis is the parallel rail, not diagonal chainage. An older
   // imported diagonal can have a non-grid tangent. Its tip must be exact.
   const axis: Rail = { id: '', start: 0, end: 0, y: d.y, heading: d.heading, station: d.station }
@@ -361,8 +369,19 @@ export function grow(m: Layout, d: Diagonal, dir: Side, through: boolean, grid: 
 export type Routes = 'diamond' | 'plus' | 'minus' | 'double'
 export const routes = (j: Junction): Routes =>
   j.arms.length === 2 ? 'double' : j.arms.length === 0 ? 'diamond' : j.arms[0].dir === 1 ? 'plus' : 'minus'
-export function changeRoutes(m: Layout, j: Junction, mode: Routes) {
-  if (!j.through) throw Error('Continue both tracks across the crossing first.')
+export const terminal = (j: Junction): Side | undefined => (j.s <= j.d.start ? -1 : j.s >= j.d.end ? 1 : undefined)
+export function changeRoutes(m: Layout, j: Junction, mode: Routes, grid = !!j.d.grid) {
+  if (!j.through) {
+    // Completing a terminal row in place needs both continuations. Lay
+    // only the missing straight and one new diagonal tip in the same edit.
+    const { d, h } = j
+    const end = terminal(j)
+    if (!(h.start < j.x && j.x < h.end) && j.arms.length) addThrough(m, j.arms[0], h, grid)
+    if (end) grow(m, d, end, false, grid)
+    const row = junctions(m).find((k) => k.d === d && close(k.h.y, h.y))
+    if (!row?.through) throw Error('No room for a crossing at ' + h.id + '.')
+    j = row
+  }
   const want = signs.filter((i) => mode === 'double' || mode === (i === 1 ? 'plus' : 'minus'))
   const spare = j.arms.filter((p) => !want.includes(p.dir))
   for (const dir of want)
@@ -412,9 +431,9 @@ export function placeBlock(m: Layout, point: Point, b: Block) {
   }
   if (!rail) m.tracks.push(host)
   if (isCrossing(shape)) {
-    const existing = junctions(m).find((j) => j.h === host && j.through && Math.abs(j.x - at) <= j.toe + 4)
+    const existing = junctions(m).find((j) => j.h === host && Math.abs(j.x - at) <= j.toe + 4)
     const mode = shape === 'double' ? 'double' : shape === 'diamond' ? 'diamond' : dir > 0 ? 'plus' : 'minus'
-    if (existing) return changeRoutes(m, existing, mode)
+    if (existing) return changeRoutes(m, existing, mode, grid)
     straight(m, host, at, dir, 15, 15, grid)
     // Anchor a crossing at its centre. Both diagonal ends terminate at
     // exact tangent noses, ready to meet a rail or to draw from.
@@ -483,10 +502,10 @@ export function dropBlock(m: Layout, point: Point, b: Block, hit?: string) {
     const rows = junctions(m).filter((j) => j.d === d)
     if (isCrossing(b.shape)) {
       const { x } = rotate(-heading(d), point.x, point.y)
-      const j = rows.find((j) => j.through && (sw ? j.arms.includes(sw) : Math.abs(j.x - x) <= j.cut))
+      const j = rows.find((j) => (sw ? j.arms.includes(sw) : Math.abs(j.x - x) <= j.cut))
       if (j) {
         const dir = rotate(-heading(d), b.dx, b.dy).x
-        return changeRoutes(m, j, b.shape === 'single' ? (dir > 0 ? 'plus' : 'minus') : b.shape)
+        return changeRoutes(m, j, b.shape === 'single' ? (dir > 0 ? 'plus' : 'minus') : b.shape, b.grid)
       }
     }
     if (b.shape === 'ladder' && !rows.some((j) => j.through)) return d.id
@@ -659,10 +678,49 @@ export function drawStraight(m: Layout, a: Point, b: Point, station?: string, or
       if (!d) ensureBlades(m, p, grid)
       else {
         const q = intersection(keep, d)
-        if (!close(boundary(keep, p.dir), q.x - p.dir * q.toe)) straight(m, keep, q.x, 1, 15, 15, grid, p)
+        p.at = q.x - p.dir * q.toe
+        const room = Math.max(15, q.toe + 6)
+        if (!close(boundary(keep, p.dir), p.at)) straight(m, keep, q.x, 1, room, room, grid, p)
       }
     }
   return keep.id
+}
+
+// Change a two-row connection in place. A fresh ladder would use a
+// different pitch and could leave an existing siding just out of reach.
+function asLadder(m: Layout, p: Switch, grid: boolean) {
+  const shape = turnoutShape(m, p)
+  if (shape.middle < 1e-6) {
+    // The old 59 m wide switch has no tangent between its two arcs.
+    // Give it one metre at the live end and keep its siding attached.
+    const ab = ends(m, p)
+    if (ab.every((e) => e.stub)) throw Error('Add through track at one end first.')
+    if (ab.some((e) => e.stub && e.rail.id === p.to)) p.at -= p.dir
+    p.span = shape.dx + 1
+  }
+  const id = splitTurnout(m, p)
+  const tracks: Rail[] = []
+  for (const j of junctions(m).filter((j) => j.d.id === id)) {
+    const a = j.arms[0]
+    if (!a) continue
+    const e = ends(m, a).find((e) => e.rail === j.h)!
+    if (!e.stub) straight(m, j.h, j.x, 1, j.toe + 6, j.toe + 6, grid, a)
+    tracks.push(j.h)
+  }
+  fitRails(m, tracks, grid)
+  return id
+}
+
+export function collapseLadder(m: Layout, d: Diagonal, grid: boolean) {
+  const id = combineTurnout(m, d)
+  const p = get(m.switches, id)
+  ensureBlades(m, p, grid)
+  fitRails(
+    m,
+    ends(m, p).map((e) => e.rail),
+    grid,
+  )
+  return id
 }
 
 // Replace in place, anchored to the same point or the selected crossing.
@@ -678,6 +736,19 @@ export function replaceBlock(m: Layout, id: string, shape: Shape, grid: boolean,
   let at = j?.x ?? arm!.at
   const side = d ? Math.sign(d.slope) * dir : Math.sign(get(m.tracks, arm!.to).y - host.y)
   const gap = d ? spacing : Math.abs(get(m.tracks, arm!.to).y - host.y)
+  if (!flip) {
+    if (!d && shape === 'ladder') return asLadder(m, arm!, grid)
+    if (d && (shape === 'turnout' || shape === 'crossover') && compactTurnout(m, d)) {
+      const joint = collapseLadder(m, d, grid)
+      const p = get(m.switches, joint)
+      if (shape === 'crossover') {
+        for (const e of ends(m, p)) if (e.stub) addThrough(m, p, e.rail, grid)
+      } else if (ends(m, p).every((e) => !e.stub)) {
+        return endBranch(m, p, get(m.tracks, p.to), grid)
+      }
+      return joint
+    }
+  }
   if (!d && !flip && shape === 'turnout' && ends(m, arm!).every((e) => !e.stub))
     return endBranch(m, arm!, get(m.tracks, arm!.to), grid)
   if (j && isCrossing(shape) && !flip) {

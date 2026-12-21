@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 29 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 30 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -136,7 +136,9 @@ Click an existing switch with the new shape to replace it. To change a crossover
 
 Select a switch to drag it along its rail, move it by 3 m or remove it. Removal keeps drawn rails, equipment and vehicles. To delete a whole rail, select the straight. Review any connected parts and task changes before confirming. Undo restores the whole edit.
 
-A diamond crosses two routes. A single slip adds one curved route and a double slip adds both. Click the centre to place one. Select the crossing to change routes in place. Ladder starts a diagonal. Branch adds an exit at the next row and Through continues the row on both sides. Each new snapped row is 9 m across and 45 m along. Remove a row at either end with − Row. Convert to ladder splits a compatible turnout into two arcs.
+A diamond crosses two routes. A single slip adds one curved route and a double slip adds both. Click the centre to place one. Select a row to change its routes. Double slip here adds any missing track ends. Remove slip keeps the diamond. Remove row trims an end connection. Delete on a point in a ladder of three or more rows edits that row. The button marked with the full row count removes the whole diagonal.
+
+Choose Ladder to start a diagonal. Branch adds an exit at the next row and Through continues the row on both sides. A new ladder runs 45 m along for each 9 m across. Convert to ladder keeps the existing approaches and follows the original angle. On a steep connection the next exit can be two rows away.
 
 Road takes two clicks. Where a straight road crosses parallel tracks, the plan shows one control for the whole crossing. Joined road segments on the same straight share it. Leave the space between the outer stop lines free of parked vehicles. Gate adds a separate manual gate across a clear straight. Gates start closed.
 

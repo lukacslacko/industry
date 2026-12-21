@@ -20,9 +20,9 @@ import { twoFingers } from './gesture'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { planPaint, townSymbols } from './symbols'
-import { combineTurnout, splitTurnout } from './ladder'
 import {
   initialBlock,
+  collapseLadder,
   dropBlock,
   replaceBlock,
   addThrough,
@@ -31,6 +31,7 @@ import {
   removeRow,
   moveBlock,
   changeRoutes,
+  terminal,
   drawStraight,
   shapes,
   type Routes,
@@ -261,7 +262,9 @@ export function editor() {
   const undo: string[] = [],
     redo: string[] = []
   const task = () => m.tasks[n]
+  let focusRow = ''
   const resetSelection = () => {
+    focusRow = ''
     part = selected = firstSignal = source = ''
     template = undefined
     newStation = { newName: '', newX: '', newY: '' }
@@ -486,13 +489,23 @@ export function editor() {
       if (conflict) return conflict
     }
   }
-  function editSwitchwork(fn: () => string) {
+  function editSwitchwork(fn: () => string, row = '') {
     edit(() => {
       const before = baseline()
       const focus = fn()
       const conflict = blockConflict(m, before)
       if (conflict) throw Error(conflict)
       choose(focus)
+      focusRow = row
+    })
+  }
+  function rowAt(hit: string | undefined, point: Point) {
+    if (!m.diagonals?.length) return
+    return junctions(m).find((j) => {
+      if (j.arms.some((a) => a.id === hit)) return true
+      if (hit !== j.d.id && hit !== j.h.id) return false
+      const q = local(j.h, point)
+      return Math.abs(q.x - j.x) <= j.cut && Math.abs(q.y - j.h.y) < 4.5
     })
   }
   function replace(data: Layout) {
@@ -910,7 +923,7 @@ export function editor() {
           '</p>'
       }
     }
-    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text)
+    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow)
     if ('start' in p)
       text =
         trackLinks(m, p) +
@@ -928,7 +941,7 @@ export function editor() {
           .join('') || '<p>No clear space</p>')
     else if ('at' in p) {
       const d = incline(m, p)
-      if (d) return diagonalPanel(m, d, p.id, text)
+      if (d) return diagonalPanel(m, d, p.id, text, focusRow)
       return turnoutPanel(m, p, text + num('at', 'First point (m)', p.at))
     } else if ('from' in p) {
       const curve = geometry(m, p)
@@ -1807,7 +1820,7 @@ export function editor() {
         return
       }
       case 'shiftBlock':
-        editSwitchwork(() => moveBlock(m, id, trackGrid * Number(command.split(':')[2]), gridOn))
+        editSwitchwork(() => moveBlock(m, id, trackGrid * Number(command.split(':')[2]), gridOn), focusRow)
         return
       case 'extendTip': {
         const t = get(m.tracks, id)
@@ -1817,7 +1830,10 @@ export function editor() {
         break
       }
       case 'through':
-        editSwitchwork(() => addThrough(m, get(m.switches, id), get(m.tracks, command.split(':')[2]), gridOn))
+        editSwitchwork(
+          () => addThrough(m, get(m.switches, id), get(m.tracks, command.split(':')[2]), gridOn),
+          command.split(':')[2],
+        )
         return
       case 'endBranch':
         editSwitchwork(() => endBranch(m, get(m.switches, id), get(m.tracks, command.split(':')[2]), gridOn))
@@ -1839,15 +1855,13 @@ export function editor() {
             m,
             junctions(m).find((j) => j.d.id === id && j.h.id === rail)!,
             mode as Routes,
+            gridOn,
           ),
-        )
+        rail)
         return
       }
-      case 'splitTurnout':
-        editSwitchwork(() => splitTurnout(m, get(m.switches, id)))
-        return
       case 'combineTurnout':
-        editSwitchwork(() => combineTurnout(m, get(m.diagonals ?? [], id)))
+        editSwitchwork(() => collapseLadder(m, get(m.diagonals ?? [], id), gridOn))
         return
       case 'snap':
         gridOn = !gridOn
@@ -2110,6 +2124,18 @@ export function editor() {
       if (tool === 'switch' && hover && !down) preview(point(hover), hover.hit)
     }
     if (e.code === 'Delete' || e.code === 'Backspace') {
+      if (e.repeat) return
+      // Selecting a point in a ladder targets its own row. Selecting
+      // the diagonal itself still removes the whole block.
+      const rows = part ? junctions(m) : []
+      const row = rows.find((j) => j.arms.some((a) => a.id === part) || (part === j.d.id && focusRow === j.h.id))
+      if (row && rows.filter((j) => j.d === row.d).length > 2) {
+        const end = terminal(row)
+        if (end) act('trim:' + row.d.id + ':' + end)
+        else if (row.arms.length) act('routes:' + row.d.id + ':' + row.h.id + ':diamond')
+        else message('No slip on ' + row.h.id + '. Select ' + row.d.id + ' to remove the diagonal.')
+        return
+      }
       if (part) act('remove')
       if (selected) act('removeUnit')
     }
@@ -2447,7 +2473,7 @@ export function editor() {
       }
     }
     if (tool === 'switch') {
-      editSwitchwork(() => dropBlock(m, p, placement(), hit))
+      editSwitchwork(() => dropBlock(m, p, placement(), hit), rowAt(hit, p)?.h.id)
       return
     }
     if (tool === 'signal') {
@@ -2465,8 +2491,10 @@ export function editor() {
     const { x, y, rail } = snap(p)
     if (tool === 'select') {
       if (unit) choose('', unit)
-      else if (hit) choose(hit)
-      else if (rail) choose(rail.id)
+      else if (hit) {
+        choose(hit)
+        focusRow = rowAt(hit, p)?.h.id ?? ''
+      } else if (rail) choose(rail.id)
       else resetSelection()
       draw()
       return
@@ -2907,7 +2935,7 @@ export function editor() {
       place(point(e), down.hit, down.unit)
     } else if (down?.block) {
       const { id, dx, dy } = blockMove(down.block, down.at, point(e))
-      editSwitchwork(() => moveBlock(m, id, dx, gridOn, dy))
+      editSwitchwork(() => moveBlock(m, id, dx, gridOn, dy), rowAt(id, down.at)?.h.id)
     } else if (down?.area) {
       const a = down.area
       const next = reshape(a, down.handle, point(e), down.at)

@@ -1,4 +1,4 @@
-import { isCrossing, shapes, routes, type Routes, type Shape, type Block } from './blocks'
+import { isCrossing, shapes, routes, terminal, type Routes, type Shape, type Block } from './blocks'
 import { compactTurnout, connectionType } from './ladder'
 import {
   ends,
@@ -170,7 +170,7 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
     '<p>Drawn rails and their equipment stay in place.</p>' +
     '<div class="controls">' +
     btn('flipBlock:' + p.id, type === 'Crossover' ? 'Reverse crossover' : 'Reverse branch', 'pale') +
-    btn('splitTurnout:' + p.id, 'Convert to ladder', 'pale') +
+    btn('replaceBlock:' + p.id + ':ladder', 'Convert to ladder', 'pale') +
     '</div>' +
     replacements(p.id, type === 'Crossover' ? 'crossover' : 'turnout', choices) +
     '<details class="switchMore"><summary>Position and wiring</summary>' +
@@ -179,11 +179,14 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
   )
 }
 
-export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties: string) {
+export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow = '') {
   const rows = junctions(m)
     .filter((j) => j.d === d)
     .sort((a, b) => a.s - b.s)
-  const selected = rows.find((j) => j.arms.some((p) => p.id === focus)) ?? rows.find((j) => j.through)
+  const selected =
+    rows.find((j) => j.h.id === focusRow) ??
+    rows.find((j) => j.arms.some((p) => p.id === focus)) ??
+    rows.find((j) => j.through)
   const main = selected?.through ? ['Diamond', 'Single slip', 'Double slip'][selected.arms.length] : 'Ladder'
   const editRows = [...rows].sort((a, b) => Number(b === selected) - Number(a === selected))
   return (
@@ -193,7 +196,11 @@ export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties:
     esc(d.id) +
     '</h3>' +
     shift(d.id, d) +
-    btn('remove', 'Remove whole switch', 'remove') +
+    btn(
+      'remove',
+      rows.length > 2 ? 'Remove ' + esc(d.id) + ' · all ' + rows.length + ' rows' : 'Remove whole switch',
+      'remove',
+    ) +
     (rows.length <= 3
       ? replacements(
           focus,
@@ -204,29 +211,53 @@ export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties:
       .map((j) => {
         const t = j.h,
           label = esc(t.id) + ' · ' + format(j.x)
+        const command = 'routes:' + d.id + ':' + t.id + ':'
         if (!j.through) {
           const shape = j.arms.length ? connectionType(m, j.arms[0]) : 'Open end'
+          const end = terminal(j)
           return (
             '<div class="switchRow"><b>' +
             label +
             '</b><span>' +
             shape +
             '</span></div>' +
-            (j.arms[0] ? throughRow(m, j.arms[0], t) : '')
+            (j.arms[0] ? throughRow(m, j.arms[0], t) : '') +
+            '<div class="controls">' +
+            btn(
+              command + 'double',
+              'Double slip here',
+              'pale',
+              'Continue both tracks and add a double slip on ' + t.id,
+            ) +
+            (end && rows.length > 2
+              ? btn('trim:' + d.id + ':' + end, 'Remove row', 'pale', 'Remove the end connection at ' + t.id)
+              : !end
+                ? btn(
+                    command + 'diamond',
+                    'Keep as diamond',
+                    'pale',
+                    'Continue ' + t.id + ' straight and remove its slip',
+                  )
+                : '') +
+            '</div>'
           )
         }
         const route = routes(j)
         return (
           '<div class="switchRow"><b>' +
           label +
-          '</b><span>Routes</span></div><div class="switchCards">' +
+          '</b>' +
+          (j.arms.length
+            ? btn(command + 'diamond', 'Remove slip', 'pale', 'Keep the diamond crossing on ' + t.id)
+            : '<span>Diamond</span>') +
+          '</div><div class="switchCards">' +
           (['diamond', 'plus', 'minus', 'double'] as Routes[])
             .map((mode) => {
               const dir = mode === 'minus' ? -1 : 1
               const title =
                 mode === 'diamond' ? 'Diamond' : mode === 'double' ? 'Double slip' : 'Single ' + arrow(t, dir)
               return card(
-                'routes:' + d.id + ':' + t.id + ':' + mode,
+                command + mode,
                 mode === 'diamond' || mode === 'double' ? mode : 'single',
                 route === mode,
                 title,
@@ -249,7 +280,6 @@ export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties:
           '<div class="controls">' +
           btn('grow:' + target, icon + ' Branch', 'pale') +
           btn('grow:' + target + ':through', icon + ' Through', 'pale') +
-          (rows.length > 2 ? btn('trim:' + target, '− Row ' + icon, 'pale', 'Remove last row ' + icon) : '') +
           '</div>'
         )
       })
