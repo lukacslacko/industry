@@ -171,6 +171,8 @@
   flex: none;
   border-bottom: 1px solid var(--line);
 }
+#editor .tabs [hidden],
+#editor #launch[hidden],
 #cameraButtons button[hidden],
 #toolbar button[hidden] {
   display: none;
@@ -1184,15 +1186,16 @@
 }
 #stationPicker:not(:empty) {
   display: flex;
-  align-items: end;
+  align-items: center;
   gap: 10px;
   padding: 12px var(--pad);
   border-bottom: 1px solid var(--line);
   background: #e9efe1;
 }
-#stationPicker label {
+#stationPicker strong {
   flex: 1;
-  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 #stationPicker button {
   min-height: 36px;

@@ -11,6 +11,7 @@ import {
   plan,
   rotate,
   runningRails,
+  trackGrid,
   type Layout,
   type MainSignal,
   type Point,
@@ -19,11 +20,13 @@ import {
   type Station,
 } from './layout'
 
-// Station coordinates and terrain share the yard's metre grid. A legacy yard
-// becomes the first station only when a boundary or a second yard is added.
+// Adopt a legacy plan before opening it in the editor. Its original
+// coordinates and shift identity are preserved.
 export function groupYard(m: Layout) {
-  if (m.stations?.length || !m.tracks.length) return
+  if (m.stations?.length) return
   const ends = m.tracks.flatMap((r) => [plan(r, r.start), plan(r, r.end)])
+  if (!ends.length) ends.push(...m.roads, ...(m.town ?? []), ...(m.fences ?? []))
+  if (!ends.length) return
   const centre = (k: keyof Point) =>
     Math.round((Math.min(...ends.map((p) => p[k])) + Math.max(...ends.map((p) => p[k]))) / 2)
   const id = nextName(allParts(m), 'ST')
@@ -48,12 +51,21 @@ export function mainSignal(m: Layout, t: Rail, end: Side) {
   return id
 }
 
+// The centre, the two ends and all intermediate 9 m rows share the grid.
+export const stationHalf = 27 * trackGrid
 export function placeStation(m: Layout, p: Point, h = 0) {
   groupYard(m)
   const id = nextName(allParts(m), 'ST')
   ;(m.stations ??= []).push({ id, name: 'Station ' + id.slice(2), ...p })
   const { x, y } = rotate(-h, p.x, p.y)
-  const t = { id: nextName(allParts(m), 'T'), heading: h, start: x - 80, end: x + 80, y, station: id }
+  const t = {
+    id: nextName(allParts(m), 'T'),
+    heading: h,
+    start: x - stationHalf,
+    end: x + stationHalf,
+    y,
+    station: id,
+  }
   m.tracks.push(t)
   mainSignal(m, t, -1)
   mainSignal(m, t, 1)
@@ -197,7 +209,7 @@ export function stationView(m: Layout, owner?: string): Layout {
     signals: m.signals?.filter(attached),
     shunts: m.shunts?.filter(attached),
     switches: m.switches.filter(internal),
-    curves: m.curves?.filter(internal),
+    curves: m.curves?.filter((c) => !c.line && internal(c)),
     tasks: m.tasks.map((t) => ({ ...t, stock: t.stock.filter(attached) })),
   }
 }

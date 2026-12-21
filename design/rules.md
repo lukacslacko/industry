@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 31 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 32 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -122,9 +122,11 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 
 ## Yard editor
 
-Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. Ladder yard opens a four-track transfer with D07 and V43. New starts a blank plan. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
+Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. Ladder yard opens a four-track transfer with D07 and V43. New starts an empty network. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
-Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
+In Network, place a station and click its name or tracks to edit that station. The starter track is 162 m long. Network takes you back to the map. Drag a station name there to move it. Settings opens its name, location and Save station JSON. Older single yards open as one station. Vehicles start in the station you are editing. Their destinations can be anywhere on the network.
+
+Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. Extending an unlinked end carries the signal with it, including around a bend. Joining two ends inside a station removes the boundary signals between them. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
 
 Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever.
 

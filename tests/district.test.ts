@@ -26,13 +26,27 @@ const wait = (g: Shift, time = transferTime) => {
   for (let i = 0; i < Math.ceil(time / STEP) + 1; i++) g.tick()
 }
 
+test('new station centres and both ends share the grid in every direction', () => {
+  for (const h of [0, 1, 2, 3]) {
+    const m = blank()
+    const base = { x: -246, y: 33 }
+    placeStation(m, base, h)
+    const [a, b] = m.signals!.map((s) => port(m, s))
+    assert.ok([a.x, a.y, b.x, b.y].every((x) => x % 3 === 0))
+    assert.equal((a.x + b.x) / 2, base.x)
+    assert.equal((a.y + b.y) / 2, base.y)
+    assert.equal(Math.hypot(b.x - a.x, b.y - a.y), 162)
+    assert.equal(m.tracks[0].station, m.stations![0].id)
+  }
+})
+
 test('build stations in either click order, reject a branch and expose only free endpoints', () => {
   const m = blank()
   placeStation(m, { x: 0, y: 0 })
   placeStation(m, { x: 380, y: 0 })
   const [a, b, c, d] = m.signals!
   const before = output(m)
-  assert.equal(lineChoice(m, c, b).length, 220)
+  assert.equal(lineChoice(m, c, b).length, 218)
   assert.equal(lineChoice(m, b, c).reason, '')
   assert.match(lineChoice(m, a, d).reason, /facing/)
   assert.match(lineChoice(m, b, d).reason, /another station/)
@@ -41,10 +55,10 @@ test('build stations in either click order, reject a branch and expose only free
   assert.throws(() => linkStations(m, b, d), /another station/)
   const id = linkStations(m, c, b)
   assert.match(lineChoice(m, c, b).reason, /one line/)
-  assert.equal(geometry(m, m.curves![0]).length, 220)
+  assert.equal(geometry(m, m.curves![0]).length, 218)
   assert.throws(() => linkStations(m, b, c), /one line/)
   assert.throws(() => mainSignal(m, m.tracks[0], 1), /free end/)
-  assert.deepEqual(port(m, c), { x: 300, y: 0 })
+  assert.deepEqual(port(m, c), { x: 299, y: 0 })
   m.tracks.forEach((t) => (t.wired = true))
   m.tasks[0].stock.push({ id: 'V', kind: 'electric', x: 0, rail: 'T1', loaded: false })
   assert.deepEqual(problems(m, m.tasks[0]), [])
@@ -92,9 +106,9 @@ test('right angle station links include tangent approaches, translation keeps ve
   const c = m.curves![0]
   const arc = geometry(m, c)
   assert.equal(arc.reason, '')
-  assert.ok(Math.abs(arc.length - 120 - 50 * Math.PI) < 1e-6)
-  assert.ok(arc.at(10).x === 0 && arc.at(10).z === 90 && arc.at(10).yaw === 0)
-  assert.ok(Math.abs(arc.at(arc.length).x + 100) < 1e-6)
+  assert.ok(Math.abs(arc.length - 120 - 49.5 * Math.PI) < 1e-6)
+  assert.ok(arc.at(10).x === 0 && arc.at(10).z === 91 && arc.at(10).yaw === 0)
+  assert.ok(Math.abs(arc.at(arc.length).x + 99) < 1e-6)
   const t = m.tasks[0]
   t.stock.push({ kind: 'passenger', id: 'M', rail: 'T2', x: 180, loaded: false })
   t.goals.push({ car: 'M', work: [{ action: 'stop', site: 'P' }], rail: 'T2', x: 190 })

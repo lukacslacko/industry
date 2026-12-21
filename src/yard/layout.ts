@@ -513,7 +513,15 @@ export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side,
   return sw.id
 }
 // Use the very same endpoints and geometry for the ghost and the saved curve.
-export function designCurve(m: Layout, from: Rail, dir: Side, p: Point, extension: number, quarter = false) {
+export function designCurve(
+  m: Layout,
+  from: Rail,
+  dir: Side,
+  p: Point,
+  extension: number,
+  quarter = false,
+  snap = false,
+) {
   const x = dir === 1 ? from.end : from.start
   const aim = local(from, p)
   const existing = m.tracks.find(
@@ -524,7 +532,10 @@ export function designCurve(m: Layout, from: Rail, dir: Side, p: Point, extensio
         0.01,
   )
   const side = aim.y >= from.y ? 1 : -1
-  const radius = Math.max(50, Math.round((Math.abs(aim.x - x) + Math.abs(aim.y - from.y)) / 2))
+  const step = snap ? trackGrid : 1
+  const radius =
+    step *
+    Math.max(Math.ceil(50 / step), Math.round((Math.abs(aim.x - x) + Math.abs(aim.y - from.y)) / (2 * step)))
   const end = quarter ? plan(from, x + dir * radius, from.y + side * radius) : p
   const h = (heading(from) + (quarter ? side * dir : 0) + 4) % 4
   const z = rotate(-h, end.x, end.y)
@@ -542,12 +553,30 @@ export function designCurve(m: Layout, from: Rail, dir: Side, p: Point, extensio
   const error = shape.quarter !== quarter ? 'Choose a matching track end.' : shape.reason
   return { to, l, r, shape, error, existing }
 }
-export function connectCurve(m: Layout, from: Rail, dir: Side, end: Point, extension: number, quarter = false) {
-  const { to, error, existing } = designCurve(m, from, dir, end, extension, quarter)
+export function connectCurve(
+  m: Layout,
+  from: Rail,
+  dir: Side,
+  end: Point,
+  extension: number,
+  quarter = false,
+  snap = false,
+) {
+  const { to, error, existing } = designCurve(m, from, dir, end, extension, quarter, snap)
   if (error) throw Error(error)
   const used = (r: Rail, d: number) =>
     joins(m).some((p) => ends(m, p).some((e) => e.rail === r && e.stub && e.dir === d))
   if (used(from, dir) || (existing && used(existing, -dir))) throw Error('Choose a free track end.')
+  // A free boundary travels with its track end. Joining two existing
+  // ends instead makes both of them internal to the station.
+  if (existing && m.signals)
+    m.signals = m.signals.filter(
+      (s) => !(s.rail === from.id && s.end === dir) && !(s.rail === to.id && s.end === -dir),
+    )
+  else {
+    const signal = m.signals?.find((s) => s.rail === from.id && s.end === dir)
+    if (signal) signal.rail = to.id
+  }
   if (!existing) m.tracks.push(to)
   const id = nextName(allParts(m), 'C')
   ;(m.curves ??= []).push({ id, from: dir === 1 ? from.id : to.id, to: dir === 1 ? to.id : from.id })
@@ -902,7 +931,9 @@ export function problems(m: Layout, task: Task) {
     if (
       !t.station ||
       m.signals!.some((b) => s !== b && s.rail === b.rail && s.end === b.end) ||
-      cuts.some((c) => c.rail === t && !c.sw.line && Math.abs(c.x - boundary(t, s.end)) < (c.stub ? 1 : 22)) ||
+      cuts.some(
+        (c) => c.rail === t && !c.sw.line && (c.stub ? c.dir === s.end : Math.abs(c.x - boundary(t, s.end)) < 22),
+      ) ||
       m.gates?.some((g) => g.rail === t.id && g.shed === -s.end)
     )
       reject(s.id + ' needs a free station track end.')

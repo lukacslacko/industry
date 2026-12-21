@@ -345,7 +345,6 @@ export function tipHandles(m: Layout, id: string, metres: number) {
     for (const dir of [-1, 1] as const) {
       if (
         attached.some((e) => e.rail === t && e.stub && e.dir === dir) ||
-        m.signals?.some((s) => s.rail === t.id && s.end === dir) ||
         m.gates?.some((g) => g.rail === t.id && g.shed === -dir)
       )
         continue

@@ -255,11 +255,11 @@ export function editorHelp() {
           ],
           [
             'Network',
-            'Place a station by clicking or entering X and Y in metres. Drag its name to move it. Use Line to join + and − ends. Both directions use one block.',
+            'Place a station, then click its name or track to edit it. Drag the name to move the station. Settings opens the station file controls.',
           ],
           [
             'Edit station',
-            'Choose a yard to draw and snap locally. Switching yards keeps each view. F fits the plan. Tasks can use any destination. Network exports individual yards.',
+            'Only the selected station is editable. F fits the plan. An unlinked signal follows an extended end. Go back to Network to choose a different station or connect a line.',
           ],
           ['Terrain', 'Click river ends or opposite corners of woods, lakes and hills. Select a feature to move it or drag a gold handle to resize. Adjust channel width or ridge height. New shape changes the outline in place.'],
           ['Field', 'Click two opposite corners. Choose wheat, row crops or ploughed soil and set the row direction.'],

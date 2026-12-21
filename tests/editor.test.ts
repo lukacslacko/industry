@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { stationFile, stationView, copyStation } from '../src/yard/district'
-import { readLayout, output } from '../src/yard/files'
-import { designCurve } from '../src/yard/layout'
+import { stationFile, stationView, copyStation, placeStation, port } from '../src/yard/district'
+import { readLayout, output, openNetwork, saveId } from '../src/yard/files'
+import { drawStraight } from '../src/yard/blocks'
+import { blank, connectCurve, designCurve, problems } from '../src/yard/layout'
 import { diagram } from '../src/yard/drawing'
 import { matches, places } from '../src/yard/find'
 
@@ -57,4 +58,42 @@ test('station export rebases a copy and imports without external lines or task d
   assert.equal(copy.signals?.length, 1)
   assert.equal(copy.sites.length, 2)
   assert.equal(copy.tracks[0].start, -600)
+})
+
+test('older stand-alone drafts become one editable station and keep their shift with terrain', () => {
+  const draft = readLayout(readFileSync('yards/sajo.json', 'utf8'))
+  draft.terrain = [{ id: 'Hill', kind: 'hill', x: -400, y: -800, x2: 0, y2: -390 }]
+  const key = saveId(draft, 0)
+  const records = new Map([[key, 'progress']])
+  const m = openNetwork(draft, {
+    getItem: (id) => records.get(id) ?? null,
+    setItem: (id, v) => {
+      records.set(id, v)
+    },
+  })
+  assert.equal(m.stations?.length, 1)
+  assert.ok([...m.tracks, ...m.roads, ...(m.town ?? [])].every((t) => t.station === m.stations![0].id))
+  assert.equal(records.get(saveId(m, 0)), 'progress')
+  assert.equal(records.get(key), 'progress')
+  assert.equal(openNetwork(blank()).stations, undefined)
+})
+
+test('extend the starter straight and bend its boundary onto the grid without replacing its signals', () => {
+  const m = blank()
+  const owner = placeStation(m, { x: 0, y: 0 })
+  const [a, b] = m.signals!
+  drawStraight(m, port(m, b), { x: 132, y: 0 }, owner, m.tracks[0])
+  assert.deepEqual(port(m, b), { x: 132, y: 0 })
+  connectCurve(m, m.tracks[0], 1, { x: 195, y: 66 }, 0, true, true)
+  const tip = m.tracks[1]
+  assert.equal(b.rail, tip.id)
+  assert.equal(tip.start, tip.end)
+  assert.ok([tip.start, tip.y].every((x) => x % 3 === 0))
+  assert.equal(problems(m, m.tasks[0]).length, 1)
+  drawStraight(m, port(m, b), { x: 198, y: 180 }, owner, tip)
+  assert.deepEqual(port(m, b), { x: 198, y: 180 })
+  assert.deepEqual(port(m, a), { x: -81, y: 0 })
+  assert.deepEqual(problems(readLayout(output(m)), m.tasks[0]), [
+    'Place a diesel, electric locomotive or passenger train for this task.',
+  ])
 })

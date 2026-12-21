@@ -1,5 +1,6 @@
 import { lots, townLimit } from './lots'
 import { convertLadders } from './ladder'
+import { groupYard } from './district'
 import {
   geometry,
   crops,
@@ -299,6 +300,27 @@ export const saveId = (m: Layout, n: number) => {
 }
 
 const noticeKey = (key: string) => storageKey + '/ladder/' + key.slice(shiftPrefix.length)
+// Older standalone yards with terrain used a different shift key after
+// grouping. Only migrate on opening that actual yard, never on a preview.
+export function openNetwork(m: Layout, storage?: DraftStorage) {
+  if (m.stations?.length) return m
+  const keys = storage && m.terrain?.length ? m.tasks.map((_, i) => saveId(m, i)) : []
+  groupYard(m)
+  if (storage) {
+    try {
+      for (const [i, old] of keys.entries()) {
+        const key = saveId(m, i)
+        const saved = storage.getItem(old)
+        if (saved && !storage.getItem(key)) storage.setItem(key, saved)
+        const notice = storage.getItem(noticeKey(old))
+        if (notice && storage.getItem(noticeKey(key)) === null) storage.setItem(noticeKey(key), notice)
+      }
+    } catch {
+      // Editing remains available with storage disabled.
+    }
+  }
+  return m
+}
 function previousRouteKey(key: string, storage: Pick<Storage, 'getItem'>) {
   // The published d373aa0 example may already have been converted and
   // re-saved before we recorded this association. Only match that exact task.
