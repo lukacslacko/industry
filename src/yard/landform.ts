@@ -1,3 +1,4 @@
+import { lotBox } from './lots'
 import { clamp } from '../track'
 import {
   ends,
@@ -164,7 +165,8 @@ export class Land {
         prev = next
       }
     }
-    for (const r of m.roads) this.hard.box(lineBox(r), 4)
+    for (const p of m.town ?? []) this.hard.box(lotBox(p))
+    for (const r of m.roads) if (r.x === r.x2 || r.y === r.y2) this.hard.box(lineBox(r), 4)
     for (const f of m.fences ?? []) this.hard.span(f, { x: f.x2, y: f.y2 }, 0.35)
     for (const a of m.sites) {
       this.hard.box(footprint(m, a))

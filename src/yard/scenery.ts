@@ -1,3 +1,4 @@
+import { townModels } from './buildings'
 import { slipTrack, animatePoints } from './slips'
 import * as T from 'three'
 import {
@@ -24,7 +25,7 @@ import { terrain } from './terrain'
 import { Stream } from './stream'
 import { stationOf } from './layout'
 import { worker } from '../worker'
-import { vehicle } from '../street'
+import { streets } from './roads'
 import { railRepeater, roadSignal, crossingCabinet } from '../crossing'
 import { signs } from '../steps'
 import { gauge } from '../points'
@@ -213,9 +214,8 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   const m = g.map
   const ground = terrain(scene, land)
   const stream = new Stream(scene)
-  const space = (x: number, y: number, r: number) => land.space(x, y, r)
+  townModels(stream, m.town ?? [])
   const bends = (m.curves ?? []).map((c) => geometry(m, c))
-  const plants = child(scene)
   const posts = fencePosts(m)
   for (const f of m.fences ?? []) {
     const box = lineBox(f)
@@ -243,27 +243,6 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
     }
     fence.finish()
   }
-  // Lanes have no timetable in open shifts. Add a parking bay on an
-  // unobstructed stretch, leaving crossings and nearby sidings clear.
-  for (const r of m.roads)
-    if (r.y === r.y2) {
-      let bay = false
-      for (let z = Math.min(r.x, r.x2) + 12; z < Math.max(r.x, r.x2) - 7; z += 27) {
-        const side = r.y <= 0 ? 1 : -1,
-          x = -r.y + side * 5
-        if (!space(z, -x, 0.55)) continue
-        plants.cyl(iron, x, 3.27, z, 0.085, 6.87)
-        plants.box(iron, x - side * 0.9, 6.67, z, 1.94, 0.11, 0.12)
-        plants.box(ivory, x - side * 1.81, 6.57, z, 0.95, 0.18, 0.35)
-        if (bay || !space(z + 8, r.y - side * 11, 6.6)) continue
-        bay = true
-        plants.box(0x969487, x + side * 3, -0.24, z + 8, 8, 0.31, 14)
-        const bus = vehicle(r.y <= 0 ? 0 : 1)
-        bus.position.set(x + side * 2, -0.08, z + 8)
-        bus.rotation.y = PI / 2
-        scene.add(bus)
-      }
-    }
   const updates = m.sites.map((s) => factory(scene, s, g))
   updates.push(lineEquipment(scene, g, land, stream))
   for (const arc of bends) {
@@ -355,16 +334,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
     }
     group.finish()
   }
-  for (const r of m.roads) {
-    const along = r.x !== r.x2,
-      d = Math.hypot(r.x - r.x2, r.y - r.y2)
-    const strip = child(scene, -(r.y + r.y2) / 2, along ? -0.071 : -0.064, (r.x + r.x2) / 2)
-    if (!along) strip.rotation.y = PI / 2
-    strip.box(0x767a79, 0, -0.16, 0, 7.4, 0.32, d)
-    for (let j = -d / 2 + 2; j < d / 2 - 1; j += 5) strip.box(ivory, 0, 0.008, j, 0.109, 0.01, 2.26)
-    for (const a of [-1, 1]) strip.box(0xbfb9ac, 3.58 * a, 0.011, 0, 0.22, 0.088, d)
-    strip.finish()
-  }
+  streets(stream, m.roads, land)
   const controls = equipment(g)
   for (const p of controls) {
     if (p.kind !== 'gate' || m.gates?.some((a) => a.id === p.id && a.shed)) continue
@@ -424,7 +394,6 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
     }
     crossing.finish()
   }
-  plants.finish()
   return (camera: { x: number; z: number } = world(m, g.engine)) => {
     ground(camera.x, camera.z)
     stream.update(camera.x, camera.z)

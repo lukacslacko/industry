@@ -11,6 +11,14 @@
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
 6. Place locomotives in separate consists. Select each station track and set **Overhead wires** for electric running. New station tracks start bare and interstation lines start wired. A curve or switch normally takes power from both ends. Override individual routes in **Layout**. The diesel has a flagman. The electric engine and two-car passenger set have one driver. At a braked stop, climb down with **G**, walk to the rear buffer beam and fit the tail board with **E**. If the rear changes, pick up the board with **E** where you left it and carry it to the new rear. Return to the cab and press **J** to request departure. In the yard, shunting needs no board. Both ends of the line show red until the tail has cleared the occupied section. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
 
+## Streets and buildings
+
+In **Town**, draw a **Road** or select an existing one. Choose **Populate street** for one road or all roads at this station. Pick village, town centre, industrial, mixed street or gardens and parks. Choose low, medium or high density. Left and right follow the direction from the first point to the second. The arrow on each footprint faces the road.
+
+Green outlines show the proposal. **New mix** changes the selection. **Add pieces** commits the proposed lots in one undo step. Existing pieces stay in place. The generator skips railway clearances, riverbanks, occupied lots, roads, sites and fences. A busy road may have little space left.
+
+Use **Place piece** to add any model individually. Press **R** to rotate. Select a piece on the plan or in the list to locate it, drag it, edit its coordinates, change type or variant, place another copy or delete it. **Esc** returns to selection. Moving a station moves the whole town with it. Changing or removing a road leaves its buildings where they were. Town pieces are scenery. Use **Platform** and **Industry** for operational stops.
+
 ## Sajó valley
 
 The [sample](../yards/district.json) has two tasks. For freight, set **Start load** to plastic granulate on a hopper and iron sheets on a flatbed. Add **unload** at a cable factory for each wagon. Add **load** there for the flatbed. Each pair of inputs supplies one flatbed of four cable reels. Press **R** at each centre mark with power off and at least 50% brake. Reuse the flatbed without moving between unloading and loading. Return, secure the wagons and detach the engine.
@@ -88,10 +96,11 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 
 | Collection | Fields and meaning |
 | --- | --- |
-| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `terrain?` |
+| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `terrain?`, `town?` |
 | Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of woods or hill. Optional river `width` (6–100 m) or hill `height` (1–400 m). |
+| Town piece | `id`, `building`, `x`, `y`, `heading` (0–3, front faces up, right, down or left), `variant` (0–5), `station` in a network. See [piece types and lot dimensions](../src/yard/lots.ts). |
 | Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip or joint. Tracks, curves and switches accept an optional `wired` boolean. |
 | Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |
 | Switch | `id`, `from`, `to`, `at`, `dir`. The run is 43 m at 9 m spacing and 59 m at 18 m spacing. Use 1 for increasing distance and −1 for decreasing. A switch to a diagonal represents a single tangent arc. Its `from` is the row and its `to` is the diagonal. |
@@ -125,7 +134,7 @@ The game counts completed work in list order per car. Other moves and operations
 ## Limits and storage
 
 - IDs allow 1–10 letters or digits, with hyphens and underscores after the first character. Infrastructure IDs are unique across the layout. Vehicle IDs are unique per task. Names allow up to 60 characters.
-- Files are limited to 1 MB, 64 stations, 256 main signals, 256 landscape elements, 320 tracks, 96 switches, 32 diagonals, 160 curves, 512 roads, 160 fence segments (under 5 km), 160 gates including sheds, 160 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±25,000 m. Straight tracks, curves and station links share a 100 km budget. Roads and rivers each have a separate 100 km limit. On long lines the live plan follows the crew. The order shows the whole network.
+- Files are limited to 1 MB, 64 stations, 256 main signals, 256 landscape elements, 320 tracks, 96 switches, 32 diagonals, 160 curves, 512 roads, 3,500 town pieces, 160 fence segments (under 5 km), 160 gates including sheds, 160 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±25,000 m. Straight tracks, curves and station links share a 100 km budget. Roads and rivers each have a separate 100 km limit. On long lines the live plan follows the crew. The order shows the whole network.
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
 - Older Ladder layouts import with individual switches. If the editor finds a shift saved with whole routes, **Restart shift** starts from the task’s initial positions and leaves the old save intact. **Resume shift** takes priority when the converted task has its own progress.

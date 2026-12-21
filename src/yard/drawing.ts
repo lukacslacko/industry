@@ -1,3 +1,4 @@
+import { lots, lotBox, type TownPiece } from './lots'
 import type { Switch } from './layout'
 import { beside } from '../sight'
 import { doubleSlip, leverSite } from './ladder'
@@ -60,6 +61,10 @@ export const siteColor = {
 export function bounds(m: Layout) {
   const lines = [...m.roads, ...(m.fences ?? []), ...(m.terrain ?? [])]
   const ends = runningRails(m).flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+  for (const p of m.town ?? []) {
+    const { w, h } = lotBox(p)
+    ends.push({ x: p.x - w / 2, y: p.y - h / 2 }, { x: p.x + w / 2, y: p.y + h / 2 })
+  }
   const xs = ends.map((t) => t.x).concat(lines.flatMap((r) => [r.x, r.x2]))
   const ys = ends.map((t) => t.y).concat(lines.flatMap((r) => [r.y, r.y2]))
   if (!xs.length) return { x: m.stations?.[0]?.x ?? 120, y: m.stations?.[0]?.y ?? 0, w: 280, h: 126 }
@@ -277,6 +282,13 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
   const group = (id: string, inner: string) =>
     '<g data-piece="' + id + '" ' + (chosen === id ? 'class="picked"' : '') + '>' + inner + '</g>'
   const land = (m.terrain ?? []).map((a) => group(a.id, terrainPlan(a))).join('')
+  if (!g)
+    for (const p of m.town ?? []) {
+      const shape = network
+        ? `<rect transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})" x="${-lots[p.building].w / 2}" y="${-lots[p.building].h / 2}" width="${lots[p.building].w}" height="${lots[p.building].h}" fill="${lots[p.building].color}" opacity=".72"/>`
+        : lotPlan(p, p.id === chosen ? 'picked' : 'normal')
+      yards += group(p.id, shape)
+    }
   for (const r of m.roads) {
     const d = 'M' + r.x + ' ' + r.y + 'L' + r.x2 + ' ' + r.y2
     roads += group(
@@ -548,3 +560,32 @@ export function fenceLine(a: Point, b: Point) {
   return `<path d="${d}" stroke-width="4" stroke="transparent"/><path d="${d}" stroke-width=".94" stroke="#40675e"/><path d="${d}" stroke="#173c36" stroke-width="1.69" stroke-dasharray=".49 2.1"/>`
 }
 export const pathLine = (a: Point, b: Point) => 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y
+
+export function lotPlan(p: TownPiece, mode: 'normal' | 'picked' | 'proposed' | 'invalid' = 'normal') {
+  const { w, h, color, name } = lots[p.building]
+  const green = ['park', 'garden', 'poplar', 'tree'].includes(p.building)
+  const stroke = { normal: '#ffffff', picked: '#f5ab23', proposed: '#11785d', invalid: '#d42f1b' }[mode]
+  const roof = mode === 'invalid' ? '#ff8b6a' : color
+  const square = (x: number, y: number, w: number, h: number, fill: string) =>
+    `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" fill="${fill}" rx=".65"/>`
+  let detail = ''
+  if (green) {
+    for (let i = 0; i < (w > 6 ? 4 : 1); i++) {
+      const x = w > 6 ? ((i % 2) - 0.5) * w * 0.45 : 0,
+        y = w > 6 ? (Math.floor(i / 2) - 0.5) * h * 0.43 : 0
+      detail += `<circle cx="${x}" cy="${y}" r="${Math.min(3, w * 0.42)}" fill="${i % 2 ? '#649352' : roof}" stroke="#43794a" stroke-width=".34"/>`
+    }
+  } else if (p.building === 'tanks' || p.building === 'chimney') {
+    for (const x of p.building === 'tanks' ? [-6, 0, 6] : [0])
+      detail += `<circle cx="${x}" r="2.7" fill="${roof}" stroke="#fcf6db" stroke-width=".8"/>`
+  } else if (p.building !== 'lamp') {
+    detail =
+      square(0, 0, w * 0.84, h * 0.68, roof) +
+      square(0, -h * 0.16, w * 0.84, h * 0.32, '#ffffff2c') +
+      square(0, 0, w * 0.67, 0.42, '#fff2cd')
+    if (p.building === 'flats' || p.building === 'mill')
+      for (const x of [-0.24, 0, 0.24]) detail += square(x * w, 0, w * 0.13, h * 0.47, '#ffffff64')
+    detail += '<path d="M-1.6 0L0 -1.6L1.6 0Z" fill="#243f42" transform="translate(0 ' + -h * 0.33 + ')"/>'
+  } else detail = '<circle r="1.25" fill="#254749" stroke="white" stroke-width=".4"/>'
+  return `<g transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})"><title>${name} · ${esc(p.id)}</title><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".8" fill="${green ? '#b7d198' : '#d7cdb5'}" stroke="${stroke}" stroke-width="${mode === 'normal' ? 0.45 : 1.18}"/>${detail}</g>`
+}

@@ -1,3 +1,4 @@
+import { lots, townLimit } from './lots'
 import { convertLadders } from './ladder'
 import {
   geometry,
@@ -69,6 +70,23 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
           (a.width === undefined || (a.kind === 'river' && number(a.width) && a.width >= 6 && a.width <= 100)),
         'Invalid scenery.',
       )
+  }
+  if (m.town !== undefined) {
+    list(m.town, townLimit)
+    for (const p of m.town) {
+      check(
+        number(p.x) &&
+          number(p.y) &&
+          typeof p.building === 'string' &&
+          Object.hasOwn(lots, p.building) &&
+          [0, 1, 2, 3].includes(p.heading) &&
+          Number.isInteger(p.variant) &&
+          p.variant >= 0 &&
+          p.variant < 6,
+        'Invalid town piece ' + p.id + '.',
+      )
+      if (m.stations?.length || p.station !== undefined) get(m.stations ?? [], p.station!)
+    }
   }
   list(m.switches, 96)
   if (m.diagonals !== undefined) {
@@ -250,6 +268,7 @@ export const saveId = (m: Layout, n: number) => {
     ...(m.signals?.length ? [m.signals] : []),
     ...(m.terrain?.length ? [m.terrain] : []),
     ...(m.fences?.length ? [parts(m.fences)] : []),
+    ...(m.town?.length ? [parts(m.town)] : []),
   ])
   let hash = 2166136261
   for (const ch of source) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
@@ -282,8 +301,11 @@ export function clearShift(key: string, storage: DraftStorage & Pick<Storage, 'r
 export function restoreDraft(data: string, sample: Layout, storage: DraftStorage, valley?: Layout) {
   const draft = readLayout(data, storage)
   const previous = structuredClone(sample)
+  // Upgrade only the exact bundled layouts. Never decorate a custom yard.
+  if (!draft.town) delete previous.town
+  const bare = !draft.town && !!sample.town && output(previous) === output(draft)
   get(previous.tracks, 'M').end = 254
-  if (output(previous) !== output(draft)) {
+  if (!bare && output(previous) !== output(draft)) {
     if (!valley) return draft
     // Edition 17 wired every route in the valley. Only migrate the
     // unchanged example. An edited layout remains the player's decision.

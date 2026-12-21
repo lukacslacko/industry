@@ -1,0 +1,124 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { blank, allParts, type Layout } from '../src/yard/layout'
+import { stationFile, stationView, groupYard, moveStation, copyStation } from '../src/yard/district'
+import { readLayout, output, restoreDraft, saveId } from '../src/yard/files'
+import { lotBox, lots, type TownPiece } from '../src/yard/lots'
+import { neighbourhoods, populate, townProblems, type Frontage, type DistrictStyle } from '../src/yard/town'
+import { Land } from '../src/yard/landform'
+import { lotIssue } from '../src/yard/town'
+import { diagram } from '../src/yard/drawing'
+
+const settings: Frontage = { style: 'mixed', density: 'high', side: 'both', seed: 42 }
+function town() {
+  const m = blank()
+  m.roads.push({ id: 'R', x: 0, y: 0, x2: 540, y2: 0 })
+  m.tracks.push({ id: 'T', start: 0, end: 540, y: 64 })
+  return m
+}
+const sajo = () => readLayout(readFileSync('yards/sajo.json', 'utf8'))
+test('road styles, density and orientation are deterministic and respect cleared space', () => {
+  const m = town()
+  const proposal = (settings: Frontage) => populate(m, m.roads, settings)
+  for (const style of Object.keys(neighbourhoods) as DistrictStyle[]) {
+    const counts = (['low', 'medium', 'high'] as const).map((density) => {
+      const pieces = proposal({ ...settings, style, density })
+      assert.deepEqual(townProblems({ ...m, town: pieces }), [])
+      assert.ok(new Set(pieces.map((p) => p.building)).size >= 2)
+      return pieces.length
+    })
+    assert.ok(counts[0] < counts[1] && counts[1] < counts[2])
+  }
+  const a = proposal(settings)
+  assert.deepEqual(a, proposal(settings))
+  assert.notDeepEqual(a, proposal({ ...settings, seed: 109 }))
+  assert.equal(m.town, undefined)
+  assert.ok(proposal({ ...settings, side: 'left' }).every((p) => p.y < 0 && p.heading === 2))
+  m.roads[0] = { id: 'R', x: 0, y: 400, x2: 0, y2: 0 }
+  assert.ok(proposal({ ...settings, side: 'right' }).every((p) => p.x > 0 && p.heading === 3))
+})
+test('lots clear the railway, work sites, fences, junctions and winding water', () => {
+  const m = town()
+  m.roads.push({ id: 'R2', x: 120, y: -90, x2: 120, y2: 30 })
+  m.tracks.push({ id: 'A', start: -80, end: 80, y: -50, heading: 1 })
+  m.sites.push({ id: 'P', rail: 'A', kind: 'platform', x: 15, side: 1 })
+  m.fences = [{ id: 'F', x: 210, y: -18, x2: 275, y2: -18 }]
+  m.terrain = [{ id: 'W', kind: 'river', x: 300, y: -80, x2: 342, y2: 180 }]
+  const land = new Land(m)
+  for (const [x, y] of [
+    [50, 20],
+    [120, -18],
+    [43, 15],
+    [243, -17],
+    [310, 0],
+  ]) {
+    const p: TownPiece = { id: 'B', x, y, building: 'house', heading: 0, variant: 0 }
+    assert.ok(lotIssue(land, p))
+  }
+  m.town = populate(m, m.roads, settings)
+  assert.ok(m.town.length > 8)
+  assert.deepEqual(townProblems(m), [])
+  assert.equal(populate(m, m.roads, settings).length, 0)
+  const p = m.town[0]
+  m.town.push({ ...p, id: 'New' })
+  assert.match(townProblems(m)[0], /New/)
+})
+test('independent pieces survive edit, save, copy, station move and export', () => {
+  const m = town()
+  m.town = populate(m, m.roads, settings)
+  groupYard(m)
+  const original = m.stations![0]
+  const p = m.town[0],
+    x = p.x,
+    y = p.y
+  p.variant = 4
+  const data = readLayout(output(m))
+  assert.equal(data.town![0].variant, 4)
+  assert.match(diagram(data, data.tasks[0]), /data-piece="Bld1"/)
+  const station = copyStation(m, m, original.id, { x: 2000, y: 3000 })
+  const copy = stationView(m, station)
+  assert.equal(copy.town!.length, m.town.length / 2)
+  assert.equal(copy.town![0].station, station)
+  assert.equal(new Set(allParts(m).map((a) => a.id)).size, allParts(m).length)
+  moveStation(m, original, { x: original.x + 30, y: original.y - 60 })
+  assert.equal(p.x, x + 30)
+  assert.equal(p.y, y - 60)
+  assert.deepEqual(townProblems(m), [])
+  const saved = readLayout(output(stationFile(m, station)))
+  assert.equal(saved.town!.length, copy.town!.length)
+  assert.equal(saved.town![0].variant, 4)
+  const rotated = lotBox({ ...p, building: 'flats', heading: 1 })
+  assert.equal(rotated.w, lots.flats.h)
+  assert.equal(rotated.h, lots.flats.w)
+})
+test('Sajó migrates only its unchanged bare draft and preserves task saves', () => {
+  const m = sajo()
+  assert.deepEqual(townProblems(m), [])
+  const bare = structuredClone(m)
+  delete bare.town
+  const records = new Map([[saveId(bare, 1), 'saved']])
+  const storage = {
+    getItem: (k: string) => records.get(k) ?? null,
+    setItem: (k: string, v: string) => records.set(k, v),
+  }
+  assert.deepEqual(restoreDraft(output(bare), m, storage), m)
+  assert.equal(records.get(saveId(m, 1)), 'saved')
+  bare.name = 'Other'
+  assert.deepEqual(restoreDraft(output(bare), m, storage), bare)
+})
+test('town import checks type, rotation, variant, station, coordinates and unique IDs', () => {
+  const m = sajo()
+  const p = m.town![0]
+  for (const invalid of [
+    { building: 'unknown' },
+    { heading: 4 },
+    { variant: -1 },
+    { x: Infinity },
+    { station: 'ST99' },
+    { id: 'A' },
+  ]) {
+    const bad: Layout = { ...m, town: [{ ...p, ...invalid } as TownPiece] }
+    assert.throws(() => readLayout(output(bad)))
+  }
+})

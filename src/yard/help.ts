@@ -228,7 +228,9 @@ export function editorHelp() {
             'Edit station',
             'Choose one station to draw and snap locally. F fits its plan. Tasks can use any destination. Network shows all stations and exports individual yards.',
           ],
-          ['Landscape', 'Pick both river ends or opposite corners of woods and hills.'],
+          ['Landscape', 'Pick both river ends or opposite corners of woods and hills. Select a river or hill to change its width or height.'],
+          ['Town', 'Populate one road or all local roads. Choose type, density and side. New mix changes the preview. Add the outlined pieces together or place one with Place piece.'],
+          ['Town pieces', 'Select to change type and variant. Drag to move, press R to rotate or Delete to remove.'],
           [
             'Vehicle',
             'Choose Start load before placing a wagon. Keep engines in separate cuts. The diesel includes a flagman. Run passenger sets alone.',

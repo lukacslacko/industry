@@ -28,7 +28,7 @@ export function groupYard(m: Layout) {
     Math.round((Math.min(...ends.map((p) => p[k])) + Math.max(...ends.map((p) => p[k]))) / 2)
   const id = nextName(allParts(m), 'ST')
   m.stations = [{ id, name: m.name, x: centre('x'), y: centre('y') }]
-  for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? [])]) a.station = id
+  for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? []), ...(m.town ?? [])]) a.station = id
 }
 
 export function port(m: Layout, s: MainSignal) {
@@ -83,6 +83,11 @@ export function moveStation(m: Layout, s: Station, p: Point) {
       r.y += dy
       r.y2 += dy
     }
+  for (const a of m.town ?? [])
+    if (a.station === s.id) {
+      a.x += dx
+      a.y += dy
+    }
   s.x = p.x
   s.y = p.y
 }
@@ -107,11 +112,18 @@ export function copyStation(m: Layout, source: Layout, station: string, at: Poin
   const id = nextName(allParts(m), 'ST')
   const s = { ...base, id }
   ;(m.stations ??= []).push(s)
-  const used = allParts(m).map((v) => ({ id: v.id }))
+  const used = new Set(allParts(m).map((v) => v.id))
+  const counters = new Map<string, number>()
   const unique = (old: string, prefix: string) => {
-    const id = used.some((c) => c.id === old) ? nextName(used, prefix) : old
-    used.push({ id })
-    return id
+    let candidate = old
+    if (used.has(candidate)) {
+      let i = counters.get(prefix) ?? 1
+      while (used.has(prefix + i)) i++
+      counters.set(prefix, i + 1)
+      candidate = prefix + i
+    }
+    used.add(candidate)
+    return candidate
   }
   const names = new Map<string, string>()
   for (const t of src.tracks.filter((t) => t.station === station)) {
@@ -140,6 +152,8 @@ export function copyStation(m: Layout, source: Layout, station: string, at: Poin
   for (const a of src.roads) if (a.station === station) m.roads.push({ ...a, id: unique(a.id, 'R'), station: id })
   for (const a of src.fences ?? [])
     if (a.station === station) (m.fences ??= []).push({ ...a, id: unique(a.id, 'F'), station: id })
+  for (const a of src.town ?? [])
+    if (a.station === station) (m.town ??= []).push({ ...a, id: unique(a.id, 'Bld'), station: id })
   moveStation(m, s, at)
   return id
 }
@@ -162,6 +176,7 @@ export function stationView(m: Layout, owner?: string): Layout {
     tracks: m.tracks.filter(here),
     diagonals: m.diagonals?.filter(here),
     roads: m.roads.filter(here),
+    town: m.town?.filter(here),
     fences: m.fences?.filter(here),
     gates: m.gates?.filter(attached),
     sites: m.sites.filter(attached),

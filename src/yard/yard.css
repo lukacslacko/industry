@@ -1158,3 +1158,14 @@
   min-height: 36px;
   background: #d4e4d7;
 }
+#editor .tabs {
+  gap: 2px;
+  padding-inline: 8px;
+}
+#editor .tabs button {
+  padding-inline: 5px;
+  font-size: 13px;
+}
+#editor .controls button.gold {
+  background: var(--gold);
+}

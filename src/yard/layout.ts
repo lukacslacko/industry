@@ -1,3 +1,4 @@
+import type { TownPiece } from './lots'
 import { radius as turnoutRadius, ENGINE, ELECTRIC, WAGON, yardMark } from '../track'
 
 // Screen right is world +Z, screen down is -X, as on the order diagram.
@@ -140,6 +141,7 @@ export type Layout = {
   stations?: Station[]
   signals?: MainSignal[]
   terrain?: Landscape[]
+  town?: TownPiece[]
   diagonals?: Diagonal[]
   tracks: Rail[]
   switches: Switch[]
@@ -386,10 +388,11 @@ export function nextName(items: { id: string }[], prefix: string) {
 }
 export const allParts = (
   m: Layout,
-): (Rail | Switch | Curve | Site | Gate | Road | MainSignal | Station | Landscape)[] => [
+): (Rail | Switch | Curve | Site | Gate | Road | MainSignal | Station | Landscape | TownPiece)[] => [
   ...(m.stations ?? []),
   ...(m.signals ?? []),
   ...(m.terrain ?? []),
+  ...(m.town ?? []),
   ...runningRails(m),
   ...joins(m),
   ...(m.fences ?? []),

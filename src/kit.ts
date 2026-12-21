@@ -132,6 +132,23 @@ export class Model extends T.Group {
     })
     this.part(g, c, x, y, z, 1, 1, 1, 0, rot)
   }
+  // Fold a static model into this batch after placing it in local space.
+  // Street windows and trim then cost one draw per tile, not per house.
+  absorb(model: Model) {
+    model.updateMatrix()
+    const transform = new T.Matrix4()
+    for (const [key, batch] of model.batches) {
+      let target = this.batches.get(key)
+      if (!target) this.batches.set(key, (target = { geom: batch.geom, transforms: [], colors: [] }))
+      for (let i = 0; i < batch.colors.length; i++) {
+        transform.fromArray(batch.transforms, i * 16).premultiply(model.matrix)
+        target.transforms.push(...transform.elements)
+        target.colors.push(batch.colors[i])
+      }
+    }
+    model.batches.clear()
+    if (model.children.length) this.add(model)
+  }
   finish(shadow = true) {
     for (const { geom, transforms, colors } of this.batches.values()) {
       const m = new T.InstancedMesh(geom, paint, colors.length)

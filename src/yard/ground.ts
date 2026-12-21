@@ -1,3 +1,4 @@
+import { lotBox } from './lots'
 import { leverSite, slipLabel } from './ladder'
 import { beside, cabSight } from '../sight'
 export { beside } from '../sight'
@@ -216,7 +217,11 @@ export class Ground {
   private readonly posts
   private readonly limits
   constructor(readonly g: Shift) {
-    this.lots = [...walls(g), ...g.map.sites.map((s) => footprint(g.map, s))]
+    this.lots = [
+      ...walls(g),
+      ...g.map.sites.map((s) => footprint(g.map, s)),
+      ...(g.map.town ?? []).filter((p) => p.building !== 'park').map(lotBox),
+    ]
     this.posts = equipment(g).map((a) => ({ x: a.x, z: a.z, radius: a.kind === 'road' ? 0.76 : 0.57 }))
     for (const c of g.net.crossings)
       for (const side of signs) {

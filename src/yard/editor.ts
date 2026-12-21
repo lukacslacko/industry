@@ -1,3 +1,6 @@
+import { lots, type TownPiece, type Building } from './lots'
+import { populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
+import { lotPlan } from './drawing'
 import ladderExample from '../../yards/ladder.json'
 import { slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip, type Arm } from './ladder'
 import { project } from './layout'
@@ -73,7 +76,7 @@ import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './fil
 import { bounds, diagram, esc, way, curve, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
-import { hillHeight, riverWidth } from './landform'
+import { Land, hillHeight, riverWidth } from './landform'
 import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
@@ -89,6 +92,8 @@ const tools = {
   switch: ['Switch', 'M2 17h20M2 17C14 17 12 6 22 6M5 14v6M16 14v6M15 5l4 6'],
   ladder: ['Slip', 'M1 4h22M1 12h22M1 20h22M3 20Q6 20 9 15L15 7Q18 4 21 4'],
   road: ['Road', 'M2 6h20M2 18h20M2 12h4m4 0h4m4 0h4'],
+  building: ['Place piece', 'M3 20V9l7-6 7 6v11H3M8 20v-6h4v6M17 7h4v13h-4'],
+  populate: ['Populate street', 'M2 21V9l4-3 4 3v12H2M10 21V3h8v18H10M18 10h4v11h-4M13 7h2M13 11h2M13 15h2'],
   gate: ['Gate', 'M3 5v15M21 5v15M3 8h18v9H3M3 17l9-9 9 9'],
   fence: ['Fence', 'M2 9h20M2 16h20M5 20V5l2-2 2 2v15H5M15 20V5l2-2 2 2v15h-4'],
   shed: ['Shed', 'M2 10l10-7 10 7M4 9v12h16V9M8 21V11h8v10m-5-14h2'],
@@ -104,7 +109,7 @@ const help: Record<Tool, string> = {
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
-  select: 'Click to edit. Drag a site, gate or vehicle to move it. Drag empty space to pan.',
+  select: 'Click to edit. Drag a site, gate, town piece or vehicle to move it. Drag empty space to pan.',
   track: 'Click two points in order of increasing distance. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
@@ -113,6 +118,8 @@ const help: Record<Tool, string> = {
   ladder: 'Click a track to start a diagonal. At a crossing, click the arm you want to connect.',
   switch: 'Click a track to branch off. A second track one row away connects automatically.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
+  building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
+  populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
   gate: 'Click a straight track to add a manual gate. It starts closed.',
   platform: 'Click a track to attach a 34 m platform.',
   industry: 'Choose a function, then click its loading point on a track.',
@@ -167,6 +174,15 @@ export function editor() {
     stationUpload = false
   let firstSignal = '',
     axis = 0
+  const town = () => tab === 'town'
+  let building: Building = 'house',
+    facing = 0,
+    variant = 0,
+    street = ''
+  const fill: Frontage = { style: 'mixed', density: 'medium', side: 'both', seed: 1 }
+  let proposals: TownPiece[] = []
+  let clearance: Land | undefined
+  const townTools = ['road', 'building', 'populate', 'fence']
   const networkTools = ['station', 'link', 'river', 'woods', 'hill']
   const network = () => tab === 'network'
   const localMap = () => stationView(m, owner)
@@ -226,6 +242,7 @@ export function editor() {
     '<div id="strip"><span id="hint"></span><span id="coords"></span></div></section>' +
     '<aside><div class="tabs">' +
     btn('layout', 'Layout') +
+    btn('town', 'Town') +
     btn('network', 'Network') +
     btn('tasks', 'Tasks') +
     '</div><div id="stationPicker"></div><div id="inspector"></div><div id="launch"></div></aside></div>'
@@ -302,7 +319,8 @@ export function editor() {
       if (!m.stations?.length) owner = undefined
       else {
         if (!m.stations.some((v) => v.id === owner)) owner = m.stations[0].id
-        for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? [])]) a.station ??= owner
+        for (const a of [...runningRails(m), ...m.roads, ...(m.fences ?? []), ...(m.town ?? [])])
+          a.station ??= owner
       }
       for (const { g, old } of posts) {
         if (!m.gates?.includes(g)) continue
@@ -397,9 +415,97 @@ export function editor() {
           : [['1', k === 'tank' ? 'Oil' : 'Goods']]),
     ]
   }
+  function lotControls(p: Pick<TownPiece, 'building' | 'heading' | 'variant'>) {
+    const type = lots[p.building]
+    return (
+      select(
+        'building',
+        'Piece',
+        Object.entries(lots).map(([id, t]) => [id, t.name]),
+        p.building,
+      ) +
+      pair(
+        select(
+          'heading',
+          'Front faces',
+          [
+            ['0', '↑ Up'],
+            ['1', '→ Right'],
+            ['2', '↓ Down'],
+            ['3', '← Left'],
+          ],
+          String(p.heading),
+        ),
+        select(
+          'variant',
+          'Variant',
+          [0, 1, 2, 3, 4, 5].map((i) => [String(i), String(i + 1)]),
+          String(p.variant),
+        ),
+      ) +
+      '<p>' +
+      type.w +
+      ' × ' +
+      type.h +
+      ' m</p><div class="controls">' +
+      btn('rotateLot', 'Rotate · R') +
+      btn('nextLot', 'Next variant') +
+      '</div>'
+    )
+  }
+  function streetControls() {
+    const roads = localMap().roads
+    if (!roads.length) return btn('tool:road', 'Draw a road', 'gold')
+    return (
+      select(
+        'street',
+        'Road',
+        [
+          ['', 'All local roads'],
+          ...roads.map((r) => [r.id, r.id + ' · ' + format(Math.hypot(r.x2 - r.x, r.y2 - r.y))]),
+        ],
+        street,
+      ) +
+      select('style', 'Street type', options(neighbourhoods), fill.style) +
+      pair(
+        select(
+          'density',
+          'Density',
+          [
+            ['low', 'Low'],
+            ['medium', 'Medium'],
+            ['high', 'High'],
+          ],
+          fill.density,
+        ),
+        select(
+          'frontage',
+          'Roadside',
+          [
+            ['both', 'Both'],
+            ['left', 'Left'],
+            ['right', 'Right'],
+          ],
+          fill.side,
+        ),
+      ) +
+      '<p>Left and right follow the road from its first point. Existing pieces stay in place.</p>' +
+      '<div class="controls">' +
+      btn('shuffle', 'New mix') +
+      (proposals.length
+        ? btn('applyLots', 'Add ' + proposals.length + (proposals.length === 1 ? ' piece' : ' pieces'), 'gold')
+        : '') +
+      '</div>' +
+      (proposals.length ? '' : '<p>No space for this mix. Try a different road, type or density.</p>')
+    )
+  }
   function settings() {
     const place = () => select('side', 'Side', sideOptions, String(side))
     switch (tool) {
+      case 'building':
+        return lotControls({ building, heading: facing, variant })
+      case 'populate':
+        return streetControls()
       case 'station':
         return (
           select(
@@ -624,6 +730,14 @@ export function editor() {
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
+    if ('building' in p)
+      return (
+        text +
+        lotControls(p) +
+        pair(num('x', 'Centre X', p.x), num('y', 'Centre Y', p.y)) +
+        btn('copyLot', 'Place another', 'pale') +
+        btn('remove', 'Delete ' + esc(p.id), 'remove')
+      )
     if ('start' in p || 'from' in p)
       text += select(
         'wired',
@@ -752,6 +866,8 @@ export function editor() {
       text +=
         pair(num('x', 'From X', p.x), num('y', 'From Y', p.y)) +
         pair(num('x2', 'To X', p.x2), num('y2', 'To Y', p.y2))
+    if (m.roads.includes(p as (typeof m.roads)[number]))
+      text += '<div class="controls">' + btn('fillRoad:' + p.id, 'Populate street', 'gold') + '</div>'
     if ('x2' in p && 'kind' in p) {
       if (p.kind === 'hill')
         text +=
@@ -858,7 +974,11 @@ export function editor() {
       )
     if (part || selected)
       return (
-        btn('cancel', '‹ ' + (network() ? 'Network' : selected ? 'Vehicles' : 'Layout'), 'back') +
+        btn(
+          'cancel',
+          '‹ ' + (network() ? 'Network' : town() ? 'Town' : selected ? 'Vehicles' : 'Layout'),
+          'back',
+        ) +
         '<h2>' +
         esc(part || selected) +
         '</h2>' +
@@ -896,6 +1016,30 @@ export function editor() {
         '<p>Add main signals in Layout. Join opposite ends with Line. Place a station for each branch.</p>' +
         (m.terrain ?? []).map((a) => row('piece:' + a.id, a.id, a.kind)).join('')
       )
+    if (town()) {
+      const yard = localMap()
+      const pieces = yard.town ?? []
+      return (
+        '<div class="controls">' +
+        btn('tool:building', 'Place piece') +
+        btn(
+          yard.roads.length ? 'tool:populate' : 'tool:road',
+          yard.roads.length ? 'Populate street' : 'Draw road',
+          'gold',
+        ) +
+        '</div>' +
+        '<h3>Roads · ' +
+        yard.roads.length +
+        '</h3>' +
+        yard.roads.map((r) => row('piece:' + r.id, r.id, format(Math.hypot(r.x2 - r.x, r.y2 - r.y)))).join('') +
+        '<h3>Town pieces · ' +
+        pieces.length +
+        '</h3>' +
+        (pieces.length
+          ? pieces.map((p) => row('locate:' + p.id, p.id, lots[p.building].name, lots[p.building].color)).join('')
+          : '<p>Place individual pieces or fill the sides of a road. Drag a piece to move it.</p>')
+      )
+    }
     if (tab === 'tasks')
       return (
         taskControls() +
@@ -988,16 +1132,31 @@ export function editor() {
     snapBtn.setAttribute('aria-pressed', String(gridOn))
     by<HTMLInputElement>('yardName').value = m.name
     const planMap = shown()
+    if (!planMap.roads.some((r) => r.id === street)) street = ''
+    proposals =
+      tool === 'populate'
+        ? populate(
+            m,
+            planMap.roads.filter((r) => !street || street === r.id),
+            fill,
+          )
+        : []
+    clearance = tool === 'building' ? new Land(m) : undefined
     by('stationPicker').innerHTML = chooser()
     by('art').innerHTML = diagram(
       planMap,
       planMap.tasks[n],
-      firstSignal || part,
+      (tool === 'populate' ? street : '') || firstSignal || part,
       selected,
       undefined,
       network(),
       m,
     )
+    if (proposals.length)
+      by('art').insertAdjacentHTML(
+        'beforeend',
+        '<g pointer-events="none" opacity=".8">' + proposals.map((p) => lotPlan(p, 'proposed')).join('') + '</g>',
+      )
     view()
     by('hint').textContent = firstSignal
       ? firstSignal + ' · Pick the other station’s signal.'
@@ -1008,14 +1167,19 @@ export function editor() {
           : help[tool]
     for (const b of root.querySelectorAll<HTMLButtonElement>('#toolbar button,.tabs button')) {
       const k = b.dataset.act?.split(':')[1]
-      if (k && k !== 'select') b.hidden = networkTools.includes(k) !== network()
+      if (k && k !== 'select')
+        b.hidden = network()
+          ? !networkTools.includes(k)
+          : town()
+            ? !townTools.includes(k)
+            : networkTools.includes(k) || ['building', 'populate'].includes(k)
       b.classList.toggle('active', b.dataset.act === tab || b.dataset.act === 'tool:' + tool)
       if (b.dataset.act === 'undo') b.disabled = !undo.length
       if (b.dataset.act === 'redo') b.disabled = !redo.length
     }
     svg.style.cursor = tool === 'select' ? 'grab' : 'crosshair'
     by('inspector').innerHTML = form()
-    const errors = problems(m, task())
+    const errors = [...problems(m, task()), ...townProblems(m)]
     const { saved, restart } = progress()
     const label = saved
       ? 'Resume shift'
@@ -1042,7 +1206,13 @@ export function editor() {
     resetSelection()
     part = id
     selected = car
-    if (!network() || car) tab = car ? 'tasks' : 'layout'
+    if (!network() || car)
+      tab = car
+        ? 'tasks'
+        : m.town?.some((p) => p.id === id) ||
+            (town() && [...m.roads, ...(m.fences ?? [])].some((r) => r.id === id))
+          ? 'town'
+          : 'layout'
     const st = ownerAt(car ? get(task().stock, car).rail : id)
     if (st && st.id !== owner) {
       owner = st.id
@@ -1098,6 +1268,19 @@ export function editor() {
       draw()
       return
     }
+    if (tool === 'building' && ['building', 'heading', 'variant'].includes(key)) {
+      if (key === 'building') building = val as Building
+      if (key === 'heading') facing = v
+      if (key === 'variant') variant = v
+      draw()
+      return
+    }
+    if (tool === 'populate' && ['style', 'density', 'frontage', 'street'].includes(key)) {
+      if (key === 'street') street = val
+      else Object.assign(fill, { [key === 'frontage' ? 'side' : key]: val })
+      draw()
+      return
+    }
     if (key === 'owner') {
       zoomStation(val)
       return
@@ -1147,7 +1330,7 @@ export function editor() {
         else if (key === 'wired' && ('start' in p || 'from' in p)) {
           if (val === 'auto') delete p.wired
           else p.wired = !!v
-        } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind'].includes(key) ? val : v })
+        } else Object.assign(p, { [key]: ['rail', 'to', 'from', 'kind', 'building'].includes(key) ? val : v })
       } else if (selected) {
         const c = get(t.stock, selected)
         if (key === 'unit') {
@@ -1212,6 +1395,55 @@ export function editor() {
       t = task()
     message()
     switch (cmd) {
+      case 'locate': {
+        const p = get(m.town!, id)
+        choose(id)
+        focus = { x: p.x, y: p.y, w: 130, h: 88 }
+        scale = 1
+        break
+      }
+      case 'fillRoad':
+        resetSelection()
+        tab = 'town'
+        tool = 'populate'
+        street = id
+        break
+      case 'shuffle':
+        fill.seed++
+        break
+      case 'applyLots':
+        if (!proposals.length) return
+        edit(() => {
+          ;(m.town ??= []).push(...proposals)
+          resetSelection()
+        })
+        fit()
+        return
+      case 'copyLot': {
+        const p = get(m.town!, part)
+        building = p.building
+        facing = p.heading
+        variant = p.variant
+        resetSelection()
+        tool = 'building'
+        break
+      }
+      case 'nextLot':
+      case 'rotateLot': {
+        const rotate = cmd === 'rotateLot'
+        const p = m.town?.find((q) => q.id === part)
+        if (p) {
+          edit(() => {
+            if (rotate) p.heading = (p.heading + 1) % 4
+            else p.variant = (p.variant + 1) % 6
+          })
+          return
+        }
+        if (tool !== 'building') return
+        if (rotate) facing = (facing + 1) % 4
+        else variant = (variant + 1) % 6
+        break
+      }
       case 'grow': {
         const sense = Number(command.split(':')[2]) as Side
         edit(() => {
@@ -1314,12 +1546,14 @@ export function editor() {
         resetSelection()
         tool = id as Tool
         if (tool === 'car' && !t.stock.some(powered)) kind = 'diesel'
-        if (!network()) tab = tool === 'car' ? 'tasks' : 'layout'
+        if (tool === 'populate') street = ''
+        if (!network() && !town()) tab = tool === 'car' ? 'tasks' : 'layout'
         break
       case 'cancel':
         resetSelection()
         break
       case 'layout':
+      case 'town':
       case 'tasks':
         tab = cmd
         fit()
@@ -1348,7 +1582,7 @@ export function editor() {
                     (k) => k.stock.some((u) => u.rail === t.id) || k.goals.some((g) => g.rail === t.id),
                   ),
               ) ||
-              [...m.roads, ...(m.fences ?? [])].some((r) => r.station === part)
+              [...m.roads, ...(m.fences ?? []), ...(m.town ?? [])].some((r) => r.station === part)
             )
               throw Error('Remove connections and yard equipment first.')
             m.tracks = m.tracks.filter((t) => t.station !== part)
@@ -1401,6 +1635,7 @@ export function editor() {
             m.stations ?? [],
             m.signals ?? [],
             m.terrain ?? [],
+            m.town ?? [],
           ]) {
             const i = list.findIndex((p) => p.id === part)
             if (i >= 0) list.splice(i, 1)
@@ -1454,7 +1689,7 @@ export function editor() {
         })
         return
       case 'run': {
-        if (problems(m, t).length) return
+        if (problems(m, t).length || townProblems(m).length) return
         const { saved } = progress()
         persist()
         try {
@@ -1490,6 +1725,7 @@ export function editor() {
       act(e.shiftKey ? 'redo' : 'undo')
     }
     if (e.code === 'KeyF') act('fit')
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (part) act('remove')
       if (selected) act('removeUnit')
@@ -1640,7 +1876,30 @@ export function editor() {
     }
     edit(() => choose(linkStations(m, get(m.signals!, firstSignal), signal)))
   }
+  function candidate(p: Point): TownPiece {
+    return { ...grid(p), id: '', building, heading: facing, variant, station: owner }
+  }
   function place(p: Point, hit?: string, unit?: string) {
+    if (tool === 'populate') {
+      if (hit && localMap().roads.some((r) => r.id === hit)) {
+        street = hit
+        draw()
+      }
+      return
+    }
+    if (tool === 'building') {
+      const q = candidate(p)
+      const error = lotIssue(clearance!, q)
+      if (error) {
+        message(lots[q.building].name + ' · ' + error + '.')
+        return
+      }
+      edit(() => {
+        q.id = nextName(allParts(m), 'Bld')
+        ;(m.town ??= []).push(q)
+      })
+      return
+    }
     if (network()) {
       const q = grid(p)
       if (tool === 'select') {
@@ -1824,6 +2083,14 @@ export function editor() {
     })
   }
   function preview(p: Point) {
+    if (tool === 'populate') return
+    if (tool === 'building') {
+      const q = candidate(p)
+      const error = lotIssue(clearance!, q)
+      by('ghost').innerHTML = lotPlan(q, error ? 'invalid' : 'proposed')
+      by('coords').textContent = error || format(q.x) + ' / ' + format(q.y)
+      return
+    }
     if (network()) {
       const q = grid(p)
       by('coords').textContent = format(q.x) + ' / ' + format(q.y)
@@ -1963,6 +2230,7 @@ export function editor() {
         hit?: string
         unit?: string
         move?: Move
+        lot?: TownPiece
         station?: Station
         at: Point
       }
@@ -2040,6 +2308,7 @@ export function editor() {
       hit,
       unit,
       move,
+      lot: tool === 'select' && !network() ? m.town?.find((q) => q.id === hit) : undefined,
       station: network() && tool === 'select' ? ownerAt(hit) : undefined,
       at: p,
     }
@@ -2051,6 +2320,16 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (down.lot) {
+          const q = point(e)
+          const b = down.lot
+          const next = { ...b, ...grid({ x: b.x + q.x - down.at.x, y: b.y + q.y - down.at.y }) }
+          clearance ??= new Land({ ...m, town: m.town?.filter((a) => a !== b) })
+          const error = lotIssue(clearance, next)
+          by('ghost').innerHTML = lotPlan(next, error ? 'invalid' : 'proposed')
+          by('coords').textContent = error || format(next.x) + ' / ' + format(next.y)
+          return
+        }
         if (down.station) {
           const q = point(e),
             dx = Math.round(q.x - down.at.x),
@@ -2075,6 +2354,20 @@ export function editor() {
     if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
+    } else if (down?.lot) {
+      const b = down.lot,
+        q = point(e)
+      const next = { ...b, ...grid({ x: b.x + q.x - down.at.x, y: b.y + q.y - down.at.y }) }
+      const error = lotIssue(clearance ?? new Land({ ...m, town: m.town?.filter((a) => a !== b) }), next)
+      clearance = undefined
+      if (error) {
+        draw()
+        message(b.id + ' · ' + error + '.')
+      } else
+        edit(() => {
+          Object.assign(b, next)
+          choose(b.id)
+        })
     } else if (down?.station) {
       const s = down.station,
         p = point(e),
@@ -2087,6 +2380,7 @@ export function editor() {
     down = undefined
   }
   svg.onpointercancel = () => {
+    if (down?.lot) clearance = undefined
     down = undefined
     by('ghost').replaceChildren()
   }
