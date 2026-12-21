@@ -1,4 +1,4 @@
-import { freeEnds, lineChoice, port, withoutLine } from './district'
+import { freeEnds, lineChoice, port, withoutLine, type LineChange } from './district'
 import {
   directionArrow,
   geometry,
@@ -62,6 +62,8 @@ function markers(m: Layout, ends: MainSignal[], radius: number) {
 // The two endpoints are the only user input. Test a route on hover or
 // keyboard focus, and reuse it while the pointer stays on that end.
 export class LineTool {
+  change?: LineChange
+  searching?: MainSignal
   readonly map: Layout
   readonly ends: MainSignal[]
   readonly first?: MainSignal
@@ -101,6 +103,17 @@ export class LineTool {
     return this.controlsAt
   }
   handles(metres: number) {
+    if (this.change) {
+      const { link, moved, map } = this.change
+      const stroke = (c: Curve, colour: string, dash: string) => {
+        const path = linePath(geometry(map, c))
+        return `<path d="${path}" fill="none" stroke="#fffbea" stroke-width="8" vector-effect="non-scaling-stroke"/>
+        <path d="${path}" fill="none" stroke="${colour}" stroke-width="4" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke"/>`
+      }
+      return (
+        '<g pointer-events="none">' + stroke(moved, '#b55218', '9 4') + stroke(link, '#086557', 'none') + '</g>'
+      )
+    }
     const { radius, items } = this.positions(metres)
     const leads = items
       .filter((a) => a.at !== a.point)
@@ -124,6 +137,41 @@ export class LineTool {
      </g>`
         })
         .join('')
+    )
+  }
+  changeControls({ map, moved, link }: LineChange) {
+    const name = (c: Curve) =>
+      esc((stationOf(map, c.from)?.name ?? c.from) + ' ↔ ' + (stationOf(map, c.to)?.name ?? c.to))
+    const old = this.map.curves!.find((c) => c.id === moved.id)!
+    const length = (c: Curve) => lineDistance(geometry(map, c).length)
+    return (
+      '<h2>Reroute ' +
+      esc(moved.id) +
+      ' for ' +
+      esc(link.id) +
+      '?</h2>' +
+      '<p>Both ends of ' +
+      esc(moved.id) +
+      ' stay connected. Only its path changes.</p>' +
+      '<h3 style="color:#9e4211">Dashed · ' +
+      esc(moved.id) +
+      '</h3><p>' +
+      name(moved) +
+      '<br>' +
+      length(old) +
+      ' → ' +
+      length(moved) +
+      '</p>' +
+      '<h3>Solid · ' +
+      esc(link.id) +
+      '</h3><p>' +
+      name(link) +
+      '<br>' +
+      length(link) +
+      '</p>' +
+      btn('applyLines', 'Reroute ' + esc(moved.id) + ' and connect', 'gold') +
+      btn('cancelLines', 'Choose another end', 'pale') +
+      btn('cancel', 'Cancel', 'back')
     )
   }
   controls() {
@@ -186,6 +234,8 @@ export class LineTool {
     return near
   }
   preview(metres: number, to?: MainSignal, cursor?: Point) {
+    if (this.change) return { html: '', text: '' }
+    if (this.searching) return { html: '', text: 'Checking other routes to ' + this.title(this.searching) + '…' }
     const first = this.first
     const dest = to ? port(this.map, to) : cursor
     const mark = to && this.positions(metres).items.find((a) => a.end === to)
@@ -194,9 +244,11 @@ export class LineTool {
     const { reason, c, length } = result ?? {}
     const path = c && !reason ? linePath(geometry(this.map, c)) : a && dest ? pathLine(a, dest) : ''
     const colour = reason ? '#a93822' : '#126958'
-    const text =
-      reason ||
-      (to ? this.location(to) + ' · ' + this.title(to) + (length ? ' · ' + lineDistance(length) : '') : '')
+    const text = reason
+      ? reason + (this.map.curves?.some((c) => c.line) ? ' Click to check for a reroute.' : ' Try another end.')
+      : to
+        ? this.location(to) + ' · ' + this.title(to) + (length ? ' · ' + lineDistance(length) : '')
+        : ''
     const html =
       (path
         ? `<path d="${path}" fill="none" stroke="${colour}" stroke-width="5" vector-effect="non-scaling-stroke" ${result && !reason ? '' : 'stroke-dasharray="6 6"'}/>`

@@ -21,6 +21,7 @@ import {
   mainSignal,
   freeEnds,
   linkStations,
+  reroutes,
   lineChoice,
   alternative,
   placeStation,
@@ -320,6 +321,32 @@ test('a third line bends around the first two without moving them and survives a
     Object.assign(broken.curves!.at(-1)!.alignment!, { via })
     assert.throws(() => readLayout(output(broken)), /Invalid curve/)
   }
+})
+
+test('a blocked circuit can offer a single line change without editing the original map', () => {
+  const m = pair(600)
+  placeStation(m, { x: 900, y: 0 })
+  const [a, b, c, d, e, f] = m.signals!
+  linkStations(m, b, e)
+  linkStations(m, f, c)
+  const first = m.curves![0]
+  first.wired = false
+  const initial = output(m)
+  const choice = lineChoice(m, a, d)
+  assert.ok(choice.reason)
+  const proposal = [...reroutes(m, a, d, undefined, choice.reason)].find((p) => !!p)!
+  assert.equal(output(m), initial)
+  assert.equal(proposal.link.id, 'L3')
+  assert.equal(proposal.moved.id, first.id)
+  assert.equal(proposal.moved.wired, false)
+  assert.deepEqual(fromPort(proposal.moved), fromPort(first))
+  assert.deepEqual(toPort(proposal.moved), toPort(first))
+  assert.notDeepEqual(proposal.moved.alignment, first.alignment)
+  assert.deepEqual(proposal.map.curves![1], m.curves![1])
+  assert.deepEqual(proposal.map.signals, m.signals)
+  const g = ready(proposal.map)
+  assert.ok(g.net.trace(g.engine, 1, g.s.points).loop)
+  assert.equal(output(m), initial)
 })
 
 test('network markers select each free track by its handle or its real end, even on a compact plan', () => {

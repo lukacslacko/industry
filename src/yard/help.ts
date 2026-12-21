@@ -270,6 +270,10 @@ export function editorHelp() {
             'In Network, drag between free ends or click two markers. Connect two ends of one station for a loop. Select a line to change an end or try another route.',
           ],
           [
+            'Reroute',
+            'Click a blocked end to check other routes. The dashed path moves an existing line. The solid path is your new connection. Esc keeps the old plan.',
+          ],
+          [
             'Terrain',
             'Click river ends or opposite corners of woods, lakes and hills. Select a feature to move it or drag a gold handle to resize. Adjust channel width or ridge height. New shape changes the outline in place.',
           ],

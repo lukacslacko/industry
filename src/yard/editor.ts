@@ -52,6 +52,7 @@ import {
   mainSignal,
   freeEnds,
   alternative,
+  reroutes,
   linkStations,
 } from './district'
 import { clamp } from '../track'
@@ -78,6 +79,7 @@ import {
   fencePosts,
   addFence,
   type Rail,
+  type MainSignal,
   problems,
   serves,
   powered,
@@ -381,7 +383,13 @@ export function editor() {
   resize.observe(svg)
   const fit = () => {
     const local = railPlan() ? shown() : localMap()
-    focus = bounds(district() ? m : { ...local, terrain: [] })
+    focus = bounds(
+      district()
+        ? network() && tool === 'link' && linker?.change
+          ? linker.change.map
+          : m
+        : { ...local, terrain: [] },
+    )
     if (district()) {
       if (!m.stations?.length && !m.terrain?.length) focus.x = focus.y = 0
       focus.w = Math.max(960, focus.w)
@@ -1192,6 +1200,7 @@ export function editor() {
     esc(sub) +
     '</span></button>'
   function form() {
+    if (linker?.change) return linker.changeControls(linker.change)
     if (linker?.previous)
       return (
         btn('cancel', '‹ Cancel', 'back') +
@@ -2032,6 +2041,18 @@ export function editor() {
         firstSignal = id
         tool = 'link'
         break
+      case 'applyLines': {
+        const change = linker?.change
+        if (!change) return
+        edit(() => {
+          m = change.map
+          choose(change.link.id)
+        })
+        keepLineInView()
+        return
+      }
+      case 'cancelLines':
+        break
       case 'startLink':
         rememberView()
         resetSelection()
@@ -2213,7 +2234,8 @@ export function editor() {
         if (!m.stations?.length && !m.terrain?.length) return
         const { width, height } = svg.viewBox.baseVal
         const frame = { x: focus.x, y: focus.y, w: width, h: height }
-        showPreview(m, t, frame, owner, part, selected, proposals, {
+        const plan = linker?.change?.map ?? m
+        showPreview(plan, plan.tasks[n], frame, owner, part, selected, proposals, {
           edit: (id) => act('locate:' + id),
           centre: terrain() || network(),
         })
@@ -2586,7 +2608,35 @@ export function editor() {
       if (y < v.y || y > v.y + v.height) focus.y += y - clamp(y, v.y + v.height * 0.18, v.y + v.height * 0.82)
     })
   }
+  async function tryRoutes(pending: LineTool, signal: MainSignal, reason: string) {
+    pending.searching = signal
+    routePreview()
+    const proposals = reroutes(m, pending.first!, signal, pending.previous, reason)
+    while (true) {
+      await new Promise(requestAnimationFrame)
+      if (linker !== pending || pending.searching !== signal) return
+      const { value, done } = proposals.next()
+      if (done) {
+        pending.searching = undefined
+        routePreview(undefined, signal.id)
+        return message(reason + ' Try a different end or move the station.')
+      }
+      if (!value) continue
+      pending.searching = undefined
+      pending.change = value
+      for (const p of by('art').querySelectorAll<SVGElement>('[data-piece]'))
+        if (p.dataset.piece === value.moved.id) p.style.opacity = '.25'
+      by('inspector').innerHTML = form()
+      by('inspector').scrollTop = 0
+      by('launch').hidden = true
+      by('hint').textContent = 'Check both paths. Esc keeps the current lines.'
+      fit()
+      routePreview()
+      return
+    }
+  }
   function connect(id: string) {
+    if (linker?.change) return
     const signal = (linker?.ends ?? freeEnds(m)).find((s) => s.id === id)
     if (!signal) return message('Choose a free track end.')
     if (linker?.previous && firstSignal === id) return act('cancel')
@@ -2596,8 +2646,16 @@ export function editor() {
       return
     }
     const first = linker!.first!
+    if (linker!.searching === signal) return
+    linker!.searching = undefined
     const choice = linker!.choice(signal)
-    if (choice.reason) return message(choice.reason)
+    if (choice.reason) {
+      if (linker!.map.curves?.some((c) => c.line)) {
+        void tryRoutes(linker!, signal, choice.reason)
+        return
+      }
+      return message(choice.reason)
+    }
     edit(() => choose(linkStations(m, first, signal, linker?.previous)))
     keepLineInView()
   }

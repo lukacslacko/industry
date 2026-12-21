@@ -234,6 +234,9 @@ export function linkStations(m: Layout, a: Port, b: Port, previous?: Curve) {
     throw Error('Keep one end of the line and choose a free track end.')
   const { c, reason } = lineChoice(withoutLine(m, previous), a, b)
   if (reason) throw Error(reason)
+  return install(m, a, b, c, previous)
+}
+function install(m: Layout, a: Port, b: Port, c: Curve, previous?: Curve) {
   for (const end of [a, b])
     if (!m.signals?.some((s) => samePort(s, end))) mainSignal(m, get(m.tracks, end.rail), end.end)
   if (previous) {
@@ -245,6 +248,69 @@ export function linkStations(m: Layout, a: Port, b: Port, previous?: Curve) {
     ;(m.curves ??= []).push(c)
   }
   return c.id
+}
+
+export type LineChange = { map: Layout; moved: Curve; link: Curve }
+// Only invoked on a blocked click. Keep the existing layout intact and
+// offer a change to one line, keeping its original endpoints and wiring.
+// Yield between attempts so the editor can pan, cancel or pick another end.
+export function* reroutes(
+  m: Layout,
+  a: Port,
+  b: Port,
+  previous?: Curve,
+  reason = '',
+): Generator<LineChange | undefined> {
+  const base = withoutLine(m, previous)
+  const free = freeEnds(base)
+  if (samePort(a, b) || ![a, b].every((p) => free.some((q) => samePort(p, q)))) return
+  const priority = (p: Curve) =>
+    Number(reason.includes(p.id + '.')) * 2 + Number([a.rail, b.rail].some((t) => p.from === t || p.to === t))
+  const lines =
+    base.curves
+      ?.filter((c) => c.line)
+      .reverse()
+      .sort((a, b) => priority(b) - priority(a))
+      .slice(0, 4) ?? []
+  function offer(moved: Curve, link: Curve) {
+    const map = {
+      ...m,
+      signals: m.signals?.slice(),
+      curves: m.curves!.map((c) => (c.id === moved.id ? moved : c)),
+    }
+    install(map, a, b, link, previous)
+    return structuredClone({ map, link, moved })
+  }
+  // Lay the new connection first, then see if the old one fits around it.
+  for (const old of lines) {
+    const spare = withoutLine(base, old)
+    const next = lineChoice(spare, a, b)
+    if (!next.reason) {
+      spare.curves!.push(next.c)
+      const move = selectRoute(spare, { ...old, alignment: undefined }, lineCheck(spare))
+      if (!move.reason) {
+        yield offer(move.c, next.c)
+        return
+      }
+    }
+    yield
+  }
+  // Or keep the other line on a different tangent, then fit the new one.
+  for (const old of lines) {
+    const check = lineCheck(base, old)
+    let remaining = 8
+    for (const { c } of options(base, { ...old, alignment: undefined })) {
+      if (check(c) || JSON.stringify(c.alignment) === JSON.stringify(old.alignment)) continue
+      const trial = { ...base, curves: base.curves!.map((q) => (q === old ? c : q)) }
+      const next = lineChoice(trial, a, b)
+      if (!next.reason) {
+        yield offer(c, next.c)
+        return
+      }
+      yield
+      if (--remaining === 0) break
+    }
+  }
 }
 
 function refitLines(m: Layout, station: string) {
