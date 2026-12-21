@@ -1,3 +1,4 @@
+import { planPaint } from './symbols'
 import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
 import { beside } from '../sight'
@@ -302,7 +303,7 @@ export function diagram(
   if (!g)
     for (const p of m.town ?? []) {
       const shape = network
-        ? `<rect transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})" x="${-lots[p.building].w / 2}" y="${-lots[p.building].h / 2}" width="${lots[p.building].w}" height="${lots[p.building].h}" fill="${lots[p.building].color}" opacity=".72"/>`
+        ? `<rect transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})" x="${-lots[p.building].w / 2}" y="${-lots[p.building].h / 2}" width="${lots[p.building].w}" height="${lots[p.building].h}" fill="${planPaint(p)}" opacity=".72"/>`
         : lotPlan(p, p.id === chosen ? 'picked' : 'normal')
       yards += group(p.id, shape)
     }
@@ -581,32 +582,16 @@ export function fenceLine(a: Point, b: Point) {
 export const pathLine = (a: Point, b: Point) => 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y
 
 export function lotPlan(p: TownPiece, mode: 'normal' | 'picked' | 'proposed' | 'invalid' = 'normal') {
-  const { w, h, color, name } = lots[p.building]
+  const { w, h, name } = lots[p.building]
   const green = ['park', 'garden', 'poplar', 'tree'].includes(p.building)
   const stroke = { normal: '#ffffff', picked: '#f5ab23', proposed: '#11785d', invalid: '#d42f1b' }[mode]
-  const roof = mode === 'invalid' ? '#ff8b6a' : color
-  const square = (x: number, y: number, w: number, h: number, fill: string) =>
-    `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" fill="${fill}" rx=".65"/>`
-  let detail = ''
-  if (green) {
-    for (let i = 0; i < (w > 6 ? 4 : 1); i++) {
-      const x = w > 6 ? ((i % 2) - 0.5) * w * 0.45 : 0,
-        y = w > 6 ? (Math.floor(i / 2) - 0.5) * h * 0.43 : 0
-      detail += `<circle cx="${x}" cy="${y}" r="${Math.min(3, w * 0.42)}" fill="${i % 2 ? '#649352' : roof}" stroke="#43794a" stroke-width=".34"/>`
-    }
-  } else if (p.building === 'tanks' || p.building === 'chimney') {
-    for (const x of p.building === 'tanks' ? [-6, 0, 6] : [0])
-      detail += `<circle cx="${x}" r="2.7" fill="${roof}" stroke="#fcf6db" stroke-width=".8"/>`
-  } else if (parked(p.building)) {
-    detail = square(0, 0, w * 0.9, h * 0.93, roof) + square(0, -h / 2 + 0.92, w * 0.79, 0.58, '#b3d9df')
-  } else if (p.building !== 'lamp') {
-    detail =
-      square(0, 0, w * 0.84, h * 0.68, roof) +
-      square(0, -h * 0.16, w * 0.84, h * 0.32, '#ffffff2c') +
-      square(0, 0, w * 0.67, 0.42, '#fff2cd')
-    if (p.building === 'flats' || p.building === 'mill')
-      for (const x of [-0.24, 0, 0.24]) detail += square(x * w, 0, w * 0.13, h * 0.47, '#ffffff64')
-    detail += '<path d="M-1.6 0L0 -1.6L1.6 0Z" fill="#243f42" transform="translate(0 ' + -h * 0.33 + ')"/>'
-  } else detail = '<circle r="1.25" fill="#254749" stroke="white" stroke-width=".4"/>'
-  return `<g transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})"><title>${name} · ${esc(p.id)}</title><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".8" fill="${green ? '#b7d198' : '#d7cdb5'}" stroke="${stroke}" stroke-width="${mode === 'normal' ? 0.45 : 1.18}"/>${detail}</g>`
+  const paint = mode === 'invalid' ? '#ff8b6a' : planPaint(p)
+  const front = parked(p.building) || ['poplar', 'tree', 'lamp'].includes(p.building)
+    ? ''
+    : `<path d="M-1.42 1.74L0 0L1.42 1.74Z" fill="#244447" stroke="#fff9dc" stroke-width=".27" transform="translate(0 ${-h / 2})"/>`
+  return `<g transform="translate(${p.x} ${p.y}) rotate(${90 * p.heading})">
+  <title>${name} · ${esc(p.id)} · Variant ${p.variant + 1}</title>
+  <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".65" fill="${green ? '#b7d198' : '#d7cdb5'}"/>
+  <use href="#lot-${p.building}" color="${paint}" pointer-events="none"/>
+  <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".65" fill="none" stroke="${stroke}" stroke-width="${mode === 'normal' ? 0.45 : 1.18}"/>${front}</g>`
 }

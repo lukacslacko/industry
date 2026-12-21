@@ -1,3 +1,4 @@
+import { roofTiles as tiles, metalRoofs } from '../finishes'
 import { pane } from '../glazing'
 import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
 import { distantTree, shrubs, tree } from '../planting'
@@ -8,7 +9,6 @@ import type { Road } from './layout'
 import type { Stream } from './stream'
 
 const plaster = [0xe9b562, 0xedc191, 0xf6daa1, 0xe39773, 0xd4d8bc, 0xf4cf86]
-const tiles = [0xcd5734, 0xb64c2a, 0xd66a46, 0x9d4432, 0xa84825, 0xda7944]
 const frames = 0xffefcf,
   plinth = 0x9c8b7b
 const sides = [-1, 1]
@@ -226,7 +226,7 @@ function factory(m: Model, p: TownPiece, far: boolean) {
   const wall = mill
     ? [0xd4cbbc, 0xdcbf9b, 0xc9c5b7, 0xb7bdba, 0xd6cbbc, 0xe7d0ac][k]
     : [0xaf5635, 0xc76c45, 0xa96448, 0xce9161, 0xab6952, 0xc9845e][k]
-  const blue = [0x2873af, 0x427876, 0x4c758e, 0x4a697e, 0x2d6798, 0x3c7368][k]
+  const blue = metalRoofs[k]
   m.box(0xaaa18e, 0, -0.15, 0, w + 5.9, 0.15, l + 2.9)
   m.box(wall, x, h / 2, 0, w, h, l)
   if (far) {

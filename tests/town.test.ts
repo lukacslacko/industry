@@ -8,7 +8,8 @@ import { lotBox, lots, type TownPiece } from '../src/yard/lots'
 import { neighbourhoods, populate, townProblems, type Frontage, type DistrictStyle } from '../src/yard/town'
 import { Land } from '../src/yard/landform'
 import { lotIssue } from '../src/yard/town'
-import { diagram } from '../src/yard/drawing'
+import { diagram, lotPlan } from '../src/yard/drawing'
+import { planPaint, townSymbols } from '../src/yard/symbols'
 
 const settings: Frontage = { style: 'mixed', density: 'high', side: 'both', seed: 42 }
 function town() {
@@ -18,6 +19,25 @@ function town() {
   return m
 }
 const sajo = () => readLayout(readFileSync('yards/sajo.json', 'utf8'))
+test('each palette entry has a plan symbol, selected outline and variant preview', () => {
+  const defs = townSymbols()
+  assert.doesNotMatch(defs, /undefined|NaN/)
+  for (const building of Object.keys(lots) as TownPiece['building'][]) {
+    const p = { id: 'Lot', x: -40, y: 1, heading: 3, building, variant: 0 }
+    assert.equal(defs.split('id="lot-' + building + '"').length, 2)
+    const shape = lotPlan(p)
+    assert.ok(shape.includes('href="#lot-' + building + '"'))
+    assert.ok(shape.includes('rotate(270)'))
+    assert.notEqual(shape, lotPlan(p, 'picked'))
+    assert.notEqual(shape, lotPlan(p, 'proposed'))
+    assert.notEqual(shape, lotPlan(p, 'invalid'))
+    if (['coach', 'lorry', 'car', 'station', 'house', 'workshop'].includes(building)) {
+      const shades = new Set(Array.from({ length: 6 }, (_, variant) => planPaint({ ...p, variant })))
+      assert.equal(shades.size, 6)
+    }
+  }
+})
+
 test('street roofs share a material and tile pitch across building sizes and still batch by geometry', async () => {
   const { Model, surfaceMaterials } = await import('../src/kit')
   const { hip, tiledHip, tiledPanel } = await import('../src/roofs')

@@ -19,6 +19,7 @@ import { twoFingers } from './gesture'
 import { lots, type TownPiece, type Building } from './lots'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
+import { planPaint, townSymbols } from './symbols'
 import {
   slipLabel, addSlip, connectionType, doubleSlip, extendDiagonal, laySlip,
   compactTurnout, combineTurnout, splitTurnout, type Arm,
@@ -273,7 +274,7 @@ export function editor() {
     btn('undo', '↶', 'mini', 'Undo') +
     btn('redo', '↷', 'mini', 'Redo') +
     '</div>' +
-    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><g id="paper"><rect fill="url(#grid)"/><rect fill="url(#rows)"/></g><g id="art"></g><g id="handles"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
+    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs>' + townSymbols() + '<pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><g id="paper"><rect fill="url(#grid)"/><rect fill="url(#rows)"/></g><g id="art"></g><g id="handles"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
     btn('out', '−', 'mini', 'Zoom out (−)') +
     btn('fit', 'Fit', '', 'Fit plan (F)') +
     btn('in', '+', 'mini', 'Zoom in (+)') +
@@ -1249,7 +1250,7 @@ export function editor() {
         pieces.length +
         '</h3>' +
         (pieces.length
-          ? pieces.map((p) => row('locate:' + p.id, p.id, lots[p.building].name, lots[p.building].color)).join('')
+          ? pieces.map((p) => row('locate:' + p.id, p.id, lots[p.building].name, planPaint(p))).join('')
           : '<p>Place individual pieces or fill the sides of a road. Drag a piece to move it.</p>')
       )
     }

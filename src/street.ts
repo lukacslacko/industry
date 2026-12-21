@@ -1,3 +1,4 @@
+import { busPaint, truckPaint, carPaint } from './finishes'
 import { pane } from './glazing'
 import { mainX, platformX, outerX, betweenTracks } from './gauge'
 import * as T from 'three'
@@ -10,13 +11,7 @@ import { gateZ, mainHeld, railGreen, roadZ, cabinetZ, cabinetX, Sim, DOCK, track
 export function vehicle(type: number, variant = 0) {
   const bus = type === 0,
     truck = type === 1
-  const body = (
-    bus
-      ? [0x1479b5, 0x327863, 0xbc4a36, 0x2d5a79, 0xc17b2b, 0x668aaa]
-      : truck
-        ? [0x228477, 0x5b859c, 0x8c4231, 0xc9a45b, 0x516c40, 0x375364]
-        : [0xd74b22, 0x3e7083, 0xe3ddc2, 0x7d552a, 0x5b849a, 0x4d755a]
-  )[variant]
+  const body = (bus ? busPaint : truck ? truckPaint : carPaint)[variant]
   const m = new Model()
   const len = [10, 6, 4.2][type],
     d = bus || truck ? 2.34 : 1.73
