@@ -122,7 +122,8 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = f
         float slope = elevation + max(0.,cameraPosition.y-6.)/2400.;
         vec4 mountains = texture2D(map,vec2(angle,(slope+.045)/.235));
         vec3 haze = vec3(.208,.375,.441);
-        sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.045,.012,slope)),mountains.a);
+        float treeline = .012 + .102 * smoothstep(28.,175.,cameraPosition.y);
+        sky = mix(sky,mix(haze,mountains.rgb,smoothstep(-.045,treeline,slope)),mountains.a);
         float halo=max(0.,dot(dir,normalize(vec3(-.78,.64,-.31))));
         gl_FragColor=vec4(sky+vec3(.85,.72,.47)*pow(halo,12.),1.);
         #include <colorspace_fragment>

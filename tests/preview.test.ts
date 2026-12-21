@@ -31,6 +31,22 @@ test('lot views face the frontage, clear obstructions and frame both cars and ch
   assert.ok(stack.distance! > 65 && stack.height! > 20)
 })
 
+test('broad terrain views look across the long side and fit a whole ridge before zooming in', () => {
+  const m = blank()
+  const hill = { id: 'H', kind: 'hill' as const, x: -300, y: -90, x2: 300, y2: 90 }
+  const across = partView(m, hill)
+  const along = partView(m, { ...hill, x: -90, x2: 90, y: -300, y2: 300 })
+  assert.equal(across.x, 0)
+  assert.equal(across.y, 0)
+  assert.ok(Math.abs(Math.cos(across.yaw!)) < 0.2 && Math.abs(Math.sin(along.yaw!)) < 0.2)
+  assert.equal(across.distance, along.distance)
+  const span = 2 * across.distance! * Math.tan((21 * Math.PI) / 180) * (16 / 9)
+  assert.ok(span > 600)
+  assert.ok(partView(m, { ...hill, kind: 'lake' }).pitch! > across.pitch!)
+  assert.ok(partView(m, { ...hill, x2: 4500 }).distance! < 640)
+  assert.ok(partView(m, { ...hill, x2: -240, y2: -60 }).distance! < 95)
+})
+
 test('preview frames the plan before adding trains without relaxing shift checks', () => {
   const map = blank(),
     task = map.tasks[0]

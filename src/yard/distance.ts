@@ -81,7 +81,7 @@ export function distantLand(tile: Model, land: Land, x0: number, y0: number) {
     const cover = wooded ? 1 : smooth(noise(x / 42, y / 42) * 1.8 - 0.64 + smooth(h / 28) * 0.46)
     color.lerp(crops[Math.floor(field * crops.length)], 0.6).lerp(forest, cover)
     const parcel = fieldAt(fields, x, y)
-    if (parcel && !wooded && land.space(x, y, 2)) tintCrop(color, parcel, x, y)
+    if (parcel && !wooded && land.space(x, y, 2) && land.arable(x, y, h)) tintCrop(color, parcel, x, y)
     colors.setXYZ(i, color.r, color.g, color.b)
   }
   geo.setAttribute('color', colors)

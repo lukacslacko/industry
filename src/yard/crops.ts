@@ -79,6 +79,10 @@ export function furrows(tile: Model, land: Land, x0: number, y0: number, size: n
           continue
         }
         const base = land.height(x, y)
+        if (!land.arable(x, y, base)) {
+          prev = undefined
+          continue
+        }
         const rise = height[f.crop] * (0.7 + 0.5 * hash(x * 4, y * 4))
         const at = (s: number, h: number, d = 0) => v(-y - (vertical ? d : s), base + h, x + (vertical ? s : d))
         const drift = (hash(y * 4, x * 4) - 0.5) * 0.24

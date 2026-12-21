@@ -70,6 +70,19 @@ test('raised crop rows follow the ground and leave space at water, woodland and 
   }
 })
 
+test('a field can cross a ridge without putting raised rows on the rocky slope', async () => {
+  const { furrows } = await import('../src/yard/crops')
+  const m = blank()
+  for (const height of [8, 155]) {
+    m.terrain = [plot, { ...hill, height }]
+    const land = new Land(m)
+    const model = new Model()
+    furrows(model, land, 20, 20, 18, land.fields)
+    assert.equal(land.arable(20, 20, land.height(20, 20)), height === 8)
+    assert.equal(model.children.length > 0, height === 8)
+  }
+})
+
 test('canopy shade meets across tile boundaries and survives changes in model detail', async () => {
   const { Woodland } = await import('../src/yard/woodland')
   const m = blank()

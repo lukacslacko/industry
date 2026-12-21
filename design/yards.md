@@ -31,7 +31,7 @@ Use **Terrain** to work on the landscape without losing the current station view
 
 Select a feature, then drag the shape to move it or a gold handle to resize it. **New shape** changes the contours, bends or outline within the same bounds. With **Snap** on, river ends snap to nearby river ends. Moving a river preserves its bends. Roads and tracks get bridges across water. Ridges taper into cuttings near the railway, water and buildings. Tracks stay level.
 
-Choose **Field** and mark two opposite corners. Select wheat, row crops or ploughed soil. Rows follow the longer side until you set a direction. The 3D view leaves space for track, buildings, roads, woods and water. Each field can be changed or moved separately.
+Choose **Field** and mark two opposite corners. Select wheat, row crops or ploughed soil. Rows follow the longer side until you set a direction. The 3D view leaves space for track, buildings, roads, woods, water and steep slopes. Each field can be changed or moved separately.
 
 ![The Riverside line crossing the river between fields and wooded hills](../docs/images/fields.webp)
 

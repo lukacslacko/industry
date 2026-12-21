@@ -266,6 +266,14 @@ export class Land {
   space(x: number, y: number, r: number) {
     return this.rail.distance(x, y) > r && this.hard.distance(x, y) > r && this.banks.distance(x, y) > r + 1
   }
+  // Keep the edge of a field consistent at every mesh resolution. Measure
+  // the grade over four metres, as for the detailed ground normals.
+  arable(x: number, y: number, height: number) {
+    if (height < 1.6 || !this.hills.length) return true
+    const dx = this.height(x + 2, y) - this.height(x - 2, y)
+    const dy = this.height(x, y + 2) - this.height(x, y - 2)
+    return dx * dx + dy * dy < (4 * 0.36) ** 2
+  }
   private clearance(x: number, y: number, near: number) {
     if (near <= 18) return near
     const step = 16,

@@ -13,6 +13,8 @@ import { btn, option } from './ui'
 import { twoFingers } from './gesture'
 import { farPlane } from './distance'
 
+const maxRange = 640
+
 // Build a fresh initial state. No shift is read, advanced or saved here.
 export function previewYard(
   map: Layout,
@@ -67,6 +69,11 @@ export function previewYard(
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   const light = daylight(scene, renderer, true)
   const target = v(0, 0, 0)
+  const centre = v(0, 0, 0)
+  // An aerial view needs the same contrast at its focal point as a
+  // ground-level view. Move the start of the haze out with the lens.
+  const fog = new T.Fog(scene.fog!.color, 0, 1100)
+  scene.fog = fog
   let yaw = 0,
     pitch = 0,
     zoom = 0,
@@ -76,15 +83,22 @@ export function previewYard(
     frame = 0
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    target.y = eye + Math.max(0, land.height(target.z, -target.x))
+    const high = T.MathUtils.smoothstep(zoom, 205, maxRange)
+    const level = Math.max(0, land.height(target.z, -target.x))
+    const slope = T.MathUtils.smoothstep(pitch, 0.18, 0.57)
+    target.y = eye + level * (1 - 0.68 * high * slope)
     camera.position
       .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       .multiplyScalar(zoom)
       .add(target)
     camera.position.y = Math.max(camera.position.y, land.height(camera.position.z, -camera.position.x) + 1.4)
     camera.lookAt(target)
-    decor(camera.position)
-    light(target.x, target.z, zoom * 0.97, target.y - eye)
+    // At altitude the terrain under the eye is outside the viewport.
+    // Keep detail and shadows on the part of the valley being inspected.
+    fog.near = 469 * high
+    fog.far = 1100 + 240 * high
+    decor(centre.copy(camera.position).lerp(target, 0.82 * high))
+    light(target.x, target.z, zoom * 0.97, level)
     renderer.render(scene, camera)
   }
   const invalidate = () => {
@@ -97,7 +111,7 @@ export function previewYard(
     yaw = p.yaw ?? -2.32
     pitch = p.pitch ?? 0.264
     aspectScale = framing()
-    zoom = Math.min(235, (p.distance ?? 64) * aspectScale)
+    zoom = Math.min(maxRange, (p.distance ?? 64) * aspectScale)
     eye = p.height ?? 1.7
     target.set(-p.y, eye, p.x)
     invalidate()
@@ -107,7 +121,7 @@ export function previewYard(
       h = canvas.clientHeight
     if (!w || !h) return
     const scale = framing()
-    zoom = clamp((zoom * scale) / aspectScale, 5, 235)
+    zoom = clamp((zoom * scale) / aspectScale, 5, maxRange)
     aspectScale = scale
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3300000 / (w * h))))
     renderer.setSize(w, h, false)
@@ -150,7 +164,7 @@ export function previewYard(
     },
     (a, b) => {
       pan(b.clientX - a.clientX, b.clientY - a.clientY)
-      zoom = clamp((zoom * a.span) / b.span, 5, 235)
+      zoom = clamp((zoom * a.span) / b.span, 5, maxRange)
       invalidate()
     },
   )
@@ -186,7 +200,7 @@ export function previewYard(
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
-    zoom = clamp(zoom * Math.exp(e.deltaY * 0.0017), 5, 235)
+    zoom = clamp(zoom * Math.exp(e.deltaY * 0.0017), 5, maxRange)
     invalidate()
   }
   const toggle = () => {

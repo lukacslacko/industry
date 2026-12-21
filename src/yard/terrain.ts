@@ -117,7 +117,15 @@ function surface(tile: Model, land: Land, x0: number, y0: number, woodland: Wood
       if (height < waterLevel) wet = true
       const patch = meadowTint(col, x, y)
       const field = fields.length ? fieldAt(fields, x, y) : undefined
-      if (field && rows && r > 2 && h > 2 && b > 3 && !woods.some((a) => edgeDistance(a, x, y) < 0)) {
+      if (
+        field &&
+        rows &&
+        r > 2 &&
+        h > 2 &&
+        b > 3 &&
+        !woods.some((a) => edgeDistance(a, x, y) < 0) &&
+        land.arable(x, y, height)
+      ) {
         tintCrop(col, field, x, y)
         markRows(rows, index, field)
       }

@@ -74,12 +74,23 @@ export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Vie
   if ('building' in p) return lotView(m, p)
   if ('x2' in p) {
     const box = lineBox(p)
+    if ('kind' in p && p.kind !== 'river') {
+      // Start on the long side to show the full ridge or shoreline.
+      const length = Math.max(box.w, box.h)
+      const width = Math.min(box.w, box.h)
+      return {
+        ...box,
+        yaw: (box.w > box.h ? -Math.PI / 2 : 0) - 0.18,
+        pitch: p.kind === 'hill' ? 0.65 : 0.86,
+        distance: clamp(length * 0.87 + width * 0.36, 48, 615),
+      }
+    }
     const centre = 'kind' in p && p.kind === 'river' ? riverPath(p) : []
     return {
       ...box,
       ...centre[Math.floor(centre.length / 2)],
       distance: clamp(Math.max(box.w, box.h) * 1.12, 38, 190),
-      pitch: 'kind' in p && p.kind === 'hill' ? 0.26 : 0.57,
+      pitch: 0.57,
     }
   }
   if ('rail' in p) {

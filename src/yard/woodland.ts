@@ -34,8 +34,8 @@ function populate(land: Land, x0: number, y0: number, plants: Plant[]) {
       (q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2 && edgeDistance(q, x, y) < 0,
     )
     const bank = b < 5
-    if (!forest && !bank && fieldAt(fields, x, y)) continue
     const height = land.height(x, y, rail, hard, b)
+    if (!forest && !bank && fieldAt(fields, x, y) && land.arable(x, y, height)) continue
     if (
       gap > 4.5 &&
       b > 1 &&
