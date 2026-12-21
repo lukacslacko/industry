@@ -327,7 +327,7 @@ export function arcPoint(q: ReturnType<typeof intersection>, dir: Side, s: numbe
   return { ...plan(q.h, x, y), yaw: -angle(q.h) - q.side * a }
 }
 export function turnoutShape(m: Layout, p: Switch) {
-  const dy = Math.abs(get(m.tracks, p.to).y - get(m.tracks, p.from).y)
+  const dy = rowGap(get(m.tracks, p.to), get(m.tracks, p.from))
   const dx = p.span ?? switchSpan(dy, false)
   const middle = Math.sqrt(Math.max(0, dx * dx + dy * dy - 4 * turnoutRadius * dy))
   const theta = 2 * Math.atan2(dy, dx + middle)
@@ -443,7 +443,14 @@ export function blank(): Layout {
     tasks: [{ name: 'Open shift', stock: [], goals: [] }],
   }
 }
-export const switchSpan = (gap: number, grid: boolean) => gap === 18 ? (grid ? 60 : 59) : (grid ? 45 : run)
+// Coordinates from free placement or an imported station can differ by
+// a few floating-point units even when the rows are exactly 9 m apart.
+export function rowGap(a: Rail, b: Rail) {
+  const gap = Math.abs(a.y - b.y)
+  return [spacing, 18].find((x) => Math.abs(gap - x) < 1e-6) ?? gap
+}
+export const switchSpan = (gap: number, grid: boolean) =>
+  Math.abs(gap - 18) < 1e-6 ? (grid ? 60 : 59) : grid ? 45 : run
 export const outwardGrid = (x: number, dir: Side) => dir * Math.ceil((dir * x - 1e-7) / trackGrid) * trackGrid
 
 // Extend an approach without moving equipment already attached to its end.
@@ -466,7 +473,7 @@ export function siding(m: Layout, from: Rail, at: number, dir: Side, side: Side,
   const legacySpan = switchSpan(gap, false)
   const incoming = -dir as Side
   const rows = m.tracks.filter(
-    (r) => r.station === from.station && heading(r) === heading(from) && r.y === y,
+    (r) => r.station === from.station && heading(r) === heading(from) && Math.abs(r.y - y) < 1e-6,
   )
   const existing = m.switches.find(
     (p) => p.from === from.id && p.dir === dir && Math.abs(p.at - at) <= (grid ? trackGrid / 2 : 0) &&
@@ -687,7 +694,7 @@ export function problems(m: Layout, task: Task) {
   for (const sw of m.switches) {
     if (incline(m, sw)) continue
     const [l, r] = ends(m, sw)
-    if (heading(l.rail) !== heading(r.rail) || ![spacing, 18].includes(Math.abs(l.rail.y - r.rail.y)))
+    if (heading(l.rail) !== heading(r.rail) || ![spacing, 18].includes(rowGap(l.rail, r.rail)))
       reject(sw.id + ' connects adjacent rows only.')
     for (const b of m.tracks)
       if (
@@ -1018,7 +1025,9 @@ function overlapsRail(t: Rail, b: Rail) {
     v = local(t, plan(b, b.end))
   if (u.y !== v.y)
     return u.x > t.start - 6 && u.x < t.end + 6 && t.y > Math.min(u.y, v.y) - 6 && t.y < Math.max(u.y, v.y) + 6
-  return Math.abs(t.y - u.y) < spacing && t.end >= Math.min(u.x, v.x) - 2 && Math.max(u.x, v.x) >= t.start - 2
+  return (
+    Math.abs(t.y - u.y) < spacing - 1e-6 && t.end >= Math.min(u.x, v.x) - 2 && Math.max(u.x, v.x) >= t.start - 2
+  )
 }
 export type Box = { x: number; y: number; w: number; h: number }
 // Clip the finite segment to both axes of an expanded rectangle.

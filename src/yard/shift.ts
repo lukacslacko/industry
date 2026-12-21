@@ -50,7 +50,15 @@ export type Indication = Aspect & {
   distance: number
   head?: LowHead
 }
-type RouteLock = { id: string; by: string; dir: Side; progress: number; release: number; shunt?: boolean }
+type RouteLock = {
+  id: string
+  by: string
+  dir: Side
+  progress: number
+  release: number
+  shunt: boolean
+  engine: string
+}
 type State = {
   stock: Unit[]
   cuts: string[][]
@@ -167,6 +175,10 @@ export class Shift {
     if (!saved) this.s.points = [...this.net.links]
     if (saved) {
       this.s.activeEngine ??= task.stock.find(powered)!.id
+      for (const lock of state.locks) {
+        lock.engine ??= state.activeEngine
+        lock.shunt ??= lock.by.startsWith('Shunt ')
+      }
       this.s.drivers = Object.assign(Object.create(null), this.s.drivers)
       this.s.boards ??= []
       const legacyBoards = !this.s.boardCarriers
@@ -242,7 +254,9 @@ export class Shift {
     if (!s.handbrakes.includes(this.engine.id)) return 'Set the engine handbrake with P first.'
     s.drivers[this.engine.id] = { dir: s.dir, side: s.side }
     s.activeEngine = id
-    s.locks = []
+    // A handover does not move the train that passed a white signal.
+    // Its approach remains reserved until that train clears it.
+    s.locks = s.locks.filter((l) => l.shunt)
     s.dir = s.drivers[id]?.dir ?? 1
     s.side = s.drivers[id]?.side ?? -1
     s.crew = { active: 'driver' }
@@ -351,6 +365,14 @@ export class Shift {
       if (!Number.isFinite(distance) || distance < -1e-6 || distance > exit) continue
       result.push({ ...this.signalling.read(head, dir, train, head), id: head.id, kind: 'Shunt', head, distance })
     }
+    for (const reading of result) {
+      if (!reading.clear) continue
+      const held = s.locks.find((l) => l.engine !== s.activeEngine && reading.locks.some((k) => k.id === l.id))
+      if (held) {
+        reading.clear = false
+        reading.reason = held.id + ' reserved for ' + held.engine
+      }
+    }
     return result.sort((a, b) => a.distance - b.distance)
   }
   // Only clear heads facing the approaching movement. A red head breaks
@@ -371,14 +393,15 @@ export class Shift {
     // the few metres between a white head and its points must not let a
     // shunt turn onto a different, possibly occupied, through track.
     const shunt = this.s.locks.find((l) => l.id === lever && l.shunt)
-    if (shunt) return shunt.by
+    if (shunt) return shunt.engine === this.s.activeEngine ? shunt.by : shunt.engine + ' at ' + shunt.by
     const entry = this.s.locks.find((l) => l.id === lever)
     if (entry && this.stopped && !this.s.block && this.train.every((id) => this.net.parked(this.unit(id)))) return
     return entry?.by
   }
-  private updateLocks(d: number, change: Side | 0 = 0) {
+  private updateLocks(d: number, change: Side | 0 = 0, engine = this.s.activeEngine) {
     const s = this.s
     for (const lock of s.locks) {
+      if (lock.engine !== engine) continue
       // Progress follows the leading buffer and release follows the
       // trailing one, even when a cut is made or picked up at a stop.
       if (change) {
@@ -396,6 +419,7 @@ export class Shift {
       for (const { id, until } of aspect.locks) {
         s.locks.push({
           id,
+          engine: s.activeEngine,
           by: aspect.kind + ' ' + aspect.id,
           shunt: aspect.kind === 'Shunt',
           dir: s.dir,
@@ -569,10 +593,11 @@ export class Shift {
       return 'Apply a handbrake on ' + id + ' first.'
     }
     delete this.s.authority
-    if (train === this.train) {
-      const rear = train.indexOf(this.engine.id) >= index
+    const engine = train.find((id) => powered(this.unit(id)))
+    if (engine) {
+      const rear = train.indexOf(engine) >= index
       const detached = rear ? train.slice(0, index) : train.slice(index)
-      this.updateLocks(-detached.reduce((n, id) => n + size(this.unit(id)), 0), rear ? -1 : 1)
+      this.updateLocks(-detached.reduce((n, id) => n + size(this.unit(id)), 0), rear ? -1 : 1, engine)
     }
     this.s.cuts.push(train.splice(index))
     if (!this.train.includes(this.s.command.car))
@@ -586,18 +611,21 @@ export class Shift {
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
     const other = this.cut(contact)
     if (other === this.train) return this.join(dir === 1 ? -1 : 1, other)
-    if ([...train, ...other].filter((id) => powered(this.unit(id))).length > 1)
-      return 'Keep the two engines in separate consists.'
+    const engines = [...train, ...other].filter((id) => powered(this.unit(id)))
+    if (engines.length > 1) return 'Keep the two engines in separate consists.'
     const near = dir === 1 ? train.at(-1)! : train[0]
     if (s.boards.some((b) => (b.car === near && b.end === dir) || (b.car === contact && b.end === -dir)))
       return 'Remove the tail board at this joint first.'
     delete s.authority
     if (distance > 0 && train === this.train) this.move(dir * distance)
-    if (train === this.train)
+    if (engines.length) {
+      const attached = train.includes(engines[0]) ? other : train
       this.updateLocks(
-        other.reduce((n, id) => n + size(this.unit(id)), 0),
-        dir,
+        attached.reduce((n, id) => n + size(this.unit(id)), 0),
+        attached === other ? dir : (-dir as Side),
+        engines[0],
       )
+    }
     s.cuts = s.cuts.filter((c) => c !== other)
     if (dir === 1) train.push(...other)
     else train.unshift(...other)

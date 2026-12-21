@@ -3,7 +3,7 @@ import { removal } from '../src/yard/removal'
 import { tipHandles } from '../src/yard/switchPanel'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blank, ends, get, junctions, plan, problems, type Layout } from '../src/yard/layout'
+import { blank, ends, get, junctions, plan, problems, rotate, heading, type Layout } from '../src/yard/layout'
 import { readLayout, output } from '../src/yard/files'
 import { Network } from '../src/yard/network'
 import {
@@ -248,6 +248,48 @@ test('a drop on either end of a crossover keeps that track straight and reconnec
         assert.equal(output(m), before)
         valid(m)
       }
+})
+
+test('dragging a loose switch adopts a perpendicular or off-grid track and keeps the selected end under the pointer', () => {
+  for (const shape of Object.keys(shapes) as Shape[])
+    for (const axis of [0, 1, 2, 3]) {
+      const m = blank()
+      const id = placeBlock(m, { x: 90, y: -300 }, { ...initialBlock, shape })
+      const rail = { id: 'M', heading: axis, y: -28.3, start: -185, end: 230 }
+      m.tracks.push(rail)
+      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'M', x: 135, loaded: false })
+      const old = plan(rail, 135)
+      const from = { x: 91, y: -302 },
+        to = rotate(axis, 6, rail.y - 2)
+      moveBlock(m, id, to.x - from.x, true, to.y - from.y, { from, to })
+      assert.ok(m.tracks.every((t) => heading(t) % 2 === axis % 2))
+      assert.ok(m.switches.some((p) => p.from === 'M') || junctions(m).some((j) => j.h === rail))
+      assert.deepEqual(plan(rail, m.tasks[0].stock[0].x), old)
+      valid(m)
+      removeBlock(m, id)
+      assert.deepEqual(
+        m.tracks.map((t) => t.id),
+        ['M'],
+      )
+      valid(m)
+    }
+})
+
+test('fractional coordinates share the same grid gauge without rounding a real clearance conflict away', () => {
+  for (const gap of [9, 18])
+    for (const y of [-29.7, -29.8, -11.4, 9.3]) {
+      const m = blank()
+      m.tracks.push(
+        { id: 'A', start: -230, end: 240, y },
+        { id: 'B', start: -230, end: 240, y: Number((y - gap).toFixed(1)) },
+      )
+      placeBlock(m, { x: 25.2, y }, { ...initialBlock, gap, grid: false })
+      assert.equal(m.tracks.length, 2)
+      assert.equal(m.switches[0].to, 'B')
+      valid(m)
+      m.tracks[1].y += 0.1
+      assert.ok(problems(m, m.tasks[0]).some((s) => s.includes('adjacent rows')))
+    }
 })
 
 test('cutting and rejoining a station rail carries the far switch, line, signals, work and vehicles', () => {

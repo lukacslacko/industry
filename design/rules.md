@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 30 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 31 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -130,7 +130,7 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Choose Switch for all six shapes. Click a rail or the grid to place a block. R rotates the branch direction. A turnout branches from one rail. A crossover joins two parallel tracks. With Snap on the points are 45 m apart at 9 m spacing, or 60 m at 18 m spacing. Drag a loose block onto matching rails to connect. Drag any gold + to extend a rail, or click it and then click the new end. Add through track continues the straight past the points.
+Choose Switch for all six shapes. Click a rail or the grid to place a block. R rotates the branch direction. A turnout branches from one rail. A crossover joins two parallel tracks. With Snap on the points are 45 m apart at 9 m spacing, or 60 m at 18 m spacing. Drag a loose block onto a rail. It follows the rail's axis and position even between grid lines. Drag any gold + to extend a rail, or click it and then click the new end. Add through track continues the straight past the points.
 
 Click an existing switch with the new shape to replace it. To change a crossover to a turnout, click the end that stays straight. You can also use Select and choose which rail ends under Replace switch. The red dashed section comes out. Any remaining straight of at least 14 m stays in place with its equipment. Add through track reconnects it.
 
@@ -186,7 +186,7 @@ To divide a track, choose Signal and click along the straight. A pair protects b
 
 Upper red means stop. Lower white clears the approaching shunt up to the next signal or limit. The opposite head stays red. Check points, road crossings and gates separately. A red signal stops the leading buffers one metre short and costs 30 points if you run up to the stop.
 
-Passing a clear head locks its route. After a white shunting signal, clear the points with the last buffer or reverse the whole train behind the signal before changing them. After a green entry, you can set a new route once the whole train has stopped clear of the line and switchwork.
+Passing a clear head locks its route. After a white shunting signal, clear the points with the last buffer or reverse the whole train behind the signal before changing them. The shunting route stays with that train if you change engines. After a green entry, you can set a new route once the whole train has stopped clear of the line and switchwork.
 
 In Station signals, select Shunt from B2 to B1. Press X and set P1 to diverge. Watch H-P1 turn white. Reverse into B1 and brake before the red exit S2. Receive freight before H1 demonstrates a green entry with a wagon in the next section. In Divert to B2 and cross R1, B17 blocks B1. Set P1 for B2 and hold R1 before crossing.
 

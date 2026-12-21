@@ -26,6 +26,7 @@ import {
   outwardGrid,
   plan,
   rotate,
+  rowGap,
   runningRails,
   siding,
   spacing,
@@ -571,7 +572,14 @@ export function removeRow(m: Layout, d: Diagonal, dir: Side) {
   return d.id
 }
 
-export function moveBlock(m: Layout, id: string, dx: number, grid: boolean, dy = 0) {
+export function moveBlock(
+  m: Layout,
+  id: string,
+  dx: number,
+  grid: boolean,
+  dy = 0,
+  drag?: { from: Point; to: Point },
+) {
   if (!dx && !dy) return id
   const sw = m.switches.find((p) => p.id === id)
   const d = sw ? incline(m, sw) : m.diagonals?.find((d) => d.id === id)
@@ -579,8 +587,53 @@ export function moveBlock(m: Layout, id: string, dx: number, grid: boolean, dy =
   const rows = d ? junctions(m).filter((j) => j.d === d) : []
   const tracks = d ? rows.map((j) => j.h) : ends(m, sw!).map((e) => e.rail)
   const fixed = tracks.filter((t) => !((t.support || t.start === t.end) && free(m, t, arms)))
-  if (fixed.length) dy = 0
-  if (!dx && !dy) return id
+  if (fixed.length) {
+    if (!dx) return id
+    dy = 0
+  } else if (drag || dy) {
+    const ref = d ?? get(m.tracks, sw!.from)
+    const targets = m.tracks.filter((q) => q.station === ref.station && !tracks.includes(q))
+    let aimed = dy
+    if (drag) {
+      // The same nearest-rail rule as initial placement. Carry the
+      // grabbed point around with the rigid block when its axis turns.
+      const { rail } = anchorAt({ ...m, tracks: targets }, drag.to, {
+        ...initialBlock,
+        station: ref.station,
+        grid,
+      })
+      const old = heading(ref)
+      const next = rail && heading(rail) % 2 !== old % 2 ? heading(rail) : old
+      const a = rotate(-old, drag.from.x, drag.from.y),
+        b = rotate(-next, drag.to.x, drag.to.y)
+      const origin = d?.origin ?? sw!.at
+      aimed = b.y - a.y
+      dx = snap(origin + b.x - a.x, grid) - origin
+      dy = snap(ref.y + aimed, grid) - ref.y
+      if (next !== old) {
+        for (const t of tracks) t.heading = next
+        if (d) d.heading = next
+      }
+    }
+    // Imported yards and rails drawn with snap off need not lie on a
+    // grid line. A matching row takes priority over the grid laterally.
+    let best = 4.4,
+      shift = dy
+    for (const q of targets) {
+      if (heading(q) % 2 !== heading(ref) % 2) continue
+      const a = local(tracks[0], plan(q, q.start)),
+        b = local(tracks[0], plan(q, q.end))
+      for (const t of tracks) {
+        if (t.start + dx > Math.max(a.x, b.x) + 6 || t.end + dx < Math.min(a.x, b.x) - 6) continue
+        const error = Math.abs(a.y - t.y - aimed)
+        if (error < best) {
+          best = error
+          shift = a.y - t.y
+        }
+      }
+    }
+    dy = shift
+  }
   const original = arms.flatMap((p) => ends(m, p)).filter((e) => !diagonal(e.rail))
   for (const t of tracks)
     if (!fixed.includes(t)) {
@@ -735,7 +788,7 @@ export function replaceBlock(m: Layout, id: string, shape: Shape, grid: boolean,
   let dir = arm?.dir ?? 1
   let at = j?.x ?? arm!.at
   const side = d ? Math.sign(d.slope) * dir : Math.sign(get(m.tracks, arm!.to).y - host.y)
-  const gap = d ? spacing : Math.abs(get(m.tracks, arm!.to).y - host.y)
+  const gap = d ? spacing : rowGap(get(m.tracks, arm!.to), host)
   if (!flip) {
     if (!d && shape === 'ladder') return asLadder(m, arm!, grid)
     if (d && (shape === 'turnout' || shape === 'crossover') && compactTurnout(m, d)) {

@@ -31,7 +31,7 @@ A connected boundary has an **OUT** head for departures and an **IN** head on th
 
 Ordinary tracks allow shunting on sight. Choose **Track use → Main / through** to protect approaches from connected tracks. A blue edge marks the through track. Automatic heads move with their junctions. On a ladder, one head before the first points protects the selected route through the slips. Hover over the signal to see which tracks it protects. **Add through track** on a switch extends the physical rail. **Track use** decides how it is signalled.
 
-To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Keep both posts clear of buildings and platforms. Stop at upper red. Lower white clears the next section. Passing white locks the route until the last buffer clears the points or the whole train backs behind the signal. Check gates and road crossings separately.
+To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Keep both posts clear of buildings and platforms. Stop at upper red. Lower white clears the next section. Passing white locks the route until the last buffer clears the points or the whole train backs behind the signal. Changing engines leaves that route reserved for the original train. Check gates and road crossings separately.
 
 [**Preview Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) or open the [yard file](../yards/signals.json). Choose **Open in editor** and a task.
 

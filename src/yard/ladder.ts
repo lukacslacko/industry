@@ -11,6 +11,7 @@ import {
   nextName,
   slipSlope,
   spacing,
+  rowGap,
   tangent,
   ends,
   extendApproach,
@@ -204,7 +205,7 @@ export function compactTurnout(m: Layout, d: Diagonal) {
   const [a, b] = arms
   const h = get(m.tracks, a.from)
   const t = get(m.tracks, b.from)
-  const gap = Math.abs(h.y - t.y)
+  const gap = rowGap(h, t)
   const span = (b.at - a.at) * a.dir
   if (a.dir === b.dir || ![spacing, 18].includes(gap) || span < switchSpan(gap, false) - 1e-6 || span > 120) return
   if (arms.some((p) => !ends(m, p).some((e) => e.rail === d && e.stub))) return

@@ -2259,9 +2259,9 @@ export function editor() {
     const branch = m.switches.find((p) => p.id === id)
     const rail = branch ? get(m.tracks, branch.from) : get(m.diagonals ?? [], id)
     const p = rotate(-heading(rail), to.x - from.x, to.y - from.y)
-    return { id, dx: snapValue(p.x), dy: snapValue(p.y) }
+    return { id, dx: snapValue(p.x), dy: snapValue(p.y), from, to }
   }
-  function previewBlock(point: Point, moving?: { id: string; dx: number; dy: number }, hit?: string) {
+  function previewBlock(point: Point, moving?: ReturnType<typeof blockMove>, hit?: string) {
     const ghost = structuredClone({ ...m, town: [], terrain: [] })
     let html = ''
     let label = ''
@@ -2269,7 +2269,7 @@ export function editor() {
       const replacing =
         hit && (ghost.switches.some((p) => p.id === hit) || ghost.diagonals?.some((d) => d.id === hit))
       const id = moving
-        ? moveBlock(ghost, moving.id, moving.dx, gridOn, moving.dy)
+        ? moveBlock(ghost, moving.id, moving.dx, gridOn, moving.dy, moving)
         : dropBlock(ghost, point, placement(), hit)
       const sw = ghost.switches.find((p) => p.id === id)
       const d = sw ? incline(ghost, sw) : ghost.diagonals?.find((d) => d.id === id)
@@ -2934,8 +2934,11 @@ export function editor() {
       message()
       place(point(e), down.hit, down.unit)
     } else if (down?.block) {
-      const { id, dx, dy } = blockMove(down.block, down.at, point(e))
-      editSwitchwork(() => moveBlock(m, id, dx, gridOn, dy), rowAt(id, down.at)?.h.id)
+      const moving = blockMove(down.block, down.at, point(e))
+      editSwitchwork(
+        () => moveBlock(m, moving.id, moving.dx, gridOn, moving.dy, moving),
+        rowAt(moving.id, down.at)?.h.id,
+      )
     } else if (down?.area) {
       const a = down.area
       const next = reshape(a, down.handle, point(e), down.at)
