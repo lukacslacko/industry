@@ -65,6 +65,7 @@ function equipment(m: Layout, id: string) {
     m.gates?.some((g) => g.rail === id) ||
     m.sites.some((s) => s.rail === id) ||
     m.signals?.some((s) => s.rail === id) ||
+    m.shunts?.some((s) => s.rail === id) ||
     m.tasks.some((t) => t.stock.some((u) => u.rail === id) || t.goals.some((g) => g.rail === id))
   )
 }
@@ -103,6 +104,11 @@ function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
       p.dir = back(p.dir)
     }
   for (const c of m.curves ?? []) if (group.has(c.from)) [c.from, c.to] = [c.to, c.from]
+  for (const s of m.shunts ?? [])
+    if (group.has(s.rail)) {
+      s.x = -s.x
+      if (s.facing) s.facing = back(s.facing)
+    }
   for (const s of m.signals ?? []) if (group.has(s.rail)) s.end = back(s.end)
   for (const g of m.gates ?? [])
     if (group.has(g.rail)) {
@@ -416,10 +422,12 @@ export function drawStraight(m: Layout, a: Point, b: Point, station?: string, or
       ...m.sites,
       ...(m.gates ?? []),
       ...(m.signals ?? []),
+      ...(m.shunts ?? []),
       ...m.tasks.flatMap((t) => [...t.stock, ...t.goals]),
     ])
       if (a.rail === t.id) a.rail = keep.id
     keep.wired ||= t.wired
+    keep.through ||= t.through
     m.tracks.splice(m.tracks.indexOf(t), 1)
   }
   for (const p of m.switches)

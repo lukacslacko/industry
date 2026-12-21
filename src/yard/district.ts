@@ -67,7 +67,12 @@ export function moveStation(m: Layout, s: Station, p: Point) {
     t.start += delta.x
     t.end += delta.x
     t.y += delta.y
-    for (const a of [...m.sites, ...(m.gates ?? []), ...m.tasks.flatMap((t) => [...t.stock, ...t.goals])])
+    for (const a of [
+      ...m.sites,
+      ...(m.gates ?? []),
+      ...(m.shunts ?? []),
+      ...m.tasks.flatMap((t) => [...t.stock, ...t.goals]),
+    ])
       if (a.rail === t.id && a.x !== undefined) a.x += delta.x
     for (const sw of m.switches) if (sw.from === t.id) sw.at += delta.x
   }
@@ -154,6 +159,8 @@ export function copyStation(m: Layout, source: Layout, station: string, at: Poin
     if (names.has(a.rail)) m.sites.push({ ...a, id: unique(a.id, 'I'), rail: names.get(a.rail)! })
   for (const a of src.gates ?? [])
     if (names.has(a.rail)) (m.gates ??= []).push({ ...a, id: unique(a.id, 'K'), rail: names.get(a.rail)! })
+  for (const a of src.shunts ?? [])
+    if (names.has(a.rail)) (m.shunts ??= []).push({ ...a, id: unique(a.id, 'H'), rail: names.get(a.rail)! })
   for (const a of src.signals ?? [])
     if (names.has(a.rail)) (m.signals ??= []).push({ ...a, id: unique(a.id, 'S'), rail: names.get(a.rail)! })
   for (const a of src.roads) if (a.station === station) m.roads.push({ ...a, id: unique(a.id, 'R'), station: id })
@@ -188,6 +195,7 @@ export function stationView(m: Layout, owner?: string): Layout {
     gates: m.gates?.filter(attached),
     sites: m.sites.filter(attached),
     signals: m.signals?.filter(attached),
+    shunts: m.shunts?.filter(attached),
     switches: m.switches.filter(internal),
     curves: m.curves?.filter(internal),
     tasks: m.tasks.map((t) => ({ ...t, stock: t.stock.filter(attached) })),

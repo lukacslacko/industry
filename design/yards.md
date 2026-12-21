@@ -4,7 +4,7 @@
 
 ## Example yards
 
-**Examples** lists the five built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+**Examples** lists the six built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
 
 [Riverside line](../yards/riverside.json) connects Riverside and Oil terminal with a 2.6 km line across the river. Use **Edit station** to switch between their plans. The **Free shunt** task starts beside the platform. Two further tasks serve the warehouse and oil terminal. Each building and parked vehicle is a separate town piece.
 
@@ -18,12 +18,26 @@ Press **/** or choose **Find** to search the whole network by name, ID or type. 
 
 ## Connect stations
 
-1. Open a yard and place **Main signal** at each free straight end you want to expose. Choose **Network**. Zoom out to leave room for the line.
-2. Choose **Station**. Click its centre or enter X and Y to place a 160 m straight with signals at both ends. You can also choose an existing station layout or **Use yard JSON…**. These options copy trackwork, main signals, sites, gates, roads, fences and town pieces. Set up rolling stock and tasks for the combined network separately.
+1. In Layout, choose **Signal** and click each free track end you want to link. Choose **Network**. Zoom out to leave room for the line.
+2. Choose **Station**. Click its centre or enter X and Y to place a 160 m straight with signals at both ends. You can also choose an existing station layout or **Use yard JSON…**. These options copy trackwork, main and shunting signals, sites, gates, roads, fences and town pieces. Set up rolling stock and tasks for the combined network separately.
 3. Drag the station name to move it. **Edit yard** opens the local plan. **Edit station** switches the plan, snapping and equipment lists between yards. Tasks can still use every station. **All stations** returns to the network. Select a station there and choose **Save station JSON** for a reusable copy centred on the origin without trains, tasks, terrain or connecting lines. Moving a station moves its tracks, roads, fences, town pieces, sites, starting positions and goal coordinates.
 4. Choose **Line**. Pick a + and a − signal on different stations, in either order. You can also select a signal in **Layout** and use **Connect to station** to see available ends and any conflicts. **Show line** takes you to an existing connection. The ends must face along the route. Lines can be straight, use paired arcs or make a 90° turn with straight approaches. Allow at least 20 m of forward separation and 50 m radius on bends. Each end takes one bidirectional line. Add a station for a junction. There are no open-line switches or intermediate signals.
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill**, **Lake** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
-6. Place locomotives in separate consists. Select each station track and set **Overhead wires** for electric running. New station tracks start bare and interstation lines start wired. A curve or switch normally takes power from both ends. Override individual routes in **Layout**. The diesel has a flagman. The electric engine and two-car passenger set have one driver. At a braked stop, climb down with **G**, walk to the rear buffer beam and fit the tail board with **E**. If the rear changes, pick up the board with **E** where you left it and carry it to the new rear. Return to the cab and press **J** to request departure. In the yard, shunting needs no board. Both ends of the line show red until the tail has cleared the occupied section. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
+6. Place locomotives in separate consists. Select each station track and set **Overhead wires** for electric running. New station tracks start bare and interstation lines start wired. A curve or switch normally takes power from both ends. Override individual routes in **Layout**. The diesel has a flagman. The electric engine and two-car passenger set have one driver. At a braked stop, climb down with **G**, walk to the rear buffer beam and fit the tail board with **E**. If the rear changes, pick up the board with **E** where you left it and carry it to the new rear. Return to the cab and press **J** to request departure. In the yard, shunting needs no board. Both exits stay red until the last buffer leaves the line. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
+
+## Station and shunting signals
+
+A connected boundary has an **OUT** head for departures and an **IN** head on the other side for arrivals. The exit clears on request when the line is empty. The leading buffer returns it to red. The entry checks the route set by the points and the space available for the approaching train, up to the first facing shunting signal. A wagon fouling the route at a junction also holds the entry red. The side panel shows the reason, usable length and train length. Select a signal on the live plan to check it.
+
+Ordinary tracks allow shunting on sight. Choose **Track use → Main / through** to protect approaches from connected tracks. A blue edge marks the through track. Automatic heads move with their junctions. Select one to edit the protected track. **Add through track** on a switch extends the physical rail. **Track use** decides how it is signalled.
+
+To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Stop at upper red. Lower white clears the next section. A clear signal locks its route as you pass it. Check gates and road crossings separately.
+
+[**Preview Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) or open the [yard file](../yards/signals.json). Choose **Open in editor** and a task.
+
+- **Shunt from B2 to B1** starts facing away from P1. Press **X**, then set **P1** to diverge. H-P1 turns white. Back onto B1. Stop between P1 and S2 with the whole diesel off the points.
+- **Receive freight before H1** starts on A1. Fit the board to F3 and request S1 with **J**. S2 clears for B1 even with F1 parked beyond H1. Bring V1 to 633 m on B1, short of H1.
+- **Divert to B2 and cross R1** starts with B17 occupying B1. Fit the board on D1 and press **J**. S2 remains red until you set P1 to B2. Hold R1, wait for the rail lights to turn green and stop at 756 m on B2. Reopen R1.
 
 ## Terrain
 
@@ -62,7 +76,7 @@ For passenger service, place the train on its own and attach platforms to the st
 ## Build a first yard
 
 1. Save the existing draft with **Save JSON**, then choose **New**. Click the two ends of a straight track about 220 m long. The strip below the plan reports metres. Drag blank paper to pan and use the wheel to zoom.
-2. Select **Switch**, choose a side and direction, then click about 75 m along the track. With **Snap** on, the toes are 45 m apart for 9 m spacing or 60 m apart for 18 m spacing. The editor connects to an existing approach or adds a siding with a snapped far end. A replacement can reuse the original toe positions of an older switch. Use two such links to build a run-around loop.
+2. Choose **Switch → Turnout**. Click the rail about 75 m from the start. Press **R** before placing to change direction. The block matches existing rails or leaves a gold **+** where you can draw the siding. Click **+** and draw at least 60 m. With Snap on the points are 45 m apart at 9 m spacing or 60 m apart at 18 m spacing. **Add through track** continues past the switch. Drag a switch along the rail, nudge it by 3 m, replace it or remove it. Removal keeps drawn rails, sites and vehicles. Undo restores the previous layout.
 3. Use **Industry** to place a warehouse near the far end of the siding. Choose a point with 10 m clear on both sides. Attach a platform to the first track if desired. Draw a road across a clear straight with two clicks. Roads join at intersections and a road crossing rails gains a crew control. Use **Gate** to place a separate manual gate on a clear straight. Click or drag it to change its position.
 4. Place a diesel near the left end. Add a boxcar about 12 m farther right to snap the buffers together. Select the car, set **Start load** to **Loaded**, add **unload** at the warehouse and set the siding as **Destination**. For an exact delivery, specify the warehouse centre. Use **Tasks** to duplicate or add another task on this map.
 5. Select and drag sites and vehicles to move them. Edit numbers in the inspector for fine adjustments. Drawing from the end of a track extends it. Use Undo and Redo for changes, including replacing a layout. **Start shift** uses the selected task. An empty goal list offers **Free shunt**.
@@ -75,11 +89,11 @@ At T2, **P3** operates both curves. Press **E** at the stand beside the middle o
 
 To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
 
-Choose **Slip**, direction and side. Click the starting track at the first toe. The next row sits 9 m across and 45 m along. A siding finishes in a fixed bend. **Through** keeps both ends of a row. Select **X1** and use **Add row** at either end to add one row. If the outside track is already laid, click it with **Slip** near the projected crossing to extend the existing diagonal onto it. When the diagonal continues past a through track, the existing connection becomes a single slip.
+Choose **Switch → Ladder** and click the starting track or the grid. Select the diagonal to add **Branch** or **Through** at either end. The next row sits 9 m across and 45 m along. A branch ends at a bend. A through row continues in both directions. Use **− Row** to remove the last connection at either end.
 
-On a switch with a tangent straight between its curves, choose **Convert to slip connection** to edit the two arcs separately. A diagonal with just two compatible end connections offers **Convert to switch**. Both edits reuse the existing approach tracks.
+Use **Convert to ladder** to split a compatible turnout into two arcs. A diagonal with just two compatible connections offers **Convert to turnout**. Both edits reuse the existing approach tracks.
 
-With **Slip**, click the arm of an existing crossing to fit its curve. You can also select the diagonal and use **+** beside the desired arm. Select a numbered connection to change its wires or remove just that curve. A crossing with both curves is a double slip. Removing both leaves a plain diamond. The first curve’s ID identifies the shared lever. Both curves remain individually editable. Saved shifts with either curve selected resume with both curves set. The white–black–white bars show where a parked vehicle clears the other track.
+Choose **Diamond**, **Single slip** or **Double slip** in the Switch palette. Click at the crossing centre. Select it to change the available routes in place. A diamond has no curved path, a single slip has one and a double slip has both. The first curve identifies the shared lever. **Remove whole switch** removes the diagonal and its curved connections. Drawn approach rails stay in place.
 
 ## Gömöri bend
 
@@ -107,7 +121,7 @@ Watch the window beside either yellow handwheel. A red and white striped bar ris
 
 Use a road cabinet while rolling. Wait for every vehicle to clear the crossing before you reopen it. Stop and brake for a gate.
 
-You can throw points while rolling once the last axle clears the blades and check rails. Read the lantern along the rails. Straight shows a vertical bar and white uppermost on the lever weight. For diverging the lantern turns to a horizontal bar and the weight swings towards the branch with red uppermost. Both ends of a linked crossover must be clear. Leave parked wagons beyond the white–black–white bar between the tracks. Their buffers can still foul the other route after the lever unlocks.
+You can throw points while rolling once the route lock releases and the last axle clears the blades and check rails. Read the lantern along the rails. Straight shows a vertical bar and white uppermost on the lever weight. For diverging the lantern turns to a horizontal bar and the weight swings towards the branch with red uppermost. Both ends of a linked crossover must be clear. Leave parked wagons beyond the white–black–white bar between the tracks. Their buffers can still foul the other route after the lever unlocks.
 
 **V** follows the flagman without switching roles. Scroll to zoom and press **V** to return. If you send H4 to G with P2 straight, the distance shown after protecting R3 is to a stop short of P2, measured from the leading buffers. Brake when the flag rises. Once P2 is set towards M, the distance is to the spout. **H** lists the keys.
 
@@ -132,16 +146,17 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 
 | Collection | Fields and meaning |
 | --- | --- |
-| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `terrain?`, `town?` |
+| Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `shunts?`, `terrain?`, `town?` |
 | Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
+| Shunting signal | `shunts` stores `id`, `rail`, `x` and `facing` (0 for both, 1 for increasing distance, −1 for decreasing). Automatic heads follow the through tracks and switches. |
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood, hill or field. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). A field accepts `crop` (`grain`, `green` or `soil`) and `rows` (`x` or `y`). |
 | Town piece | `id`, `building`, `x`, `y`, `heading` (0–3, front faces up, right, down or left), `variant` (0–5), `station` in a network. See [piece types and lot dimensions](../src/yard/lots.ts). |
-| Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip or joint. Tracks, curves and switches accept an optional `wired` boolean. |
+| Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. New parallel rows are 9 m apart. A zero-length track represents a curve tip, open switch end or joint. Optional `through: true` protects approaches to this track. A temporary approach has `support: true` until extended. Tracks, curves and switches accept an optional `wired` boolean. |
 | Curve | `id`, `from`, `to`. Joins the end of one straight to the start of another. Their headings and endpoints determine the arc geometry. Set `line` to true for a link between main signals. |
 | Switch | `id`, `from`, `to`, `at`, `dir`. Optional `span` is the distance between the toes of a regular switch. New snapped switches use 45 m at 9 m spacing or 60 m at 18 m spacing. Without `span` the legacy distances are 43 m and 59 m. Use 1 for increasing distance and −1 for decreasing. A switch to a diagonal represents a single tangent arc. Its `from` is the row and its `to` is the diagonal. |
 | Diagonal | `diagonals` stores each oblique track once. `origin` and `y` anchor distance zero in station coordinates. `start` and `end` are distances along it. A signed `slope` of ±5 spans 45 m per row. New snapped diagonals have `grid: true` and a 6 m toe offset. A diagonal made from a regular switch follows that switch’s existing tangent. Older `ladder` route lists import at their existing ±3 pitch. |
-| Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. A crossing control holds the whole segment. |
+| Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. Joined straight segments over parallel rails share one crossing. Hold traffic at either outside cabinet and wait for every track to clear. |
 | Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
 | Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |
 | Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Choose grain, warehouse, timber, oil, cable or platform. |
@@ -170,7 +185,7 @@ The game counts completed work in list order per car. Other moves and operations
 ## Limits and storage
 
 - IDs allow 1–10 letters or digits, with hyphens and underscores after the first character. Infrastructure IDs are unique across the layout. Vehicle IDs are unique per task. Names allow up to 60 characters.
-- Files are limited to 1 MB, 64 stations, 256 main signals, 256 landscape elements, 320 tracks, 96 switches, 32 diagonals, 160 curves, 512 roads, 3,500 town pieces, 160 fence segments (under 5 km), 160 gates including sheds, 160 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±25,000 m. Straight tracks, curves and station links share a 100 km budget. Roads and rivers each have a separate 100 km limit. On long lines the live plan follows the crew. The order shows the whole network.
+- Files are limited to 1 MB, 64 stations, 256 main signals, 512 shunting signals, 256 landscape elements, 320 tracks, 96 switches, 32 diagonals, 160 curves, 512 roads, 3,500 town pieces, 160 fence segments (under 5 km), 160 gates including sheds, 160 sites, 32 tasks, 32 vehicles per task and 32 operations per goal. Keep coordinates within ±25,000 m. Straight tracks, curves and station links share a 100 km budget. Roads and rivers each have a separate 100 km limit. On long lines the live plan follows the crew. The order shows the whole network.
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
 - Older Ladder layouts import with individual switches. If the editor finds a shift saved with whole routes, **Restart shift** starts from the task’s initial positions and leaves the old save intact. **Resume shift** takes priority when the converted task has its own progress.

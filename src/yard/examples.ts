@@ -3,11 +3,13 @@ import valley from '../../yards/district.json'
 import ladder from '../../yards/ladder.json'
 import bend from '../../yards/bend.json'
 import riverside from '../../yards/riverside.json'
+import signals from '../../yards/signals.json'
 import sajoView from './examples/example.webp'
 import valleyView from './examples/district.webp'
 import ladderView from './examples/fan.webp'
 import bendView from './examples/bend.webp'
 import riverView from './examples/riverside.webp'
+import signalView from './examples/signals.webp'
 import { btn, dialog } from './ui'
 import { readLayout } from './files'
 import { esc } from './drawing'
@@ -19,6 +21,12 @@ const examples = [
     map: riverside,
     image: riverView,
     description: 'Two stations, a 2.6 km line and editable streets',
+  },
+  {
+    id: 'signals',
+    map: signals,
+    image: signalView,
+    description: 'Station entries, shunting signals and a two-track crossing',
   },
   { id: 'example', map: sajo, image: sajoView, description: 'Grain, timber, oil and warehouse shunting' },
   { id: 'district', map: valley, image: valleyView, description: 'Electric freight and passenger services' },

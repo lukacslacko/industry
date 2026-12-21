@@ -1,7 +1,7 @@
 import { shiftHelp, shiftKeys } from './help'
 import { clamp, STEP } from '../track'
 import { Ground, driverSight, driverWindow } from './ground'
-import { Shift, transferTime, type Service, type Instruction } from './shift'
+import { Shift, transferTime, type Service, type Instruction, type Indication } from './shift'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
@@ -90,7 +90,7 @@ export function play(
     '</div></div><div id="actions"></div><div id="plan"><svg id="live" aria-label="Live yard plan" viewBox="' +
     railFrame(map) +
     '"></svg><span id="planNote"></span></div></section>' +
-    '<aside id="crewPanel"><div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
+    '<aside id="crewPanel"><div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="indications"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
   document.body.append(root)
   const canvas = by<HTMLCanvasElement>('custom')
   let yard: ReturnType<typeof buildYard>
@@ -327,7 +327,7 @@ export function play(
   function plan() {
     // At district scale the train is a pixel. Follow the active crew on the
     // live strip and retain the whole network in the order window.
-    if (networkFrame[2] > 950 || networkFrame[3] > 440) {
+    if (networkFrame[2] > Math.max(360, by('live').clientWidth * 0.53) || networkFrame[3] > 440) {
       const p = ground.walker ? { x: ground.walker.z, y: -ground.walker.x } : project(map, g.engine)
       const live = by('live')
       const w = clamp((120 * live.clientWidth) / Math.max(1, live.clientHeight), 220, 580)
@@ -342,6 +342,37 @@ export function play(
       node.innerHTML = html
       node.dataset.mark = html
     }
+  }
+  function indication(a: Indication, readings: Indication[]) {
+    const waiting = readings.find((b) => b.distance < a.distance && !b.clear)
+    const color = !a.clear || waiting ? 'Red' : a.head ? 'White' : 'Green'
+    const route = a.track + (a.end ? ' to ' + a.end : '')
+    const reason = waiting ? 'Held at ' + waiting.id : a.reason || route
+    const length = a.head ? '' : format(a.available) + ' usable · ' + format(a.required) + ' train'
+    const title = a.kind + ' ' + a.id + ' · ' + color + ' · ' + format(a.distance)
+    return { title, reason, length, color }
+  }
+  function signalsAhead() {
+    const readings = g.indications()
+    const entry = readings.find((a) => !a.head)
+    const shunt = readings.find((a) => a.head)
+    return readings
+      .filter((a) => a === entry || a === shunt)
+      .map((a) => {
+        const { title, reason, length, color } = indication(a, readings)
+        return (
+          '<div class="signalStatus ' +
+          color +
+          '"><strong>' +
+          esc(title) +
+          '</strong><div>' +
+          esc(reason) +
+          '</div>' +
+          (length ? '<div>' + esc(length) + '</div>' : '') +
+          '</div>'
+        )
+      })
+      .join('')
   }
   function crewForm(car = s.command.car, target = s.command.target + ':' + s.command.id) {
     if (g.solo) return
@@ -635,13 +666,16 @@ export function play(
     const block = s.block
       ? 'Line ' + s.block + ' · ' + format(g.distanceToClear()) + ' to clear'
       : next
-        ? next.signal.id +
+        ? 'Exit ' +
+          next.signal.id +
           ' · ' +
-          (g.clearSignal(next.signal) ? 'Clear' : 'Stop') +
+          (g.clearSignal(next.signal) ? 'Green' : 'Red') +
           (next.destination ? ' · ' + next.destination : ' · No connection')
         : ''
     const departure = block
-      ? '<h3>Departure</h3><div class="departure">' +
+      ? '<h3>' +
+        (s.block ? 'On line' : 'Departure') +
+        '</h3><div class="departure">' +
         esc(block) +
         '</div>' +
         (!s.block && next?.line && !g.clearSignal(next.signal) && !ground.walker
@@ -652,7 +686,7 @@ export function play(
     const boardTarget = fitted ?? g.tail
     const carrier = g.boardCarrier
     const board =
-      map.signals?.length && !s.block
+      (next?.line || carrier || fitted) && !s.block
         ? '<div class="tail">' +
           (carrier ? '<div>Tail board · ' + (carrier === 'driver' ? 'Driver' : 'Flagman') + ' carrying</div>' : '') +
           (ground.walker
@@ -687,6 +721,7 @@ export function play(
             })
             .join('')
     fill('dispatch', board + departure)
+    fill('indications', signalsAhead())
     fill(
       'controls',
       bins +
@@ -697,7 +732,7 @@ export function play(
             g.net.levers
               .map((p) => {
                 const active = s.points.includes(p.id),
-                  block = g.net.occupied(p, s.stock)
+                  block = g.routeLock(p.id) ?? g.net.occupied(p, s.stock)?.id
                 return btn(
                   'point:' + p.id,
                   '<b>' +
@@ -710,9 +745,9 @@ export function play(
                         : active
                           ? '↗ ' + p.to
                           : '┃ ' + p.from) +
-                    (block ? ' · ' + block.id : ''),
+                    (block ? ' · Locked · ' + block : ''),
                   active ? 'lined' : '',
-                  block ? 'Locked by ' + block.id : 'Switch ' + p.from + ' / ' + p.to,
+                  block ? 'Locked by ' + block : 'Switch ' + p.from + ' / ' + p.to,
                 )
               })
               .join('') +
@@ -1085,6 +1120,25 @@ export function play(
   // Give the driver a spot directly from the plan. Project through the SVG
   // viewBox so the reading stays in metres even with letterboxing.
   const planSvg = root.querySelector<SVGSVGElement>('#live')!
+  function signalNote(head: DOMStringMap) {
+    const readings = g.indications()
+    if (head.kind === 'Exit') {
+      const next = g.nextSignal()
+      return !next || head.head !== next.signal.id
+        ? 'Exit ' + head.head + ' · Select the exit ahead.'
+        : g.clearSignal(next.signal)
+          ? 'Exit ' + head.head + ' · Green'
+          : next.line
+            ? 'Exit ' + head.head + ' · J to request departure'
+            : 'Exit ' + head.head + ' · No line connected'
+    }
+    const a = readings.find(
+      (i) => i.kind === head.kind && i.id === head.head && (i.head?.dir ?? s.dir) === Number(head.dir),
+    )
+    if (!a) return head.kind + ' ' + head.head + ' · Red · No approach in this direction'
+    const { title, reason, length } = indication(a, readings)
+    return [title, reason, length].filter(Boolean).join(' · ')
+  }
   function spot(ev: MouseEvent) {
     const id = (ev.target as Element).closest<SVGElement>('[data-piece]')?.dataset.piece
     const rail = map.tracks.find((r) => r.id === id)
@@ -1096,6 +1150,11 @@ export function play(
     nextPlan = s.elapsed + 0.5
   }
   planSvg.onpointermove = (e) => {
+    const head = (e.target as Element).closest<SVGElement>('[data-head]')?.dataset
+    if (head) {
+      by('planNote').textContent = signalNote(head)
+      return
+    }
     const p = spot(e)
     by('planNote').textContent = p
       ? (g.solo ? g.engine.id : value('car')) + ' → ' + p.rail + ' · ' + format(p.x)
@@ -1113,6 +1172,12 @@ export function play(
       return
     }
     const piece = target.closest<SVGElement>('[data-piece]')?.dataset.piece
+    const head = target.closest<SVGElement>('[data-head]')?.dataset
+    if (head) {
+      if (head.kind === 'Exit' && g.nextSignal()?.signal.id === head.head) action('request')
+      else show(signalNote(head))
+      return
+    }
     const car = target.closest<SVGElement>('[data-unit]')?.dataset.unit
     if (car) action('watch:' + car)
     else if (piece) {

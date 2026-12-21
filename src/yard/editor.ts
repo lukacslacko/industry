@@ -46,6 +46,7 @@ import {
 } from './switchPanel'
 import { project } from './layout'
 import { removal } from './removal'
+import { lowHeads, shuntingSignal } from './signalling'
 import {
   stationFile,
   stationView,
@@ -87,6 +88,8 @@ import {
   lineAt,
   type Station,
   type MainSignal,
+  type ShuntSignal,
+  directionArrow,
   stationOf,
   type Cargo,
   actions,
@@ -134,7 +137,7 @@ import { Land, hillHeight, riverWidth, terrainSeed, newSeed, farm } from './land
 import { editorHelp } from './help'
 const tools = {
   select: ['Select', 'M5 3l14 11-6 1 4 6-3 1-4-6-4 4z'],
-  signal: ['Main signal', 'M12 15v7M8 22h8M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM11 6h2m-2 5h2'],
+  signal: ['Signal', 'M12 15v7M8 22h8M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM11 6h2m-2 5h2'],
   station: ['Station', 'M2 21h20M4 20V9l8-6 8 6v11M9 20v-6h6v6M12 8v2h2'],
   link: ['Line', 'M4 8v8m16-8v8M4 12h16M8 5h8M8 19h8'],
   river: ['River', 'M2 7q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 17q5-4 10 0t10 0'],
@@ -158,7 +161,7 @@ const tools = {
 } as const
 type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
-  signal: 'Click a free track end. Connect it to another station under Network.',
+  signal: 'Click a track end for a main signal or along a track for a shunting signal.',
   station: 'Click the centre on the plan or enter coordinates in metres. A new straight is 160 m long.',
   link: 'Pick a + signal and a − signal at different stations. Lines run both ways.',
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
@@ -225,6 +228,8 @@ export function editor() {
     stationUpload = false
   let firstSignal = '',
     axis = 0
+  let signalMode = 'auto',
+    signalFacing: ShuntSignal['facing'] = 0
   let newStation = { newName: '', newX: '', newY: '' }
   const town = () => tab === 'town'
   let building: Building = 'house',
@@ -669,7 +674,7 @@ export function editor() {
     if (!first)
       return free.length
         ? '<h3>Free signals</h3>' + free.map((s) => row('port:' + s.id, label(s), location(s))).join('')
-        : '<p>No free signals. Use Main signal at a free track end in Layout or add a station.</p>' +
+        : '<p>No free signals. Use Signal at a free track end in Layout or add a station.</p>' +
             btn('tool:station', '+ Add station', 'pale')
     const choices = free
       .filter((s) => s.end !== first.end && stationOf(m, s.rail) !== stationOf(m, first.rail))
@@ -693,6 +698,19 @@ export function editor() {
             '<p><strong>' + esc(label(signal) + ' · ' + location(signal)) + '</strong><br>' + esc(reason) + '</p>',
         )
         .join('')
+    )
+  }
+  function directionField(facing: ShuntSignal['facing'], p?: ShuntSignal) {
+    const arrow = (dir: Side) => (p ? directionArrow(m, p, dir) + ' ' : '')
+    return select(
+      'facing',
+      'Governs travel',
+      [
+        ['0', 'Both directions'],
+        ['1', arrow(1) + 'Towards track end (+)'],
+        ['-1', arrow(-1) + 'Towards track start (−)'],
+      ],
+      String(facing),
     )
   }
   function settings() {
@@ -736,6 +754,26 @@ export function editor() {
         )
       case 'link':
         return lineControls()
+      case 'signal':
+        return (
+          select(
+            'signalMode',
+            'Signal type',
+            [
+              ['auto', 'Automatic by position'],
+              ['main', 'Station entry and exit'],
+              ['low', 'Shunting signal'],
+            ],
+            signalMode,
+          ) +
+          (signalMode !== 'low'
+            ? '<p>Connect two station ends with Line in Network. Each end gets an exit and an entry signal.</p>'
+            : '') +
+          (signalMode !== 'main'
+            ? directionField(signalFacing) +
+              '<p>Low signals divide the track into sections. To protect a through track, select the track and change Track use.</p>'
+            : '')
+        )
       case 'track':
       case 'road':
         return ''
@@ -825,21 +863,51 @@ export function editor() {
         '<p>Drag the station name to move all its tracks and vehicles.</p>' +
         btn('remove', 'Delete station', 'remove')
       )
+    if ('facing' in p)
+      return (
+        text +
+        locationFields(p) +
+        directionField(p.facing, p) +
+        '<p>Drag to move. White clears the next section. Red holds the train short of this signal.</p>' +
+        btn('remove', 'Delete shunting signal', 'remove')
+      )
     if ('end' in p && 'rail' in p)
       return (
         text +
-        '<p>Main signal · ' +
+        '<p>Station boundary · ' +
         esc(p.rail) +
         (p.end === 1 ? ' +' : ' −') +
         ' · ' +
         esc(lineAt(m, p)?.id ?? 'Free end') +
         '</p>' +
         (lineAt(m, p)
-          ? btn('showLine:' + lineAt(m, p)!.id, 'Show line', 'pale')
-          : btn('startLink:' + p.id, 'Connect to station', 'pale')) +
+          ? '<p>J requests the exit. The entry clears automatically for a free track long enough for the train.</p>' +
+            btn('showLine:' + lineAt(m, p)!.id, 'Show line', 'pale')
+          : '<p>The exit stays red until linked. Connecting a line adds the entry signal.</p>' +
+            btn('startLink:' + p.id, 'Connect to station', 'pale')) +
         btn('network', 'Network') +
         btn('remove', 'Delete signal', 'remove')
       )
+    if ('start' in p) {
+      text += select(
+        'through',
+        'Track use',
+        [
+          ['0', 'Shunting · On sight'],
+          ['1', 'Main / through · Protected'],
+        ],
+        p.through ? '1' : '0',
+      )
+      if (p.through) {
+        const approaches = lowHeads(m).filter((h) => h.target === p.id)
+        text +=
+          '<p>Automatic shunting signals protect approaches from connected tracks.' +
+          (approaches.length
+            ? ' ' + esc(approaches.map((h) => h.rail + ' ' + directionArrow(m, h, h.dir)).join(' · '))
+            : '') +
+          '</p>'
+      }
+    }
     if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text)
     if ('start' in p)
       text =
@@ -1186,10 +1254,28 @@ export function editor() {
             )
             .join('')
         : '') +
+      (yard.shunts?.length
+        ? '<h3>Shunting signals</h3>' +
+          yard.shunts
+            .map((s) =>
+              row(
+                'piece:' + s.id,
+                s.id,
+                s.rail + ' ' + (s.facing ? directionArrow(m, s, s.facing) : '↔') + ' · ' + format(s.x),
+              ),
+            )
+            .join('')
+        : '') +
       '<h3>Tracks</h3>' +
       yard.tracks
         .filter((t) => t.start !== t.end)
-        .map((t) => row('piece:' + t.id, t.id, format(t.end - t.start) + (t.wired ? ' · Wired' : '')))
+        .map((t) =>
+          row(
+            'piece:' + t.id,
+            t.id,
+            format(t.end - t.start) + (t.through ? ' · Through' : '') + (t.wired ? ' · Wired' : ''),
+          ),
+        )
         .join('') +
       (!yard.tracks.length ? btn('tool:track', '+ Draw track', 'pale') : '') +
       (yard.curves?.length
@@ -1401,7 +1487,7 @@ export function editor() {
       if (p.from === old) p.from = id
       if (p.to === old) p.to = id
     }
-    for (const site of [...m.sites, ...(m.gates ?? []), ...(m.signals ?? [])])
+    for (const site of [...m.sites, ...(m.gates ?? []), ...(m.signals ?? []), ...(m.shunts ?? [])])
       if (site.rail === old) site.rail = id
     for (const t of m.tasks) {
       for (const c of t.stock) if (c.rail === old) c.rail = id
@@ -1434,6 +1520,12 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
+    if (tool === 'signal' && (key === 'signalMode' || key === 'facing')) {
+      if (key === 'signalMode') signalMode = val
+      else signalFacing = v as ShuntSignal['facing']
+      draw()
+      return
+    }
     if (tool === 'switch' && (key === 'gap' || key === 'vertical')) {
       if (key === 'gap') block.gap = v
       else block.vertical = !!v
@@ -1501,7 +1593,10 @@ export function editor() {
           if (key === 'stationName') p.name = val
           else moveStation(m, p, { x: key === 'stationX' ? v : p.x, y: key === 'stationY' ? v : p.y })
         } else if (key === 'id') changeId(part, val)
-        else if (key === 'wired' && ('start' in p || 'from' in p)) {
+        else if (key === 'through' && 'start' in p) {
+          if (v) p.through = true
+          else delete p.through
+        } else if (key === 'wired' && ('start' in p || 'from' in p)) {
           if (val === 'auto') delete p.wired
           else p.wired = !!v
         } else {
@@ -2318,12 +2413,12 @@ export function editor() {
       return
     }
     if (tool === 'signal') {
-      const end = trackEnd(p)
-      if (!end) {
-        message('Pick the end of a straight track.')
-        return
-      }
-      edit(() => choose(mainSignal(m, end.rail, end.dir)))
+      const end = signalMode !== 'low' && trackEnd(p)
+      const { x, rail } = snap(p)
+      if (end) edit(() => choose(mainSignal(m, end.rail, end.dir)))
+      else if (signalMode === 'main') message('Pick a free track end.')
+      else if (rail) edit(() => choose(shuntingSignal(m, { rail: rail.id, x }, signalFacing)))
+      else message('Pick a straight track.')
       return
     }
     const { x, y, rail } = snap(p)
@@ -2482,9 +2577,16 @@ export function editor() {
       return
     }
     if (tool === 'signal') {
-      const end = trackEnd(p)
-      by('ghost').innerHTML = end
-        ? `<circle cx="${end.x}" cy="${end.y}" r="3" fill="#ba3718" stroke="white"/>`
+      const end = signalMode !== 'low' && trackEnd(p)
+      const { x, rail } = snap(p)
+      const at = end || (signalMode !== 'main' && rail && plan(rail, x))
+      by('coords').textContent = end
+        ? 'Station boundary · ' + end.rail.id
+        : at && rail
+          ? 'Shunting · ' + rail.id + ' · ' + format(x)
+          : ''
+      by('ghost').innerHTML = at
+        ? `<circle cx="${at.x}" cy="${at.y}" r="${end ? 3 : 2}" fill="${end ? '#ba3718' : '#2c5069'}" stroke="white"/>`
         : ''
       return
     }
@@ -2544,7 +2646,7 @@ export function editor() {
         ? `<g transform="rotate(${90 * heading(rail)})">${h}</g>`
         : h
   }
-  type Move = { piece: Unit | Layout['sites'][number] | Gate; dx: number; dy: number }
+  type Move = { piece: Unit | Layout['sites'][number] | Gate | ShuntSignal; dx: number; dy: number }
   let down:
     | {
         x: number
@@ -2628,7 +2730,9 @@ export function editor() {
       tool === 'select' && !network()
         ? unit
           ? task().stock.find((c) => c.id === unit)
-          : (m.sites.find((c) => c.id === hit) ?? m.gates?.find((c) => c.id === hit))
+          : (m.sites.find((c) => c.id === hit) ??
+            m.gates?.find((c) => c.id === hit) ??
+            m.shunts?.find((c) => c.id === hit))
         : undefined
     const at = piece && plan(get(m.tracks, piece.rail), piece.x)
     const move = piece && at ? { piece, dx: p.x - at.x, dy: p.y - at.y } : undefined

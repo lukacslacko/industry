@@ -331,3 +331,37 @@ test('passenger calls run in order with a door dwell, return authority and one d
   assert.equal(g.complete, true)
   assert.equal(g.engine.loaded, false)
 })
+
+test('all three signal exercises can be driven to completion without passing a red head', () => {
+  const m = readLayout(readFileSync('yards/signals.json', 'utf8'))
+  for (const [i, t] of m.tasks.entries()) {
+    const g = new Shift(m, t)
+    if (i === 0) {
+      g.reverse()
+      assert.equal(g.limit().stop, 'Shunt H-P1')
+      g.points('P1')
+      assert.equal(g.lights().shunts.size, 1)
+      drive(g, 'D1', { rail: 'B1', x: 516 }, 2)
+    } else {
+      markForDeparture(g)
+      g.request()
+      if (i === 1) {
+        assert.equal(g.lights().entry, 'S2')
+        assert.equal(g.limit().stop, 'Shunt H1')
+        drive(g, 'V1', { rail: 'B1', x: 633 }, 3)
+      } else {
+        assert.equal(g.limit().stop, 'Entry S2')
+        g.points('P1')
+        assert.equal(g.lights().entry, 'S2')
+        assert.equal(g.limit().stop, 'Road R1')
+        g.road('R1')
+        drive(g, 'D1', { rail: 'B2', x: 756 }, 2)
+        assert.match(g.road('R1'), /open/)
+      }
+    }
+    assert.equal(g.complete, true)
+    assert.equal(g.s.locks.length, 0)
+    assert.equal(g.s.penalty, 0)
+    assert.equal(g.s.block, undefined)
+  }
+})

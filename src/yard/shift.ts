@@ -1,3 +1,12 @@
+import {
+  Signalling,
+  mainPosition,
+  receivingEnd,
+  signalStandOff,
+  lineOccupant,
+  type Aspect,
+  type LowHead,
+} from './signalling'
 import { advanceRoad, roadOccupied, type Motorist } from './crossings'
 import { clamp, STEP, effort, rollingResistance } from '../track'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
@@ -35,6 +44,13 @@ export type Instruction = {
 }
 export type Service = Work & { car: string; hatch?: number }
 export const transferTime = 6
+export type Indication = Aspect & {
+  kind: 'Entry' | 'Shunt'
+  id: string
+  distance: number
+  head?: LowHead
+}
+type RouteLock = { id: string; by: string; dir: Side; progress: number; release: number }
 type State = {
   stock: Unit[]
   cuts: string[][]
@@ -57,6 +73,7 @@ type State = {
   penalty: number
   travel: number
   history: Service[]
+  locks: RouteLock[]
   authority?: string
   block?: string
   inventory: Record<string, { plastic: number; iron: number }>
@@ -97,6 +114,7 @@ function initial(t: Task): State {
     activeEngine: engine,
     drivers: Object.create(null),
     boards: [],
+    locks: [],
     boardCarriers: Object.create(null),
     handbrakes: cuts.filter((c) => c !== train).map((c) => c.find((id) => powered(get(stock, id))) ?? c[0]),
     crew: { active: 'driver' },
@@ -120,6 +138,7 @@ function initial(t: Task): State {
 }
 export class Shift {
   readonly net: Network
+  readonly signalling: Signalling
   readonly s: State
   message = ''
   constructor(
@@ -128,8 +147,10 @@ export class Shift {
     saved?: string,
   ) {
     this.net = new Network(map)
+    this.signalling = new Signalling(this.net)
     this.s = saved ? JSON.parse(saved) : initial(task)
     const state = this.s
+    state.locks ??= []
     state.closed = [...new Set(state.closed.map((id) => this.roadId(id) ?? id))]
     state.traffic = this.net.lanes.map((lane, i) => {
       const old = state.traffic?.[i]
@@ -221,6 +242,7 @@ export class Shift {
     if (!s.handbrakes.includes(this.engine.id)) return 'Set the engine handbrake with P first.'
     s.drivers[this.engine.id] = { dir: s.dir, side: s.side }
     s.activeEngine = id
+    s.locks = []
     s.dir = s.drivers[id]?.dir ?? 1
     s.side = s.drivers[id]?.side ?? -1
     s.crew = { active: 'driver' }
@@ -283,7 +305,7 @@ export class Shift {
         continue
       const t = get(this.map.tracks, signal.rail)
       const distance = findDistance(route, { rail: t.id, x: boundary(t, dir) }) - size(lead) / 2
-      if (!Number.isFinite(distance) || (best && best.distance <= distance)) continue
+      if (!Number.isFinite(distance) || distance < -1e-6 || (best && best.distance <= distance)) continue
       const line = lineAt(this.map, signal)
       best = {
         signal,
@@ -295,7 +317,75 @@ export class Shift {
     return best
   }
   clearSignal(signal: MainSignal) {
-    return this.s.authority === signal.id && !this.s.block && signal.end === this.s.dir && this.marked
+    if (this.s.authority !== signal.id || this.s.block || signal.end !== this.s.dir || !this.marked) return false
+    const line = lineAt(this.map, signal)
+    return !!line && !lineOccupant(this.map, line, this.s.stock)
+  }
+  private context() {
+    const { stock, points, openGates } = this.s
+    return { stock, points, openGates, train: this.train, protectedRoads: this.protectedRoads }
+  }
+  // The receiving end is read from the line the train actually holds.
+  // This also covers a reversal back into the departure station.
+  indications(dir = this.s.dir): Indication[] {
+    const s = this.s
+    const heads = this.signalling.heads
+    if (!s.activeEngine || (!s.block && !s.authority && !heads.length)) return []
+    const lead = this.unit(dir === 1 ? this.train.at(-1)! : this.train[0])
+    const route = this.net.trace(lead, dir, s.points)
+    const result: Indication[] = []
+    const train = this.context()
+    const departure = this.map.signals?.find((a) => a.id === s.authority && a.end === dir)
+    const line = s.block ? get(this.map.curves!, s.block) : departure && lineAt(this.map, departure)
+    const entry = line && receivingEnd(this.map, line, dir)
+    if (entry) {
+      const at = mainPosition(this.map, entry)
+      const distance = findDistance(route, at) - size(lead) / 2
+      if (Number.isFinite(distance) && distance >= -1e-6)
+        result.push({ ...this.signalling.read(at, dir, train), id: entry.id, kind: 'Entry', distance })
+    }
+    const exit = this.nextSignal(dir, true)?.distance ?? Infinity
+    for (const head of heads) {
+      if (head.dir !== dir) continue
+      const distance = findDistance(route, head) - size(lead) / 2
+      if (!Number.isFinite(distance) || distance < -1e-6 || distance > exit) continue
+      result.push({ ...this.signalling.read(head, dir, train, head), id: head.id, kind: 'Shunt', head, distance })
+    }
+    return result.sort((a, b) => a.distance - b.distance)
+  }
+  // Only clear heads facing the approaching movement. A red head breaks
+  // the route. The opposite side of a subdivision remains at stop.
+  lights(indications = this.indications()) {
+    const shunts = new Set<LowHead>()
+    let entry: string | undefined
+    for (const a of indications) {
+      if (!a.clear) break
+      if (a.head) shunts.add(a.head)
+      else entry = a.id
+    }
+    return { entry, shunts }
+  }
+  routeLock(id: string) {
+    const l = this.s.locks.find((l) => l.id === this.net.leverId(id))
+    if (l && this.stopped && !this.s.block && this.train.every((id) => this.net.parked(this.unit(id)))) return
+    return l?.by
+  }
+  private moveLocks(d: number) {
+    const s = this.s
+    for (const lock of s.locks) lock.progress += d * lock.dir
+    s.locks = s.locks.filter((lock) => lock.progress >= -1e-6 && lock.progress < lock.release)
+    for (const aspect of this.indications()) {
+      if (!aspect.clear || aspect.distance >= Math.abs(d)) continue
+      for (const { id, until } of aspect.locks) {
+        s.locks.push({
+          id,
+          by: aspect.kind + ' ' + aspect.id,
+          dir: s.dir,
+          progress: Math.abs(d) - aspect.distance,
+          release: until + aspect.required,
+        })
+      }
+    }
   }
   // Measure from the trailing buffer. Its centre may already be in the
   // receiving station, or still at the departure station when we reverse.
@@ -314,20 +404,17 @@ export class Shift {
     if (this.s.block) return 'Clear the whole train from ' + this.s.block + ' first.'
     if (!a?.line) return a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
     if (!this.marked) return 'Walk to the rear of ' + this.tail.car + ' and fit the tail board with E.'
+    const busy = lineOccupant(this.map, a.line, this.s.stock)
+    if (busy) return a.line.id + ' occupied by ' + busy.id + '.'
     this.s.authority = a.signal.id
     return a.signal.id + ' · Clear to ' + a.destination
   }
   private occupies(line: Curve) {
-    const l = get(this.map.tracks, line.from),
-      r = get(this.map.tracks, line.to)
-    return this.train.some((id) => {
-      const c = this.unit(id)
-      return (
-        c.rail === line.id ||
-        (c.rail === l.id && c.x + size(c) / 2 > l.end) ||
-        (c.rail === r.id && c.x - size(c) / 2 < r.start)
-      )
-    })
+    return !!lineOccupant(
+      this.map,
+      line,
+      this.train.map((id) => this.unit(id)),
+    )
   }
   get stopped() {
     return !this.s.v && !this.s.power && this.s.pressure >= 0.49 && this.s.brake >= 0.5
@@ -338,7 +425,7 @@ export class Shift {
   }
   limit(dir = this.s.dir) {
     const s = this.s
-    const limit = this.net.limit(s.stock, this.train, s.points, this.protectedRoads, dir, s.openGates)
+    let limit = this.net.limit(s.stock, this.train, s.points, this.protectedRoads, dir, s.openGates)
     // Traction ends at the engine itself. A diesel can push wagons under
     // the wires and an electric can leave wagons beyond the wire end.
     if (this.engine.kind === 'electric') {
@@ -347,12 +434,23 @@ export class Shift {
       if (off) {
         const distance = Math.max(0, off.offset - size(this.engine) / 2 - 0.2)
         if (distance < limit.distance)
-          return { ...limit, stop: 'Wire ends · ' + off.rail, distance, contact: '', axleStop: false }
+          limit = { ...limit, stop: 'Wire ends · ' + off.rail, distance, contact: '', axleStop: false }
       }
     }
     const a = this.map.signals?.length ? this.nextSignal(dir, true) : undefined
-    if (a && a.distance - 1 < limit.distance)
-      return { ...limit, stop: 'Signal ' + a.signal.id, contact: '', distance: Math.max(0, a.distance - 1), axleStop: false }
+    const stop = this.indications(dir).find((h) => !h.clear)
+    const first =
+      a && (!stop || a.distance <= stop.distance)
+        ? { distance: a.distance, name: 'Signal ' + a.signal.id }
+        : stop && { distance: stop.distance, name: stop.kind + ' ' + stop.id }
+    if (first && first.distance - signalStandOff < limit.distance)
+      return {
+        ...limit,
+        stop: first.name,
+        contact: '',
+        distance: Math.max(0, first.distance - signalStandOff),
+        axleStop: false,
+      }
     return limit
   }
   points(id: string) {
@@ -360,8 +458,11 @@ export class Shift {
     if (this.net.links.includes(id)) return id + ' joins two track ends. No switch to throw.'
     const s = this.s,
       p = get(this.map.switches, id)
+    const by = this.routeLock(id)
+    if (by) return id + ' locked by ' + by + '.'
     const locked = this.net.occupied(p, s.stock)
     if (locked) return locked.id + ' axles must clear ' + id + '.'
+    s.locks = s.locks.filter((l) => l.id !== id)
     s.points = s.points.includes(id) ? s.points.filter((a) => a !== id) : [...s.points, id]
     if (s.authority && this.nextSignal()?.signal.id !== s.authority) delete s.authority
     return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
@@ -779,6 +880,7 @@ export class Shift {
   }
   private move(d: number) {
     const s = this.s
+    this.moveLocks(d)
     for (const id of this.train) {
       const car = this.unit(id)
       Object.assign(car, this.net.offset(car, d, s.points))

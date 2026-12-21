@@ -63,6 +63,13 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       check([1, -1].includes(s.end), 'Invalid signal end.')
     }
   }
+  if (m.shunts !== undefined) {
+    list(m.shunts, 512)
+    for (const s of m.shunts) {
+      get(m.tracks, s.rail)
+      check(number(s.x) && [0, 1, -1].includes(s.facing), 'Invalid shunting signal ' + s.id + '.')
+    }
+  }
   if (m.terrain !== undefined) {
     list(m.terrain, 256)
     for (const a of m.terrain)
@@ -155,6 +162,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       [r.start, r.end, r.y].every(number) &&
         (r.end > r.start || openTip(m, r)) &&
         (r.support === undefined || r.support === true) &&
+        (r.through === undefined || typeof r.through === 'boolean') &&
         (r.heading === undefined || [0, 1, 2, 3].includes(r.heading)),
       'Invalid track ' + r.id + '. Use metres between −25000 and 25000.',
     )
@@ -280,6 +288,7 @@ export const saveId = (m: Layout, n: number) => {
     ...(m.curves?.length ? [m.curves] : []),
     ...(!legacy && m.stations?.length ? [m.stations] : []),
     ...(m.signals?.length ? [m.signals] : []),
+    ...(m.shunts?.length ? [m.shunts] : []),
     ...(m.terrain?.length ? [m.terrain] : []),
     ...(m.fences?.length ? [parts(m.fences)] : []),
     ...(m.town?.length ? [parts(m.town)] : []),

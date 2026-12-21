@@ -18,7 +18,7 @@ import {
   type Task,
   type Unit,
 } from './layout'
-import { port } from './district'
+import { mainPosition, signalPost } from './signalling'
 import { riverPath } from './landform'
 import { lotBox, skyline, type TownPiece } from './lots'
 type Viewpoint = Point & { distance?: number; yaw?: number; pitch?: number; height?: number }
@@ -94,7 +94,18 @@ export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Vie
     }
   }
   if ('rail' in p) {
-    if ('end' in p) return { ...port(m, p), distance: 31 }
+    if ('end' in p || 'facing' in p) {
+      const tall = 'end' in p
+      const post = signalPost(m, tall ? mainPosition(m, p) : p, tall ? p.end : p.facing || 1)
+      return {
+        x: post.z,
+        y: -post.x,
+        yaw: post.yaw - 0.31,
+        height: tall ? 2.45 : 0.93,
+        pitch: 0.135,
+        distance: tall ? 16 : 9,
+      }
+    }
     const at = project(m, p)
     return { ...at, yaw: at.yaw - 2.46, distance: 40 }
   }

@@ -1,0 +1,274 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { blank, get, size, problems, type Layout, type Side } from '../src/yard/layout'
+import { readLayout, output, saveId } from '../src/yard/files'
+import { Shift } from '../src/yard/shift'
+import { groupYard, moveStation, stationFile, copyStation, stationView } from '../src/yard/district'
+import { yardMark } from '../src/track'
+import { removal } from '../src/yard/removal'
+
+function stations() {
+  const m = readLayout(readFileSync('yards/district.json', 'utf8'))
+  m.sites = []
+  m.tasks = [{ name: 'Entry', stock: m.tasks[0].stock, goals: [] }]
+  m.tracks.push({ id: 'B2', start: 585, end: 725, station: 'ST2', y: -27, wired: true })
+  m.switches.push({ id: 'P1', from: 'B1', to: 'B2', dir: 1, at: 540, span: 45 })
+  return m
+}
+const drive = (m: Layout) => {
+  assert.deepEqual(problems(m, m.tasks[0]), [])
+  const g = new Shift(m, m.tasks[0])
+  g.s.boards = [{ ...g.tail, engine: g.engine.id }]
+  return g
+}
+const stock = (m: Layout, rail: string, x: number) =>
+  m.tasks[0].stock.push({ id: 'W', kind: 'box', loaded: false, rail, x })
+const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
+test('departure requests require a free line, including overhanging buffers, and reverse cancels', () => {
+  const m = stations()
+  stock(m, 'B2', 650)
+  const g = drive(m)
+  const w = g.unit('W')
+  const s = m.signals![0]
+  assert.equal(g.clearSignal(s), false)
+  Object.assign(w, { rail: 'B1', x: 503 })
+  assert.match(g.request(), /L1 occupied by W/)
+  Object.assign(w, { rail: 'L1', x: 230 })
+  assert.match(g.request(), /L1 occupied by W/)
+  assert.equal(g.s.authority, undefined)
+  Object.assign(w, { rail: 'B2', x: 650 })
+  assert.match(g.request(), /Clear/)
+  assert.equal(g.clearSignal(s), true)
+  g.reverse()
+  assert.equal(g.clearSignal(s), false)
+  assert.equal(g.s.authority, undefined)
+})
+test('entry reads the selected road, its first partition and clear space between interference markers', () => {
+  const m = stations()
+  stock(m, 'B1', 641)
+  const g = drive(m)
+  assert.deepEqual(g.indications(), [])
+  assert.match(g.request(), /Clear/)
+  assert.equal(g.clearSignal(m.signals![0]), true)
+  assert.equal(g.limit().stop, 'Entry S2')
+  const entry = () => g.indications().find((a) => a.kind === 'Entry')!
+  assert.match(entry().reason, /W/)
+  assert.match(g.points('P1'), /Diverging/)
+  assert.equal(entry().clear, true)
+  assert.equal(entry().track, 'B2')
+  assert.equal(entry().available, 140)
+  assert.equal(
+    entry().required,
+    g.s.stock.filter((c) => c.id !== 'W').reduce((n, c) => n + size(c), 0),
+  )
+  assert.equal(resume(g).indications()[0].clear, true)
+  g.points('P1')
+  assert.equal(entry().clear, false)
+  m.shunts = [{ id: 'H1', rail: 'B1', x: 618, facing: 0 }]
+  const h = drive(m)
+  h.request()
+  const [arrival, signal] = h.indications()
+  assert.equal(arrival.clear, true)
+  assert.equal(arrival.end, 'H1')
+  assert.ok(Math.abs(arrival.available - (618 - 1 - 540 - yardMark.straight)) < 0.00001)
+  assert.equal(signal.clear, false)
+  assert.equal(h.limit().stop, 'Shunt H1')
+  h.unit('W').x = 623
+  assert.equal(h.limit().stop, 'Entry S2', 'a buffer projects across the shunt head')
+  m.shunts[0].x = 595
+  const k = drive(m)
+  k.request()
+  assert.equal(k.limit().stop, 'Entry S2')
+  assert.match(k.indications()[0].reason, /too short/)
+})
+test('entry cannot use a long approach or the track beyond the exit throat to fit the train', () => {
+  const m = stations()
+  const t = get(m.tracks, 'B2')
+  t.end = 605
+  let g = drive(m)
+  g.points('P1')
+  g.request()
+  assert.equal(g.indications()[0].available, 20)
+  assert.match(g.indications()[0].reason, /too short/)
+  assert.equal(g.limit().stop, 'Entry S2')
+  t.end = 750
+  m.tracks.push({ id: 'B3', station: 'ST2', start: 470, end: 575, y: -45, wired: true })
+  m.switches.push({ id: 'P2', from: 'B1', to: 'B3', dir: -1, at: 620, span: 45 })
+  g = drive(m)
+  g.request()
+  assert.ok(Math.abs(g.indications()[0].available - (80 - 2 * yardMark.straight)) < 0.001)
+  assert.equal(g.limit().stop, 'Entry S2')
+})
+test('a red entry stops the first buffer on the line. Relining the points releases it and locks the route under the train', () => {
+  const m = stations()
+  stock(m, 'B1', 648)
+  let g = drive(m)
+  g.request()
+  g.throttle(5)
+  for (let i = 0; i < 6000 && !g.s.penalty; i++) g.tick()
+  assert.equal(g.s.penalty, 30)
+  assert.equal(g.s.block, 'L1')
+  assert.ok(g.limit().distance < 1e-6)
+  assert.equal(g.engine.rail, 'L1')
+  assert.equal(g.clearSignal(m.signals![0]), false)
+  assert.match(g.points('P1'), /Diverging/)
+  assert.ok(g.indications()[0].clear)
+  g.throttle(4)
+  for (let i = 0; i < 500 && g.indications().length; i++) g.tick()
+  assert.equal(g.indications().length, 0)
+  assert.equal(g.s.block, 'L1')
+  assert.match(g.points('P1'), /locked by Entry S2/)
+  g = resume(g)
+  assert.match(g.points('P1'), /locked/)
+  for (let i = 0; i < 4000 && g.engine.rail !== 'B2'; i++) g.tick()
+  assert.equal(g.engine.rail, 'B2')
+  assert.equal(g.s.block, undefined)
+})
+
+function local(dir: Side = 1) {
+  const m = blank()
+  m.tracks = [{ id: 'A', start: 0, end: 320, y: 0 }]
+  m.tasks[0].stock = [{ id: 'D', kind: 'diesel', rail: 'A', x: dir === 1 ? 35 : 285, loaded: false }]
+  return m
+}
+test('ordinary yard tracks are on sight until subdivided, and a pair never clears against itself', () => {
+  for (const dir of [1, -1] as Side[]) {
+    const m = local(dir)
+    stock(m, 'A', dir === 1 ? 225 : 95)
+    function start() {
+      const g = drive(m)
+      if (dir === -1) g.reverse()
+      return g
+    }
+    const a = start()
+    assert.equal(a.indications().length, 0)
+    assert.equal(a.limit().contact, 'W')
+    m.shunts = [
+      { id: 'H1', rail: 'A', x: 105, facing: 0 },
+      { id: 'H2', rail: 'A', x: 215, facing: 0 },
+    ]
+    const g = start()
+    const before = dir === 1 ? 'H1' : 'H2',
+      after = dir === 1 ? 'H2' : 'H1'
+    assert.deepEqual(
+      g.indications().map((i) => [i.id, i.clear]),
+      [
+        [before, true],
+        [after, false],
+      ],
+    )
+    assert.deepEqual(
+      [...g.lights().shunts].map((h) => [h.id, h.dir]),
+      [[before, dir]],
+    )
+    assert.equal(g.limit().stop, 'Shunt ' + after)
+    g.unit('W').x = 161
+    assert.match(g.indications()[0].reason, /W/)
+    assert.equal(g.lights().shunts.size, 0)
+    assert.equal(g.limit().stop, 'Shunt ' + before)
+    for (const h of m.shunts) h.facing = -dir as Side
+    assert.equal(start().limit().contact, 'W')
+  }
+})
+test('a facing switch protects the through road, with an on-sight route past it', () => {
+  const m = local()
+  m.tracks.push({ id: 'B', start: 135, end: 340, y: 9, through: true })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+  stock(m, 'B', 201)
+  let g = drive(m)
+  const [head] = g.signalling.heads
+  assert.equal(head.target, 'B')
+  assert.equal(head.rail, 'A')
+  assert.ok(head.x < 90)
+  assert.equal(g.indications()[0].reason, 'On sight')
+  assert.ok(g.lights().shunts.has(head))
+  assert.equal(g.indications()[0].locks[0].id, 'P')
+  g.points('P')
+  assert.equal(g.lights().shunts.size, 0)
+  assert.equal(g.limit().stop, 'Shunt H-P')
+  assert.match(g.indications()[0].reason, /W/)
+  m.shunts = [{ id: 'H2', rail: 'B', x: 180, facing: 1 }]
+  g = drive(m)
+  g.points('P')
+  assert.equal(g.indications()[0].end, 'H2')
+  assert.equal(g.indications()[0].clear, true)
+  assert.equal(g.limit().stop, 'Shunt H2')
+  g.throttle(2)
+  for (let i = 0; i < 3000 && !g.routeLock('P'); i++) g.tick()
+  assert.match(g.points('P'), /locked by Shunt H-P/)
+  for (let i = 0; i < 3000 && !g.s.penalty; i++) g.tick()
+  assert.equal(g.routeLock('P'), undefined)
+  assert.equal(g.s.penalty, 30)
+  assert.ok(Math.abs(g.engine.x + size(g.engine) / 2 - 179) < 0.001)
+})
+test('a shunt off a siding cannot pass a wrongly set trailing switch or enter a fouled main track', () => {
+  const m = local()
+  m.tracks[0].through = true
+  m.tracks.push({ id: 'B', start: 135, end: 340, y: 9 })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+  Object.assign(m.tasks[0].stock[0], { rail: 'B', x: 230 })
+  stock(m, 'A', 140)
+  const g = drive(m)
+  g.reverse()
+  assert.match(g.indications()[0].reason, /Set P/)
+  g.points('P')
+  assert.equal(g.indications()[0].clear, true, 'stock beyond the fork does not obstruct the main')
+  g.unit('W').x = 90 + yardMark.straight
+  assert.match(g.indications()[0].reason, /W/)
+  g.unit('W').x = 55
+  assert.equal(g.limit().stop, 'Shunt H-P')
+})
+test('entry also protects a train returning on an occupied line in reverse', () => {
+  const m = stations()
+  stock(m, 'A1', 36)
+  const g = drive(m)
+  g.request()
+  assert.equal(g.lights().entry, 'S2')
+  g.throttle(4)
+  for (let i = 0; i < 4000 && g.unit('F1').rail !== 'L1'; i++) g.tick()
+  g.brake()
+  for (let i = 0; i < 2000 && !g.stopped; i++) g.tick()
+  assert.equal(g.reverse(), '')
+  assert.equal(g.s.block, 'L1')
+  assert.equal(g.limit().stop, 'Entry S1')
+  assert.equal(g.lights().entry, undefined)
+  assert.match(g.indications()[0].reason, /W/)
+})
+test('station moves, copies, rail removal, file checks and shift identity include low heads', () => {
+  const m = local()
+  const original = saveId(m, 0)
+  groupYard(m)
+  assert.equal(saveId(m, 0), original)
+  m.shunts = [{ id: 'H1', rail: 'A', x: 95, facing: -1 }]
+  const key = saveId(m, 0)
+  assert.notEqual(key, original)
+  m.tracks[0].through = true
+  assert.notEqual(saveId(m, 0), key)
+  const restored = readLayout(output(m))
+  assert.equal(restored.tracks[0].through, true)
+  assert.deepEqual(restored.shunts, m.shunts)
+  const station = m.stations![0]
+  moveStation(m, station, { x: 300, y: -54 })
+  assert.equal(m.shunts[0].x, 235)
+  const file = stationFile(m, station.id)
+  assert.equal(file.shunts![0].x, -65)
+  const second = copyStation(m, file, station.id, { x: 900, y: -27 })
+  const copy = stationView(m, second)
+  assert.equal(copy.shunts!.length, 1)
+  assert.equal(copy.shunts![0].x, 835)
+  assert.equal(copy.shunts![0].facing, -1)
+  assert.equal(copy.shunts![0].rail, copy.tracks[0].id)
+  assert.equal(copy.tracks[0].through, true)
+  assert.equal(removal(m, copy.tracks[0].id).map.shunts!.length, 1)
+  assert.equal(removal(m, 'H1').map.shunts!.length, 1)
+  assert.equal(m.shunts.length, 2)
+  assert.throws(
+    () => readLayout(JSON.stringify({ ...m, shunts: [{ ...m.shunts![0], facing: 2 }] })),
+    /Invalid shunting/,
+  )
+  assert.throws(() => readLayout(JSON.stringify({ ...m, shunts: [{ ...m.shunts![0], rail: 'B' }] })))
+  assert.throws(() => readLayout(JSON.stringify({ ...m, tracks: [{ ...m.tracks[0], through: 'no' }] })))
+  m.shunts[0].x = m.tracks[0].start + 2
+  assert.ok(problems(m, m.tasks[0]).some((s) => s.includes('H1 needs clear track')))
+})

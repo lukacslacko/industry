@@ -1,4 +1,5 @@
 import { crossingUnits } from './crossings'
+import { lowHeads, mainPosition } from './signalling'
 import { planPaint } from './symbols'
 import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
@@ -28,6 +29,8 @@ import {
   type Layout,
   type Box,
   type Point,
+  type Position,
+  type Side,
   type Task,
   type Facility,
   type Landscape,
@@ -304,6 +307,8 @@ export function diagram(
   }
   const group = (id: string, inner: string) =>
     '<g data-piece="' + id + '" ' + (picked.has(id) ? 'class="picked"' : '') + '>' + inner + '</g>'
+  const protectedRail = (path: string) =>
+    network ? '' : `<path d="${path}" fill="none" stroke="#487eb2" opacity=".63" stroke-width="5.6"/>`
   const layer = { hill: 0, field: 1, woods: 2, lake: 3, river: 4 }
   const land = [...(m.terrain ?? [])]
     .sort((a, b) => layer[a.kind] - layer[b.kind])
@@ -332,9 +337,9 @@ export function diagram(
         )
       continue
     }
-    rails += group(r.id, way(path) + (!g && r.wired ? wire(path) : ''))
+    rails += group(r.id, (r.through ? protectedRail(path) : '') + way(path) + (!g && r.wired ? wire(path) : ''))
     const label = plan(r, r.start - 6)
-    if (!network) top += group(r.id, tag(r.id, label.x, label.y))
+    if (!network) top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
     for (const x of [r.start, r.end]) {
       if (!joins(district).some((p) => ends(district, p).some((n) => n.rail === r && x === n.x && n.stub)))
         rails += group(
@@ -347,7 +352,10 @@ export function diagram(
   }
   for (const d of m.diagonals ?? []) {
     const path = pathLine(plan(d, d.start), plan(d, d.end))
-    rails += group(d.id, way(path, false) + (!g && d.wired ? wire(path) : ''))
+    rails += group(
+      d.id,
+      (d.through ? protectedRail(path) : '') + way(path, false) + (!g && d.wired ? wire(path) : ''),
+    )
     const mid = plan(
       d,
       d.start + Math.min((d.end - d.start) / 2, (Math.hypot(d.slope, 1) * spacing) / 2 - tangent(d.slope)),
@@ -571,21 +579,58 @@ export function diagram(
         (network ? '</g>' : ''),
     )
   }
+  const lights = g?.lights()
+  function face(
+    id: string,
+    at: Position,
+    dir: Side,
+    kind: 'Exit' | 'Entry' | 'Shunt',
+    clear: boolean,
+    piece = id,
+  ) {
+    const p = project(m, at)
+    const tilt = (-p.yaw * 180) / Math.PI + (dir === 1 ? 0 : 180)
+    const flip = Math.cos((tilt * Math.PI) / 180) < -0.01
+    const low = kind === 'Shunt'
+    const text = esc(id) + (low ? '' : kind === 'Entry' ? ' IN' : ' OUT')
+    const width = Math.max(5.2, text.length * 1.51 + 1)
+    const ink = piece === chosen ? '#ae5318' : low ? '#364451' : '#124e51'
+    const color = g ? (clear ? (low ? '#fffef2' : '#26f391') : '#ff4331') : low ? '#e7edf5' : '#ffd78b'
+    const title =
+      kind +
+      ' ' +
+      id +
+      (piece !== id ? ' · Protects ' + piece : '') +
+      (g ? (clear ? (low ? ' · White' : ' · Green') : ' · Red') : '')
+    return group(
+      piece,
+      `<g data-head="${esc(id)}" data-kind="${kind}" data-dir="${dir}" data-clear="${clear}"
+      transform="translate(${p.x} ${p.y}) rotate(${tilt})">
+      <title>${esc(title)}</title>
+      <path d="M0 1.15V4.4" stroke="${ink}" stroke-width=".58"/>
+      <g transform="translate(0 4.5)">
+        <path d="M${-width - 2} -2.13 H1.35 L3.7 0 1.35 2.13 H${-width - 2}Z" fill="${ink}" stroke="#fff5db" stroke-width=".28"/>
+        <circle r="1.27" stroke="#17282a" stroke-width=".28" fill="${color}"/>
+        <text transform="translate(${-width / 2 - 1.7} 0) rotate(${flip ? 180 : 0})" y=".34em" font-size="2.53" fill="white">${text}</text>
+      </g></g>`,
+    )
+  }
+  if (!network)
+    for (const h of g?.signalling.heads ?? lowHeads(m))
+      badges += face(h.id, h, h.dir, 'Shunt', !!lights?.shunts.has(h), h.target)
   for (const s of m.signals ?? []) {
     const p = port(m, s),
       linked = lineAt(district, s)
-    const color = g
-      ? g.clearSignal(s)
-        ? '#107554'
-        : '#af341f'
-      : s.id === chosen
-        ? '#cc682b'
-        : linked
-          ? '#135e54'
-          : '#8c4923'
+    if (!network) {
+      const position = mainPosition(m, s)
+      badges += face(s.id, position, s.end, 'Exit', !!g?.clearSignal(s))
+      if (linked) badges += face(s.id, position, -s.end as Side, 'Entry', lights?.entry === s.id)
+      continue
+    }
+    const color = s.id === chosen ? '#cc682b' : linked ? '#135e54' : '#8c4923'
     badges += group(
       s.id,
-      `<g transform="translate(${p.x} ${p.y})"><circle r="${network ? 5.2 : 2.3}" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + (network ? (s.end === 1 ? ' +' : ' −') : ''), 0, network ? 12 : 7, color, network ? 10 : 5.7)}</g>`,
+      `<g transform="translate(${p.x} ${p.y})"><circle r="5.2" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + (s.end === 1 ? ' +' : ' −'), 0, 12, color, 10)}</g>`,
     )
   }
   return (

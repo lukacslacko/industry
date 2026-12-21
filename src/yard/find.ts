@@ -46,8 +46,10 @@ export function places(m: Layout, active: number) {
       )
     else add('layout', c.id, 'Curve', tracks.get(c.from), c.from + ' ↔ ' + c.to)
   }
-  for (const t of runningRails(m)) add('layout', t.id, diagonal(t) ? 'Diagonal' : 'Track', t.station)
+  for (const t of runningRails(m))
+    add('layout', t.id, diagonal(t) ? 'Diagonal' : t.through ? 'Through track' : 'Track', t.station)
   for (const p of m.switches) add('layout', p.id, 'Switch', tracks.get(p.from), p.from + ' ↔ ' + p.to, 'points')
+  for (const s of m.shunts ?? []) add('layout', s.id, 'Shunting signal', tracks.get(s.rail), s.rail)
   for (const s of m.signals ?? []) add('layout', s.id, 'Main signal', tracks.get(s.rail), s.rail)
   for (const s of m.sites) add('layout', s.id, sites[s.kind], tracks.get(s.rail), s.rail, s.kind)
   for (const g of m.gates ?? []) add('layout', g.id, g.shed ? 'Shed' : 'Gate', tracks.get(g.rail), g.rail)

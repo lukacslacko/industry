@@ -4,6 +4,8 @@ import type { Land } from './landform'
 import type { Stream } from './stream'
 import { runningRails, wired, boundary, get, world, joins, ends } from './layout'
 import type { Shift } from './shift'
+import { mainHeads, signalPost } from './signalling'
+import { shuntHead } from '../rails'
 
 type Frame = ReturnType<typeof world>
 
@@ -37,29 +39,37 @@ function bridge(m: Model, land: Land, a: Frame, b: Frame, pier: boolean, plain: 
 export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stream) {
   const m = g.map
   const water = m.terrain?.some((a) => a.kind === 'river' || a.kind === 'lake')
-  const signals = (m.signals ?? []).map((s) => {
-    const t = get(m.tracks, s.rail)
-    const p = world(m, { rail: s.rail, x: boundary(t, s.end) })
-    const post = child(scene, p.x - s.end * 3.4 * Math.cos(p.yaw), 0, p.z + s.end * 3.4 * Math.sin(p.yaw))
-    post.rotation.y = p.yaw + (s.end === 1 ? PI : 0)
+  const shunts = g.signalling.heads.map((h) => {
+    const p = signalPost(m, h, h.dir)
+    const set = shuntHead(scene, p.x, p.z, p.yaw, h.id, true)
+    return (lit: ReturnType<Shift['lights']>) => set(lit.shunts.has(h))
+  })
+  const signals = mainHeads(m).map(({ signal: s, entry, x, z, yaw }) => {
+    const post = child(scene, x, 0, z)
+    post.rotation.y = yaw
+    post.name = (entry ? 'Entry ' : 'Exit ') + s.id
     post.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
     post.cyl(iron, 0, 1.98, 0, 0.115, 3.54)
     for (let i = 0; i < 6; i++) post.cyl(i % 2 ? ivory : 0xb62b24, 0, 0.74 + i * 0.42, 0, 0.123, 0.418)
     post.box(black, 0, 4.22, 0, 0.82, 1.73, 0.27)
     post.box(iron, 0, 4.22, 0, 0.92, 1.53, 0.24)
-    label(post, s.id, 0, 2.77, 0.16, 0.82, 0.39, 0, '#fffae7', '#182632')
+    label(post, s.id + (entry ? ' IN' : ''), 0, 2.77, 0.16, entry ? 1.13 : 0.82, 0.39, 0, '#fffae7', '#182632')
+    post.box(black, 0, 3.18, 0.12, 0.72, 0.36, 0.09)
+    post.box(ivory, 0.02, 3.18, 0.175, 0.51, 0.052, 0.02)
+    for (const a of [-1, 1]) post.box(ivory, -0.17, 3.18 + a * 0.063, 0.178, 0.214, 0.053, 0.024, 0, 0, a * 0.72)
     const lamps = [3.88, 4.59].map((y) => {
       post.cyl(black, 0, y, 0.181, 0.32, 0.153, 'z', 20)
       post.box(black, 0, y + 0.282, 0.35, 0.64, 0.06, 0.47, -0.12)
       const light = new T.MeshBasicMaterial()
       const lens = new T.Mesh(new T.CircleGeometry(0.237, 20), light)
+      lens.name = y < 4 ? 'Red' : 'Green'
       lens.position.set(0, y, 0.265)
       post.add(lens)
       return light.color
     })
     post.finish()
-    return () => {
-      const clear = g.clearSignal(s)
+    return (lit: ReturnType<Shift['lights']>) => {
+      const clear = entry ? lit.entry === s.id : g.clearSignal(s)
       lamps[0].setHex(clear ? 0x461e1c : 0xff2c17)
       lamps[1].setHex(clear ? 0x1aff93 : 0x15312e)
     }
@@ -133,5 +143,10 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
   }
   for (const t of runningRails(m)) if ((water || t.wired) && t.end > t.start) run(t.id, t.start, t.end)
   for (const c of joins(m)) if (water || wired(m, c.id)) run(c.id, 0, ends(m, c)[0].length, !('at' in c))
-  return () => signals.forEach((update) => update())
+  return () => {
+    if (!signals.length && !shunts.length) return
+    const lit = g.lights()
+    for (const update of signals) update(lit)
+    for (const update of shunts) update(lit)
+  }
 }

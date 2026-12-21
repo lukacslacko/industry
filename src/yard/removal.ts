@@ -23,6 +23,7 @@ export function removal(original: Layout, id: string) {
     !attached[0].line &&
     !sites.size &&
     !signals.length &&
+    !m.shunts?.some((p) => tracks.has(p.rail)) &&
     !gates.length &&
     !m.tasks.some((t) => [...t.stock, ...t.goals].some((p) => p.rail === id))
   ) {
@@ -39,6 +40,7 @@ export function removal(original: Layout, id: string) {
   }
   m.curves = m.curves?.filter((c) => c.id !== id && !attached.includes(c) && !lines.includes(c))
   m.gates = m.gates?.filter((g) => g.id !== id && !tracks.has(g.rail))
+  m.shunts = m.shunts?.filter((p) => p.id !== id && !tracks.has(p.rail))
   m.signals = m.signals?.filter((s) => !signals.includes(s))
   m.sites = m.sites.filter((s) => !sites.has(s.id))
   m.tracks = m.tracks.filter((t) => !tracks.has(t.id))

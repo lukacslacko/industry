@@ -1,4 +1,5 @@
 import { outer } from './crossings'
+import { mainHeads, signalPost } from './signalling'
 import { lotBox } from './lots'
 import { leverSite, slipLabel } from './ladder'
 import { beside, cabSight } from '../sight'
@@ -13,7 +14,6 @@ import {
   local,
   shedFront,
   gatePost,
-  boundary,
   footprint,
   size,
   world,
@@ -239,13 +239,8 @@ export class Ground {
           this.posts.push({ ...rail, radius: 0.49 })
           if (outer(unit, c, -side)) this.posts.push({ ...road, radius: 0.49 })
         }
-    for (const s of g.map.signals ?? []) {
-      const t = get(g.map.tracks, s.rail)
-      this.posts.push({
-        ...beside(world(g.map, { rail: t.id, x: boundary(t, s.end) }), -3.4 * s.end, 0),
-        radius: 0.46,
-      })
-    }
+    for (const p of mainHeads(g.map)) this.posts.push({ ...p, radius: 0.46 })
+    for (const h of g.signalling.heads) this.posts.push({ ...signalPost(g.map, h, h.dir), radius: 0.46 })
     const pts = g.map.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
     const xs = pts.map((p) => -p.y)
     this.limits = {

@@ -11,6 +11,7 @@ export type Side = 1 | -1
 // Keep chainage increasing through every curve, even after a half turn.
 export type Rail = {
   wired?: boolean
+  through?: boolean
   // Minimum straight supplied with a switch block. Drawing more rail
   // takes ownership of it so removing the block keeps the new track.
   support?: true
@@ -77,6 +78,9 @@ export type Switch = {
 export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & { line?: true; wired?: boolean }
 export type Station = Point & { id: string; name: string }
 export type MainSignal = { id: string; rail: string; end: Side }
+// A pair of opposing low heads is a single editor item. Set facing for
+// a one-way approach. A station boundary always has its own pair.
+export type ShuntSignal = Position & { id: string; facing: Side | 0 }
 export const crops = { grain: 'Wheat', green: 'Row crops', soil: 'Ploughed soil' }
 export type Crop = keyof typeof crops
 export type Landscape = Road & {
@@ -154,6 +158,7 @@ export type Layout = {
   name: string
   stations?: Station[]
   signals?: MainSignal[]
+  shunts?: ShuntSignal[]
   terrain?: Landscape[]
   town?: TownPiece[]
   diagonals?: Diagonal[]
@@ -414,9 +419,10 @@ export function nextName(items: { id: string }[], prefix: string) {
 }
 export const allParts = (
   m: Layout,
-): (Rail | Switch | Curve | Site | Gate | Road | MainSignal | Station | Landscape | TownPiece)[] => [
+): (Rail | Switch | Curve | Site | Gate | Road | ShuntSignal | MainSignal | Station | Landscape | TownPiece)[] => [
   ...(m.stations ?? []),
   ...(m.signals ?? []),
+  ...(m.shunts ?? []),
   ...(m.terrain ?? []),
   ...(m.town ?? []),
   ...runningRails(m),
@@ -837,6 +843,19 @@ export function problems(m: Layout, task: Task) {
       reject(gate.id + ' needs clear straight track away from points, roads, gates and sites.')
     for (const c of task.stock)
       if (close(c, size(c) / 2 + 1)) reject('Move ' + c.id + ' clear of gate ' + gate.id + '.')
+  }
+  for (const s of m.shunts ?? []) {
+    const t = get(m.tracks, s.rail)
+    const close = (p: Position, margin: number) => p.rail === s.rail && Math.abs(p.x - s.x) < margin
+    if (
+      s.x < t.start + 4 ||
+      s.x > t.end - 4 ||
+      band(s, 1.5, yardMark.straight) ||
+      crossings.some((p) => close(p, 8)) ||
+      m.gates?.some((p) => close(p, 5)) ||
+      m.shunts!.some((p) => p !== s && close(p, 4))
+    )
+      reject(s.id + ' needs clear track away from points, road crossings, gates and other signals.')
   }
   for (const s of m.signals ?? []) {
     const t = get(m.tracks, s.rail)

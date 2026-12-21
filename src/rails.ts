@@ -423,8 +423,16 @@ export function yardBend(
 export function yardStraight(parent: T.Object3D, x: number, a: number, b: number) {
   lineOfWay(parent, x, a, b, undefined, true, localPoint, true)
 }
-function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: string) {
+export function shuntHead(
+  parent: T.Object3D,
+  x: number,
+  z: number,
+  yaw: number,
+  code: string,
+  arrow = code === 'T4' || code === 'T3',
+) {
   const m = child(parent, x, 0, z)
+  m.name = 'Shunt ' + code
   m.rotation.y = yaw
   m.box(0x999591, 0, 0.043, 0, 0.486, 0.479, 0.51)
   m.cyl(iron, 0, 0.451, 0, 0.081, 0.663)
@@ -433,7 +441,7 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
     m.cyl(0x3d4343, 0, y, 0.094, 0.147, 0.17, 'z', 16)
     m.box(iron, 0, y + 0.142, 0.169, 0.279, 0.024, 0.301, 0.113)
   }
-  if (code === 'T4' || code === 'T3') {
+  if (arrow) {
     // At parallel tracks the arrow points across to the governed rail.
     m.box(iron, 0, 1.385, 0, 0.067, 0.225, 0.064)
     m.box(black, 0, 1.59, 0, 0.483, 0.348, 0.086)
@@ -444,6 +452,7 @@ function signal(parent: T.Object3D, x: number, z: number, yaw: number, code: str
   m.finish()
   const lens = (y: number) => {
     const d = new T.Mesh(new T.CircleGeometry(0.117, 24), new T.MeshBasicMaterial())
+    d.name = y > 1 ? 'Red' : 'White'
     d.position.set(0, y, 0.187)
     m.add(d)
     return d.material.color
@@ -641,7 +650,7 @@ export function railways(scene: T.Scene) {
   box.finish()
   const signals = heads.map((head) => {
     const p = placement(head)
-    const set = signal(scene, p.x, p.z, p.yaw, head.code)
+    const set = shuntHead(scene, p.x, p.z, p.yaw, head.code)
     return (s: Sim) => set(head.clear(s))
   })
   return (s: Sim) => {

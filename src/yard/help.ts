@@ -105,7 +105,22 @@ const work = section(
       'Read along the rails. Vertical bar and white on top mean straight. Horizontal and red on top mean diverging.',
     ],
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
-    ['Crossing', 'Use either outside cabinet or Hold road. Wait for traffic to clear all tracks and the rail light to turn green. Reopen after the last buffer.'],
+    [
+      'Exit · J',
+      'Fit the tail board on foot with E. Request the empty line from the cab. Green clears the line up to the next entry.',
+    ],
+    [
+      'Entry',
+      'Green when the whole train fits on the selected free track up to the first facing shunting signal. Check the side panel at red.',
+    ],
+    [
+      'Shunting',
+      'Upper red stops the train. Lower white clears the next route. Shunt on sight on unsignalled tracks.',
+    ],
+    [
+      'Crossing',
+      'Use either outside cabinet or Hold road. Wait for traffic to clear all tracks and the rail light to turn green. Reopen after the last buffer.',
+    ],
   ],
   false,
 )
@@ -180,7 +195,7 @@ export function editorHelp() {
         'Select and move',
         [
           ['Click', 'Edit a selected item.'],
-          ['Drag', 'Move a vehicle, gate or site.'],
+          ['Drag', 'Move a vehicle, switch, shunting signal, gate or site.'],
           ['Empty space', 'Drag to pan across the plan.'],
           ['Scroll', 'Zoom at the pointer.'],
         ],
@@ -201,7 +216,7 @@ export function editorHelp() {
           ['Switch', 'Pick a shape and direction. Press R to rotate. Click a rail or the grid, then draw from the gold + or add a through track.'],
           ['Edit switch', 'Drag along the track or nudge 3 m. Remove keeps drawn rails and equipment. Select a crossing to change between a diamond, a single slip or a double slip.'],
           ['Ladder', 'Add or remove a row at either end of the diagonal. Each row meets the next parallel track.'],
-          ['Road', 'Pick both ends. Cross a straight track to add a crossing.'],
+          ['Road', 'Pick both ends. One control protects the full crossing over parallel tracks.'],
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
           [
             '90° turn',
@@ -217,7 +232,18 @@ export function editorHelp() {
       section(
         'Tasks and saves',
         [
-          ['Main signal', 'Click a free track end to expose it in Network.'],
+          [
+            'Signal',
+            'Click a free track end. Join it to another station in Network for paired entry and exit signals.',
+          ],
+          [
+            'Track use',
+            'Select a track. Main / through adds low signals on approaches. Shunting allows movement on sight.',
+          ],
+          [
+            'Shunting signal',
+            'Click along a straight with Signal. Select a direction or protect both. Drag to move the boundary between sections.',
+          ],
           [
             'Network',
             'Place a station by clicking or entering X and Y in metres. Drag its name to move it. Use Line to join + and − ends. Both directions use one block.',
