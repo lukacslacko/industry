@@ -208,6 +208,10 @@ export function editorHelp() {
             'Track',
             'Pick both ends to lay a horizontal or vertical straight. Start at an existing end to extend it.',
           ],
+          [
+            'Add parallel',
+            'Select a straight and pick a side. Repeating adds tracks 9 m apart and skips occupied rows.',
+          ],
           ['Snap', '3 m grid by default. Click Snap to place freely.'],
           [
             'Wires',

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 35 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 36 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -132,7 +132,9 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Draw parallel tracks. Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 45 m along for each 9 m across. The pointer sets the side and number of rows. The preview shows each connection.
+Select a straight and choose a side under Add parallel. Repeat for more tracks 9 m apart. You can also draw each straight with Track.
+
+Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 45 m along for each 9 m across. The pointer sets the side and number of rows. The preview shows each connection.
 
 Two ends form a fixed curve. Three form a switch. Four form a double slip. You can draw the straights before or after the diagonal. A diagonal between two through tracks has a switch at each end. Set both to diverge for a crossover. A double slip has one lever for both curves.
 

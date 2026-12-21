@@ -31,6 +31,7 @@ import {
   changeRoutes,
   terminal,
   drawStraight,
+  parallelRow,
   type Routes,
   type Shape,
 } from './blocks'
@@ -472,7 +473,7 @@ export function editor() {
       m = readLayout(output(m))
     } catch (e) {
       restore(prev)
-      if (active === 'switch' || active === 'signal') {
+      if (active === 'switch' || active === 'signal' || active === 'track') {
         tool = active
         start = anchor
       }
@@ -707,13 +708,40 @@ export function editor() {
     const info = by('routePreview')
     if (info) info.textContent = text
   }
+  function parallelControls(t?: Rail) {
+    if (!t || t.end - t.start < 14) return ''
+    const labels = heading(t) % 2 ? ['← Left', '→ Right'] : ['↑ Above', '↓ Below']
+    return (
+      '<h3>Add parallel to ' +
+      esc(t.id) +
+      '</h3><div class="controls">' +
+      ([-1, 1] as const)
+        .map((dir, i) => {
+          const { offset } = parallelRow(m, t, dir)
+          return btn('parallel:' + t.id + ':' + dir, labels[i] + ' · ' + format(offset), 'pale')
+        })
+        .join('') +
+      '</div>'
+    )
+  }
+  function parallelTarget(act: string) {
+    const [, id, dir] = act.split(':')
+    return parallelRow(m, get(m.tracks, id), Number(dir) as Side)
+  }
   const highlightEnd = (event: Event) => {
     const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
     if (act?.startsWith('port:')) routePreview(undefined, act.slice(5))
+    if (act?.startsWith('parallel:')) {
+      const { a, b } = parallelTarget(act)
+      by('ghost').innerHTML = way(pathLine(a, b), true)
+    } else if (!linker && !start) by('ghost').replaceChildren()
   }
   by('inspector').addEventListener('pointerover', highlightEnd)
   by('inspector').addEventListener('focusin', highlightEnd)
-  by('inspector').addEventListener('pointerleave', () => routePreview())
+  by('inspector').addEventListener('pointerleave', () => {
+    if (!linker && !start) by('ghost').replaceChildren()
+    routePreview()
+  })
   function directionField(facing: ShuntSignal['facing'], p?: ShuntSignal) {
     return select(
       'facing',
@@ -789,7 +817,11 @@ export function editor() {
               '<p>Low signals divide the track into sections. To protect a through track, select the track and change Track use.</p>'
             : '')
         )
-      case 'track':
+      case 'track': {
+        if (start) return ''
+        const rails = m.tracks.filter((t) => t.station === owner && t.end - t.start >= 14)
+        return parallelControls(rails.find((t) => t.id === part) ?? rails.at(-1))
+      }
       case 'road':
         return ''
       case 'fence':
@@ -930,6 +962,7 @@ export function editor() {
     if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow)
     if ('start' in p)
       text =
+        parallelControls(p) +
         trackLinks(m, p) +
         text +
         pair(num('start', 'Start (m)', p.start), num('end', 'End (m)', p.end)) +
@@ -1859,6 +1892,24 @@ export function editor() {
       case 'shiftBlock':
         editSwitchwork(() => moveBlock(m, id, trackGrid * Number(command.split(':')[2]), gridOn), focusRow)
         return
+      case 'parallel': {
+        const { a, b } = parallelTarget(command)
+        const drawing = tool === 'track'
+        edit(() => {
+          const before = baseline()
+          const lots = new Set(townProblems(m))
+          const added = drawStraight(m, a, b, owner, undefined, gridOn)
+          const issue = blockConflict(m, before) ?? townProblems(m).find((s) => !lots.has(s))
+          if (issue) throw Error(issue)
+          choose(added)
+          if (drawing) tool = 'track'
+          const r = svg.viewBox.baseVal
+          const t = get(m.tracks, added)
+          if (heading(t) % 2) focus.x += a.x - clamp(a.x, r.x + r.width * 0.1, r.x + r.width * 0.9)
+          else focus.y += a.y - clamp(a.y, r.y + r.height * 0.1, r.y + r.height * 0.9)
+        })
+        return
+      }
       case 'extendTip': {
         const t = get(m.tracks, id)
         resetSelection()
@@ -2021,14 +2072,17 @@ export function editor() {
         }
         return
       }
-      case 'tool':
+      case 'tool': {
         if (district() && id !== 'select' && !networkTools.includes(id) && !isTerrainTool(id)) return
+        const base = id === 'track' && m.tracks.find((t) => t.id === part)
         resetSelection()
+        if (base) part = base.id
         tool = id as Tool
         if (tool === 'car' && !t.stock.some(powered)) kind = 'diesel'
         if (tool === 'populate') street = ''
         if (!network() && !town() && !terrain()) tab = tool === 'car' ? 'tasks' : 'layout'
         break
+      }
       case 'cancel':
         resetSelection()
         break
@@ -2696,7 +2750,7 @@ export function editor() {
       edit(() => {
         if (tool === 'road') m.roads.push({ id: nextName(allParts(m), 'R'), x: a.x, y: a.y, x2: x, y2: y })
         else {
-          drawStraight(m, a, { x, y }, owner, from, gridOn)
+          part = drawStraight(m, a, { x, y }, owner, from, gridOn)
         }
         start = undefined
       })

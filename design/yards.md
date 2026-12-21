@@ -100,7 +100,9 @@ At T2, **P3** operates both curves. Press **E** at the stand beside the middle o
 
 To take over V43, bring both crew members aboard, select the driver and stop with power off and at least 50% brake. Press **P** to apply D07’s handbrake, **N** to take over and **P** to release V43’s handbrake. The red **P** above the gauges indicates a set brake. Cycle back to the diesel to use **T** for the flagman.
 
-To build a ladder, draw parallel tracks 9 m apart. Choose **Switch**. Drag between two rows or click the first and last tracks. Each row moves the diagonal 45 m along. Finish a straight at the meeting point for a branch or draw across it for a through route. Two ends make a fixed curve, three a switch and four a double slip. A diagonal between two through tracks has a separate lever at each end.
+To build a ladder, select a straight or choose **Track**. Under **Add parallel**, choose a side. Repeat to add more tracks. They match the length of the selected straight and skip occupied rows in 9 m steps. Each starts as an empty shunting track. You can also draw each straight yourself.
+
+Choose **Switch**. Drag between two rows or click the first and last tracks. Each row moves the diagonal 45 m along. Finish a straight at the meeting point for a branch or draw across it for a through route. Two ends make a fixed curve, three a switch and four a double slip. A diagonal between two through tracks has a separate lever at each end.
 
 Continue from either end. A green **+** adds a row. Drag the gold **+** to draw a new siding. You can also draw another straight across the middle of a diagonal. The points update automatically.
 

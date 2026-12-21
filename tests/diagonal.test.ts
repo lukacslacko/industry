@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { drawDiagonal, diagonalStart, cutDiagonal, rowsOn, rowLabel } from '../src/yard/diagonal'
-import { drawStraight, endBranch, addThrough, moveBlock, removeBlock } from '../src/yard/blocks'
+import { drawStraight, parallelRow, endBranch, addThrough, moveBlock, removeBlock } from '../src/yard/blocks'
 import { removal } from '../src/yard/removal'
 import { output, readLayout, openNetwork, saveId } from '../src/yard/files'
 import { Network } from '../src/yard/network'
@@ -25,6 +25,51 @@ function ladder(count: number) {
   drawDiagonal(m, at(0), at(count - 1))
   return m
 }
+
+test('parallel tracks follow the plan directions and skip occupied rows without copying equipment', () => {
+  for (const h of [0, 1, 2, 3]) {
+    const m = blank()
+    const a = rotate(h, -81, 12),
+      b = rotate(h, 81, 12)
+    const id = drawStraight(m, a, b)
+    const source = get(m.tracks, id)
+    source.through = source.wired = true
+    m.tasks[0].stock.push({ id: 'D', rail: id, x: 42, kind: 'diesel', loaded: false })
+    for (const side of [-1, 1] as const)
+      for (const n of [1, 2, 3]) {
+        const row = parallelRow(m, source, side)
+        const dx = h % 2 ? side * n * 9 : 0
+        const dy = h % 2 ? 0 : side * n * 9
+        assert.equal(row.offset, n * 9)
+        assert.deepEqual(row.a, { x: a.x + dx, y: a.y + dy })
+        assert.deepEqual(row.b, { x: b.x + dx, y: b.y + dy })
+        const rail = get(m.tracks, drawStraight(m, row.a, row.b))
+        assert.equal(rail.through, undefined)
+        assert.equal(rail.wired, undefined)
+      }
+    assert.equal(m.tasks[0].stock.length, 1)
+    assert.equal(m.tracks.length, 7)
+    assert.equal(source.through, true)
+    const p = (n: number) => rotate(h, -63 + n * 45, 12 + n * 9)
+    drawDiagonal(m, p(0), p(3))
+    assert.deepEqual(labels(m), ['Switch', 'Double slip', 'Double slip', 'Switch'])
+    assert.equal(net(m).levers.length, 4)
+  }
+})
+
+test('a parallel row joins an unfinished diagonal, skipping a partial track on the next row', () => {
+  const m = blank()
+  drawStraight(m, at(0, -81), at(0, 81))
+  drawDiagonal(m, at(0), at(1))
+  const tip = m.tracks[1]
+  const { a, b } = parallelRow(m, m.tracks[0], 1)
+  assert.equal(drawStraight(m, a, b), tip.id)
+  assert.equal(tip.support, undefined)
+  assert.deepEqual(labels(m), ['Switch', 'Switch'])
+  assert.equal(net(m).levers.length, 2)
+  drawStraight(m, at(2, -15), at(2, -90))
+  assert.equal(parallelRow(m, tip, 1).offset, 18)
+})
 
 test('two, three and four approaches make a curve, switch and a single-lever double slip', () => {
   const m = blank()

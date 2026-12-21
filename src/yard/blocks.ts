@@ -623,6 +623,30 @@ export function moveBlock(
   return id
 }
 
+// Use plan directions (above/left or below/right), independent of how
+// the source was drawn. Skip occupied rows without changing their length.
+// A loose end on a diagonal is a place to attach the new rail.
+export function parallelRow(m: Layout, source: Rail, side: Side) {
+  const h = heading(source)
+  const sense = h === 1 || h === 2 ? -side : side
+  const blocked = new Set<number>()
+  for (const t of m.tracks) {
+    if (t.station !== source.station || heading(t) % 2 !== h % 2 || t === source) continue
+    const a = local(source, plan(t, t.start)),
+      b = local(source, plan(t, t.end))
+    if (Math.max(a.x, b.x) < source.start - 2 || Math.min(a.x, b.x) > source.end + 2) continue
+    const row = (sense * (a.y - source.y)) / spacing
+    if (t.support && t.start === t.end && close(row, Math.round(row))) continue
+    blocked.add(Math.floor(row + 1e-7))
+    blocked.add(Math.ceil(row - 1e-7))
+  }
+  let index = 1
+  while (blocked.has(index)) index++
+  const offset = index * spacing
+  const y = source.y + offset * sense
+  return { a: plan(source, source.start, y), b: plan(source, source.end, y), offset }
+}
+
 // Join pieces drawn from either end. Keep the more established track ID
 // and transfer all attached items before discarding the redundant record.
 export function drawStraight(m: Layout, a: Point, b: Point, station?: string, origin?: Rail, grid = true) {
