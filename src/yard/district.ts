@@ -78,8 +78,6 @@ export function placeStation(m: Layout, p: Point, h = 0) {
     station: id,
   }
   m.tracks.push(t)
-  mainSignal(m, t, -1)
-  mainSignal(m, t, 1)
   return id
 }
 export function moveStation(m: Layout, s: Station, p: Point) {
@@ -157,15 +155,15 @@ function* options(m: Layout, c: Curve) {
   if (!direct.reason) yield { c, length: direct.length }
   for (const { alignment, shape } of alignments(a, b)) yield { c: { ...c, alignment }, length: shape.length }
 }
-// Favour a clear approach to any other signal already placed. A busy
-// station can still use the shortest available route when space is tight.
+// Leave room for future lines at free ends, even before signals are placed.
+// A busy station can still use the shortest route when space is tight.
 function approaches(m: Layout, c: Curve) {
   const { a, b } = lineAnchors(m, c)
   // Allow for a future 130 m lead and a 50 m bend plus a 4 m margin.
   const lead = 130,
     width = 2 * (50 + 4)
-  const reserve = (m.signals ?? [])
-    .filter((s) => !lineAt(m, s) && !samePort(fromPort(c), s) && !samePort(toPort(c), s))
+  const reserve = freeEnds(m)
+    .filter((s) => !samePort(fromPort(c), s) && !samePort(toPort(c), s))
     .map((s) => {
       const t = get(m.tracks, s.rail)
       const p = plan(t, boundary(t, s.end) + (s.end * lead) / 2)
@@ -218,7 +216,7 @@ export function lineChoice(m: Layout, a: Port, b: Port, check?: ReturnType<typeo
   if (back.end === 1) c.toEnd = 1
   if (samePort(a, b)) return { c, length: 0, reason: 'Choose a second track end.' }
   if (lineAt(m, a) || lineAt(m, b))
-    return { c, length: 0, reason: 'Each main signal can serve one line. Choose a free end.' }
+    return { c, length: 0, reason: 'Each track end can serve one line. Choose a free end.' }
   if (![a, b].every((p) => get(m.tracks, p.rail).station))
     return { c, length: 0, reason: 'Choose two station track ends.' }
   return selectRoute(m, c, check ?? lineCheck(m))

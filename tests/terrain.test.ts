@@ -199,7 +199,7 @@ test('a multi-kilometre line and station tracks round-trip, validate and support
   const m = blank()
   placeStation(m, { x: -12000, y: 7000 })
   placeStation(m, { x: 16000, y: 7500 })
-  linkStations(m, m.signals![1], m.signals![2])
+  linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: -1 })
   m.tracks[0].start = -20000
   m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: -12000, loaded: false })
   const map = readLayout(output(m))
@@ -211,7 +211,7 @@ test('a multi-kilometre line and station tracks round-trip, validate and support
   assert.ok(!land.space(mid.z, -mid.x, 1))
   assert.ok(land.space(mid.z, -mid.x + 25, 1))
   const g = new Shift(map, map.tasks[0])
-  assert.equal(g.limit().stop, 'Signal S2')
+  assert.equal(g.limit().stop, 'Signal S1')
   m.tracks[0].start = -25001
   assert.throws(() => readLayout(output(m)), /25000/)
 })

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 38 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 39 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -124,9 +124,9 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 
 Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. Ladder yard opens a four-track transfer with D07 and V43. New starts an empty network. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
-In Network, place a station and click its name or tracks to edit that station. The starter track is 162 m long. Network takes you back to the map. Drag a station name there to move it. Settings opens its name, location and Save station JSON. Older single yards open as one station. Vehicles start in the station you are editing. Their destinations can be anywhere on the network.
+In Network, place a station and click its name or tracks to edit that station. The 162 m starter track has no main signals. Network takes you back to the map. Drag a station name there to move it. Settings opens its name, location and Save station JSON. Older single yards open as one station. Vehicles start in the station you are editing. Their destinations can be anywhere on the network.
 
-Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. Extending an unlinked end carries the signal with it, including around a bend. Joining two ends inside a station removes the boundary signals between them. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
+Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. An unlinked signal follows its track end when you extend the track, including around a bend. Joining two ends inside a station removes the boundary signals between them. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
 
 Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever. You can draw the two straights in either direction.
 
@@ -180,7 +180,7 @@ If another line blocks a connection, click the end to check other routes. The da
 
 If you delete a bend with no straight beyond it, its signal returns to the surviving track end. The line follows if there is room. Check the list of affected items before confirming any removal. Undo restores the previous layout.
 
-Line adds the main signals automatically. Signal can also mark an unconnected end in Layout. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
+In Layout, click a free track end with Signal to place an exit signal. You can also connect tracks directly. Line adds any missing main signals at the two ends it connects. At a terminus, the buffer end needs no signal. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
 
 New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. Curves and switch routes normally follow both end tracks. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. The diesel and passenger set can use either type.
 

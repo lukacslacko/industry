@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { blank, geometry, get, plan, problems, size, stationOf, world, type Position } from '../src/yard/layout'
 import {
   copyStation,
+  freeEnds,
   groupYard,
   lineChoice,
   linkStations,
@@ -14,6 +15,7 @@ import {
 } from '../src/yard/district'
 import { readLayout, output, saveId } from '../src/yard/files'
 import { Shift, transferTime } from '../src/yard/shift'
+import { mainHeads } from '../src/yard/signalling'
 import { Ground } from '../src/yard/ground'
 import { STEP } from '../src/track'
 
@@ -26,12 +28,14 @@ const wait = (g: Shift, time = transferTime) => {
   for (let i = 0; i < Math.ceil(time / STEP) + 1; i++) g.tick()
 }
 
-test('new station centres and both ends share the grid in every direction', () => {
+test('new stations have two free ends on the grid and no main signals in every direction', () => {
   for (const h of [0, 1, 2, 3]) {
     const m = blank()
     const base = { x: -246, y: 33 }
     placeStation(m, base, h)
-    const [a, b] = m.signals!.map((s) => port(m, s))
+    const [a, b] = freeEnds(m).map((s) => port(m, s))
+    assert.deepEqual(m.signals ?? [], [])
+    assert.deepEqual(mainHeads(readLayout(output(m))), [])
     assert.ok([a.x, a.y, b.x, b.y].every((x) => x % 3 === 0))
     assert.equal((a.x + b.x) / 2, base.x)
     assert.equal((a.y + b.y) / 2, base.y)
@@ -40,11 +44,35 @@ test('new station centres and both ends share the grid in every direction', () =
   }
 })
 
+test('a manually placed exit is reused when connecting a terminus, leaving the buffers unsignalled', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  placeStation(m, { x: 380, y: 0 })
+  m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: 0, loaded: false })
+  assert.equal(new Shift(m, m.tasks[0]).limit().stop, 'Buffers · T1')
+  const id = mainSignal(m, m.tracks[0], 1)
+  assert.equal(new Shift(m, m.tasks[0]).request(), 'No line beyond ' + id + '.')
+  const [a, b, c, d] = freeEnds(m)
+  assert.equal(b.id, id)
+  assert.deepEqual(mainHeads(m).map((h) => h.entry), [false])
+  linkStations(m, b, c)
+  assert.equal(m.signals![0], b)
+  const restored = readLayout(output(m))
+  assert.equal(restored.signals!.length, 2)
+  assert.deepEqual(get(restored.signals!, id), b)
+  assert.deepEqual(freeEnds(restored), [a, d])
+  assert.deepEqual(mainHeads(restored).map((h) => h.entry), [false, true, false, true])
+  const copy = blank()
+  copyStation(copy, restored, 'ST1', { x: 0, y: 0 })
+  assert.deepEqual(copy.signals, [b])
+  assert.deepEqual(mainHeads(copy).map((h) => h.entry), [false])
+})
+
 test('build stations in either click order, reject a branch and expose only free endpoints', () => {
   const m = blank()
   placeStation(m, { x: 0, y: 0 })
   placeStation(m, { x: 380, y: 0 })
-  const [a, b, c, d] = m.signals!
+  const [a, b, c, d] = freeEnds(m)
   const before = output(m)
   assert.equal(lineChoice(m, c, b).length, 218)
   assert.equal(lineChoice(m, b, c).reason, '')
@@ -53,7 +81,13 @@ test('build stations in either click order, reject a branch and expose only free
   assert.equal(output(m), before)
   assert.equal(lineChoice(m, a, b).reason, '')
   assert.throws(() => linkStations(m, b, b), /second track end/)
+  assert.equal(output(m), before)
   const id = linkStations(m, c, b)
+  assert.deepEqual(m.signals, [
+    { id: 'S1', rail: 'T2', end: -1 },
+    { id: 'S2', rail: 'T1', end: 1 },
+  ])
+  assert.deepEqual(freeEnds(m), [a, d])
   assert.match(lineChoice(m, c, b).reason, /one line/)
   assert.equal(geometry(m, m.curves![0]).length, 218)
   assert.throws(() => linkStations(m, b, c), /one line/)
@@ -69,10 +103,11 @@ test('build stations in either click order, reject a branch and expose only free
   assert.match(g.request(), /tail board/)
   markForDeparture(g)
   assert.match(g.request(), /Station 2/)
-  assert.equal(g.limit().stop, 'Signal S4')
+  assert.equal(g.limit().stop, 'Buffers · T2')
   assert.equal(g.reverse(), '')
   assert.equal(g.s.authority, undefined)
-  assert.match(g.request(), /No line/)
+  assert.equal(g.limit().stop, 'Buffers · T1')
+  assert.match(g.request(), /No main signal/)
   const bad = structuredClone(m)
   bad.signals?.splice(1, 1)
   assert.ok(problems(bad, bad.tasks[0]).some((s) => s.includes('main signal')))
@@ -102,7 +137,7 @@ test('right angle station links include tangent approaches, translation keeps ve
   const m = blank()
   placeStation(m, { x: 0, y: 0 })
   placeStation(m, { x: 300, y: 180 }, 1)
-  linkStations(m, m.signals![1], m.signals![2])
+  linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: -1 })
   const c = m.curves![0]
   const arc = geometry(m, c)
   assert.equal(arc.reason, '')
@@ -320,9 +355,10 @@ test('electric freight delivers both inputs, returns on the same flatbed and par
 test('a through train needs fresh clearance at the middle station in either direction', () => {
   const m = blank()
   for (const x of [0, 340, 680]) placeStation(m, { x, y: 0 })
-  const [, out1, back2, out2, back3] = m.signals!
-  linkStations(m, out1, back2)
-  linkStations(m, out2, back3)
+  const [, a, b, c, d] = freeEnds(m)
+  linkStations(m, a, b)
+  linkStations(m, c, d)
+  const [out1, back2, out2, back3] = m.signals!
   const t = m.tasks[0]
   t.stock.push({ id: 'M1', kind: 'passenger', x: 0, rail: 'T1', loaded: false })
   assert.deepEqual(problems(m, t), [])

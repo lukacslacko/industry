@@ -263,11 +263,11 @@ export function editorHelp() {
           ],
           [
             'Edit station',
-            'Only the selected station is editable. F fits the plan. An unlinked signal follows an extended end. Go back to Network to choose a different station or connect a line.',
+            'Only the selected station is editable. F fits the plan. New stations start without signals. Click a free end with Signal to add an exit. It follows the track if you extend it.',
           ],
           [
             'Line',
-            'In Network, drag between free ends or click two markers. Connect two ends of one station for a loop. Select a line to change an end or try another route.',
+            'Drag between free ends in Network. Line adds signals at the two connected ends. Use two ends of one station for a loop. Select a line to change an end or try another route.',
           ],
           [
             'Reroute',

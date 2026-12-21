@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { stationFile, stationView, copyStation, placeStation, port } from '../src/yard/district'
+import { stationFile, stationView, copyStation, mainSignal, placeStation, port } from '../src/yard/district'
 import { readLayout, output, openNetwork, saveId } from '../src/yard/files'
 import { drawStraight } from '../src/yard/blocks'
 import { blank, connectCurve, designCurve, problems } from '../src/yard/layout'
@@ -81,6 +81,8 @@ test('older stand-alone drafts become one editable station and keep their shift 
 test('extend the starter straight and bend its boundary onto the grid without replacing its signals', () => {
   const m = blank()
   const owner = placeStation(m, { x: 0, y: 0 })
+  mainSignal(m, m.tracks[0], -1)
+  mainSignal(m, m.tracks[0], 1)
   const [a, b] = m.signals!
   drawStraight(m, port(m, b), { x: 132, y: 0 }, owner, m.tracks[0])
   assert.deepEqual(port(m, b), { x: 132, y: 0 })

@@ -822,7 +822,7 @@ export function editor() {
             signalMode,
           ) +
           (signalMode !== 'low'
-            ? '<p>Connect two station ends with Line in Network. Each end gets an exit and an entry signal.</p>'
+            ? '<p>Click a free end to add an exit signal. Line adds entry and exit signals at the ends it connects.</p>'
             : '') +
           (signalMode !== 'main'
             ? directionField(signalFacing) +

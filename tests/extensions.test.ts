@@ -149,6 +149,8 @@ test('either drawing direction joins existing local curves and turns without mov
           const m = blank()
           placeStation(m, { x: 0, y: 0 }, h)
           const r = m.tracks[0]
+          mainSignal(m, r, 1)
+          mainSignal(m, r, -1)
           const dest = plan(r, dir * 177, side * (quarter ? 96 : 18))
           const t = designCurve(m, r, dir, dest, 96, quarter).to
           // The two clicked ends both have the same chainage sign.
