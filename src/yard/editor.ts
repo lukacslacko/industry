@@ -9,7 +9,8 @@ import {
   type TerrainHandle,
 } from './geography'
 import { browseExamples, exampleYard } from './examples'
-import { previewYard } from './preview'
+import type { previewYard } from './preview'
+import './yard.css'
 import { findPlace, places, type Match } from './find'
 import { partView } from './places'
 import { twoFingers } from './gesture'
@@ -95,8 +96,7 @@ import {
 } from './layout'
 import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
 import { bounds, landscapeShape, diagram, esc, way, paint, pathLine, shedPlan, fenceLine } from './drawing'
-import { by, btn, field, pair, format, select, logo } from './ui'
-import { play } from './play'
+import { by, btn, field, pair, format, select, logo, dialog } from './ui'
 import { Land, hillHeight, riverWidth } from './landform'
 import { editorHelp } from './help'
 const tools = {
@@ -1593,14 +1593,35 @@ export function editor() {
       message('Could not open file. ' + (e as Error).message)
     }
   }
-  function showExample(map: Layout) {
+  // Loading the 3D scene is optional. Keep the plan and JSON controls
+  // available if a scene cannot load, for example after a Pages update.
+  async function launch<T>(load: Promise<T>, show: (scene: T) => void, failure: string) {
+    const loading = dialog('Loading 3D view…', '', 'Cancel')
+    let scene: T
     try {
-      previewYard(map, map.tasks[0], { x: 0, y: 0 }, map.stations?.[0]?.id, '', '', [], {
-        load: () => replace(map),
-      })
-    } catch (e) {
-      message('Cannot preview. ' + (e as Error).message)
+      scene = await load
+    } catch {
+      if (loading.open) {
+        loading.close()
+        message('Could not load the 3D view. Save JSON and reload to try again.')
+      }
+      return
     }
+    if (!loading.open) return
+    loading.close()
+    try {
+      show(scene)
+    } catch (e) {
+      message(failure + ' ' + (e as Error).message)
+    }
+  }
+  function showPreview(...args: Parameters<typeof previewYard>) {
+    void launch(import('./preview'), ({ previewYard }) => previewYard(...args), 'Cannot preview.')
+  }
+  function showExample(map: Layout) {
+    showPreview(map, map.tasks[0], { x: 0, y: 0 }, map.stations?.[0]?.id, '', '', [], {
+      load: () => replace(map),
+    })
   }
   function act(command: string) {
     const [cmd, id] = command.split(':'),
@@ -1947,28 +1968,26 @@ export function editor() {
         })
         return
       case 'preview':
-        try {
-          previewYard(m, t, focus, owner, part, selected, proposals, {
-            edit: (id) => act('locate:' + id),
-            centre: terrain() || network(),
-          })
-        } catch (e) {
-          message('Cannot preview. ' + (e as Error).message)
-        }
+        showPreview(m, t, focus, owner, part, selected, proposals, {
+          edit: (id) => act('locate:' + id),
+          centre: terrain() || network(),
+        })
         return
       case 'run': {
         if (problems(m, t).length || townProblems(m).length) return
         const { saved } = progress()
         persist()
-        try {
-          const stop = play(m, n, saved, () => {
-            root.hidden = false
-            draw()
-          })
-          if (stop) root.hidden = true
-        } catch (err) {
-          message('Could not start shift. ' + (err as Error).message)
-        }
+        void launch(
+          import('./play'),
+          ({ play }) => {
+            const stop = play(m, n, saved, () => {
+              root.hidden = false
+              draw()
+            })
+            if (stop) root.hidden = true
+          },
+          'Could not start shift.',
+        )
         return
       }
     }
