@@ -80,8 +80,10 @@ function initial(t: Task): State {
     else cuts.push([c.id])
     previous = c
   }
-  const engine = t.stock.find(powered)!
-  const train = cuts.find((c) => c.includes(engine.id))!
+  // The editor previews the initial scene before a driver is placed.
+  // Play still requires a powered vehicle in the task checks.
+  const engine = t.stock.find(powered)?.id ?? ''
+  const train = cuts.find((c) => c.includes(engine)) ?? []
   const next = t.goals.find((g) => g.work.length && train.includes(g.car))
   return {
     stock,
@@ -89,7 +91,7 @@ function initial(t: Task): State {
     points: [],
     closed: [],
     openGates: [],
-    activeEngine: engine.id,
+    activeEngine: engine,
     drivers: Object.create(null),
     boards: [],
     boardCarriers: Object.create(null),
@@ -110,7 +112,7 @@ function initial(t: Task): State {
     finished: false,
     command: next
       ? { car: next.car, target: 'site', id: next.work[0].site }
-      : { car: engine.id, target: 'couple', id: '' },
+      : { car: engine, target: 'couple', id: '' },
   }
 }
 export class Shift {

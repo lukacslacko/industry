@@ -1,3 +1,4 @@
+import { previewYard } from './preview'
 import { lots, type TownPiece, type Building } from './lots'
 import { populate, lotIssue, neighbourhoods, townProblems, type Frontage } from './town'
 import { lotPlan } from './drawing'
@@ -238,7 +239,14 @@ export function editor() {
     btn('fit', 'Fit') +
     btn('in', '+', 'mini', 'Zoom in') +
     btn('snap', 'Snap · 3 m', '', 'Toggle grid snapping') +
-    '</div><div id="mapNote" hidden></div><div id="ruler"></div></div>' +
+    '</div>' +
+    btn(
+      'preview',
+      '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D preview',
+      'previewButton',
+      '3D preview (V)',
+    ) +
+    '<div id="mapNote" hidden></div><div id="ruler"></div></div>' +
     '<div id="strip"><span id="hint"></span><span id="coords"></span></div></section>' +
     '<aside><div class="tabs">' +
     btn('layout', 'Layout') +
@@ -1688,6 +1696,13 @@ export function editor() {
           n = Math.max(0, n - 1)
         })
         return
+      case 'preview':
+        try {
+          previewYard(m, t, focus, owner, part, selected, proposals, (id) => act('locate:' + id))
+        } catch (e) {
+          message('Cannot preview. ' + (e as Error).message)
+        }
+        return
       case 'run': {
         if (problems(m, t).length || townProblems(m).length) return
         const { saved } = progress()
@@ -1724,7 +1739,8 @@ export function editor() {
       e.preventDefault()
       act(e.shiftKey ? 'redo' : 'undo')
     }
-    if (e.code === 'KeyF') act('fit')
+    if (e.code === 'KeyV' && !e.repeat && !e.metaKey && !e.ctrlKey) act('preview')
+    if (e.code === 'KeyF' && !e.metaKey && !e.ctrlKey) act('fit')
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (part) act('remove')

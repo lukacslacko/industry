@@ -428,6 +428,7 @@ export function townModels(stream: Stream, pieces: TownPiece[]) {
     const x = Math.floor(group[0].x / 64) * 64 + 32,
       y = Math.floor(group[0].y / 64) * 64 + 32
     stream.add(-y, x, 465, (root) => {
+      root.userData.parcels = group
       for (const p of group) root.absorb(buildingModel(p))
     })
   }

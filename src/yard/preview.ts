@@ -1,0 +1,200 @@
+import * as T from 'three'
+import { clamp } from '../track'
+import { v } from '../kit'
+import { Shift } from './shift'
+import { geometry, type Layout, type Point, type Task } from './layout'
+import { viewpoints } from './places'
+import { Land } from './landform'
+import { lotBox, type TownPiece } from './lots'
+import { daylight } from './sky'
+import { scenery } from './scenery'
+import { rollingStock, releaseScene } from './view'
+import { btn, option } from './ui'
+
+// Build a fresh initial state. No shift is read, advanced or saved here.
+export function previewYard(
+  map: Layout,
+  task: Task,
+  focus: Point,
+  owner: string | undefined,
+  part: string,
+  selected: string,
+  proposal: TownPiece[],
+  edit: (id: string) => void,
+) {
+  const m = proposal.length ? { ...map, town: [...(map.town ?? []), ...proposal] } : map
+  // Invalid curve drafts can have meaningless lengths. Do not construct a
+  // rail mesh until its endpoints describe a possible route.
+  for (const c of m.curves ?? []) {
+    const path = geometry(m, c)
+    if (path.reason) throw Error(c.id + ' · ' + path.reason)
+  }
+  const g = new Shift(m, task)
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(42, 1, 0.12, 520)
+  const land = new Land(m)
+  const decor = scenery(scene, g, land)
+  const stock = rollingStock(scene, g)
+  for (const update of stock.trackers) update(0)
+  stock.diesel?.lights(true)
+  const targets = viewpoints(m, task, focus, owner, part, selected, proposal)
+  const haze = new T.Fog(0x99babe, 0, 412)
+
+  const panel = document.createElement('dialog')
+  panel.className = 'yardPreview'
+  panel.setAttribute('aria-label', '3D preview')
+  panel.innerHTML =
+    '<header>' +
+    btn('back', '‹ Plan') +
+    '<select aria-label="View location">' +
+    targets.map((a, i) => option(String(i), a.name, '0')).join('') +
+    '</select>' +
+    '<span class="stretch"></span>' +
+    btn('reset', 'Reset view') +
+    btn('hide', 'Hide controls', '', 'Hide or show controls (H)') +
+    '</header><canvas aria-label="Drag to orbit, Shift-drag to pan and scroll to zoom"></canvas>' +
+    '<footer>Drag to orbit · Shift-drag to pan · Scroll to zoom' +
+    (map.town?.length ? ' · Click a town piece to edit' : '') +
+    ' · Esc to return</footer>'
+  const canvas = panel.querySelector('canvas')!
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true })
+  const light = daylight(scene, renderer)
+  scene.fog = haze
+  const target = v(0, 0, 0)
+  let yaw = 0,
+    pitch = 0,
+    zoom = 0,
+    eye = 0,
+    frame = 0
+  function render() {
+    frame = 0
+    const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h) return
+    target.y = eye + Math.max(0, land.height(target.z, -target.x))
+    camera.position
+      .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+      .multiplyScalar(zoom)
+      .add(target)
+    camera.position.y = Math.max(camera.position.y, land.height(camera.position.z, -camera.position.x) + 1.4)
+    camera.lookAt(target)
+    haze.near = Math.max(0, zoom * 0.64 - 20)
+    decor(camera.position)
+    light(target.x, target.z, zoom * 0.97)
+    renderer.render(scene, camera)
+  }
+  const invalidate = () => {
+    if (!frame) frame = requestAnimationFrame(render)
+  }
+  const jump = () => {
+    const p = targets[Number(panel.querySelector('select')!.value)].view
+    yaw = p.yaw ?? -2.32
+    pitch = p.pitch ?? 0.264
+    zoom = p.distance ?? 64
+    eye = p.height ?? 1.7
+    target.set(-p.y, eye, p.x)
+    invalidate()
+  }
+  const resize = new ResizeObserver(() => {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3300000 / (w * h))))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    invalidate()
+  })
+  const pan = (x: number, y: number) => {
+    const scale = (zoom * 0.79) / canvas.clientHeight
+    target.x += (-x * Math.cos(yaw) - y * Math.sin(yaw)) * scale
+    target.z += (x * Math.sin(yaw) - y * Math.cos(yaw)) * scale
+  }
+  let drag: { x: number; y: number; pan: boolean; distance: number } | undefined
+  canvas.oncontextmenu = (e) => e.preventDefault()
+  canvas.onpointerdown = (e) => {
+    drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button !== 0, distance: 0 }
+    canvas.setPointerCapture(e.pointerId)
+  }
+  canvas.onpointermove = (e) => {
+    if (!drag) return
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    drag.distance += Math.hypot(dx, dy)
+    if (drag.pan) pan(dx, dy)
+    else {
+      yaw -= dx * 0.006
+      pitch = clamp(pitch + dy * 0.004, 0.025, 1.53)
+    }
+    drag.x = e.clientX
+    drag.y = e.clientY
+    invalidate()
+  }
+  canvas.onpointercancel = () => {
+    drag = undefined
+  }
+  canvas.onpointerup = (e) => {
+    const click = drag && drag.distance < 5 && !drag.pan
+    drag = undefined
+    if (!click) return
+    const rect = canvas.getBoundingClientRect()
+    const ray = new T.Raycaster()
+    ray.setFromCamera(
+      new T.Vector2(
+        ((e.clientX - rect.left) * 2) / rect.width - 1,
+        1 - ((e.clientY - rect.top) * 2) / rect.height,
+      ),
+      camera,
+    )
+    const hit = ray.intersectObjects(scene.children.filter((o) => o.userData.parcels))[0]
+    if (!hit) return
+    let root: T.Object3D = hit.object
+    while (!root.userData.parcels && root.parent) root = root.parent
+    const piece = (root.userData.parcels as TownPiece[]).find((p) => {
+      const b = lotBox(p)
+      return Math.abs(hit.point.z - b.x) <= b.w / 2 + 0.1 && Math.abs(hit.point.x + b.y) <= b.h / 2 + 0.1
+    })
+    if (piece && map.town?.includes(piece)) {
+      panel.close()
+      edit(piece.id)
+    }
+  }
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    zoom = clamp(zoom * Math.exp(e.deltaY * 0.0017), 5, 235)
+    invalidate()
+  }
+  const toggle = () => panel.classList.toggle('clean')
+  panel.querySelector('select')!.onchange = jump
+  panel.onclick = (e) => {
+    const action = (e.target as HTMLElement).dataset.act
+    if (action === 'back') panel.close()
+    if (action === 'reset') jump()
+    if (action === 'hide') toggle()
+  }
+  panel.onkeydown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    e.stopPropagation()
+    if (e.code === 'KeyH' && !e.repeat) toggle()
+    if (e.code === 'KeyV' && !e.repeat) panel.close()
+    if ((e.target as HTMLElement).tagName === 'SELECT') return
+    if (e.code.startsWith('Arrow')) {
+      e.preventDefault()
+      pan(
+        e.code === 'ArrowRight' ? -62 : e.code === 'ArrowLeft' ? 62 : 0,
+        e.code === 'ArrowDown' ? -62 : e.code === 'ArrowUp' ? 62 : 0,
+      )
+      invalidate()
+    }
+  }
+  panel.onclose = () => {
+    resize.disconnect()
+    cancelAnimationFrame(frame)
+    releaseScene(scene, renderer)
+    renderer.forceContextLoss()
+    panel.remove()
+  }
+  document.body.append(panel)
+  panel.showModal()
+  resize.observe(canvas)
+  jump()
+}

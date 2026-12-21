@@ -32,15 +32,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const land = new Land(g.map)
   const elevation = (w: { x: number; z: number }) => Math.max(0, land.height(w.z, -w.x) + 0.18)
   const decor = scenery(scene, g, land)
-  const diesel = g.solo ? undefined : engine(g.engine.id)
-  const electric = g.engine.kind === 'electric' ? electricLoco() : undefined
-  const localTrain = g.engine.kind === 'passenger' ? passengerUnit(scene, g.engine.id) : undefined
+  const { diesel, electric, localTrain, parking, trackers, vehicles } = rollingStock(scene, g)
   const loco = diesel ?? electric ?? { m: localTrain!.unit }
-  const parking: Handwheel[] = []
-  if (electric) {
-    for (const side of [-1, 1]) fitHandbrake(electric.m, side, parking, dieselBrakeZ)
-    electric.m.finish()
-  }
   const cab = diesel?.m ?? child(scene)
   const controls = desk(cab, g.solo)
   if (g.solo) {
@@ -66,123 +59,6 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const drawWorker = signaller(scene),
     drawDriver = signaller(scene, false)
   const waypoint = makeWaypoint(scene, camera)
-  const vehicles = new Map<string, T.Group>()
-  function markers(u: Unit, parents: T.Group[], half: number) {
-    const boards = [-1, 1].map((d, i) => tailboard(parents[i] ?? parents[0], half, d))
-    return () => {
-      for (const [i, b] of boards.entries())
-        b.visible = s.boards.some((a) => a.car === u.id && a.end === (i ? 1 : -1))
-    }
-  }
-  const trackers = s.stock.map((u) => {
-    const box = u.kind === 'box' ? boxcar(u.id) : null,
-      hopper = u.kind === 'hopper' ? grainHopper(u.id) : null,
-      flat = u.kind === 'flat' ? timberWagon(u.id) : null
-    if (localTrain && u === g.engine) {
-      const { unit, cars, doors, steps, bogies } = localTrain
-      vehicles.set(u.id, unit)
-      const board = markers(u, cars, 8.8)
-      return () => {
-        board()
-        const centre = bodyPose(g, u)
-        unit.position.set(centre.x, 0, centre.z)
-        unit.rotation.y = centre.yaw
-        for (const [i, car] of cars.entries()) {
-          const offset = i === 0 ? -8.8 : 8.8
-          const p = bodyPose(g, u, offset)
-          car.position.set(p.x - centre.x, 0, p.z - centre.z).applyAxisAngle(up, -centre.yaw)
-          car.rotation.y = p.yaw - centre.yaw
-          for (const [j, z] of [-7, -5, 5, 7].entries()) {
-            const wheel = bogies[4 * i + j]
-            const at = world(g.map, g.net.offset(u, offset + z, s.points))
-            wheel.position.set(at.x - p.x, 0.442, at.z - p.z).applyAxisAngle(up, -p.yaw)
-            wheel.rotation.set(s.travel / 0.442, at.yaw - p.yaw, 0, 'YXZ')
-          }
-        }
-        for (const lamp of localTrain.lamps) lamp.light.visible = lamp.end === s.dir
-        const call = s.service
-        const platform = call ? -get(g.map.sites, call.site).side : 0
-        const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0
-        for (const { door, side, dir, z } of doors)
-          door.position.z = z + dir * (0.385 + (side === platform ? 0.699 * open : 0))
-        for (const { tread, side } of steps) {
-          tread.visible = side === platform && open > 0
-          tread.scale.x = open
-        }
-      }
-    }
-    const cargo = flat ? flatCargo(flat.m, g, u) : undefined
-    const spare =
-      u === g.engine
-        ? undefined
-        : u.kind === 'electric'
-          ? electricLoco()
-          : u.kind === 'diesel'
-            ? engine(u.id)
-            : undefined
-    const wheels: Handwheel[] = []
-    if (spare) {
-      if (u.kind === 'electric') {
-        for (const side of [-1, 1]) fitHandbrake(spare.m, side, wheels, dieselBrakeZ)
-        spare.m.finish()
-      }
-      if ('back' in spare && u.kind === 'electric') spare.lights(false, false, false)
-      else spare.lights(false)
-    }
-    const obj = box ?? hopper ?? flat ?? spare ?? (u === g.engine ? (diesel ?? electric!) : tanker(u.id))
-    const m = obj.m
-    vehicles.set(u.id, m)
-    scene.add(m)
-    // Lift only one screw per joint, from the negative-Z end towards the
-    // preceding vehicle. The diesel's usual link is on its opposite end.
-    const board = markers(u, [m], size(u) / 2)
-    const link = powered(u) ? m.getObjectByName('Hood coupling')! : obj.link
-    let first = true
-    return (dt: number) => {
-      const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
-      const { x, z, yaw } = bodyPose(g, u)
-      m.position.set(x, 0, z)
-      m.rotation.y = yaw
-      for (const { axle, offset } of obj.wheels) {
-        const a = at(offset),
-          dx = a.x - m.position.x,
-          dz = a.z - m.position.z
-        axle.position.set(dx * Math.cos(yaw) - dz * Math.sin(yaw), 0.46, dz * Math.cos(yaw) + dx * Math.sin(yaw))
-        axle.rotation.set((g.train.includes(u.id) ? s.travel : 0) / 0.46, a.yaw - yaw, 0, 'YXZ')
-      }
-      const cut = g.cut(u.id)
-      const turn = (part: T.Object3D, goal: number, rate: number) => {
-        const x = part.rotation.x
-        part.rotation.x = first ? goal : x + clamp(goal - x, -dt * rate, dt * rate)
-      }
-      board()
-      for (const set of wheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
-      turn(link, cut.indexOf(u.id) > 0 ? PI / 2 : 0, 5)
-      if ('handwheels' in obj) for (const set of obj.handwheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
-      first = false
-      const service = s.service?.car === u.id ? s.service : null
-      const motion = service ? Math.min(1, service.time, transferTime - service.time) : 0
-      if (box) {
-        box.crates.visible = u.loaded
-        const side = service ? get(g.map.sites, service.site).side : 0
-        box.door.position.z = side === 1 ? -3.13 * motion : 0
-        box.otherDoor.position.z = side === -1 ? -3.13 * motion : 0
-      }
-      if (hopper)
-        for (const [i, l] of hopper.lids.entries()) {
-          const z = hatchOffset(i)
-          const open = service?.hatch === undefined || service.hatch === i
-          l.position.z = z - (open ? Math.sign(z) * 2.011 * motion : 0)
-          hopper.showFill(i, g.fillLevel(u, i))
-        }
-      if (flat) {
-        const sawn = s.history.some((a) => a.car === u.id && a.action === 'load')
-        cargo!()
-        flat.logs.visible = u.loaded && !u.cargo && !sawn
-        flat.boards.visible = u.loaded && !u.cargo && sawn
-      }
-    }
-  })
   const sound = new Sound(scene, loco.m)
   const resize = new ResizeObserver(() => {
     const w = canvas.clientWidth,
@@ -586,17 +462,157 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     },
     dispose() {
       resize.disconnect()
-      scene.traverse((node) => {
-        if (node instanceof T.InstancedMesh) node.dispose()
-        if (node instanceof T.Mesh) {
-          node.geometry.dispose()
-          for (const mat of [node.material].flat()) {
-            mat.map?.dispose()
-            mat.dispose()
-          }
-        }
-      })
-      renderer.dispose()
+      releaseScene(scene, renderer)
     },
   }
+}
+
+// The editor uses the same vehicles, cargo and axle placement as a live
+// shift. A draft can have wagons but no active locomotive yet.
+export function rollingStock(scene: T.Scene, g: Shift) {
+  const s = g.s,
+    active = s.stock.find((u) => u.id === s.activeEngine)
+  const diesel = active?.kind === 'diesel' ? engine(active.id) : undefined
+  const electric = active?.kind === 'electric' ? electricLoco() : undefined
+  const localTrain = active?.kind === 'passenger' ? passengerUnit(scene, active.id) : undefined
+  const parking: Handwheel[] = []
+  if (electric) {
+    for (const side of [-1, 1]) fitHandbrake(electric.m, side, parking, dieselBrakeZ)
+    electric.m.finish()
+  }
+  const vehicles = new Map<string, T.Group>()
+  function markers(u: Unit, parents: T.Group[], half: number) {
+    const boards = [-1, 1].map((d, i) => tailboard(parents[i] ?? parents[0], half, d))
+    return () => {
+      for (const [i, b] of boards.entries())
+        b.visible = s.boards.some((a) => a.car === u.id && a.end === (i ? 1 : -1))
+    }
+  }
+  const trackers = s.stock.map((u) => {
+    const box = u.kind === 'box' ? boxcar(u.id) : null,
+      hopper = u.kind === 'hopper' ? grainHopper(u.id) : null,
+      flat = u.kind === 'flat' ? timberWagon(u.id) : null
+    if (u.kind === 'passenger') {
+      const train = u === active ? localTrain! : passengerUnit(scene, u.id)
+      const { unit, cars, doors, steps, bogies } = train
+      vehicles.set(u.id, unit)
+      const board = markers(u, cars, 8.8)
+      return () => {
+        board()
+        const centre = bodyPose(g, u)
+        unit.position.set(centre.x, 0, centre.z)
+        unit.rotation.y = centre.yaw
+        for (const [i, car] of cars.entries()) {
+          const offset = i === 0 ? -8.8 : 8.8
+          const p = bodyPose(g, u, offset)
+          car.position.set(p.x - centre.x, 0, p.z - centre.z).applyAxisAngle(up, -centre.yaw)
+          car.rotation.y = p.yaw - centre.yaw
+          for (const [j, z] of [-7, -5, 5, 7].entries()) {
+            const wheel = bogies[4 * i + j]
+            const at = world(g.map, g.net.offset(u, offset + z, s.points))
+            wheel.position.set(at.x - p.x, 0.442, at.z - p.z).applyAxisAngle(up, -p.yaw)
+            wheel.rotation.set(s.travel / 0.442, at.yaw - p.yaw, 0, 'YXZ')
+          }
+        }
+        for (const lamp of train.lamps) lamp.light.visible = lamp.end === s.dir
+        const call = s.service
+        const platform = call ? -get(g.map.sites, call.site).side : 0
+        const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0
+        for (const { door, side, dir, z } of doors)
+          door.position.z = z + dir * (0.385 + (side === platform ? 0.699 * open : 0))
+        for (const { tread, side } of steps) {
+          tread.visible = side === platform && open > 0
+          tread.scale.x = open
+        }
+      }
+    }
+    const cargo = flat ? flatCargo(flat.m, g, u) : undefined
+    const spare =
+      u === active
+        ? undefined
+        : u.kind === 'electric'
+          ? electricLoco()
+          : u.kind === 'diesel'
+            ? engine(u.id)
+            : undefined
+    const wheels: Handwheel[] = []
+    if (spare) {
+      if (u.kind === 'electric') {
+        for (const side of [-1, 1]) fitHandbrake(spare.m, side, wheels, dieselBrakeZ)
+        spare.m.finish()
+      }
+      if ('back' in spare && u.kind === 'electric') spare.lights(false, false, false)
+      else spare.lights(false)
+    }
+    const obj = box ?? hopper ?? flat ?? spare ?? (u === active ? (diesel ?? electric!) : tanker(u.id))
+    const m = obj.m
+    vehicles.set(u.id, m)
+    scene.add(m)
+    // Lift only one screw per joint, from the negative-Z end towards the
+    // preceding vehicle. The diesel's usual link is on its opposite end.
+    const board = markers(u, [m], size(u) / 2)
+    const link = powered(u) ? m.getObjectByName('Hood coupling')! : obj.link
+    let first = true
+    return (dt: number) => {
+      const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
+      const { x, z, yaw } = bodyPose(g, u)
+      m.position.set(x, 0, z)
+      m.rotation.y = yaw
+      for (const { axle, offset } of obj.wheels) {
+        const a = at(offset),
+          dx = a.x - m.position.x,
+          dz = a.z - m.position.z
+        axle.position.set(dx * Math.cos(yaw) - dz * Math.sin(yaw), 0.46, dz * Math.cos(yaw) + dx * Math.sin(yaw))
+        axle.rotation.set((active && g.train.includes(u.id) ? s.travel : 0) / 0.46, a.yaw - yaw, 0, 'YXZ')
+      }
+      const cut = g.cut(u.id)
+      const turn = (part: T.Object3D, goal: number, rate: number) => {
+        const x = part.rotation.x
+        part.rotation.x = first ? goal : x + clamp(goal - x, -dt * rate, dt * rate)
+      }
+      board()
+      for (const set of wheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
+      turn(link, cut.indexOf(u.id) > 0 ? PI / 2 : 0, 5)
+      if ('handwheels' in obj) for (const set of obj.handwheels) set(s.handbrakes.includes(u.id), first ? 1 : dt)
+      first = false
+      const service = s.service?.car === u.id ? s.service : null
+      const motion = service ? Math.min(1, service.time, transferTime - service.time) : 0
+      if (box) {
+        box.crates.visible = u.loaded
+        const side = service ? get(g.map.sites, service.site).side : 0
+        box.door.position.z = side === 1 ? -3.13 * motion : 0
+        box.otherDoor.position.z = side === -1 ? -3.13 * motion : 0
+      }
+      if (hopper)
+        for (const [i, l] of hopper.lids.entries()) {
+          const z = hatchOffset(i)
+          const open = service?.hatch === undefined || service.hatch === i
+          l.position.z = z - (open ? Math.sign(z) * 2.011 * motion : 0)
+          hopper.showFill(i, g.fillLevel(u, i))
+        }
+      if (flat) {
+        const sawn = s.history.some((a) => a.car === u.id && a.action === 'load')
+        cargo!()
+        flat.logs.visible = u.loaded && !u.cargo && !sawn
+        flat.boards.visible = u.loaded && !u.cargo && sawn
+      }
+    }
+  })
+  return { diesel, electric, localTrain, parking, trackers, vehicles }
+}
+
+export function releaseScene(scene: T.Scene, renderer: T.WebGLRenderer) {
+  scene.traverse((node) => {
+    if (node instanceof T.DirectionalLight) node.shadow.dispose()
+    if (node instanceof T.InstancedMesh) node.dispose()
+    if (node instanceof T.Mesh) {
+      node.geometry.dispose()
+      for (const mat of [node.material].flat()) {
+        mat.map?.dispose()
+        if (mat instanceof T.ShaderMaterial) mat.uniforms.map?.value?.dispose?.()
+        mat.dispose()
+      }
+    }
+  })
+  renderer.dispose()
 }
