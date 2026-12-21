@@ -20,7 +20,7 @@ export function previewYard(
   part: string,
   selected: string,
   proposal: TownPiece[],
-  actions: { edit: (id: string) => void } | { load: () => void },
+  actions: { edit: (id: string) => void; centre?: boolean } | { load: () => void },
 ) {
   const m = proposal.length ? { ...map, town: [...(map.town ?? []), ...proposal] } : map
   // Invalid curve drafts can have meaningless lengths. Do not construct a
@@ -37,7 +37,7 @@ export function previewYard(
   const stock = rollingStock(scene, g)
   for (const update of stock.trackers) update(0)
   stock.diesel?.lights(true)
-  const targets = viewpoints(m, task, focus, owner, part, selected, proposal)
+  const targets = viewpoints(m, task, focus, owner, part, selected, proposal, 'edit' in actions && actions.centre)
 
   const panel = document.createElement('dialog')
   panel.className = 'yardPreview'

@@ -1,3 +1,12 @@
+import {
+  terrainTools,
+  isTerrainTool,
+  stretchArea,
+  joinBank,
+  handles,
+  fitsArea,
+  type TerrainHandle,
+} from './geography'
 import { browseExamples, exampleYard } from './examples'
 import { previewYard } from './preview'
 import { lots, type TownPiece, type Building } from './lots'
@@ -19,6 +28,8 @@ import {
 import { clamp } from '../track'
 import {
   blank,
+  lineBox,
+  type Landscape,
   parkingSections,
   designCurve,
   plan,
@@ -71,7 +82,7 @@ import {
   type Task,
 } from './layout'
 import { readLayout, restoreDraft, output, storageKey, shiftStatus } from './files'
-import { bounds, diagram, esc, way, curve, paint, pathLine, shedPlan, fenceLine } from './drawing'
+import { bounds, landscapeShape, diagram, esc, way, curve, paint, pathLine, shedPlan, fenceLine } from './drawing'
 import { by, btn, field, pair, format, select, logo } from './ui'
 import { play } from './play'
 import { Land, hillHeight, riverWidth } from './landform'
@@ -82,6 +93,7 @@ const tools = {
   station: ['Station', 'M2 21h20M4 20V9l8-6 8 6v11M9 20v-6h6v6M12 8v2h2'],
   link: ['Line', 'M4 8v8m16-8v8M4 12h16M8 5h8M8 19h8'],
   river: ['River', 'M2 7q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 17q5-4 10 0t10 0'],
+  lake: ['Lake', 'M2 14c-1-4 3-4 4-7s3-5 7-3 3 6 6 7 5 5 2 7-8-1-11 1-7-1-8-5zM7 14q2-2 5 0t5 0'],
   woods: ['Woods', 'M10 19H2l5-8H4L9 3l5 8h-3l5 8H9v3M16 8l2-4 4 7h-3l4 8h-5v3'],
   hill: ['Hill', 'M2 19L10 6l5 8 3-5 5 10zM7 11h6'],
   track: ['Track', 'M2 8h20M2 16h20M5 5v14M12 5v14M19 5v14'],
@@ -105,6 +117,7 @@ const help: Record<Tool, string> = {
   station: 'Zoom out for space. Click the centre of a new 160 m station. Edit its tracks in Layout.',
   link: 'Pick a + signal and a − signal at different stations. Lines run both ways.',
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
+  lake: 'Click opposite corners of the lake. Keep the shoreline clear of buildings.',
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
   select: 'Click to edit. Drag a site, gate, town piece or vehicle to move it. Drag empty space to pan.',
@@ -181,10 +194,11 @@ export function editor() {
   let proposals: TownPiece[] = []
   let clearance: Land | undefined
   const townTools = ['road', 'building', 'populate', 'fence']
-  const networkTools = ['station', 'link', 'river', 'woods', 'hill']
+  const terrain = () => tab === 'terrain'
+  const networkTools = ['station', 'link', ...Object.keys(terrainTools)]
   const network = () => tab === 'network'
   const localMap = () => stationView(m, owner)
-  const shown = () => (network() ? m : localMap())
+  const shown = () => (network() || terrain() ? m : localMap())
   let focus = bounds(m),
     scale = 1
   const undo: string[] = [],
@@ -234,7 +248,7 @@ export function editor() {
     btn('undo', '↶', 'mini', 'Undo') +
     btn('redo', '↷', 'mini', 'Redo') +
     '</div>' +
-    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><g id="paper"><rect fill="url(#grid)"/><rect fill="url(#rows)"/></g><g id="art"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
+    '<div id="sheet"><svg id="map" aria-label="Yard plan"><defs><pattern id="grid" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#bccdc1" stroke-width=".17" fill="none"/></pattern><pattern id="rows" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9V0H9" fill="none" stroke="#9caea1" stroke-width=".4"/></pattern></defs><g id="paper"><rect fill="url(#grid)"/><rect fill="url(#rows)"/></g><g id="art"></g><g id="handles"></g><g id="ghost" pointer-events="none" opacity=".7"></g></svg><div class="mapTools">' +
     btn('out', '−', 'mini', 'Zoom out') +
     btn('fit', 'Fit') +
     btn('in', '+', 'mini', 'Zoom in') +
@@ -245,6 +259,7 @@ export function editor() {
     '<aside><div class="tabs">' +
     btn('layout', 'Layout') +
     btn('town', 'Town') +
+    btn('terrain', 'Terrain') +
     btn('network', 'Network') +
     btn('tasks', 'Tasks') +
     '</div><div id="stationPicker"></div><div id="inspector"></div><div id="launch"></div></aside></div>'
@@ -260,6 +275,8 @@ export function editor() {
       h = w / ratio
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
     const metres = w / svg.clientWidth
+    const area = m.terrain?.find((a) => a.id === part)
+    by('handles').innerHTML = area ? handles(area, metres) : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     by('rows').setAttribute('patternTransform', 'scale(' + gridScale + ')')
@@ -287,11 +304,12 @@ export function editor() {
   const resize = new ResizeObserver(view)
   resize.observe(svg)
   const fit = () => {
-    focus = bounds(network() ? m : { ...localMap(), terrain: [] })
+    const local = localMap()
+    focus = bounds(network() || (terrain() && !local.tracks.length) ? m : { ...local, terrain: [] })
     scale = network() ? 0.8 : 1
     view()
   }
-  const snapshot = () => JSON.stringify({ m, n, owner, tab })
+  const snapshot = () => JSON.stringify({ m, n, owner, tab, focus, scale })
   function persist() {
     try {
       localStorage.setItem(storageKey, output(m))
@@ -307,8 +325,9 @@ export function editor() {
     owner = data.owner
     tab = data.tab
     n = data.n
+    focus = data.focus
+    scale = data.scale
     resetSelection()
-    fit()
     persist()
     draw()
   }
@@ -353,6 +372,8 @@ export function editor() {
       n = p.n
       owner = p.owner
       tab = p.tab
+      focus = p.focus
+      scale = p.scale
       resetSelection()
       draw()
       message((e as Error).message)
@@ -874,6 +895,7 @@ export function editor() {
     if (m.roads.includes(p as (typeof m.roads)[number]))
       text += '<div class="controls">' + btn('fillRoad:' + p.id, 'Populate street', 'gold') + '</div>'
     if ('x2' in p && 'kind' in p) {
+      text += '<p>Drag the shape to move it. Drag a gold handle to resize it.</p>'
       if (p.kind === 'hill')
         text +=
           num('height', 'Ridge height (1–400 m)', hillHeight(p)) + '<p>Slopes taper near tracks and buildings.</p>'
@@ -981,7 +1003,8 @@ export function editor() {
       return (
         btn(
           'cancel',
-          '‹ ' + (network() ? 'Network' : town() ? 'Town' : selected ? 'Vehicles' : 'Layout'),
+          '‹ ' +
+            (network() ? 'Network' : terrain() ? 'Terrain' : town() ? 'Town' : selected ? 'Vehicles' : 'Layout'),
           'back',
         ) +
         '<h2>' +
@@ -994,6 +1017,19 @@ export function editor() {
               task().goals.find((g) => g.car === selected),
             ))
       )
+    if (terrain()) {
+      const distance = (a: Landscape) => {
+        const b = lineBox(a)
+        return Math.hypot(b.x - focus.x, b.y - focus.y)
+      }
+      return (
+        '<h3>Terrain</h3><p>Choose a tool, then mark two points. Terrain is shared across stations.</p>' +
+        [...(m.terrain ?? [])]
+          .sort((a, b) => distance(a) - distance(b))
+          .map((a) => row('area:' + a.id, a.id, tools[a.kind][0]))
+          .join('')
+      )
+    }
     if (network())
       return (
         taskControls() +
@@ -1129,6 +1165,9 @@ export function editor() {
     } catch {}
     return { saved: '', restart: false }
   }
+  let checked: Layout | undefined,
+    checkedTask: Task | undefined,
+    errors: string[] = []
   function draw() {
     by('ghost').replaceChildren()
     by('coords').textContent = ''
@@ -1156,6 +1195,7 @@ export function editor() {
       undefined,
       network(),
       m,
+      terrain(),
     )
     if (proposals.length)
       by('art').insertAdjacentHTML(
@@ -1165,26 +1205,34 @@ export function editor() {
     view()
     by('hint').textContent = firstSignal
       ? firstSignal + ' · Pick the other station’s signal.'
-      : network() && tool === 'select'
-        ? 'Drag a station name to move it. Select a station to edit its yard.'
-        : start
-          ? 'Pick the second end. Esc cancels.'
-          : help[tool]
+      : terrain() && tool === 'select'
+        ? 'Select an area, then drag it or its gold handles. Drag empty space to pan.'
+        : network() && tool === 'select'
+          ? 'Drag a station name to move it. Select a station to edit its yard.'
+          : start
+            ? 'Pick the second end. Esc cancels.'
+            : help[tool]
     for (const b of root.querySelectorAll<HTMLButtonElement>('#toolbar button,.tabs button')) {
       const k = b.dataset.act?.split(':')[1]
       if (k && k !== 'select')
         b.hidden = network()
           ? !networkTools.includes(k)
-          : town()
-            ? !townTools.includes(k)
-            : networkTools.includes(k) || ['building', 'populate'].includes(k)
+          : terrain()
+            ? !isTerrainTool(k)
+            : town()
+              ? !townTools.includes(k)
+              : networkTools.includes(k) || ['building', 'populate'].includes(k)
       b.classList.toggle('active', b.dataset.act === tab || b.dataset.act === 'tool:' + tool)
       if (b.dataset.act === 'undo') b.disabled = !undo.length
       if (b.dataset.act === 'redo') b.disabled = !redo.length
     }
     svg.style.cursor = tool === 'select' ? 'grab' : 'crosshair'
     by('inspector').innerHTML = form()
-    const errors = [...problems(m, task()), ...townProblems(m)]
+    if (checked !== m || checkedTask !== task()) {
+      checked = m
+      checkedTask = task()
+      errors = [...problems(m, task()), ...townProblems(m)]
+    }
     const { saved, restart } = progress()
     const label = saved
       ? 'Resume shift'
@@ -1211,13 +1259,16 @@ export function editor() {
     resetSelection()
     part = id
     selected = car
-    if (!network() || car)
-      tab = car
-        ? 'tasks'
-        : m.town?.some((p) => p.id === id) ||
-            (town() && [...m.roads, ...(m.fences ?? [])].some((r) => r.id === id))
-          ? 'town'
-          : 'layout'
+    if (car) tab = 'tasks'
+    else if (!network() && id) {
+      if (m.terrain?.some((a) => a.id === id)) tab = 'terrain'
+      else if (
+        m.town?.some((p) => p.id === id) ||
+        (town() && [...m.roads, ...(m.fences ?? [])].some((r) => r.id === id))
+      )
+        tab = 'town'
+      else tab = 'layout'
+    }
     const st = ownerAt(car ? get(task().stock, car).rail : id)
     if (st && st.id !== owner) {
       owner = st.id
@@ -1414,7 +1465,16 @@ export function editor() {
       t = task()
     message()
     switch (cmd) {
+      case 'area': {
+        const a = get(m.terrain!, id)
+        choose(id)
+        const b = lineBox(a)
+        focus = { x: b.x, y: b.y, w: Math.max(104, b.w * 1.35), h: Math.max(80, b.h * 1.35) }
+        scale = 1
+        break
+      }
       case 'locate': {
+        tab = 'town'
         const p = get(m.town!, id)
         choose(id)
         focus = { x: p.x, y: p.y, w: 130, h: 88 }
@@ -1557,18 +1617,21 @@ export function editor() {
         tool = id as Tool
         if (tool === 'car' && !t.stock.some(powered)) kind = 'diesel'
         if (tool === 'populate') street = ''
-        if (!network() && !town()) tab = tool === 'car' ? 'tasks' : 'layout'
+        if (!network() && !town() && !terrain()) tab = tool === 'car' ? 'tasks' : 'layout'
         break
       case 'cancel':
         resetSelection()
         break
       case 'layout':
       case 'town':
-      case 'tasks':
+      case 'terrain':
+      case 'tasks': {
+        const fitStation = network() && cmd !== 'terrain'
         tab = cmd
-        fit()
+        if (fitStation) fit()
         resetSelection()
         break
+      }
       case 'unit':
         choose('', id)
         break
@@ -1700,7 +1763,10 @@ export function editor() {
         return
       case 'preview':
         try {
-          previewYard(m, t, focus, owner, part, selected, proposals, { edit: (id) => act('locate:' + id) })
+          previewYard(m, t, focus, owner, part, selected, proposals, {
+            edit: (id) => act('locate:' + id),
+            centre: terrain() || network(),
+          })
         } catch (e) {
           message('Cannot preview. ' + (e as Error).message)
         }
@@ -1902,6 +1968,19 @@ export function editor() {
     const p = { x: b.x + q.x - start.x, y: b.y + q.y - start.y }
     return parkAt({ ...b, ...grid(p) }, p, m.roads)
   }
+  function terrainPoint(p: Point, kind: Landscape['kind'], except?: Landscape) {
+    const q = grid(p)
+    return kind === 'river' && gridOn
+      ? joinBank(m.terrain ?? [], q, Math.max(3, (10 * svg.viewBox.baseVal.width) / svg.clientWidth), except)
+      : q
+  }
+  function reshape(area: Landscape, handle: TerrainHandle, p: Point, at: Point) {
+    return stretchArea(
+      area,
+      handle,
+      handle === 'move' ? grid({ x: p.x - at.x, y: p.y - at.y }) : terrainPoint(p, area.kind, area),
+    )
+  }
   function place(p: Point, hit?: string, unit?: string) {
     if (tool === 'populate') {
       if (hit && localMap().roads.some((r) => r.id === hit)) {
@@ -1923,10 +2002,10 @@ export function editor() {
       })
       return
     }
-    if (network()) {
-      const q = grid(p)
+    if (network() || terrain()) {
+      const q = isTerrainTool(tool) ? terrainPoint(p, tool) : grid(p)
       if (tool === 'select') {
-        choose(ownerAt(hit)?.id ?? hit ?? '')
+        choose(terrain() ? (hit ?? '') : (ownerAt(hit)?.id ?? hit ?? ''))
         draw()
         return
       }
@@ -1942,7 +2021,7 @@ export function editor() {
         connect(hit ?? '')
         return
       }
-      if (tool === 'hill' || tool === 'woods' || tool === 'river') {
+      if (isTerrainTool(tool)) {
         if (!start) {
           start = q
           draw()
@@ -1950,12 +2029,12 @@ export function editor() {
         }
         const a = start,
           kind = tool
-        if (Math.hypot(q.x - a.x, q.y - a.y) < 12 || (kind !== 'river' && (q.x === a.x || q.y === a.y))) {
+        if (!fitsArea({ id: '', kind, ...a, x2: q.x, y2: q.y })) {
           message('Choose a larger area.')
           return
         }
         edit(() => {
-          const id = nextName(allParts(m), { hill: 'Hill', river: 'Riv', woods: 'Wood' }[kind])
+          const id = nextName(allParts(m), terrainTools[kind])
           ;(m.terrain ??= []).push({ id, kind, ...a, x2: q.x, y2: q.y })
           choose(id)
         })
@@ -2114,9 +2193,17 @@ export function editor() {
       by('coords').textContent = error || format(q.x) + ' / ' + format(q.y)
       return
     }
-    if (network()) {
-      const q = grid(p)
+    if (network() || terrain()) {
+      const q = isTerrainTool(tool) ? terrainPoint(p, tool) : grid(p)
       by('coords').textContent = format(q.x) + ' / ' + format(q.y)
+      if (isTerrainTool(tool) && start) {
+        const shape = { id: '', kind: tool, ...start, x2: q.x, y2: q.y }
+        const b = lineBox(shape)
+        by('coords').textContent =
+          tool === 'river' ? format(Math.hypot(b.w, b.h)) : format(b.w) + ' × ' + format(b.h)
+        by('ghost').innerHTML = fitsArea(shape) ? landscapeShape(shape) : ''
+        return
+      }
       const a = firstSignal ? port(m, get(m.signals!, firstSignal)) : start
       if (tool === 'station' && source) {
         const src = template ?? m,
@@ -2133,11 +2220,9 @@ export function editor() {
       by('ghost').innerHTML =
         tool === 'station'
           ? `<path d="M-80 0h160" transform="translate(${q.x} ${q.y}) rotate(${90 * axis})" stroke="#1b6658" stroke-width="6"/>`
-          : !a
-            ? ''
-            : tool === 'link' || tool === 'river'
-              ? `<path d="${pathLine(a, q)}" stroke="${tool === 'link' ? '#146256' : '#609cc5'}" stroke-width="${tool === 'link' ? 5 : 14}"/>`
-              : `<rect x="${Math.min(a.x, q.x)}" y="${Math.min(a.y, q.y)}" width="${Math.abs(a.x - q.x)}" height="${Math.abs(a.y - q.y)}" rx="6" fill="#739763"/>`
+          : a
+            ? `<path d="${pathLine(a, q)}" stroke="#146256" stroke-width="5"/>`
+            : ''
       return
     }
     if (tool === 'signal') {
@@ -2253,6 +2338,8 @@ export function editor() {
         hit?: string
         unit?: string
         move?: Move
+        area?: Landscape
+        handle: TerrainHandle
         lot?: TownPiece
         station?: Station
         at: Point
@@ -2331,6 +2418,8 @@ export function editor() {
       hit,
       unit,
       move,
+      area: tool === 'select' && hit === part ? m.terrain?.find((a) => a.id === hit) : undefined,
+      handle: (el.getAttribute('data-handle') as TerrainHandle) ?? 'move',
       lot: tool === 'select' && !network() ? m.town?.find((q) => q.id === hit) : undefined,
       station: network() && tool === 'select' ? ownerAt(hit) : undefined,
       at: p,
@@ -2343,6 +2432,13 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (down.area) {
+          const next = reshape(down.area, down.handle, point(e), down.at)
+          const b = lineBox(next)
+          by('ghost').innerHTML = landscapeShape(next)
+          by('coords').textContent = format(b.w) + ' × ' + format(b.h)
+          return
+        }
         if (down.lot) {
           const q = point(e)
           const b = down.lot
@@ -2377,6 +2473,12 @@ export function editor() {
     if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
+    } else if (down?.area) {
+      const a = down.area
+      const next = reshape(a, down.handle, point(e), down.at)
+      by('ghost').replaceChildren()
+      if (!fitsArea(next)) message('Choose a larger area.')
+      else edit(() => Object.assign(a, next))
     } else if (down?.lot) {
       const b = down.lot,
         q = point(e)

@@ -36,6 +36,7 @@ export function viewpoints(
   part: string,
   selected: string,
   proposal: TownPiece[],
+  preferCentre = false,
 ): Target[] {
   const targets: Target[] = []
   const selection = allParts(m).find((p) => p.id === part)
@@ -65,7 +66,7 @@ export function viewpoints(
     } else targets.push(target)
   }
   const centre = { name: 'Plan centre', view: { ...focus, distance: 100, pitch: 0.56 } }
-  if (!part && !selected && !proposal.length && !local) targets.unshift(centre)
+  if (!part && !selected && !proposal.length && (!local || preferCentre)) targets.unshift(centre)
   else targets.push(centre)
   for (const s of m.stations ?? [])
     targets.push({ name: s.name + ' · ' + s.id, view: { ...s, distance: 115, pitch: 0.51 } })

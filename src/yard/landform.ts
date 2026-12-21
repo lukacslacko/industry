@@ -53,18 +53,52 @@ export function relief(a: Landscape, x: number, y: number) {
     v = ((y - cy) * 2) / h
   if (Math.abs(u) >= 1 || Math.abs(v) >= 1) return 0
   const scale = Math.min(w, h)
-  const p = x / scale,
-    q = y / scale
+  const p = (x - cx) / scale + w * 0.0123,
+    q = (y - cy) / scale + h * 0.0137
   const bend = noise(p * 2.7, q * 2.7) - 0.5
   const spur = noise(p * 5 + 4.13, q * 5) - 0.5
-  const cross = (w > h ? v : u) + 0.44 * bend + 0.14 * spur
+  const cross = (w > h ? v : u) + 0.53 * bend + 0.19 * spur
   const along = w > h ? u : v
-  const mask = smooth((1 - Math.max(Math.abs(u), Math.abs(v))) * 3)
-  const ridge = Math.max(0, 1 - Math.hypot(cross, along * 0.7))
+  // Warp both the crest and the toe. Keep the final few metres smooth
+  // where the slope meets the surrounding meadow.
+  const extent = Math.hypot(cross * 0.96, along + 0.09 * spur)
+  const mask =
+    smooth((1 - Math.max(Math.abs(u), Math.abs(v))) * 6) * smooth((1 - extent + 0.13 * bend + 0.08 * spur) * 3.2)
+  const ridge = Math.max(0, 1 - Math.hypot(cross, along * 0.48))
   const folds = 1 - Math.abs(2 * noise(p * 6 + 2 * bend, q * 6 + spur) - 1)
+  const detail = noise(p * 17, q * 17) - 0.5
+  return hillHeight(a) * mask * ridge * (0.8 + 0.36 * bend + 0.19 * spur + 0.31 * folds + 0.085 * detail)
+}
+
+// A shared, closed boundary for planting, water and the plan. Evaluate
+// radial noise on a circle so neither end of the outline has a seam.
+function edge(b: Box, u: number, v: number) {
+  const offset = b.w * 0.039 + b.h * 0.017
   return (
-    hillHeight(a) * mask * ridge * (0.79 + 0.41 * bend + 0.21 * spur + 0.23 * folds + 0.09 * noise(p * 17, q * 17))
+    0.846 +
+    0.22 * (noise(u * 2.7 + offset, v * 2.7) - 0.5) +
+    0.095 * (noise(u * 7, v * 7 - offset) - 0.5) +
+    0.036 * (noise(u * 18, v * 18) - 0.5)
   )
+}
+export function outline(b: Box) {
+  return Array.from({ length: 128 }, (_, i) => {
+    const a = (2 * Math.PI * i) / 128,
+      u = Math.cos(a),
+      v = Math.sin(a),
+      r = edge(b, u, v)
+    return { x: b.x + (u * r * b.w) / 2, y: b.y + (v * r * b.h) / 2 }
+  })
+}
+export function edgeDistance(b: Box, x: number, y: number) {
+  if (!b.w || !b.h) return Infinity
+  const dx = (2 * (x - b.x)) / b.w,
+    dy = (2 * (y - b.y)) / b.h
+  const r = Math.sqrt(dx * dx + dy * dy)
+  if (r < 0.00001) return -0.42 * Math.min(b.w, b.h)
+  const u = dx / r,
+    v = dy / r
+  return ((r - edge(b, u, v)) * 0.5) / Math.sqrt((u / b.w) ** 2 + (v / b.h) ** 2)
 }
 
 export const riverWidth = (a: Landscape) => a.width ?? 14
@@ -97,7 +131,13 @@ const key = (i: number, j: number) => i * 10000 + j
 // spans, even along a line many kilometres long.
 class Distances {
   private bins = new Map<number, Distance[]>()
+  private large: Distance[] = []
   add(x: number, y: number, w: number, h: number, fn: Distance) {
+    // A lake can span a district. Avoid allocating every grid cell in it.
+    if (w * h > 1024 * cell * cell) {
+      this.large.push(fn)
+      return
+    }
     for (let i = Math.floor((x - w) / cell); i <= Math.floor((x + w) / cell); i++)
       for (let j = Math.floor((y - h) / cell); j <= Math.floor((y + h) / cell); j++) {
         const k = key(i, j)
@@ -110,6 +150,25 @@ class Distances {
     let best = 32
     const bin = this.bins.get(key(Math.floor(x / cell), Math.floor(y / cell)))
     if (bin) for (const fn of bin) if (!ignoreRoads || !fn.road) best = Math.min(best, fn(x, y))
+    for (const fn of this.large) if (!ignoreRoads || !fn.road) best = Math.min(best, fn(x, y))
+    return best
+  }
+  // The detailed grid only needs 32 m for clearances and planting. Query
+  // more distant spans on the coarse lattice used by tall cuttings.
+  nearest(x: number, y: number, limit: number) {
+    let best = limit
+    for (const f of this.large) best = Math.min(best, f(x, y))
+    if (!this.bins.size) return best
+    const u = Math.floor(x / cell),
+      v = Math.floor(y / cell)
+    for (let n = 0; n * cell < best + cell; n++) {
+      for (let i = u - n; i <= u + n; i++)
+        for (let j = v - n; j <= v + n; j++) {
+          if (n && Math.abs(i - u) !== n && Math.abs(j - v) !== n) continue
+          const bin = this.bins.get(key(i, j))
+          if (bin) for (const f of bin) best = Math.min(best, f(x, y))
+        }
+    }
     return best
   }
   box(b: Box, extra = 0, road = false) {
@@ -139,10 +198,19 @@ export class Land {
   readonly banks = new Distances()
   readonly hills: Landscape[] = []
   readonly woods: Box[] = []
+  private grades = new Map<number, number>()
+  private horizon = 32
   constructor(m: Layout) {
     for (const a of m.terrain ?? []) {
-      if (a.kind === 'hill') this.hills.push(a)
+      if (a.kind === 'hill') {
+        this.hills.push(a)
+        this.horizon = Math.max(this.horizon, hillHeight(a) * 2.3 + 24)
+      }
       if (a.kind === 'woods') this.woods.push(lineBox(a))
+      if (a.kind === 'lake') {
+        const b = lineBox(a)
+        this.banks.add(b.x, b.y, b.w / 2 + 32, b.h / 2 + 32, (x, y) => edgeDistance(b, x, y))
+      }
       if (a.kind === 'river') {
         const points = riverPath(a)
         for (let i = 1; i < points.length; i++) this.banks.span(points[i - 1], points[i], riverWidth(a) / 2)
@@ -180,6 +248,30 @@ export class Land {
   space(x: number, y: number, r: number) {
     return this.rail.distance(x, y) > r && this.hard.distance(x, y) > r && this.banks.distance(x, y) > r + 1
   }
+  private clearance(x: number, y: number, near: number) {
+    if (near <= 18) return near
+    const step = 16,
+      i = Math.floor(x / step),
+      j = Math.floor(y / step)
+    const at = (a: number, b: number) => {
+      const k = key(a, b)
+      const cached = this.grades.get(k)
+      if (cached !== undefined) return cached
+      const u = a * step,
+        v = b * step
+      let d = this.rail.nearest(u, v, this.horizon)
+      d = this.hard.nearest(u, v, d)
+      d = this.banks.nearest(u, v, d)
+      if (this.grades.size >= 30000) this.grades.clear()
+      this.grades.set(k, d)
+      return d
+    }
+    const u = x / step - i,
+      v = y / step - j
+    const far =
+      (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+    return near + (far - near) * smooth((near - 18) / 14)
+  }
   height(
     x: number,
     y: number,
@@ -197,10 +289,12 @@ export class Land {
     const roll = 2.6 * (noise(x / 80 + 43, y / 80) - 0.4) + 0.48 * (noise(x / 13, y / 13) - 0.5)
     // Taper slopes into the right of way. A wet channel is always below
     // the valley floor, with space beneath the deck at a bridge.
-    const rise =
-      (Math.min(hill, Math.max(0, gap - 2) * 0.74 + hill * smooth((gap - 17) / 15)) + Math.max(-0.18, roll)) *
-      smooth((gap - 2) / 11) *
-      smooth(bank / 8)
+    const nearby = Math.min(gap, bank)
+    if (hill > 0) {
+      const d = hill > 10 && nearby > 18 ? this.clearance(x, y, nearby) : nearby
+      hill = Math.min(hill, Math.max(0, d - 2) * 0.66)
+    }
+    const rise = (hill + Math.max(-0.18, roll)) * smooth((gap - 2) / 11) * smooth(bank / 8)
     return -0.18 - 0.081 * smooth((-rail - 1.6) / 1.4) + rise - 1.65 * smooth((2.3 - bank) / 6)
   }
 }

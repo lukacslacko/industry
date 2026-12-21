@@ -32,7 +32,7 @@ import {
   type Landscape,
 } from './layout'
 import { port } from './district'
-import { riverWidth, riverPath, relief, hillHeight } from './landform'
+import { riverWidth, riverPath, relief, hillHeight, outline, edgeDistance } from './landform'
 import type { Shift } from './shift'
 export const esc = (v: unknown) =>
   String(v)
@@ -224,7 +224,7 @@ function terrainPlan(a: Landscape) {
   terrainCache.set(a, { key, svg })
   return svg
 }
-function landscapeShape(a: Landscape) {
+export function landscapeShape(a: Landscape) {
   const b = lineBox(a)
   if (a.kind === 'river') {
     const d =
@@ -261,6 +261,13 @@ function landscapeShape(a: Landscape) {
       )
       .join('')
   }
+  const area =
+    'M' +
+    outline(b)
+      .map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1))
+      .join('L') +
+    'Z'
+  if (a.kind === 'lake') return '<path d="' + area + '" stroke="#8ac4ca" stroke-width="2.6" fill="#589bbb"/>'
   const cols = Math.min(9, Math.floor(b.w / 14)),
     rows = Math.min(6, Math.floor(b.h / 14))
   let trees = ''
@@ -268,12 +275,22 @@ function landscapeShape(a: Landscape) {
     for (let j = 0; j < cols; j++) {
       const x = b.x - b.w / 2 + (b.w * (j + (i % 2 ? 0.62 : 0.38))) / cols
       const y = b.y - b.h / 2 + (b.h * (i + 0.5)) / rows
+      if (edgeDistance(b, x, y) > -3) continue
       trees += 'M' + x + ' ' + y + 'm0 -5l-4 7h3v2h2v-2h3Z'
     }
   }
-  return `<rect x="${b.x - b.w / 2}" y="${b.y - b.h / 2}" width="${b.w}" height="${b.h}" rx="7" fill="#a5c99a"/><path fill="#63966b" d="${trees}"/>`
+  return `<path d="${area}" fill="#a5c99a"/><path fill="#63966b" d="${trees}"/>`
 }
-export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift, network = false, district = m) {
+export function diagram(
+  m: Layout,
+  task: Task,
+  chosen = '',
+  unit = '',
+  g?: Shift,
+  network = false,
+  district = m,
+  geography = false,
+) {
   let rails = '',
     top = '',
     yards = '',
@@ -542,14 +559,16 @@ export function diagram(m: Layout, task: Task, chosen = '', unit = '', g?: Shift
     )
   }
   return (
-    (network ? land : '<g pointer-events="none">' + land + '</g>') +
+    (network || geography ? land : '<g pointer-events="none">' + land + '</g>') +
+    (geography ? '<g pointer-events="none" opacity=".66">' : '') +
     roads +
     yards +
     rails +
     top +
     (network ? '' : stock) +
     target +
-    badges
+    badges +
+    (geography ? '</g>' : '')
   )
 }
 export function shedPlan(x: number, y: number, dir: number) {

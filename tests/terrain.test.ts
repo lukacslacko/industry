@@ -115,3 +115,50 @@ test('ballast follows the sampled curve, slopes away from level sleepers and joi
     assert.equal(a.getZ(a.count - 4 + j), b.getZ(j))
   }
 })
+
+test('tall ridges taper beyond the close-up clearance grid without a cliff beside the track', () => {
+  const map = blank()
+  map.tracks.push({ id: 'A', start: -600, end: 600, y: 0 })
+  map.terrain = [{ ...hill, x: -450, x2: 450, y: -420, y2: 420, height: 185 }]
+  const land = new Land(map)
+  for (const x of [-60, -10, 5, 45]) {
+    let z = land.height(x, 0)
+    for (let y = 1; y <= 70; y++) {
+      const n = land.height(x, y)
+      assert.ok(n - z < 1.3, 'abrupt rise at ' + y)
+      z = n
+    }
+    assert.ok(z > 27)
+  }
+})
+
+test('lake and woodland boundaries are closed, irregular and shared with site clearance', async () => {
+  const { outline, edgeDistance } = await import('../src/yard/landform')
+  const { lineBox } = await import('../src/yard/layout')
+  const m = blank()
+  const lake: Landscape = { kind: 'lake', id: 'Lake1', x: -80, y: -65, x2: 80, y2: 65 }
+  m.terrain = [lake]
+  const land = new Land(readLayout(output(m)))
+  const b = lineBox(lake),
+    points = outline(b)
+  assert.ok(land.height(0, 0) < -1.6)
+  assert.ok(!land.space(0, 0, 1))
+  assert.ok(land.space(-80, -65, 5))
+  assert.ok(new Set(points.map((p) => Math.round(Math.hypot(p.x, p.y)))).size > 10)
+  for (const p of points) {
+    assert.ok(Math.abs(edgeDistance(b, p.x, p.y)) < 1e-5)
+    assert.ok(Math.abs(land.banks.distance(p.x, p.y)) < 1e-5)
+  }
+})
+
+test('moving an area preserves its dimensions and river joins snap only to other ends', async () => {
+  const { stretchArea, joinBank, fitsArea } = await import('../src/yard/geography')
+  const moved = stretchArea(hill, 'move', { x: 80, y: 120 })
+  assert.equal(moved.x, -20)
+  assert.equal(moved.y2, 220)
+  assert.equal(fitsArea(stretchArea(moved, 'end', { x: -20, y: 20 })), false)
+  const q = { x: 14, y: 126 }
+  assert.deepEqual(joinBank([river, hill], q, 3), { x: 15, y: 125 })
+  assert.deepEqual(joinBank([river], q, 3, river), q)
+  assert.deepEqual(joinBank([river], q, 1), q)
+})

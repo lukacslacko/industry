@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Model, rand, withSeed, choose } from '../kit'
 import { tree, shrubs } from './planting'
 import { Triangles, grass } from '../landscape'
-import { hash, smooth, noise, Land } from './landform'
+import { hash, smooth, noise, Land, edgeDistance } from './landform'
 import { release } from './stream'
 
 const size = 96
@@ -232,7 +232,9 @@ function grove(tile: Model, land: Land, x0: number, y0: number) {
     const b = land.banks.distance(x, y)
     if (b < 0.3) continue
     const patch = noise(x / 28 + 19, y / 28) * 0.64 + noise(x / 7, y / 7) * 0.36
-    const forest = woods.some((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2)
+    const forest = woods.some(
+      (q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2 && edgeDistance(q, x, y) < 0,
+    )
     const height = land.height(x, y)
     const bank = b < 5
     if (
