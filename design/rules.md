@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 36 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 37 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -172,7 +172,9 @@ Before leaving West a second time, set only P1 diverging. Hold R1 and request S4
 
 ## Stations and main signals
 
-In Network, use Line to join any two free track ends. Click the two arrows or drag from one to the other. The arrows point out of the station. A line runs both ways. Link two ends of the same station for a return loop. To add another exit, draw a branch in the station. It can turn through 90° before reaching the boundary.
+In Network, use Line to join any two free track ends. Click the two markers or drag from one to the other. On close tracks, use the track IDs or pick from the list. A line runs both ways. Link two ends of the same station for a return loop. To add another exit, draw a branch in the station. It can turn through 90° before reaching the boundary.
+
+To redirect a line, select it. Choose Change end beside the connection to move and pick a free end. The other end stays connected. The original signal stays at the old end and shows red. Esc cancels the edit.
 
 If you delete a bend with no straight beyond it, its signal returns to the surviving track end. The line follows if there is room. Check the list of affected items before confirming any removal. Undo restores the previous layout.
 

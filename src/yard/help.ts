@@ -265,9 +265,18 @@ export function editorHelp() {
             'Edit station',
             'Only the selected station is editable. F fits the plan. An unlinked signal follows an extended end. Go back to Network to choose a different station or connect a line.',
           ],
-          ['Line', 'In Network, drag between free ends or click both arrows. Connect two ends of the same station for a loop. A branch can lead to another exit. Select a line to try another route.'],
-          ['Terrain', 'Click river ends or opposite corners of woods, lakes and hills. Select a feature to move it or drag a gold handle to resize. Adjust channel width or ridge height. New shape changes the outline in place.'],
-          ['Field', 'Click two opposite corners. Choose wheat, row crops or ploughed soil and set the row direction.'],
+          [
+            'Line',
+            'In Network, drag between free ends or click two markers. Connect two ends of one station for a loop. Select a line to change an end or try another route.',
+          ],
+          [
+            'Terrain',
+            'Click river ends or opposite corners of woods, lakes and hills. Select a feature to move it or drag a gold handle to resize. Adjust channel width or ridge height. New shape changes the outline in place.',
+          ],
+          [
+            'Field',
+            'Click two opposite corners. Choose wheat, row crops or ploughed soil and set the row direction.',
+          ],
           ['Examples', 'Preview a yard or open it in the editor. Undo restores the previous plan.'],
           ['Find · /', 'Search all stations by name, ID or type. Choose a vehicle to open its task. Enter X and Y in metres to move the map. Use + or − to zoom.'],
           ['Touch', 'Use two fingers to pan and pinch to zoom on the plan or in 3D. Swipe the toolbar to reach more tools.'],

@@ -168,13 +168,26 @@ export function lineChoice(m: Layout, a: Port, b: Port, check?: ReturnType<typeo
   return selectRoute(m, c, check ?? lineCheck(m))
 }
 
-export function linkStations(m: Layout, a: Port, b: Port) {
-  const { c, reason } = lineChoice(m, a, b)
+// For a line change only the route being replaced is available. Preview
+// and validation share that plan without disconnecting the live draft.
+export function withoutLine(m: Layout, previous?: Curve): Layout {
+  return previous ? { ...m, curves: m.curves?.filter((c) => c !== previous) } : m
+}
+export function linkStations(m: Layout, a: Port, b: Port, previous?: Curve) {
+  if (previous && (!previous.line || lineAt(m, a) !== previous || !freeEnds(m).some((e) => samePort(e, b))))
+    throw Error('Keep one end of the line and choose a free track end.')
+  const { c, reason } = lineChoice(withoutLine(m, previous), a, b)
   if (reason) throw Error(reason)
   for (const end of [a, b])
     if (!m.signals?.some((s) => samePort(s, end))) mainSignal(m, get(m.tracks, end.rail), end.end)
-  c.id = nextName(allParts(m), 'L')
-  ;(m.curves ??= []).push(c)
+  if (previous) {
+    c.id = previous.id
+    if (previous.wired !== undefined) c.wired = previous.wired
+    m.curves![m.curves!.indexOf(previous)] = c
+  } else {
+    c.id = nextName(allParts(m), 'L')
+    ;(m.curves ??= []).push(c)
+  }
   return c.id
 }
 

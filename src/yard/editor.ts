@@ -36,7 +36,7 @@ import {
   type Shape,
 } from './blocks'
 import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
-import { project, centreline, fromPort, toPort } from './layout'
+import { project, centreline, fromPort, toPort, samePort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
 import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel } from './diagonal'
 import { removal } from './removal'
@@ -159,7 +159,7 @@ type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
   signal: 'Click a track end for a main signal or along a track for a shunting signal.',
   station: `Click the map to place a station with a ${stationHalf * 2} m track, or enter its centre below.`,
-  link: 'Drag between two free ends or click each arrow. Choose two ends of one station for a loop. Lines run both ways and add signals automatically.',
+  link: 'Drag between free ends or click two markers. For a loop, use two ends of one station. Lines run both ways and add signals automatically.',
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
   lake: 'Click opposite corners of the lake. Keep the shoreline clear of buildings.',
   woods: 'Click two opposite corners of the wood.',
@@ -996,11 +996,24 @@ export function editor() {
           lineDistance(curve.length) +
           '</p>' +
           stations
-            .map((end) => {
+            .map((end, i) => {
               const station = stationOf(m, end.rail)
-              return station
-                ? row('zoom:' + station.id, station.name, end.rail + ' ' + arrow(m, end) + ' · Edit →')
-                : ''
+              if (!station) return ''
+              const keep = m.signals?.find((s) => samePort(s, stations[1 - i]))
+              const title = end.rail + ' ' + arrow(m, end)
+              return (
+                '<div class="networkStation">' +
+                row('zoom:' + station.id, station.name, title + ' · Edit →') +
+                (keep
+                  ? btn(
+                      'moveEnd:' + keep.id,
+                      'Change end',
+                      'pale',
+                      'Move the ' + station.name + ' end of ' + p.id + ' · ' + title,
+                    )
+                  : '') +
+                '</div>'
+              )
             })
             .join('') +
           '<p>Both signals protect the full line.</p>' +
@@ -1179,6 +1192,14 @@ export function editor() {
     esc(sub) +
     '</span></button>'
   function form() {
+    if (linker?.previous)
+      return (
+        btn('cancel', '‹ Cancel', 'back') +
+        '<h2>Change ' +
+        esc(part) +
+        ' end</h2><p>Choose a free end on the map or in the list. Esc keeps the current line.</p>' +
+        settings()
+      )
     if (tool !== 'select')
       return (
         '<h2>' + tools[tool][0] + '</h2><p>' + help[tool] + '</p>' + settings() + btn('cancel', 'Done', 'pale')
@@ -1428,8 +1449,15 @@ export function editor() {
     scenery.setAttribute('aria-pressed', String(showScenery))
     scenery.querySelector('span')!.textContent = scenery.title
     by<HTMLInputElement>('yardName').value = m.name
-    linker = tool === 'link' ? new LineTool(m, firstSignal) : undefined
-    const planMap = shown()
+    linker =
+      tool === 'link'
+        ? new LineTool(
+            m,
+            firstSignal,
+            m.curves?.find((c) => c.id === part && c.line),
+          )
+        : undefined
+    const planMap = linker?.map ?? shown()
     if (!planMap.roads.some((r) => r.id === street)) street = ''
     proposals =
       tool === 'populate'
@@ -2000,6 +2028,10 @@ export function editor() {
         keepLineInView()
         return
       }
+      case 'moveEnd':
+        firstSignal = id
+        tool = 'link'
+        break
       case 'startLink':
         rememberView()
         resetSelection()
@@ -2081,7 +2113,8 @@ export function editor() {
         break
       }
       case 'cancel':
-        resetSelection()
+        if (linker?.previous) choose(linker.previous.id)
+        else resetSelection()
         break
       case 'layout':
       case 'town':
@@ -2236,7 +2269,7 @@ export function editor() {
     }
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
-      if (e.repeat) return
+      if (e.repeat || (tool !== 'select' && (tool !== 'switch' || start))) return
       // Selecting a point in a ladder targets its own row. Selecting
       // the diagonal itself still removes the whole block.
       const rows = part ? junctions(m) : []
@@ -2556,6 +2589,7 @@ export function editor() {
   function connect(id: string) {
     const signal = (linker?.ends ?? freeEnds(m)).find((s) => s.id === id)
     if (!signal) return message('Choose a free track end.')
+    if (linker?.previous && firstSignal === id) return act('cancel')
     if (!firstSignal || firstSignal === id) {
       firstSignal = firstSignal ? '' : id
       draw()
@@ -2564,7 +2598,7 @@ export function editor() {
     const first = linker!.first!
     const choice = linker!.choice(signal)
     if (choice.reason) return message(choice.reason)
-    edit(() => choose(linkStations(m, first, signal)))
+    edit(() => choose(linkStations(m, first, signal, linker?.previous)))
     keepLineInView()
   }
   function keepLineInView() {

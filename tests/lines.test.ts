@@ -12,6 +12,7 @@ import {
   angle,
   connectCurve,
   nextQuarter,
+  rotate,
   type Layout,
   type Side,
 } from '../src/yard/layout'
@@ -34,6 +35,7 @@ import { bounds, railFrame } from '../src/yard/drawing'
 import { removal } from '../src/yard/removal'
 import { Shift } from '../src/yard/shift'
 import { Network } from '../src/yard/network'
+import { LineTool } from '../src/yard/lineTool'
 import { shuntingSignal } from '../src/yard/signalling'
 const near = (a: number, b: number, tolerance = 1e-5) => assert.ok(Math.abs(a - b) < tolerance, a + ' / ' + b)
 function pair(x = 390, y = 0, h = 0) {
@@ -280,6 +282,63 @@ test('a line avoids intervening yards, holds its alignment after a save, and its
   assert.equal(geometry(loop, loop.curves![0]).length, shape.length)
   assert.equal(removal(loop, 'S2').map.curves!.length, 0)
   assert.equal(removal(loop, 'ST1').map.curves!.length, 0)
+})
+
+test('network markers select each free track by its handle or its real end, even on a compact plan', () => {
+  for (const h of [0, 1, 2, 3]) {
+    const m = blank()
+    const id = placeStation(m, { x: 0, y: 0 }, h)
+    for (let i = 1; i < 5; i++) {
+      const length = i % 2 ? -81 : 81
+      drawStraight(m, rotate(h, -length, 9 * i), rotate(h, length, 9 * i), id)
+    }
+    const tool = new LineTool(m, '')
+    for (const metres of [0.2, 1.3, 4, 50, 1]) {
+      const controls = [
+        ...tool.handles(metres).matchAll(/translate\((\S+) ([^\)]+)\) scale\(\S+?\)" data-piece="([^"]+)"/g),
+      ]
+      assert.equal(controls.length, 10)
+      const points: { x: number; y: number }[] = []
+      for (const [, x, y, end] of controls) {
+        const q = { x: +x, y: +y }
+        assert.ok(points.every((p) => Math.hypot(p.x - q.x, p.y - q.y) > 22 * metres))
+        points.push(q)
+        const selected = tool.nearest(q, metres)!
+        assert.equal(selected.id, end)
+        assert.equal(tool.nearest(port(m, selected), metres)?.id, end)
+      }
+    }
+  }
+})
+
+test('changing a line end previews the real alignment and keeps its ID, signals and wiring', () => {
+  const m = pair()
+  drawStraight(m, { x: -81, y: -9 }, { x: 81, y: -9 }, 'ST1')
+  const [, a, b, c] = m.signals!
+  linkStations(m, a, c)
+  const old = m.curves![0]
+  old.id = 'West'
+  old.wired = false
+  const original = output(m)
+  const tool = new LineTool(m, c.id, old)
+  const target = tool.ends.find((p) => p.rail === 'T3' && p.end === 1)!
+  assert.equal(tool.first, c)
+  assert.ok(!tool.ends.includes(a))
+  assert.equal(tool.choice(target).reason, '')
+  assert.equal(output(m), original)
+  assert.throws(() => linkStations(m, c, a, old), /free track end/)
+  assert.equal(output(m), original)
+  assert.equal(linkStations(m, c, target, old), 'West')
+  const updated = lineAt(m, target)!
+  assert.deepEqual(updated, { ...tool.choice(target).c, id: 'West', wired: false })
+  assert.equal(lineAt(m, a), undefined)
+  assert.ok(freeEnds(m).includes(a))
+  assert.equal(m.signals!.length, 5)
+  assert.equal(m.curves!.length, 1)
+  linkStations(m, target, b, updated)
+  assert.equal(lineAt(m, c), undefined)
+  assert.deepEqual(m.curves![0], { id: 'West', from: 'T3', to: 'T2', line: true, wired: false })
+  assert.equal(ready(m, 'T3').nextSignal()!.line!.id, 'West')
 })
 
 test('reversing track numbering at a junction preserves an attached remote station and both physical ends', () => {

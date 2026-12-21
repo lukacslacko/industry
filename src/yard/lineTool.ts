@@ -1,9 +1,12 @@
-import { freeEnds, lineChoice, port } from './district'
+import { freeEnds, lineChoice, port, withoutLine } from './district'
 import {
   directionArrow,
   geometry,
+  lineAt,
   lineCheck,
+  rotate,
   stationOf,
+  type Curve,
   type Port,
   type Layout,
   type Point,
@@ -16,18 +19,66 @@ export const lineDistance = (metres: number) =>
   metres >= 1000 ? (metres / 1000).toFixed(2) + ' km' : format(metres)
 export const arrow = (m: Layout, p: Port) => directionArrow(m, { rail: p.rail, x: 0 }, p.end)
 
+// On the network plan parallel tracks are often only a few pixels apart.
+// Spread their controls in track order. The rail itself stays selectable
+// at its exact position, including when a drag ends there.
+function markers(m: Layout, ends: MainSignal[], radius: number) {
+  const items = ends.map((end) => {
+    const at = port(m, end)
+    const dir = '→↓←↑'.indexOf(arrow(m, end))
+    const local = rotate(-dir, at.x, at.y)
+    return { end, at, dir, local, point: at, station: stationOf(m, end.rail) }
+  })
+  const step = radius * 2.45
+  const pending = new Set(items)
+  const placed: Point[] = []
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < step - 1e-6
+  for (const first of pending) {
+    pending.delete(first)
+    const group = [first]
+    for (const a of group)
+      for (const b of pending) {
+        if (b.station !== a.station || b.dir !== a.dir || !near(a.at, b.at)) continue
+        group.push(b)
+        pending.delete(b)
+      }
+    group.sort((a, b) => a.local.y - b.local.y)
+    const mid = (group[0].local.y + group.at(-1)!.local.y) / 2
+    const x = Math.max(...group.map((a) => a.local.x)) + radius * 2.35
+    for (const [i, a] of group.entries()) {
+      const y = mid + (i - (group.length - 1) / 2) * step
+      if (group.length > 1) a.point = rotate(a.dir, x, y)
+      // Another station, or the other end of a very short track.
+      for (let j = 0; placed.some((p) => near(a.point, p)); j++) {
+        const row = (j % 2 ? 1 : -1) * Math.ceil(j / 2)
+        a.point = rotate(a.dir, x, y + row * step)
+      }
+      placed.push(a.point)
+    }
+  }
+  return items
+}
+
 // The two endpoints are the only user input. Test a route on hover or
 // keyboard focus, and reuse it while the pointer stays on that end.
 export class LineTool {
+  readonly map: Layout
   readonly ends: MainSignal[]
   readonly first?: MainSignal
   private check?: ReturnType<typeof lineCheck>
+  private controlsAt?: { radius: number; items: ReturnType<typeof markers> }
   private choices = new Map<string, ReturnType<typeof lineChoice>>()
   constructor(
-    readonly map: Layout,
+    map: Layout,
     id: string,
+    readonly previous?: Curve,
   ) {
+    this.map = withoutLine(map, previous)
     this.ends = freeEnds(map)
+    if (previous) {
+      const fixed = map.signals?.find((s) => s.id === id && lineAt(map, s) === previous)
+      if (fixed) this.ends.unshift(fixed)
+    }
     this.first = this.ends.find((p) => p.id === id)
   }
   choice(to: MainSignal) {
@@ -43,26 +94,45 @@ export class LineTool {
   private location(p: MainSignal) {
     return stationOf(this.map, p.rail)?.name ?? p.rail
   }
+  private positions(metres: number) {
+    const radius = Math.max(1.7, metres * 11)
+    if (this.controlsAt?.radius !== radius)
+      this.controlsAt = { radius, items: markers(this.map, this.ends, radius) }
+    return this.controlsAt
+  }
   handles(metres: number) {
-    const radius = Math.max(1.7, metres * 10)
-    return this.ends
-      .map((end) => {
-        const at = port(this.map, end),
-          active = this.first === end
-        const angle = '→↓←↑'.indexOf(arrow(this.map, end)) * 90
-        return `<g transform="translate(${at.x} ${at.y}) scale(${radius})" data-piece="${end.id}" data-endpoint="" style="cursor:pointer">
-       <title>${esc(this.location(end) + ' · ' + this.title(end))}</title>
-       <circle r="1" stroke="#fff9de" stroke-width=".15" fill="${active ? '#ba5623' : '#0e6258'}"/>
-       <path d="M-.45 0H.46 M.07-.38L.46 0 .07 .38" transform="rotate(${angle})" fill="none" stroke="#fff9de" stroke-width=".21" stroke-linecap="round" stroke-linejoin="round"/>
-     </g>`
+    const { radius, items } = this.positions(metres)
+    const leads = items
+      .filter((a) => a.at !== a.point)
+      .map(({ end, at, point }) => {
+        const ink = this.first === end ? '#ba5623' : '#0e6258'
+        return `<path d="${pathLine(at, point)}" stroke="${ink}" stroke-width="${radius * 0.155}"/><circle cx="${at.x}" cy="${at.y}" fill="${ink}" r="${radius * 0.26}"/>`
       })
       .join('')
+    return (
+      '<g pointer-events="none">' +
+      leads +
+      '</g>' +
+      items
+        .map(({ end, at, point, dir }) => {
+          const active = this.first === end
+          const label = point !== at && end.rail.length <= 3
+          return `<g transform="translate(${point.x} ${point.y}) scale(${radius})" data-piece="${end.id}" data-endpoint="" style="cursor:pointer">
+       <title>${esc(this.location(end) + ' · ' + this.title(end))}</title>
+       <circle r="1" stroke="#fff9de" stroke-width=".15" fill="${active ? '#ba5623' : '#0e6258'}"/>
+       ${label ? `<text fill="#fff9de" text-anchor="middle" y=".34" font-size="${end.rail.length === 3 ? 0.85 : 1}" font-weight="700">${esc(end.rail)}</text>` : `<path d="M-.45 0H.46 M.07-.38L.46 0 .07 .38" transform="rotate(${dir * 90})" fill="none" stroke="#fff9de" stroke-width=".21" stroke-linecap="round" stroke-linejoin="round"/>`}
+     </g>`
+        })
+        .join('')
+    )
   }
   controls() {
     const first = this.first
     if (this.ends.length < 2)
       return (
-        '<p>Leave two track ends free. Extend a track beyond the points or add a station.</p>' +
+        (this.previous
+          ? '<p>No other track end is free.</p>'
+          : '<p>Leave two track ends free. Extend a track beyond the points or add a station.</p>') +
         btn('tool:station', '+ Add station', 'pale')
       )
     const item = (p: MainSignal, sub: string) =>
@@ -81,8 +151,8 @@ export class LineTool {
     }
     return (
       (first
-        ? '<h3>From</h3>' +
-          item(first, this.location(first) + ' · Deselect') +
+        ? (this.previous ? '<h3>Keep connected</h3>' : '<h3>From</h3>') +
+          item(first, this.location(first) + (this.previous ? ' · Cancel' : ' · Deselect')) +
           '<p id="routePreview" aria-live="polite"></p><h3>Connect to</h3>'
         : '<h3>Free track ends</h3>') +
       [...groups.values()]
@@ -106,12 +176,11 @@ export class LineTool {
     if (direct) return direct
     let near: MainSignal | undefined,
       best = Math.max(2.4, metres * 14)
-    for (const s of this.ends) {
-      const q = port(this.map, s),
-        d = Math.hypot(p.x - q.x, p.y - q.y)
+    for (const { end, at, point } of this.positions(metres).items) {
+      const d = Math.min(Math.hypot(p.x - at.x, p.y - at.y), Math.hypot(p.x - point.x, p.y - point.y))
       if (d < best) {
         best = d
-        near = s
+        near = end
       }
     }
     return near
@@ -119,6 +188,7 @@ export class LineTool {
   preview(metres: number, to?: MainSignal, cursor?: Point) {
     const first = this.first
     const dest = to ? port(this.map, to) : cursor
+    const mark = to && this.positions(metres).items.find((a) => a.end === to)
     const a = first && port(this.map, first)
     const result = first && to && to !== first ? this.choice(to) : undefined
     const { reason, c, length } = result ?? {}
@@ -131,8 +201,8 @@ export class LineTool {
       (path
         ? `<path d="${path}" fill="none" stroke="${colour}" stroke-width="5" vector-effect="non-scaling-stroke" ${result && !reason ? '' : 'stroke-dasharray="6 6"'}/>`
         : '') +
-      (to && dest
-        ? `<circle cx="${dest.x}" cy="${dest.y}" r="${Math.max(2.4, metres * 14)}" fill="none" stroke="${colour}" stroke-width="3" vector-effect="non-scaling-stroke"/>`
+      (mark
+        ? `<circle cx="${mark.point.x}" cy="${mark.point.y}" r="${Math.max(2.4, metres * 14)}" fill="none" stroke="${colour}" stroke-width="3" vector-effect="non-scaling-stroke"/>`
         : '')
     return { html, text }
   }
