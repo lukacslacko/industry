@@ -91,14 +91,21 @@ export function moveStation(m: Layout, s: Station, p: Point) {
   s.x = p.x
   s.y = p.y
 }
-export function linkStations(m: Layout, a: MainSignal, b: MainSignal) {
+// Preview and placement share the same end checks and alignment.
+export function lineChoice(m: Layout, a: MainSignal, b: MainSignal) {
   const [out, back] = a.end === 1 ? [a, b] : [b, a]
+  const c = { id: '', from: out.rail, to: back.rail, line: true as const }
   if (a.end === b.end || get(m.tracks, a.rail).station === get(m.tracks, b.rail).station)
-    throw Error('Connect a + end to a − end at another station.')
-  if (lineAt(m, a) || lineAt(m, b)) throw Error('Each main signal can serve one line. Choose a free end.')
-  const c = { id: nextName(allParts(m), 'L'), from: out.rail, to: back.rail, line: true as const }
-  const reason = geometry(m, c).reason
+    return { c, length: 0, reason: 'Connect a + end to a − end at another station.' }
+  if (lineAt(m, a) || lineAt(m, b))
+    return { c, length: 0, reason: 'Each main signal can serve one line. Choose a free end.' }
+  const { reason, length } = geometry(m, c)
+  return { c, length, reason }
+}
+export function linkStations(m: Layout, a: MainSignal, b: MainSignal) {
+  const { c, reason } = lineChoice(m, a, b)
   if (reason) throw Error(reason)
+  c.id = nextName(allParts(m), 'L')
   ;(m.curves ??= []).push(c)
   return c.id
 }

@@ -28,6 +28,7 @@ import {
   moveStation,
   placeStation,
   mainSignal,
+  lineChoice,
   linkStations,
   port,
 } from './district'
@@ -57,6 +58,8 @@ import {
   powered,
   lineAt,
   type Station,
+  type MainSignal,
+  stationOf,
   type Cargo,
   actions,
   sites,
@@ -121,7 +124,7 @@ const tools = {
 type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
   signal: 'Click a free track end. Connect it to another station under Network.',
-  station: 'Zoom out for space. Click the centre of a new 160 m station. Edit its tracks in Layout.',
+  station: 'Click the centre on the plan or enter coordinates in metres. A new straight is 160 m long.',
   link: 'Pick a + signal and a − signal at different stations. Lines run both ways.',
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
   lake: 'Click opposite corners of the lake. Keep the shoreline clear of buildings.',
@@ -192,6 +195,7 @@ export function editor() {
     stationUpload = false
   let firstSignal = '',
     axis = 0
+  let newStation = { newName: '', newX: '', newY: '' }
   const town = () => tab === 'town'
   let building: Building = 'house',
     facing = 0,
@@ -214,6 +218,7 @@ export function editor() {
   const resetSelection = () => {
     part = selected = firstSignal = source = ''
     template = undefined
+    newStation = { newName: '', newX: '', newY: '' }
     tool = 'select'
     start = undefined
   }
@@ -341,6 +346,7 @@ export function editor() {
   }
   function edit(fn: () => void) {
     const prev = snapshot()
+    const placing = tool === 'station' ? { source, template, newStation } : undefined
     message()
     try {
       const posts = (m.gates ?? []).map((g) => ({ g, old: postsFor(m, g) }))
@@ -383,6 +389,10 @@ export function editor() {
       focus = p.focus
       scale = p.scale
       resetSelection()
+      if (placing) {
+        tool = 'station'
+        ;({ source, template, newStation } = placing)
+      }
       draw()
       message((e as Error).message)
       return
@@ -587,6 +597,44 @@ export function editor() {
       (proposals.length ? '' : '<p>No space for this mix. Try a different road, type or density.</p>')
     )
   }
+  function lineControls() {
+    const free = (m.signals ?? []).filter((s) => !lineAt(m, s))
+    const label = (s: MainSignal) => s.id + (s.end === 1 ? ' +' : ' −')
+    const location = (s: MainSignal) => (stationOf(m, s.rail)?.name ?? '') + ' · ' + s.rail
+    const first = free.find((s) => s.id === firstSignal)
+    if (!first)
+      return free.length
+        ? '<h3>Free signals</h3>' + free.map((s) => row('port:' + s.id, label(s), location(s))).join('')
+        : '<p>No free signals. Use Main signal at a free track end in Layout or add a station.</p>' +
+            btn('tool:station', '+ Add station', 'pale')
+    const choices = free
+      .filter((s) => s.end !== first.end && stationOf(m, s.rail) !== stationOf(m, first.rail))
+      .map((s) => ({ signal: s, ...lineChoice(m, first, s) }))
+    const valid = choices.filter((c) => !c.reason).sort((a, b) => a.length - b.length)
+    const invalid = choices.filter((c) => c.reason)
+    return (
+      '<h3>Selected end</h3>' +
+      row('port:' + first.id, label(first), location(first) + ' · Deselect') +
+      '<h3>Connect to</h3>' +
+      (valid.length
+        ? valid
+            .map(({ signal, length }) =>
+              row(
+                'port:' + signal.id,
+                label(signal),
+                location(signal) + ' · ' + (length >= 1000 ? (length / 1000).toFixed(2) + ' km' : format(length)),
+              ),
+            )
+            .join('')
+        : '<p>No compatible free end at another station.</p>') +
+      invalid
+        .map(
+          ({ signal, reason }) =>
+            '<p><strong>' + esc(label(signal) + ' · ' + location(signal)) + '</strong><br>' + esc(reason) + '</p>',
+        )
+        .join('')
+    )
+  }
   function settings() {
     const place = () => select('side', 'Side', sideOptions, String(side))
     switch (tool) {
@@ -596,6 +644,7 @@ export function editor() {
         return streetControls()
       case 'station':
         return (
+          field('newName', 'Station name (optional)', newStation.newName) +
           select(
             'template',
             'Station layout',
@@ -603,7 +652,7 @@ export function editor() {
             source,
           ) +
           (source
-            ? '<p>Copies the tracks and equipment. Tasks and trains stay in the original yard.</p>'
+            ? '<p>Copies tracks, equipment and town pieces. Tasks and trains stay in the original yard.</p>'
             : select(
                 'axis',
                 'Track direction',
@@ -615,22 +664,18 @@ export function editor() {
                 ],
                 String(axis),
               )) +
-          btn('useStation', 'Use yard JSON…', 'pale')
+          btn('useStation', 'Use yard JSON…', 'pale') +
+          '<h3>Place at coordinates</h3>' +
+          pair(
+            field('newX', 'Centre X (m)', newStation.newX, 'number'),
+            field('newY', 'Centre Y (m)', newStation.newY, 'number'),
+          ) +
+          '<div class="controls">' +
+          btn('atStation', 'Place station', 'gold') +
+          '</div>'
         )
       case 'link':
-        return (m.signals ?? [])
-          .map((s) =>
-            row(
-              'port:' + s.id,
-              s.id + (s.end === 1 ? ' +' : ' −'),
-              get(m.tracks, s.rail).station +
-                ' · ' +
-                s.rail +
-                ' · ' +
-                (lineAt(m, s)?.id ?? (firstSignal === s.id ? 'Selected' : 'Free')),
-            ),
-          )
-          .join('')
+        return lineControls()
       case 'track':
       case 'road':
         return ''
@@ -856,6 +901,9 @@ export function editor() {
         ' · ' +
         esc(lineAt(m, p)?.id ?? 'Free end') +
         '</p>' +
+        (lineAt(m, p)
+          ? btn('showLine:' + lineAt(m, p)!.id, 'Show line', 'pale')
+          : btn('startLink:' + p.id, 'Connect to station', 'pale')) +
         btn('network', 'Network') +
         btn('remove', 'Delete signal', 'remove')
       )
@@ -907,7 +955,8 @@ export function editor() {
         btn('splitTurnout:' + p.id, 'Convert to slip connection', 'pale')
     else if ('from' in p) {
       const curve = geometry(m, p)
-      if (p.line)
+      if (p.line) {
+        const stations = [stationOf(m, p.from), stationOf(m, p.to)]
         return (
           text +
           '<p>' +
@@ -917,8 +966,10 @@ export function editor() {
           ' · ' +
           format(curve.length) +
           '</p><p>One block. Move either station to change the route.</p>' +
+          stations.map((s) => (s ? row('zoom:' + s.id, s.name, 'Edit yard →') : '')).join('') +
           btn('remove', 'Remove line', 'remove')
         )
+      }
       text +=
         pair(select('from', 'From', tracks(), p.from), select('to', 'To', tracks(), p.to)) +
         '<p>' +
@@ -1380,6 +1431,12 @@ export function editor() {
     }
     return g
   }
+  // Capture pending entries before station template changes rebuild the inspector.
+  root.oninput = (event) => {
+    const el = event.target as HTMLInputElement,
+      key = el.dataset.field
+    if (tool === 'station' && (key === 'newName' || key === 'newX' || key === 'newY')) newStation[key] = el.value
+  }
   root.onchange = (event) => {
     const el = event.target as HTMLInputElement,
       key = el.dataset.field
@@ -1387,6 +1444,7 @@ export function editor() {
     const val = el.value.trim(),
       v = Number(val),
       t = task()
+    if (tool === 'station' && Object.hasOwn(newStation, key)) return
     if (key === 'nextThrough' || key === 'nextLength') {
       if (key === 'nextThrough') nextThrough = !!v
       else length = clamp(v, 14, 500)
@@ -1571,7 +1629,6 @@ export function editor() {
           ;(m.town ??= []).push(...proposals)
           resetSelection()
         })
-        fit()
         return
       case 'copyLot': {
         const p = get(m.town!, part)
@@ -1645,6 +1702,24 @@ export function editor() {
         return
       case 'zoom':
         zoomStation(id)
+        return
+      case 'atStation': {
+        const coordinate = (key: string) => root.querySelector<HTMLInputElement>('[data-field="' + key + '"]')!
+        const x = coordinate('newX'),
+          y = coordinate('newY')
+        x.required = y.required = true
+        if (x.reportValidity() && y.reportValidity()) addStation({ x: x.valueAsNumber, y: y.valueAsNumber })
+        return
+      }
+      case 'showLine':
+        locate(places(m, n).find((p) => p.group === 'network' && p.id === id)!)
+        return
+      case 'startLink':
+        resetSelection()
+        tab = 'network'
+        tool = 'link'
+        fit()
+        connect(id)
         return
       case 'port':
         connect(id)
@@ -2052,6 +2127,14 @@ export function editor() {
             : undefined
     return m.stations?.find((t) => t.id === station)
   }
+  function addStation(q: Point) {
+    edit(() => {
+      owner = source ? copyStation(m, template ?? m, source, q) : placeStation(m, q, axis)
+      if (newStation.newName.trim()) get(m.stations!, owner).name = newStation.newName.trim()
+      choose(owner)
+    })
+    if (tool !== 'station') fit()
+  }
   function connect(id: string) {
     const signal = m.signals?.find((s) => s.id === id)
     if (!signal || lineAt(m, signal)) {
@@ -2063,7 +2146,10 @@ export function editor() {
       draw()
       return
     }
-    edit(() => choose(linkStations(m, get(m.signals!, firstSignal), signal)))
+    const first = get(m.signals!, firstSignal)
+    const choice = lineChoice(m, first, signal)
+    if (choice.reason) return message(choice.reason)
+    edit(() => choose(linkStations(m, first, signal)))
   }
   function candidate(p: Point): TownPiece {
     const piece = { ...grid(p), id: '', building, heading: facing, variant, station: owner }
@@ -2115,11 +2201,7 @@ export function editor() {
         return
       }
       if (tool === 'station') {
-        edit(() => {
-          owner = source ? copyStation(m, template ?? m, source, q) : placeStation(m, q, axis)
-          choose(owner)
-        })
-        fit()
+        addStation(q)
         return
       }
       if (tool === 'link') {

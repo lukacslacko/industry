@@ -145,6 +145,9 @@ test('parked vehicles follow the near lane, stay out of junctions and cannot cov
   const bus: TownPiece = { id: 'Bus', x: 0, y: 0, heading: 1, building: 'coach', variant: 0 }
   const a = parkAt(bus, { x: 85.7, y: -0.88 }, m.roads)
   assert.deepEqual(a, { ...bus, x: 86, y: -1.95, heading: 3 })
+  const visiting = { ...bus, station: 'Mine' }
+  const hidden = m.roads.map((r) => ({ ...r, station: 'Other' }))
+  assert.deepEqual(parkAt(visiting, { x: 85.7, y: -0.88 }, hidden), visiting)
   const b = parkAt(bus, { x: 199, y: 64 }, m.roads)
   assert.match(lotIssue(new Land(m), b), /railway/)
   assert.match(lotIssue(new Land({ ...m, town: [a] }), a), /overlap/)

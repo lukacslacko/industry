@@ -5,6 +5,7 @@ import { blank, geometry, get, plan, problems, size, stationOf, world, type Posi
 import {
   copyStation,
   groupYard,
+  lineChoice,
   linkStations,
   mainSignal,
   moveStation,
@@ -30,9 +31,16 @@ test('build stations in either click order, reject a branch and expose only free
   placeStation(m, { x: 0, y: 0 })
   placeStation(m, { x: 380, y: 0 })
   const [a, b, c, d] = m.signals!
+  const before = output(m)
+  assert.equal(lineChoice(m, c, b).length, 220)
+  assert.equal(lineChoice(m, b, c).reason, '')
+  assert.match(lineChoice(m, a, d).reason, /facing/)
+  assert.match(lineChoice(m, b, d).reason, /another station/)
+  assert.equal(output(m), before)
   assert.throws(() => linkStations(m, a, b), /another station/)
   assert.throws(() => linkStations(m, b, d), /another station/)
   const id = linkStations(m, c, b)
+  assert.match(lineChoice(m, c, b).reason, /one line/)
   assert.equal(geometry(m, m.curves![0]).length, 220)
   assert.throws(() => linkStations(m, b, c), /one line/)
   assert.throws(() => mainSignal(m, m.tracks[0], 1), /free end/)

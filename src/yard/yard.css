@@ -327,13 +327,16 @@
   width: 100%;
   padding: 9px 2px;
 }
+.yards .item strong,
 .yards .item span {
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+.yards .item span {
   font-size: 13px;
   text-align: right;
   font-weight: 500;
   color: #405650;
-  overflow-wrap: anywhere;
 }
 .yards .item i {
   display: inline-block;

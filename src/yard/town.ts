@@ -31,6 +31,7 @@ const types: Record<DistrictStyle, Building[]> = {
 export function parkAt(p: TownPiece, cursor: Point, roads: Road[]): TownPiece {
   if (!parked(p.building)) return p
   for (const r of roads) {
+    if (p.station !== r.station) continue
     const along = r.y === r.y2
     const cross = along ? cursor.y - r.y : r.x - cursor.x
     const d = along ? cursor.x : cursor.y
