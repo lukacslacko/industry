@@ -212,7 +212,13 @@ export function editor() {
   const networkTools = ['station', 'link', ...Object.keys(terrainTools)]
   const network = () => tab === 'network'
   const localMap = () => stationView(m, owner)
-  const shown = () => (network() || terrain() ? m : localMap())
+  let showScenery = true
+  const railPlan = () => tab === 'layout' || tab === 'tasks'
+  function shown() {
+    if (network() || terrain()) return m
+    const yard = localMap()
+    return railPlan() && !showScenery ? { ...yard, terrain: [], town: [] } : yard
+  }
   let focus = bounds(m),
     scale = 1
   const undo: string[] = [],
@@ -269,6 +275,11 @@ export function editor() {
     btn('in', '+', 'mini', 'Zoom in (+)') +
     btn('find', 'Find', 'findButton', 'Find on plan (/)') +
     btn('snap', 'Snap · 3 m', '', 'Toggle grid snapping') +
+    btn(
+      'scenery',
+      '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="strike" d="M4 3L20 21"/></svg><span></span>',
+      'sceneryToggle',
+    ) +
     '</div>' +
     '<div id="mapNote" hidden></div><div id="ruler"></div></div>' +
     '<div id="strip"><span id="hint"></span><span id="coords"></span></div></section>' +
@@ -320,12 +331,35 @@ export function editor() {
   const resize = new ResizeObserver(view)
   resize.observe(svg)
   const fit = () => {
-    const local = localMap()
+    const local = railPlan() ? shown() : localMap()
     focus = bounds(network() || (terrain() && !local.tracks.length) ? m : { ...local, terrain: [] })
     scale = network() ? 0.8 : 1
     view()
   }
-  const snapshot = () => JSON.stringify({ m, n, owner, tab, focus, scale })
+  // Store the framing relative to the anchor so it moves with the station.
+  // Keep this out of the yard file and the shift identity.
+  const views = new Map<string, { frame: typeof focus; scale: number }>()
+  function rememberView() {
+    const s = m.stations?.find((a) => a.id === owner)
+    if (!s || network() || terrain()) return
+    views.set(s.id, { frame: { ...focus, x: focus.x - s.x, y: focus.y - s.y }, scale })
+  }
+  function restoreView() {
+    const s = m.stations?.find((a) => a.id === owner)
+    const saved = s && views.get(s.id)
+    if (!s || !saved) return fit()
+    focus = { ...saved.frame, x: s.x + saved.frame.x, y: s.y + saved.frame.y }
+    scale = saved.scale
+    view()
+  }
+  const historyState = () => ({ m, n, owner, tab, focus, scale, views: [...views] })
+  const snapshot = () => JSON.stringify(historyState())
+  function restoreFrames(data: ReturnType<typeof historyState>) {
+    focus = data.focus
+    scale = data.scale
+    views.clear()
+    for (const [id, state] of data.views) views.set(id, state)
+  }
   function persist() {
     try {
       localStorage.setItem(storageKey, output(m))
@@ -341,8 +375,7 @@ export function editor() {
     owner = data.owner
     tab = data.tab
     n = data.n
-    focus = data.focus
-    scale = data.scale
+    restoreFrames(data)
     resetSelection()
     persist()
     draw()
@@ -389,8 +422,7 @@ export function editor() {
       n = p.n
       owner = p.owner
       tab = p.tab
-      focus = p.focus
-      scale = p.scale
+      restoreFrames(p)
       resetSelection()
       if (placing) {
         tool = 'station'
@@ -421,6 +453,7 @@ export function editor() {
   }
   function replace(data: Layout) {
     edit(() => {
+      views.clear()
       m = data
       owner = m.stations?.[0]?.id
       n = 0
@@ -443,12 +476,13 @@ export function editor() {
           owner ?? '',
         ) + btn('network', 'All stations', 'pale')
       : ''
-  function zoomStation(id: string) {
+  function zoomStation(id: string, layout = network()) {
+    rememberView()
     owner = id
-    if (network()) tab = 'layout'
+    if (layout) tab = 'layout'
     resetSelection()
     persist()
-    fit()
+    restoreView()
     draw()
     by('inspector').scrollTop = 0
   }
@@ -459,10 +493,10 @@ export function editor() {
   }
   function locate(item: Match) {
     if (item.group === 'station') {
-      tab = 'layout'
-      zoomStation(item.id)
+      zoomStation(item.id, true)
       return
     }
+    rememberView()
     tab = item.group
     if (item.owner) owner = item.owner
     if (item.task !== undefined) {
@@ -591,6 +625,7 @@ export function editor() {
       (proposals.length ? '' : '<p>No space for this mix. Try a different road, type or density.</p>')
     )
   }
+  const lineDistance = (length: number) => (length >= 1000 ? (length / 1000).toFixed(2) + ' km' : format(length))
   function lineControls() {
     const free = (m.signals ?? []).filter((s) => !lineAt(m, s))
     const label = (s: MainSignal) => s.id + (s.end === 1 ? ' +' : ' −')
@@ -613,11 +648,7 @@ export function editor() {
       (valid.length
         ? valid
             .map(({ signal, length }) =>
-              row(
-                'port:' + signal.id,
-                label(signal),
-                location(signal) + ' · ' + (length >= 1000 ? (length / 1000).toFixed(2) + ' km' : format(length)),
-              ),
+              row('port:' + signal.id, label(signal), location(signal) + ' · ' + lineDistance(length)),
             )
             .join('')
         : '<p>No compatible free end at another station.</p>') +
@@ -882,7 +913,7 @@ export function editor() {
         pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
         btn('zoom:' + p.id, 'Edit yard', 'gold') +
         btn('stationFile:' + p.id, 'Save station JSON', 'pale') +
-        '<p>Station files include tracks and equipment. Tasks, trains and terrain stay in the network.</p>' +
+        '<p>Station files include tracks, equipment and town pieces. Tasks, trains and terrain stay in the network.</p>' +
         '<p>Drag the station name to move all its tracks and vehicles.</p>' +
         btn('remove', 'Delete station', 'remove')
       )
@@ -1008,7 +1039,9 @@ export function editor() {
     if (m.roads.includes(p as (typeof m.roads)[number]))
       text +=
         '<p>Drag the road to move it or a gold end to resize it. Town pieces stay in place.</p>' +
-        '<div class="controls">' + btn('fillRoad:' + p.id, 'Populate street', 'gold') + '</div>'
+        '<div class="controls">' +
+        btn('fillRoad:' + p.id, 'Populate street', 'gold') +
+        '</div>'
     if ('x2' in p && 'kind' in p) {
       text += '<p>Drag the shape to move it. Drag a gold handle to resize it.</p>'
       if (p.kind === 'hill')
@@ -1148,26 +1181,32 @@ export function editor() {
     if (network())
       return (
         taskControls() +
-        '<h3>Stations</h3>' +
+        '<h3>Stations · ' +
+        (m.stations?.length ?? 0) +
+        '</h3>' +
         (m.stations ?? [])
-          .map((s) =>
-            row(
-              'piece:' + s.id,
-              s.name,
-              s.id +
-                ' · ' +
-                m.tracks
-                  .filter((t) => t.station === s.id)
-                  .map((t) => t.id)
-                  .join(', '),
-            ),
-          )
+          .map((s) => {
+            const count = m.tracks.filter((t) => t.station === s.id).length
+            return (
+              '<div class="networkStation">' +
+              row('piece:' + s.id, s.name, s.id + ' · ' + count + (count === 1 ? ' track' : ' tracks')) +
+              btn('zoom:' + s.id, 'Edit yard', 'pale', 'Edit ' + s.name) +
+              '</div>'
+            )
+          })
           .join('') +
         btn('tool:station', '+ Add station', 'pale') +
         '<h3>Lines</h3>' +
         (m.curves ?? [])
           .filter((c) => c.line)
-          .map((c) => row('piece:' + c.id, c.id, c.from + ' ↔ ' + c.to + ' · ' + format(geometry(m, c).length)))
+          .map((c) => {
+            const name = (id: string) => stationOf(m, id)?.name ?? id
+            return row(
+              'piece:' + c.id,
+              c.id,
+              name(c.from) + ' ↔ ' + name(c.to) + ' · ' + lineDistance(geometry(m, c).length),
+            )
+          })
           .join('') +
         '<p>Add main signals in Layout. Join opposite ends with Line. Place a station for each branch.</p>' +
         (m.terrain ?? []).map((a) => row('piece:' + a.id, a.id, a.kind)).join('')
@@ -1295,6 +1334,12 @@ export function editor() {
     const snapBtn = root.querySelector<HTMLButtonElement>('[data-act="snap"]')!
     snapBtn.textContent = gridOn ? 'Snap · 3 m' : 'Snap off'
     snapBtn.setAttribute('aria-pressed', String(gridOn))
+    const scenery = root.querySelector<HTMLButtonElement>('[data-act="scenery"]')!
+    scenery.hidden = !railPlan() || (!m.town?.length && !m.terrain?.length)
+    scenery.title = showScenery ? 'Hide scenery' : 'Show scenery'
+    scenery.setAttribute('aria-label', scenery.title)
+    scenery.setAttribute('aria-pressed', String(showScenery))
+    scenery.querySelector('span')!.textContent = scenery.title
     by<HTMLInputElement>('yardName').value = m.name
     const planMap = shown()
     if (!planMap.roads.some((r) => r.id === street)) street = ''
@@ -1392,6 +1437,7 @@ export function editor() {
     }
     const st = ownerAt(car ? get(task().stock, car).rail : id)
     if (st && st.id !== owner) {
+      rememberView()
       owner = st.id
       if (!network()) fit()
     }
@@ -1738,6 +1784,7 @@ export function editor() {
         browseExamples(replace, showExample)
         return
       case 'network':
+        rememberView()
         tab = 'network'
         resetSelection()
         edit(() => groupYard(m))
@@ -1758,6 +1805,7 @@ export function editor() {
         locate(places(m, n).find((p) => p.group === 'network' && p.id === id)!)
         return
       case 'startLink':
+        rememberView()
         resetSelection()
         tab = 'network'
         tool = 'link'
@@ -1798,6 +1846,10 @@ export function editor() {
       case 'out':
         zoomBy(cmd === 'in' ? 1.4 : 1 / 1.4)
         return
+      case 'scenery':
+        showScenery = !showScenery
+        draw()
+        return
       case 'fit':
         fit()
         return
@@ -1837,8 +1889,9 @@ export function editor() {
       case 'terrain':
       case 'tasks': {
         const fitStation = network() && cmd !== 'terrain'
+        if (cmd === 'terrain') rememberView()
         tab = cmd
-        if (fitStation) fit()
+        if (fitStation) restoreView()
         resetSelection()
         break
       }
@@ -1868,6 +1921,7 @@ export function editor() {
               [...m.roads, ...(m.fences ?? []), ...(m.town ?? [])].some((r) => r.station === part)
             )
               throw Error('Remove connections and yard equipment first.')
+            views.delete(part)
             m.tracks = m.tracks.filter((t) => t.station !== part)
             m.signals = m.signals?.filter((s) => !tracks.some((t) => s.rail === t.id))
           }
@@ -2659,7 +2713,8 @@ export function editor() {
           } else {
             const length = Math.hypot(b.w, b.h)
             const color = length < 4 ? '#b53f23' : '#39585c'
-            by('ghost').innerHTML = `<path d="M${next.x} ${next.y}L${next.x2} ${next.y2}" stroke="${color}" stroke-width="7"/>`
+            by('ghost').innerHTML =
+              `<path d="M${next.x} ${next.y}L${next.x2} ${next.y2}" stroke="${color}" stroke-width="7"/>`
             by('coords').textContent = format(length)
           }
           return

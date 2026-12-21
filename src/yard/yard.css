@@ -345,6 +345,23 @@
   border-radius: 2px;
   margin-right: 7px;
 }
+.networkStation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.networkStation button.item {
+  border-top: none;
+  display: block;
+}
+.networkStation .item span {
+  display: block;
+  text-align: left;
+  margin-top: 2px;
+}
 .op,
 .pair {
   gap: 10px;
@@ -1414,6 +1431,21 @@ dialog.yardPreview[open] {
   border-radius: 0;
   padding-inline: 14px;
 }
+.mapTools .sceneryToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+.sceneryToggle[aria-pressed='true'] .strike {
+  display: none;
+}
+@media (max-width: 1030px) {
+  .sceneryToggle span {
+    display: none;
+  }
+}
 #launch .problemLink {
   color: inherit;
   line-height: inherit;
@@ -1575,7 +1607,7 @@ dialog.yardPreview[open] {
     opacity: 0;
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 520px) {
   #ruler {
     bottom: auto;
     top: 17px;
