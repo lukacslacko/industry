@@ -40,6 +40,10 @@ export const rowsOn = (m: Layout, d: Diagonal) =>
   junctions(m)
     .filter((j) => j.d === d)
     .sort((a, b) => a.s - b.s)
+export function nextRow(j: Junction, dir: Side) {
+  const across = dir * Math.sign(j.d.slope) * spacing
+  return plan(j.h, j.x + j.d.slope * across, j.h.y + across)
+}
 export function rowLabel(m: Layout, j: Junction) {
   if (!j.arms.length) return 'Diamond'
   const type = connectionType(m, j.arms[0])

@@ -1,4 +1,4 @@
-import { rowsOn, rowLabel } from './diagonal'
+import { rowsOn, rowLabel, nextRow } from './diagonal'
 import { shapes, routes, terminal, type Routes, type Shape } from './blocks'
 import { compactTurnout, connectionType } from './ladder'
 import {
@@ -15,6 +15,7 @@ import {
   type Switch,
   type Diagonal,
   type Rail,
+  type Point,
   type Side,
 } from './layout'
 import { esc } from './drawing'
@@ -50,8 +51,10 @@ function card(act: string, shape: Shape, selected: boolean, label: string, dx = 
   return `<button data-act="${act}" aria-pressed="${selected}" title="${esc(tip)}"><svg viewBox="0 0 82 30" aria-hidden="true"><g transform="translate(${dx > 0 ? 0 : 82} ${dy < 0 ? 0 : 30}) scale(${dx} ${-dy})"><path d="${lines}"/>${branch ? `<path class="branch" d="${branch}"/>` : ''}</g></svg>${label}</button>`
 }
 // The choice of junction follows the rails. This is a key, not a palette.
-export function diagonalGuide() {
+export function diagonalGuide(m: Layout, id: string) {
+  const d = m.diagonals?.find((d) => d.automatic && d.id === id)
   return (
+    (d ? extendControls(m, d) : '') +
     '<div class="junctionGuide">' +
     [
       ['2', 'Curve', 'M2 23H25 Q37 23 49 17L76 4'],
@@ -73,19 +76,20 @@ export function diagonalGuide() {
   )
 }
 
-export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow: string) {
-  const rows = rowsOn(m, d)
+function extendControls(m: Layout, d: Diagonal, rows = rowsOn(m, d)) {
   const extend = (dir: Side) => {
     const row = dir === 1 ? rows.at(-1)! : rows[0]
     const v = rotate(heading(d), dir, dir * Math.sign(d.slope))
     const icon = arrows[directions.findIndex(([x, y]) => x === v.x && y === v.y)]
-    return btn('continueRun:' + d.id + ':' + dir, icon + ' From ' + esc(row.h.id), 'pale')
+    return btn('addRun:' + d.id + ':' + dir, icon + ' From ' + esc(row.h.id), 'pale')
   }
+  return '<h3>Extend ' + esc(d.id) + ' by one row</h3><div class="controls">' + extend(-1) + extend(1) + '</div>'
+}
+
+export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow: string) {
+  const rows = rowsOn(m, d)
   return (
-    '<h3>Extend diagonal</h3><div class="controls">' +
-    extend(-1) +
-    extend(1) +
-    '</div>' +
+    extendControls(m, d, rows) +
     rows
       .map((j) => {
         const a = j.arms[0]
@@ -371,7 +375,22 @@ export function tipDirection(m: Layout, t: Rail): Side | undefined {
     .filter((e) => e.rail === t && e.stub)
   return ([-1, 1] as const).find((dir) => !blocked.some((e) => e.dir === dir))
 }
-export function tipHandles(m: Layout, id: string, metres: number, drawing = false) {
+type Frame = Point & { width: number; height: number }
+// Keep the handle on its guide near the edge. A click still reaches
+// the exact next row, even if the pointer is short of it.
+function onGuide(a: Point, b: Point, inset: number, frame?: Frame) {
+  if (!frame) return b
+  const { x, y, width, height } = frame
+  const dx = b.x - a.x,
+    dy = b.y - a.y
+  const t = Math.min(
+    1,
+    ((dx > 0 ? x + width - inset : x + inset) - a.x) / dx,
+    ((dy > 0 ? y + height - inset : y + inset) - a.y) / dy,
+  )
+  return t > 0 && (t === 1 || t * Math.hypot(dx, dy) > 2 * inset) ? { x: a.x + t * dx, y: a.y + t * dy } : b
+}
+export function tipHandles(m: Layout, id: string, metres: number, drawing = false, frame?: Frame) {
   const branch = m.switches.find((p) => p.id === id)
   const d = branch ? incline(m, branch) : m.diagonals?.find((d) => d.id === id)
   const rows = d
@@ -404,7 +423,7 @@ export function tipHandles(m: Layout, id: string, metres: number, drawing = fals
       const j = dir > 0 ? connected.at(-1) : connected[0]
       if (!j) continue
       const a = plan(j.h, j.x),
-        b = plan(j.h, j.x + dir * 45, j.h.y + dir * Math.sign(d.slope) * 9)
+        b = onGuide(a, nextRow(j, dir), scale * 1.6, frame)
       html +=
         '<path d="M' +
         a.x +

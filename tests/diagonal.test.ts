@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { drawDiagonal, diagonalStart, cutDiagonal, rowsOn, rowLabel } from '../src/yard/diagonal'
+import { drawDiagonal, diagonalStart, cutDiagonal, nextRow, rowsOn, rowLabel } from '../src/yard/diagonal'
+import { tipHandles } from '../src/yard/switchPanel'
 import { drawStraight, parallelRow, endBranch, addThrough, moveBlock, removeBlock } from '../src/yard/blocks'
 import { removal } from '../src/yard/removal'
 import { output, readLayout, openNetwork, saveId } from '../src/yard/files'
@@ -125,6 +126,46 @@ test('drag in either direction, join short strokes or lay intermediate rows late
             assert.equal(j.h.end - j.h.start, 213)
           }
         }
+})
+
+test('ladder handles stay on screen and still target the next 9 m row at either end', () => {
+  for (const h of [0, 1, 2, 3])
+    for (const sign of [-1, 1]) {
+      const m = blank()
+      const p = (n: number, v = 0) => rotate(h, n * 45 + v, n * sign * 9)
+      for (let i = 0; i < 4; i++) drawStraight(m, p(i, -90), p(i, 90))
+      const { id } = drawDiagonal(m, p(0), p(3))
+      const a = rotate(h, -27, -60),
+        b = rotate(h, 162, 60)
+      const frame = {
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        width: Math.abs(b.x - a.x),
+        height: Math.abs(b.y - a.y),
+      }
+      const svg = tipHandles(m, id, 0.25, true, frame)
+      const handles = [...svg.matchAll(/data-run="X1".+?translate\((\S+) ([^\)]+)\)/g)]
+      assert.equal(handles.length, 2)
+      for (const [, x, y] of handles) {
+        assert.ok(+x > frame.x && +x < frame.x + frame.width)
+        assert.ok(+y > frame.y && +y < frame.y + frame.height)
+      }
+      for (const dir of [-1, 1] as const) {
+        const end = dir === 1 ? rows(m).at(-1)! : rows(m)[0]
+        const goal = nextRow(end, dir)
+        assert.deepEqual(goal, p(dir === 1 ? 4 : -1))
+        drawDiagonal(m, plan(end.h, end.x), goal)
+      }
+      assert.deepEqual(labels(m), [
+        'Fixed curve',
+        'Double slip',
+        'Double slip',
+        'Double slip',
+        'Double slip',
+        'Fixed curve',
+      ])
+      assert.equal(net(m).levers.length, 4)
+    }
 })
 
 test('a loose tip extends to a siding, a through rail or the next row without a spare approach', () => {

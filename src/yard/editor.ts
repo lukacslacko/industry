@@ -38,7 +38,7 @@ import {
 import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
 import { project, centreline, fromPort, toPort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
-import { diagonalStart, drawDiagonal, fitDiagonal, rowsOn, rowLabel } from './diagonal'
+import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel } from './diagonal'
 import { removal } from './removal'
 import { lowHeads, shuntingSignal } from './signalling'
 import {
@@ -345,7 +345,7 @@ export function editor() {
       : area
         ? handles(area, metres)
         : part && railPlan() && !start
-          ? tipHandles(m, part, metres, tool === 'switch')
+          ? tipHandles(m, part, metres, tool === 'switch', svg.viewBox.baseVal)
           : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
@@ -841,7 +841,10 @@ export function editor() {
       case 'shed':
         return '<p>Use E at the yellow chain to open both doors. Park the diesel about 9 m from the buffers.</p>'
       case 'switch':
-        return diagonalGuide() + (part ? btn('piece:' + part, 'Edit ' + esc(part), 'gold') : '')
+        return (
+          diagonalGuide(m, start ? '' : part) +
+          (part && !start ? btn('piece:' + part, 'Edit ' + esc(part), 'gold') : '')
+        )
       case 'platform':
         return place()
       case 'industry':
@@ -1868,15 +1871,9 @@ export function editor() {
         else variant = (variant + 1) % 6
         break
       }
-      case 'continueRun': {
-        const d = get(m.diagonals!, id)
-        const rows = rowsOn(m, d)
-        const end = Number(command.split(':')[2]) === 1 ? rows.at(-1)! : rows[0]
-        resetSelection()
-        tool = 'switch'
-        start = plan(end.h, end.x)
-        draw()
-        previewBlock(start)
+      case 'addRun': {
+        const { from, to } = continuation(id, command.split(':')[2])
+        layDiagonal(from, to)
         return
       }
       case 'replaceBlock':
@@ -2533,6 +2530,29 @@ export function editor() {
       if (q.x < view.x || q.x > view.x + view.width || q.y < view.y || q.y > view.y + view.height) fit()
     }
   }
+  function continuation(id: string, side: string) {
+    const rows = rowsOn(m, get(m.diagonals!, id))
+    const dir = side === '1' ? 1 : -1
+    const end = dir === 1 ? rows.at(-1)! : rows[0]
+    return { from: plan(end.h, end.x), to: nextRow(end, dir) }
+  }
+  function layDiagonal(from: Point, to: Point) {
+    const drawing = tool === 'switch'
+    edit(() => {
+      const before = baseline()
+      const result = drawDiagonal(m, from, to, owner, gridOn)
+      const error = blockConflict(m, before)
+      if (error) throw Error(error)
+      choose(result.id)
+      if (drawing) tool = 'switch'
+      // The next row can be just past the edge. Leave enough room to
+      // extend its siding, keeping the cursor and zoom steady otherwise.
+      const v = svg.viewBox.baseVal
+      const { x, y } = result.point
+      if (x < v.x || x > v.x + v.width) focus.x += x - clamp(x, v.x + v.width * 0.18, v.x + v.width * 0.82)
+      if (y < v.y || y > v.y + v.height) focus.y += y - clamp(y, v.y + v.height * 0.18, v.y + v.height * 0.82)
+    })
+  }
   function connect(id: string) {
     const signal = (linker?.ends ?? freeEnds(m)).find((s) => s.id === id)
     if (!signal) return message('Choose a free track end.')
@@ -2654,15 +2674,7 @@ export function editor() {
         previewBlock(start)
         return
       }
-      const from = start
-      edit(() => {
-        const before = baseline()
-        const result = drawDiagonal(m, from, p, owner, gridOn)
-        const error = blockConflict(m, before)
-        if (error) throw Error(error)
-        choose(result.id)
-        tool = 'switch'
-      })
+      layDiagonal(start, p)
       return
     }
     if (tool === 'signal') {
@@ -2992,7 +3004,13 @@ export function editor() {
       p = point(e)
     const run = el.closest<SVGElement>('[data-run]')?.dataset
     if (run?.run) {
-      act('continueRun:' + run.run + ':' + run.end)
+      const { from, to } = continuation(run.run, run.end!)
+      resetSelection()
+      part = run.run
+      tool = 'switch'
+      start = from
+      draw()
+      previewBlock(to)
       down = {
         x: e.clientX,
         y: e.clientY,
@@ -3000,7 +3018,7 @@ export function editor() {
         cy: focus.y,
         drag: false,
         drawing: true,
-        at: p,
+        at: to,
         handle: 'move',
       }
       svg.setPointerCapture(e.pointerId)
@@ -3140,7 +3158,7 @@ export function editor() {
   }
   svg.onpointerup = (e) => {
     if (down?.extending || down?.drawing) {
-      if (down.drawing || down.drag) place(point(e))
+      if (down.drawing || down.drag) place(down.drag ? point(e) : down.at)
     } else if (down && !down.drag) {
       message()
       place(point(e), down.hit, down.unit)
