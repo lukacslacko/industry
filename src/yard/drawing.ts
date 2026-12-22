@@ -1,6 +1,7 @@
 import { crossingUnits } from './crossings'
 import { lowHeads, mainPosition } from './signalling'
 import { planPaint } from './symbols'
+import { stationOffices, type Office } from './offices'
 import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
 import { beside } from '../sight'
@@ -312,6 +313,7 @@ export function diagram(
   geography = false,
   linking = false,
   section = -1,
+  offices?: Office[],
 ) {
   let rails = '',
     top = '',
@@ -622,6 +624,26 @@ export function diagram(
         '"><path d="M0 -1.4L4.8 0 0 1.4Z"/><circle r="1.8"/></g>'
     }
   let badges = ''
+  if (!network && !geography) {
+    for (const { station, lot } of offices ?? g?.offices ?? (m.stations?.length ? stationOffices(district) : [])) {
+      if (m.stations?.length && !m.stations.some((s) => s.id === station.id)) continue
+      const id = g ? station.id : lot.id
+      const { x, y } = lot
+      const { w, h } = lots[lot.building]
+      const roof = g
+        ? `<g transform="translate(${x} ${y}) rotate(${90 * lot.heading})">
+      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="1.1" fill="#bd623d" stroke="#fff9ed" stroke-width=".58"/>
+      <path d="M${-w / 2} 0H${w / 2}V${h / 2}H${-w / 2}Z" fill="#934528"/></g>`
+        : m.town?.includes(lot)
+          ? ''
+          : lotPlan(lot, chosen === id ? 'picked' : 'normal')
+      yards += group(
+        id,
+        `<g data-office="${station.id}"><title>${esc(station.name)} · Station master</title>${roof}
+        <g transform="translate(${x} ${y})" stroke="#163c3f" stroke-width=".52"><circle r="2.29" fill="#ffffec"/><path d="M0 -1.7V.06L1.18 .72" fill="none"/></g></g>`,
+      )
+    }
+  }
   for (const st of (network || g ? m.stations : []) ?? []) {
     const ts = m.tracks.filter((r) => r.station === st.id)
     const ys = ts.flatMap((t) => [plan(t, t.start).y, plan(t, t.end).y])

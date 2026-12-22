@@ -7,6 +7,8 @@ export const lots = {
   flats: { name: 'Apartment block', w: 30, h: 16, color: '#d2b88a' },
   shop: { name: 'Shops', w: 19, h: 13, color: '#aa5a43' },
   station: { name: 'Station building', w: 29, h: 14, color: '#dc983f' },
+  hut: { name: 'Signal hut', w: 10, h: 8, color: '#bd5938' },
+  tower: { name: 'Signal tower', w: 14, h: 10, color: '#34746f' },
   workshop: { name: 'Workshop', w: 24, h: 19, color: '#5484aa' },
   mill: { name: 'Factory hall', w: 32, h: 25, color: '#8b9296' },
   chimney: { name: 'Chimney', w: 8, h: 8, color: '#ab4d37' },
@@ -22,6 +24,8 @@ export const lots = {
   coach: { name: 'Parked bus', w: 2.6, h: 10.4, color: '#266394' },
   lamp: { name: 'Street light', w: 1, h: 1, color: '#577675' },
 } as const
+export const officeKinds = ['hut', 'station', 'tower'] as const
+export type OfficeKind = (typeof officeKinds)[number]
 export type Building = keyof typeof lots
 export type TownPiece = Point & {
   id: string
@@ -43,6 +47,8 @@ export function skyline(p: TownPiece) {
     flats: 14 + (k % 3) * 3,
     shop: 6 + (k % 2) * 3,
     station: 10,
+    hut: 5,
+    tower: 10,
     workshop: 9,
     mill: 11.5,
     chimney: chimneyHeights[k] + 4.6,

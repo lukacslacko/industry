@@ -230,6 +230,7 @@ export class Ground {
   constructor(readonly g: Shift) {
     this.lots = [
       ...walls(g),
+      ...g.offices.filter((o) => !o.placed).map((o) => lotBox(o.lot)),
       ...g.map.sites.map((s) => footprint(g.map, s)),
       ...(g.map.town ?? []).filter((p) => p.building !== 'park').map(lotBox),
     ]
@@ -244,6 +245,7 @@ export class Ground {
     for (const p of mainHeads(g.map)) this.posts.push({ ...p, radius: 0.46 })
     for (const h of g.signalling.heads) this.posts.push({ ...signalPost(g.map, h, h.dir), radius: 0.46 })
     const pts = g.map.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
+    pts.push(...g.offices.map((o) => o.lot))
     const xs = pts.map((p) => -p.y)
     this.limits = {
       left: Math.min(...xs) - 25,

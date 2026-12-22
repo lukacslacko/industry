@@ -17,7 +17,8 @@ import './yard.css'
 import { findPlace, places, type Match } from './find'
 import { partView } from './places'
 import { twoFingers } from './gesture'
-import { lots, type TownPiece, type Building } from './lots'
+import { lots, officeKinds, type TownPiece, type OfficeKind, type Building } from './lots'
+import { stationOffices, type Office } from './offices'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { planPaint, townSymbols } from './symbols'
 import {
@@ -250,6 +251,20 @@ export function editor() {
   const network = () => tab === 'network'
   const district = () => network() || terrain()
   const localMap = () => stationView(m, owner)
+  let offices: Office[] = []
+  let planned: Layout | undefined
+  function office(id: string) {
+    if (planned !== m) {
+      offices = stationOffices(m)
+      planned = m
+    }
+    return offices.find((o) => o.station.id === id)
+  }
+  function placeOffice(lot: TownPiece) {
+    const pinned = { ...lot, id: nextName(allParts(m), 'Bld') }
+    ;(m.town ??= []).push(pinned)
+    choose(pinned.id)
+  }
   let showScenery = true
   const railPlan = () => tab === 'layout' || tab === 'tasks'
   function shown() {
@@ -387,6 +402,8 @@ export function editor() {
   resize.observe(svg)
   const fit = () => {
     const local = railPlan() ? shown() : localMap()
+    const building = owner && !district() ? office(owner)?.lot : undefined
+    if (building && !local.town?.includes(building)) local.town = [...(local.town ?? []), building]
     focus = bounds(
       district()
         ? network() && tool === 'link' && linker?.change
@@ -580,7 +597,8 @@ export function editor() {
       ? '<strong>' +
         esc(get(m.stations!, owner).name) +
         '</strong>' +
-        btn('details:' + owner, 'Station settings', 'pale')
+        btn('office:' + owner, 'Building', 'pale', 'Station master’s building') +
+        btn('details:' + owner, 'Settings', 'pale', 'Station settings')
       : ''
   function zoomStation(id: string, layout = network()) {
     rememberView()
@@ -911,18 +929,40 @@ export function editor() {
   function locationFields(p: { rail: string; x: number }) {
     return pair(select('rail', 'Track', tracks(false), p.rail), num('x', 'Centre (m)', p.x))
   }
+  function officeControls(st: Station) {
+    const o = office(st.id)!
+    if (o.placed) return btn('office:' + st.id, 'Edit ' + lots[o.lot.building].name.toLowerCase(), 'pale')
+    return (
+      select(
+        'office',
+        'Station building',
+        [
+          ['auto', 'Automatic' + (!st.office ? ' · ' + lots[o.lot.building].name : '')],
+          ...officeKinds.map((k) => [k, lots[k].name]),
+        ],
+        st.office ?? 'auto',
+      ) +
+      (district()
+        ? btn('office:' + st.id, 'Show building', 'pale')
+        : '<p>The station master works here. Drag the building to fix its position, or let it follow the tracks.</p>' +
+          btn('pinOffice:' + st.id, 'Fix position and edit', 'pale'))
+    )
+  }
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
     if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow, focusSection)
-    if ('building' in p)
+    if ('building' in p) {
+      const staffed = p.station && office(p.station)?.lot === p
       return (
+        (staffed ? '<p>Station master · ' + esc(get(m.stations!, p.station!).name) + '</p>' : '') +
         text +
         lotControls(p) +
         pair(num('x', 'Centre X', p.x), num('y', 'Centre Y', p.y)) +
         btn('copyLot', 'Place another', 'pale') +
-        btn('remove', 'Delete ' + esc(p.id), 'remove')
+        btn('remove', staffed ? 'Return to automatic placement' : 'Delete ' + esc(p.id), 'remove')
       )
+    }
     if ('start' in p || 'from' in p)
       text += select(
         'wired',
@@ -934,6 +974,7 @@ export function editor() {
         ],
         'from' in p && !('line' in p && p.line) && p.wired === undefined ? 'auto' : wired(m, p.id) ? '1' : '0',
       )
+    if ('name' in p && !network()) return officeControls(p)
     if ('name' in p)
       return (
         '<div class="controls">' +
@@ -941,6 +982,7 @@ export function editor() {
         btn('tool:station', '+ Add station', 'pale') +
         '</div>' +
         field('stationName', 'Station name', p.name) +
+        officeControls(p) +
         pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
         btn('stationFile:' + p.id, 'Save station JSON', 'pale') +
         '<p>Station files include tracks, equipment and town pieces. Tasks, trains and terrain stay in the network.</p>' +
@@ -1242,7 +1284,7 @@ export function editor() {
           'back',
         ) +
         '<h2>' +
-        esc(part || selected) +
+        esc(part === owner && !district() ? 'Station master' : part || selected) +
         '</h2>' +
         (part
           ? piece()
@@ -1508,6 +1550,7 @@ export function editor() {
         : []
     clearance = tool === 'building' ? new Land(m) : undefined
     by('stationPicker').innerHTML = chooser()
+    const officeHere = owner && !district() ? office(owner) : undefined
     const pieces = planMap.town ?? []
     const large = pieces.length + proposals.length > 250
     by('art').innerHTML = diagram(
@@ -1521,6 +1564,7 @@ export function editor() {
       terrain(),
       tool === 'link',
       focusSection,
+      officeHere ? [officeHere] : [],
     )
     if (proposals.length)
       by('art').insertAdjacentHTML(
@@ -1756,7 +1800,10 @@ export function editor() {
         if ('kind' in p && p.kind === 'river' && (key === 'x' || key === 'y')) p.seed ??= terrainSeed(p)
         if ('name' in p) {
           if (key === 'stationName') p.name = val
-          else
+          else if (key === 'office') {
+            if (val === 'auto') delete p.office
+            else p.office = val as OfficeKind
+          } else
             moveStation(m, p, {
               x: key === 'stationX' ? snapValue(v) : p.x,
               y: key === 'stationY' ? snapValue(v) : p.y,
@@ -2051,6 +2098,19 @@ export function editor() {
       case 'examples':
         browseExamples(replace, showExample)
         return
+      case 'office': {
+        const o = office(id)
+        if (!o) return
+        if (owner !== id || district()) zoomStation(id, true)
+        choose(o.lot.id)
+        centreOn(o.lot, 132, 88)
+        return
+      }
+      case 'pinOffice': {
+        const o = office(id)
+        if (o && !o.placed) edit(() => placeOffice(o.lot))
+        return
+      }
       case 'details':
       case 'network':
         rememberView()
@@ -2210,6 +2270,10 @@ export function editor() {
       case 'remove': {
         const cut = cmd === 'cutRun'
         const target = cut ? id : part
+        if (!network() && m.stations?.some((st) => st.id === target)) {
+          message('Every station needs a building. Drag it to move it.')
+          return
+        }
         let result
         try {
           result = removal(m, target, cut ? Number(command.split(':')[2]) : undefined)
@@ -2290,7 +2354,7 @@ export function editor() {
         const frame = { x: focus.x, y: focus.y, w: width, h: height }
         const plan = linker?.change?.map ?? m
         showPreview(plan, plan.tasks[n], frame, owner, part, selected, proposals, {
-          edit: (id) => act('locate:' + id),
+          edit: (id) => act((m.stations?.some((s) => s.id === id) ? 'office:' : 'locate:') + id),
           centre: terrain() || network(),
         })
         return
@@ -3232,7 +3296,10 @@ export function editor() {
           ? (m.terrain?.find((a) => a.id === hit) ?? m.roads.find((a) => a.id === hit))
           : undefined,
       handle: (el.getAttribute('data-handle') as TerrainHandle) ?? 'move',
-      lot: tool === 'select' && !district() ? m.town?.find((q) => q.id === hit) : undefined,
+      lot:
+        tool === 'select' && !district()
+          ? (m.town?.find((q) => q.id === hit) ?? (hit && hit === owner ? office(hit)?.lot : undefined))
+          : undefined,
       station: network() && tool === 'select' ? ownerAt(hit) : undefined,
       at: p,
     }
@@ -3346,6 +3413,7 @@ export function editor() {
         message(b.id + ' · ' + error + '.')
       } else
         edit(() => {
+          if (!m.town?.includes(b)) return placeOffice(next)
           Object.assign(b, next)
           choose(b.id)
         })

@@ -1,6 +1,7 @@
 import { outer } from './crossings'
 import { vehicle as roadVehicle } from '../street'
 import { townModels } from './buildings'
+import { lotBox } from './lots'
 import { waitingPassengers } from './travellers'
 import { slipTrack, animatePoints } from './slips'
 import * as T from 'three'
@@ -268,9 +269,11 @@ function embankment(root: Model, x: number, z: number, yaw: number, length: numb
 
 export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   const m = g.map
+  const extra = g.offices.filter((o) => !o.placed).map((o) => o.lot)
+  for (const p of extra) land.hard.box(lotBox(p))
   const ground = terrain(scene, land)
   const stream = new Stream(scene)
-  townModels(stream, m.town ?? [], m.roads)
+  townModels(stream, [...(m.town ?? []), ...extra], m.roads, g.offices)
   const bends = (m.curves ?? []).map((c) => geometry(m, c))
   const posts = fencePosts(m)
   for (const f of m.fences ?? []) {

@@ -290,7 +290,7 @@ export function editorHelp() {
           ['Parked vehicles', 'Include them in a street or place a car, bus or lorry by hand. Drag onto a road to snap to a lane.'],
           ['Roads', 'Select a road, then drag it or its gold end handles. Town pieces stay in place.'],
           ['Town pieces', 'Browse pieces shows the models and their dimensions. Drag to move, press R to rotate or Delete to remove.'],
-          ['Station buildings', 'Select a platform. Add station building places an editable building behind it when there is space.'],
+          ['Station buildings', 'Building shows the station master’s office. Choose a hut, station building or tower. Drag it to fix its location. Removing the fixed building restores automatic placement.'],
           [
             'Vehicle',
             'Choose Start load before placing a wagon. Keep engines in separate cuts. The diesel includes a flagman. Run passenger sets alone.',

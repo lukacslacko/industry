@@ -193,7 +193,7 @@ export function previewYard(
       const b = lotBox(p)
       return Math.abs(hit.point.z - b.x) <= b.w / 2 + 0.1 && Math.abs(hit.point.x + b.y) <= b.h / 2 + 0.1
     })
-    if (piece && map.town?.includes(piece)) {
+    if (piece && (map.town?.includes(piece) || g.offices.some((o) => o.lot === piece))) {
       panel.close()
       actions.edit(piece.id)
     }

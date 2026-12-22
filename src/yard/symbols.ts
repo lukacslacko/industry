@@ -6,6 +6,7 @@ const finishes: Partial<Record<Building, number[]>> = {
   cottage: roofTiles,
   shop: roofTiles,
   station: roofTiles,
+  hut: roofTiles,
   workshop: metalRoofs,
   bus: busPaint,
   car: carPaint,
@@ -56,6 +57,10 @@ function icon(type: Building) {
         crown(-4.52, 5.3, 1.98)
       )
     }
+    case 'hut':
+      return rect(0, -2.5, 6.6, 2, '#efe5c3') + roof(7.7, 5.4, 0.3) + rect(-2.2, 0.6, 0.83, 0.86, '#633822')
+    case 'tower':
+      return rect(0, 0, 12.7, 8.5, '#938c70') + stroke('M-5.8 -4V4', '#eee3bd', 1.55) + roof(9.4, 7.3, 0)
     case 'station':
       return rect(0, -4, 23.5, 4, '#e8c07c') + roof(25.8, 9.8, 1) + rect(6, 0.18, 0.93, 1, '#783e30')
     case 'shop':

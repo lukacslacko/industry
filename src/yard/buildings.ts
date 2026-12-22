@@ -1,6 +1,8 @@
 import { roofTiles as tiles, metalRoofs } from '../finishes'
 import { pane } from '../glazing'
-import { Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
+import { worker } from '../worker'
+import type { Office } from './offices'
+import { label, Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
 import { distantTree, shrubs, tree } from '../planting'
 import { vehicle } from '../street'
 import { hip, tiledHip } from '../roofs'
@@ -58,7 +60,134 @@ function fence(m: Model, x: number, z: number, w: number, l: number) {
       i % 4 ? 0.07 : 0.19,
     )
 }
-function home(m: Model, p: TownPiece, far: boolean) {
+// A projecting bay keeps the station master visible from track level.
+// Local +X faces the line. The counter, lever frame and lamp panel sit
+// inside the sash, with a clear view out over the sill.
+function deskBay(m: Model, back: number, floor: number, centre: number, width: number, staffed: boolean) {
+  const front = back + 1.62,
+    trim = 0x235548
+  m.box(0x573f34, back + 0.07, floor + 1.36, centre, 0.12, 2.67, width)
+  m.box(trim, back + 0.8, floor + 0.42, centre, 1.66, 0.9, width)
+  m.box(0x33685a, back + 0.81, floor + 0.44, centre, 1.67, 0.62, width - 0.18)
+  m.box(frames, back + 0.82, floor + 0.9, centre, 1.81, 0.13, width + 0.18)
+  m.box(trim, back + 0.83, floor + 2.55, centre, 1.9, 0.18, width + 0.24)
+  m.box(0xdfc693, back + 0.82, floor + 2.44, centre, 1.8, 0.08, width + 0.1)
+  for (const side of sides) {
+    const z = centre + side * (width / 2 - 0.06)
+    for (const x of [front, back + 0.34]) m.box(frames, x, floor + 1.7, z, 0.12, 1.58, 0.12)
+    m.box(trim, front, floor + 1.72, centre + side * 0.71, 0.08, 1.54, 0.077)
+    m.box(frames, back + 0.83, floor + 2.13, z, 1.62, 0.07, 0.08)
+  }
+  m.box(frames, front, floor + 2.13, centre, 0.1, 0.083, width)
+  m.box(0x855536, back + 1.08, floor + 0.97, centre, 0.69, 0.09, width - 0.26)
+  m.box(0x1b3337, back + 0.18, floor + 1.61, centre, 0.095, 0.92, width - 0.37)
+  for (const i of [-1, 0, 1]) {
+    const y = floor + 1.61 + i * 0.195
+    m.box(0xdcdccb, back + 0.24, y, centre, 0.022, 0.022, width - 0.66)
+    for (const side of sides) {
+      const z = centre + side * (0.6 + i * 0.18)
+      m.cyl(i === 1 ? 0xf3c553 : 0xc85336, back + 0.262, y, z, 0.039, 0.04, 'x', 8)
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const z = centre - 0.66 - i * 0.142,
+      x = back + 1.18
+    m.line(iron, v(x, floor + 1, z), v(x + (i % 2 ? 0.08 : -0.07), floor + 1.27, z), 0.018)
+    m.cyl(i % 2 ? ivory : 0xcc3c21, x + (i % 2 ? 0.08 : -0.07), floor + 1.29, z, 0.044, 0.097)
+  }
+  m.box(0xfff0cc, back + 1.04, floor + 1.024, centre + 0.53, 0.37, 0.02, 0.27)
+  if (staffed) {
+    const person = worker(m, back + 0.69, floor + 0.06, centre, false, 0xc93227)
+    person.rotation.y = 0.2
+    person.name = 'Station master'
+    const insignia = 0xf5c464
+    m.box(insignia, back + 0.872, floor + 1.814, centre - 0.037, 0.025, 0.055, 0.065)
+    m.box(iron, back + 0.872, floor + 1.744, centre - 0.037, 0.16, 0.029, 0.25)
+    for (const sign of sides) {
+      m.box(insignia, back + 0.71, floor + 1.405, centre + sign * 0.215, 0.19, 0.041, 0.107)
+      m.box(ivory, back + 0.844, floor + 1.419, centre + sign * 0.048, 0.057, 0.12, 0.058, sign * 0.48)
+    }
+    for (const y of [1.12, 1.22, 1.32]) m.cyl(insignia, back + 0.846, floor + y, centre - 0.026, 0.016, 0.022, 'x')
+  }
+}
+function stationName(m: Model, name: string, x: number, y: number, width: number) {
+  const w = Math.min(width, Math.max(3.1, name.length * 0.36 + 0.62))
+  m.box(0xfaf2d8, x, y, 0, 0.13, 0.686, w + 0.125)
+  label(m, name, x + 0.071, y, 0, w, 0.59, PI / 2, '#174068', '#fff9ec')
+}
+
+function cabin(m: Model, p: TownPiece, far: boolean, name?: string) {
+  const tall = p.building === 'tower',
+    floor = tall ? 4.94 : 0.23
+  const h = floor + 3.09,
+    w = tall ? 5.9 : 4.65,
+    l = tall ? 8.21 : 7.23
+  const x = -0.69,
+    face = x + w / 2,
+    paint = plaster[p.variant],
+    trim = 0x31564f
+  m.box(paint, x, (h + floor) / 2, 0, w, h - floor, l)
+  if (tall) m.box(0x995137, x, floor / 2, 0, 4.76, floor, 6.8)
+  if (far) {
+    m.part(hip, tiles[p.variant], x, h, 0, w / 2 + 0.39, 1.36, l / 2 + 0.38)
+    m.box(trim, face + 0.74, floor + 1.24, 0, 1.58, 2.5, l - 3.4)
+    return
+  }
+  m.box(plinth, x, 0.02, 0, tall ? 5.12 : w + 0.28, 0.68, tall ? 7.2 : l + 0.26)
+  m.box(0xb8a383, 0, -0.13, 0, tall ? 9.38 : 7.55, 0.26, tall ? 13.5 : 9.6)
+  m.box(frames, x, floor + 0.044, 0, w + 0.24, 0.27, l + 0.25)
+  m.box(trim, x, h - 0.14, 0, w + 0.25, 0.22, l + 0.31)
+  roof(m, tiles[p.variant], x, h, w, l, 1.36)
+  for (const sign of sides) {
+    windowBay(m, x - w / 2, floor + 1.63, sign * 1.94, -1)
+    windowBay(m, face, floor + 1.61, sign * (l / 2 - 0.94), 1, 0.9, 1.31)
+  }
+  const doorX = tall ? 1.54 : -0.55
+  for (const sign of sides) {
+    const z = (sign * l) / 2
+    const door = sign < 0
+    for (const c of tall ? [-2.45, -0.46, 1.41] : [-2.12, -0.54, 0.911]) {
+      if (door && Math.abs(doorX - c) < 1.02) continue
+      m.box(frames, c, floor + 1.61, z, 1.31, 1.72, 0.12)
+      m.box(glass, c, floor + 1.61, z + sign * 0.095, 1.13, 1.52, 0.076)
+      m.box(frames, c, floor + 1.64, z + sign * 0.159, 0.063, 1.54, 0.075)
+    }
+  }
+  const door = -l / 2
+  m.box(frames, doorX, floor + 1.22, door, 1.37, 2.55, 0.21)
+  m.box(trim, doorX, floor + 1.19, door - 0.13, 1.18, 2.41, 0.13)
+  m.box(glass, doorX, floor + 1.69, door - 0.21, 0.89, 0.92, 0.055)
+  m.box(ivory, doorX + 0.42, floor + 1.04, door - 0.22, 0.17, 0.052, 0.1)
+  if (tall) {
+    for (const y of [0.65, 2.76, 4.41]) m.box(0xcb966a, x, y, 0, 4.85, 0.164, 6.88)
+    for (const z of [-2.15, 0, 2.15]) windowBay(m, x + 2.38, 1.81, z, 1, 1.09, 1.28)
+    const z = door - 0.96,
+      steps = 24
+    const edge = (i: number, u: number, dy = 0) => v(-4.39 + i * 0.237, (floor * i) / steps + dy, z + u)
+    for (let i = 1; i <= steps; i++) {
+      m.box(steel, -4.51 + i * 0.237, (floor * i) / steps - 0.046, z, 0.262, 0.1, 1.38)
+    }
+    for (const side of sides) {
+      const a = side * 0.69
+      m.line(trim, edge(0, a, -0.1), edge(steps, a, -0.1), 0.19, 0.13)
+      for (const y of [0.58, 1.05]) m.line(trim, edge(0, a, y), edge(steps, a, y), 0.06)
+      for (let i = 0; i <= steps; i += 4) m.line(trim, edge(i, a, -0.13), edge(i, a, 1.06), 0.067)
+    }
+    m.box(steel, 2.06, floor - 0.065, z + 0.14, 1.69, 0.13, 1.86)
+    for (const a of [-0.69, 0.69]) m.box(trim, 2.81, floor / 2 + 0.46, z + a, 0.12, floor + 1.1, 0.12)
+    for (const dy of [0.57, 1.04]) {
+      m.box(trim, 2.07, floor + dy, z - 0.69, 1.55, 0.07, 0.07)
+      m.box(trim, 2.81, floor + dy, z, 0.07, 0.07, 1.41)
+    }
+  } else {
+    m.box(0x928573, doorX, 0.076, door - 0.56, 1.55, 0.19, 1.14)
+    for (const z of [-3.88, 3.98]) shrubs(m, face + 0.7, z, 0.71)
+  }
+  deskBay(m, face, floor, 0, l - 3.42, !!name)
+  if (name) stationName(m, name, face + 1.84, floor + 2.79, l - 1.6)
+}
+
+function home(m: Model, p: TownPiece, far: boolean, name?: string) {
   const k = p.variant,
     station = p.building === 'station',
     small = p.building === 'cottage'
@@ -83,7 +212,7 @@ function home(m: Model, p: TownPiece, far: boolean) {
       if (i && a > 0) m.box(0xffdfae, x, y - 1.6, 0, w + 0.23, 0.18, l + 0.23)
       const n = station ? 4 : 1
       for (let j = -n; j <= n; j++) {
-        if (station && i && j === 0 && a > 0) continue
+        if (station && a > 0 && ((i && j === 0) || (!i && j === 1 && name))) continue
         const z = j * (station ? 2.68 : small ? 2.45 : 3.26)
         if (!i && (station ? j % 3 === 0 : j === 0)) {
           m.box(frames, face + 0.08 * a, 1.43, z, 0.19, 2.9, 1.83)
@@ -109,7 +238,12 @@ function home(m: Model, p: TownPiece, far: boolean) {
       m.box(green, face + 1.47, 3.18, z, 3.16, 0.13, 0.12)
       for (const a of sides) m.line(green, v(face + 2.88, 2.39, z), v(face + 2.88, 3.22, z + 0.87 * a), 0.064)
     }
+    if (name) {
+      deskBay(m, face, 0.14, 2.67, 3.14, true)
+      stationName(m, name, face + 3.32, 3.51, 13.4)
+    }
     for (const z of [-10.75, -4, 4, 10.75]) {
+      if (name && z === 4) continue
       m.box(0x905330, face + 0.85, 0.58, z, 0.61, 0.12, 2.44)
       m.box(0xa66737, face + 0.57, 0.95, z, 0.11, 0.63, 2.44)
       for (const d of sides) m.box(iron, face + 0.85, 0.29, z + d * 0.92, 0.47, 0.54, 0.11)
@@ -423,14 +557,18 @@ function garden(m: Model, p: TownPiece) {
   }
 }
 
-export function buildingModel(p: TownPiece, far = false) {
+export function buildingModel(p: TownPiece, far = false, name?: string) {
   const m = new Model()
   withSeed(p.variant * 27893 + 5, () => {
     switch (p.building) {
       case 'house':
       case 'station':
       case 'cottage':
-        home(m, p, far)
+        home(m, p, far, name)
+        break
+      case 'hut':
+      case 'tower':
+        cabin(m, p, far, name)
         break
       case 'shop':
       case 'flats':
@@ -469,7 +607,8 @@ export function buildingModel(p: TownPiece, far = false) {
   return m
 }
 
-export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[]) {
+export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[], offices: Office[] = []) {
+  const names = new Map(offices.map((o) => [o.lot, o.station.name]))
   const blocks = new Map<string, TownPiece[]>()
   for (const p of pieces) {
     const key = Math.floor(p.x / 64) + ',' + Math.floor(p.y / 64)
@@ -483,7 +622,7 @@ export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[]) {
     const build = (far: boolean) => (root: Model) => {
       root.userData.parcels = group
       for (const p of group) {
-        const model = buildingModel(p, far)
+        const model = buildingModel(p, far, names.get(p))
         if (!far && parked(p.building)) {
           const street = roads.find(
             (r) =>

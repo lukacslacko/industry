@@ -1,4 +1,5 @@
 import { clamp } from '../track'
+import { stationOffices } from './offices'
 import {
   allParts,
   angle,
@@ -33,7 +34,8 @@ type Target = { name: string; view: Viewpoint }
 function lotView(m: Layout, p: TownPiece): Viewpoint {
   const b = lotBox(p)
   const h = skyline(p)
-  const height = h * 0.47
+  const cabin = p.building === 'hut' || p.building === 'tower'
+  const height = h * (p.building === 'tower' ? 0.55 : 0.47)
   const distance = Math.max(10, Math.max(b.w, b.h) * 1.44, h * 1.78)
   const obstacles: (Box & { top: number })[] = []
   for (const q of m.town ?? []) {
@@ -48,11 +50,13 @@ function lotView(m: Layout, p: TownPiece): Viewpoint {
   let best = Infinity,
     yaw = 0,
     pitch = 0
-  for (const [i, angle] of [1.04, 2.1, 1.57, 0.51, 2.63, -0.54, 3.68].entries()) {
+  const angles = cabin ? [1.89, 1.26, 1.57, 0.64, 2.52] : [1.04, 2.1, 1.57, 0.51, 2.63, -0.54, 3.68]
+  const pitchMin = cabin ? 0.148 : p.building === 'station' ? 0.204 : 0.29
+  for (const [i, angle] of angles.entries()) {
     const direction = angle - (Math.PI * p.heading) / 2
     const dx = Math.cos(direction),
       dy = -Math.sin(direction)
-    let lift = 0.29
+    let lift = pitchMin
     for (const q of obstacles) {
       // Intersect a plan ray with the lot, then clear the near eave.
       const u = (q.x - p.x) / dx,
@@ -69,7 +73,7 @@ function lotView(m: Layout, p: TownPiece): Viewpoint {
       yaw = direction
       pitch = Math.min(1.16, lift)
     }
-    if (score === 0.29) break
+    if (score === pitchMin) break
   }
   return { x: p.x, y: p.y, distance, height, yaw, pitch }
 }
@@ -173,8 +177,13 @@ export function viewpoints(
   preferCentre = false,
 ): Target[] {
   const targets: Target[] = []
+  const offices = stationOffices(m)
   const selection = allParts(m).find((p) => p.id === part)
-  if (selection) targets.push({ name: 'Selection · ' + part, view: partView(m, selection) })
+  if (selection)
+    targets.push({
+      name: 'Selection · ' + part,
+      view: partView(m, offices.find((o) => o.station.id === selection.id)?.lot ?? selection),
+    })
   if (proposal.length) {
     const distance = (p: Point) => Math.hypot(p.x - focus.x, p.y - focus.y)
     const nearest = proposal.reduce((a, b) => (distance(a) <= distance(b) ? a : b))
@@ -205,6 +214,7 @@ export function viewpoints(
   else targets.push(centre)
   for (const s of m.stations ?? [])
     targets.push({ name: s.name + ' · ' + s.id, view: { ...s, distance: 115, pitch: 0.51 } })
+  for (const o of offices) targets.push({ name: 'Station master · ' + o.station.name, view: lotView(m, o.lot) })
   for (const c of m.curves ?? [])
     if (c.line && c !== selection) {
       const name = (id: string) => stationOf(m, id)?.name ?? id

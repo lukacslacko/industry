@@ -1,4 +1,4 @@
-import { lots, townLimit } from './lots'
+import { lots, townLimit, officeKinds } from './lots'
 import { validAlignment } from './alignment'
 import { convertLadders } from './ladder'
 import { groupYard } from './district'
@@ -60,7 +60,10 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   list(m.tracks, 320)
   if (m.stations !== undefined) {
     list(m.stations, 64)
-    for (const s of m.stations) check(name(s.name) && number(s.x) && number(s.y), 'Invalid station.')
+    for (const s of m.stations) {
+      check(name(s.name) && number(s.x) && number(s.y), 'Invalid station.')
+      check(s.office === undefined || officeKinds.includes(s.office), 'Invalid station building.')
+    }
   }
   if (m.signals !== undefined) {
     list(m.signals, 256)

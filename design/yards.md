@@ -38,6 +38,12 @@ Press **/** or choose **Find** to search the whole network by name, ID or type. 
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill**, **Lake** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
 6. Place locomotives in separate consists. Select each station track and set **Overhead wires** for electric running. New station tracks start bare and interstation lines start wired. Select a diagonal and set **Wires** and **Track use** separately between each pair of rows. The diesel has a flagman. The electric engine and two-car passenger set have one driver. At a braked stop, climb down with **G**, walk to the rear buffer beam and fit the tail board with **E**. If the rear changes, pick up the board with **E** where you left it and carry it to the new rear. Return to the cab and press **J** to request departure. In the yard, shunting needs no board. Both exits stay red until the last buffer leaves the line. **X** changes direction at a braked stop. See the [operating rules](rules.md#stations-and-main-signals).
 
+## Station buildings
+
+Choose **Building** beside the station name or click the clock on the plan. Every station has a station master. An existing station building, hut or tower houses the office. Otherwise the editor finds a clear site near the tracks. A platform gets a station building where space allows. **Station building** lets you choose a signal hut, a station building or a signal tower.
+
+Drag an automatic building to fix its position, or choose **Fix position and edit** for rotation, appearance and coordinates. **Return to automatic placement** removes the fixed lot. The station keeps its office. Choose **Station master** in the **3D preview** list to see the building from the tracks.
+
 ## Station and shunting signals
 
 A connected boundary has an **OUT** head for departures and an **IN** head on the other side for arrivals. The exit clears on request when the line is empty. The leading buffer returns it to red. The entry checks the route set by the points and the space available for the approaching train, up to the first facing shunting signal. A wagon fouling the route at a junction also holds the entry red. The side panel shows the reason, usable length and train length. Select a signal on the live plan to check it.
@@ -80,7 +86,7 @@ Green outlines show the proposal. **New mix** changes the selection. **Add piece
 
 Use **Place piece** then **Browse pieces** to see each model, its variants and dimensions. Press **R** to rotate. Select a piece on the plan or in the list to locate it, drag it, edit its coordinates, change type or variant, place another copy or delete it. **Esc** returns to selection.
 
-Drag a selected road to move it or use its gold handles to change its length. Changing or removing a road leaves the separate pieces in place. Town pieces are scenery. Use **Platform** and **Industry** for operational stops. Select a platform and choose **Add station building** to put an editable building behind it when space permits.
+Drag a selected road to move it or use its gold handles to change its length. Changing or removing a road leaves the separate pieces in place. Use **Platform** and **Industry** for operational stops. Select a platform and choose **Add station building** to put an editable building behind it when space permits.
 
 ## Sajó valley
 
@@ -168,7 +174,7 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Collection | Fields and meaning |
 | --- | --- |
 | Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `shunts?`, `terrain?`, `town?` |
-| Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. In a network, every track, road and fence names its owner with `station`. |
+| Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. Optional `office` selects `hut`, `station` or `tower` for automatic placement. The first matching town building takes priority. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
 | Shunting signal | `shunts` stores `id`, `rail`, `x` and `facing` (0 for both, 1 for increasing distance, −1 for decreasing). Automatic heads follow the through tracks and switches. |
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood, hill or field. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). A field accepts `crop` (`grain`, `green` or `soil`) and `rows` (`x` or `y`). |

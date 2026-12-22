@@ -1,3 +1,4 @@
+import { stationOffices, type Office } from './offices'
 import {
   Signalling,
   mainPosition,
@@ -150,6 +151,10 @@ export class Shift {
   readonly net: Network
   readonly signalling: Signalling
   readonly s: State
+  private buildings?: Office[]
+  get offices() {
+    return (this.buildings ??= stationOffices(this.map))
+  }
   message = ''
   constructor(
     readonly map: Layout,

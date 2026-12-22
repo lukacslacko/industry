@@ -1,6 +1,6 @@
 import { Model, child, ivory, yellow, black, iron } from './kit'
 
-export function workerBody(m: Model, x: number, y: number, z: number, vest = false) {
+export function workerBody(m: Model, x: number, y: number, z: number, vest = false, cap = yellow) {
   const p = child(m, x, y, z)
   const navy = 0x233d64,
     coat = vest ? 0xff7216 : navy
@@ -9,12 +9,12 @@ export function workerBody(m: Model, x: number, y: number, z: number, vest = fal
   p.box(vest ? ivory : iron, 0, 0.943, 0, 0.307, 0.068, 0.438)
   p.cyl(0xc98951, 0, 1.563, 0, 0.147, 0.279, 'y', 8)
   p.box(0xdea16e, 0.13, 1.543, 0, 0.086, 0.062, 0.054)
-  p.cyl(vest ? navy : yellow, 0, 1.739, 0, 0.178, 0.166, 'y', 10, 0.746)
-  p.cyl(vest ? navy : yellow, 0.027, 1.685, 0, 0.208, 0.039)
+  p.cyl(vest ? navy : cap, 0, 1.739, 0, 0.178, 0.166, 'y', 10, 0.746)
+  p.cyl(vest ? navy : cap, 0.027, 1.685, 0, 0.208, 0.039)
   return p
 }
-export function worker(m: Model, x: number, y: number, z: number, vest = false) {
-  const p = workerBody(m, x, y, z, vest)
+export function worker(m: Model, x: number, y: number, z: number, vest = false, cap = yellow) {
+  const p = workerBody(m, x, y, z, vest, cap)
   const navy = 0x233d64
   for (const a of [-1, 1]) {
     p.box(black, 0.046, 0.083, a * 0.128, 0.309, 0.169, 0.151)
