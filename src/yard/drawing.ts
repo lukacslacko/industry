@@ -423,13 +423,14 @@ export function diagram(
       top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
     }
     for (const x of [r.start, r.end]) {
-      if (!joins(district).some((p) => ends(district, p).some((n) => n.rail === r && x === n.x && n.stub)))
-        rails += group(
-          r.id,
-          '<path d="' +
-            pathLine(plan(r, x, r.y - 2.3), plan(r, x, r.y + 2.3)) +
-            '" stroke="#bc432d" stroke-width="1.4"/>',
-        )
+      if (joins(district).some((p) => ends(district, p).some((n) => n.rail === r && x === n.x && n.stub))) continue
+      const dir = x === r.start ? -1 : 1
+      const path = pathLine(plan(r, x, r.y - 2.3), plan(r, x, r.y + 2.3))
+      const draggable = !g && !network && !district.gates?.some((g) => g.rail === r.id && g.shed === -dir)
+      const handle = draggable
+        ? `<path data-buffer="${r.id}" data-end="${dir}" class="${heading(r) % 2 ? 'vertical' : 'horizontal'}" d="${path}" stroke="transparent" stroke-width="4"/>`
+        : ''
+      rails += group(r.id, `<path d="${path}" stroke="#bc432d" stroke-width="1.4"/>` + handle)
     }
   }
   for (const d of m.diagonals ?? []) {

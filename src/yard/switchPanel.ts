@@ -1,4 +1,5 @@
 import { trackSections } from './trackWires'
+import { freeTip, sectionSide } from './trackEnds'
 import { rowsOn, rowLabel, nextRow } from './diagonal'
 import { shapes, routes, terminal, type Routes, type Shape } from './blocks'
 import { compactTurnout, connectionType } from './ladder'
@@ -110,22 +111,31 @@ export function trackWireControls(m: Layout, t: Rail, selected: number) {
   const whole = t.wireBreaks?.length ? 'mixed' : t.wired ? '1' : '0'
   if (pieces.length === 1) return select('wired', 'Overhead wires', options, whole)
   function row(index: number | 'all', label: string, length: number, value: string) {
+    const canResize = index !== 'all' && sectionSide(m, t, index, pieces)
+    const metres = Math.round(length * 10) / 10
+    const title = esc(label + ' · Length in metres')
+    const measure = canResize
+      ? `<input aria-label="${title}" title="${title}" data-field="sectionLength:${index}" type="number" min="0" step="any" value="${metres}">`
+      : '<span>' + metres + '</span>'
+    const remove =
+      canResize && index === selected
+        ? btn('deleteEnd', 'Delete section ' + esc(label[0].toLowerCase() + label.slice(1)), 'remove')
+        : ''
     return (
       '<div class="sectionRow' +
       (index === selected ? ' current' : '') +
       '">' +
       btn('section:' + t.id + ':' + index, esc(label), '', 'Show ' + label + ' on plan') +
-      '<span>' +
-      format(length) +
-      '</span>' +
+      measure +
       sectionMenu(index === 'all' ? 'wired' : 'trackWire:' + index, label + ' · Overhead wires', value, options) +
+      remove +
       '</div>'
     )
   }
   const rows = pieces.map((s, i) => row(i, s.label, s.end - s.start, s.wired ? '1' : '0'))
   if (heading(t) >= 2) rows.reverse()
   return (
-    '<div class="sectionTable trackWires"><div class="sectionRow"><b>Section</b><b>Length</b><b>Wires</b></div>' +
+    '<div class="sectionTable trackWires"><div class="sectionRow"><b>Section</b><b>Length (m)</b><b>Wires</b></div>' +
     rows.join('') +
     row('all', 'Whole track', t.end - t.start, whole) +
     '</div>'
@@ -493,13 +503,12 @@ export function tipHandles(m: Layout, id: string, metres: number, drawing = fals
   for (const t of rows)
     for (const dir of [-1, 1] as const) {
       if (drawing && t.start !== t.end) continue
-      if (
-        attached.some((e) => e.rail === t && e.stub && e.dir === dir) ||
-        m.gates?.some((g) => g.rail === t.id && g.shed === -dir)
-      )
-        continue
+      if (!freeTip(m, t, dir, attached)) continue
       const p = plan(t, boundary(t, dir))
-      html += `<g data-tip="${t.id}" data-end="${dir}" transform="translate(${p.x} ${p.y}) scale(${scale})" style="cursor:crosshair"><title>Extend ${t.id} ${arrow(t, dir)}</title><circle r="1" fill="#ffda62" stroke="#173537" stroke-width=".16"/><path d="M-.5 0H.5M0 -.5V.5" stroke="#173537" stroke-width=".2" stroke-linecap="round"/></g>`
+      const loose = t.start === t.end
+      const cursor = loose ? 'crosshair' : heading(t) % 2 ? 'ns-resize' : 'ew-resize'
+      const hint = loose ? 'Extend ' + t.id + ' ' + arrow(t, dir) : 'Drag to shorten or extend ' + t.id
+      html += `<g data-tip="${t.id}" data-end="${dir}" transform="translate(${p.x} ${p.y}) scale(${scale})" style="cursor:${cursor}"><title>${hint}</title><circle r="1" fill="#ffda62" stroke="#173537" stroke-width=".16"/><path d="M-.5 0H.5M0 -.5V.5" stroke="#173537" stroke-width=".2" stroke-linecap="round"/></g>`
     }
   if (d?.automatic) {
     const connected = rowsOn(m, d)

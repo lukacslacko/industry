@@ -1704,6 +1704,12 @@ dialog.yardPreview[open] {
 #inspector .switchCards [aria-pressed='true'] .branch {
   stroke: #ffce5b;
 }
+.resizeTracks [data-buffer].horizontal {
+  cursor: ew-resize;
+}
+.resizeTracks [data-buffer].vertical {
+  cursor: ns-resize;
+}
 .sectionTable {
   margin: 0 -4px 8px;
 }
@@ -1717,7 +1723,24 @@ dialog.yardPreview[open] {
   font-size: 12px;
 }
 .trackWires .sectionRow {
-  grid-template-columns: minmax(0, 1fr) 64px minmax(84px, 30%);
+  grid-template-columns: minmax(0, 1fr) 74px minmax(84px, 30%);
+}
+.yards .sectionRow input {
+  min-width: 0;
+  margin: 0;
+  padding: 7px 5px;
+  font-size: 13px;
+}
+.trackWires .sectionRow span {
+  padding-left: 6px;
+}
+.yards .sectionRow button.remove {
+  grid-column: 1 / -1;
+  background: #fff7ec;
+  color: #962e20;
+  text-align: center;
+  margin: 0;
+  padding: 7px;
 }
 .trackWires .sectionRow:last-child {
   border-bottom: 0;

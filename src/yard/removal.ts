@@ -1,18 +1,24 @@
 import { cutDiagonal, detachRow } from './diagonal'
 import { freeEnds, lineChoice } from './district'
 import { removeBlock } from './blocks'
+import { trimEnd } from './trackEnds'
 import {
   allParts,
+  boundary,
   ends,
   fromPort,
   get,
   joins,
   lineAt,
+  problems,
   pruneTips,
   samePort,
+  siteLength,
+  size,
   toPort,
   type Curve,
   type Layout,
+  type Side,
 } from './layout'
 
 // Retract a boundary carried around a bend back to the remaining track.
@@ -100,13 +106,61 @@ export function removal(original: Layout, id: string, section?: number) {
   m.town = m.town?.filter(stay)
   m.fences = m.fences?.filter(stay)
   m.roads = m.roads.filter(stay)
+  cleanTasks(m, sites, affected, (rail) => tracks.has(rail))
+  const remaining = new Set(allParts(m).map((p) => p.id))
+  const dropped = allParts(original).filter(
+    (p) => p.id !== id && !remaining.has(p.id) && !('start' in p && p.start === p.end),
+  )
+  if (dropped.length) affected.unshift('Layout · ' + dropped.map((p) => p.id).join(', '))
+  return { map: m, affected }
+}
+
+// Preview the same consequences as a whole-track deletion, limited to
+// objects that would overhang the new buffer or lose their track.
+export function shortenTrack(original: Layout, id: string, dir: Side, x: number) {
+  const m = structuredClone(original)
+  const t = get(m.tracks, id)
+  trimEnd(m, t, dir, x)
+  const edge = boundary(t, dir)
+  const lost = (rail: string, at: number | undefined, half: number) =>
+    rail === id && at !== undefined && (at - edge) * dir + half > 1e-6
+  const sites = new Set(m.sites.filter((s) => lost(s.rail, s.x, siteLength(s) / 2)).map((s) => s.id))
+  m.sites = m.sites.filter((s) => !sites.has(s.id))
+  m.gates = m.gates?.filter((g) => g.shed || !lost(g.rail, g.x, 4))
+  m.shunts = m.shunts?.filter((s) => !lost(s.rail, s.x, 4))
+  const remaining = new Set(allParts(m).map((p) => p.id))
+  const dropped = [
+    ...original.sites,
+    ...(original.gates ?? []),
+    ...(original.shunts ?? []),
+    ...(original.signals ?? []),
+  ].filter((p) => !remaining.has(p.id))
+  const affected = dropped.length ? ['Layout · ' + dropped.map((p) => p.id).join(', ')] : []
+  cleanTasks(m, sites, affected, lost)
+  // Removing the last engine can legitimately leave an unfinished task.
+  // The shortened track must still fit the rest of the layout.
+  if (affected.length) {
+    const empty = { name: '', stock: [], goals: [] }
+    const before = new Set(problems(original, empty))
+    const conflict = problems(m, empty).find((p) => !before.has(p))
+    if (conflict) throw Error(conflict)
+  }
+  return { map: m, affected }
+}
+
+function cleanTasks(
+  m: Layout,
+  sites: Set<string>,
+  affected: string[],
+  lost: (rail: string, x: number | undefined, half: number) => boolean,
+) {
   for (const task of m.tasks) {
-    const removed = task.stock.filter((c) => tracks.has(c.rail)).map((c) => c.id)
+    const removed = task.stock.filter((c) => lost(c.rail, c.x, size(c) / 2)).map((c) => c.id)
     task.stock = task.stock.filter((c) => !removed.includes(c.id))
     task.goals = task.goals.filter((g) => !removed.includes(g.car))
     if (removed.length) affected.push(task.name + ' · Vehicles and goals · ' + removed.join(', '))
     for (const g of task.goals) {
-      if (g.rail && tracks.has(g.rail)) {
+      if (g.rail && lost(g.rail, g.x, size(get(task.stock, g.car)) / 2)) {
         affected.push(task.name + ' · ' + g.car + ' · Destination ' + g.rail)
         delete g.rail
         delete g.x
@@ -126,10 +180,4 @@ export function removal(original: Layout, id: string, section?: number) {
       }
     }
   }
-  const remaining = new Set(allParts(m).map((p) => p.id))
-  const dropped = allParts(original).filter(
-    (p) => p.id !== id && !remaining.has(p.id) && !('start' in p && p.start === p.end),
-  )
-  if (dropped.length) affected.unshift('Layout · ' + dropped.map((p) => p.id).join(', '))
-  return { map: m, affected }
 }

@@ -137,6 +137,10 @@ To build a ladder, select a straight or choose **Track**. Under **Add parallel**
 
 Choose **Switch**. Drag between two rows or click the first and last tracks. Each row moves the diagonal 45 m along. Finish a straight at the meeting point for a branch or draw across it for a through route. Two ends make a fixed curve, three a switch and four a double slip. A diagonal between two through tracks has a separate lever at each end.
 
+To shorten a straight in **Select**, drag its red end or the gold **+** inward. Red dashes show the part that will be removed. Drag outward to extend it. For an exact length, click a free end section and enter the distance from the switch centre to the buffer under **Length (m)**.
+
+To remove the entire end section, drag it to the first switch. You can also select the section and press **Delete** or **Backspace**. For example, click T3 between its left buffer and P6, then choose **Delete section left of P6**. If only the diagonal and the rest of T3 meet there, the turnout becomes a fixed curve. No extra straight is left behind. Check the list of affected items if prompted. **Undo** restores the whole edit. Use **Delete whole track** to remove the entire straight.
+
 Continue from either end. A green **+** adds a row. Use the same action in the side panel if the ladder extends beyond the plan. Drag the gold **+** to draw a new siding. You can also draw another straight across the middle of a diagonal. The points update automatically.
 
 Click the straight on either side of a switch. The highlighted section ends at the next switch or track end. For example, to receive an electric freight from a diagonal onto the right of T2, set **Right of P2** to **Wired** and **Left of P2** to **Bare**. Keep the route into T2 wired. The left side remains available for a diesel. A wire end does not divide the track into signal blocks. The track can stay **Shunting**. Moving the switch moves the wire end. Removing a switch between a wired and a bare section leaves the joined section bare.
@@ -145,7 +149,7 @@ Click between rows to highlight one section of the diagonal. Set **Wires** to **
 
 In **3D**, follow the lower contact wire across a ladder. It runs straight from row to row. Parallel tracks share a crossbeam where possible. On tighter curves the supports are closer together to keep each straight span within reach of the pantograph.
 
-Drag the diagonal to move it. **Delete** cuts the selected section. Open a row to **Cut** a straight in the direction shown. Any straight of at least 14 m left beyond the crossing stays in place. **Add through track** reconnects it. **Remove whole diagonal** keeps the tracks you drew. Older diagrams with diamonds, single slips or linked crossovers keep their existing routes and editing controls.
+Drag the diagonal to move it. **Delete** cuts the selected diagonal section. Open a row to **Cut** a straight in the direction shown. Any straight of at least 14 m left beyond the crossing stays in place. **Add through track** reconnects it. **Remove whole diagonal** keeps the tracks you drew. Older diagrams with diamonds, single slips or linked crossovers keep their existing routes and editing controls.
 
 ## Gömöri bend
 

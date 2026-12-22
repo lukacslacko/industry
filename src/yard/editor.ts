@@ -50,7 +50,8 @@ import { fitTrackWires, setTrackWire, trackSections } from './trackWires'
 import { project, centreline, fromPort, toPort, samePort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
 import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel, setSection } from './diagonal'
-import { removal } from './removal'
+import { removal, shortenTrack } from './removal'
+import { dragTip, sectionSide, trackTip, type TrackTip } from './trackEnds'
 import { lowHeads, shuntingSignal } from './signalling'
 import {
   stationFile,
@@ -179,7 +180,7 @@ const help: Record<Tool, string> = {
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
   field: 'Click opposite corners. Choose the crop and row direction after placing the field.',
-  select: 'Click to edit. Drag a switch, site, gate or vehicle to move it. Drag empty space to pan.',
+  select: 'Click to edit. Drag a red track end to resize it. Drag empty space to pan.',
   track: 'Drag or click both ends. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
@@ -226,7 +227,7 @@ export function editor() {
   let tool: Tool = owner ? 'select' : 'station',
     part = '',
     selected = '',
-    start: Point | undefined,
+    start: (Point & { tip?: TrackTip }) | undefined,
     tab = 'network'
   let side: Side = 1,
     extension = 0,
@@ -1206,7 +1207,7 @@ export function editor() {
           )
       } else text += btn('newShape:' + p.id, 'New shape', 'pale')
     }
-    return text + btn('remove', 'Delete ' + esc(p.id), 'remove')
+    return text + btn('remove', ('start' in p ? 'Delete whole track ' : 'Delete ') + esc(p.id), 'remove')
   }
   const workSites = (c: Unit) => m.sites.filter((s) => serves(s, c.kind))
   function vehicleFields(c: Unit, g?: Goal) {
@@ -1617,15 +1618,20 @@ export function editor() {
       )
     paintLots = large ? visibleLots(pieces) : undefined
     view()
+    svg.classList.toggle('resizeTracks', tool === 'select' && railPlan())
     by('hint').textContent = firstSignal
       ? 'Choose the second track end. Esc cancels.'
       : terrain() && tool === 'select'
         ? 'Select an area, then drag it or its gold handles. Drag empty space to pan.'
         : network() && tool === 'select'
           ? 'Drag a station name to move it. Select a station to edit its yard.'
-          : start
-            ? 'Pick the second end. Esc cancels.'
-            : help[tool]
+          : start?.tip
+            ? 'Pick the new track end. Esc cancels.'
+            : start
+              ? 'Pick the second end. Esc cancels.'
+              : tool === 'select' && m.tracks.some((t) => t.id === part)
+                ? 'Drag a gold + to resize. Select a free end section and press Delete to remove it.'
+                : help[tool]
     const hasStation = !!m.stations?.length
     by('launch').hidden = !hasStation
     root.querySelector<HTMLButtonElement>('[data-act="preview"]')!.disabled = !hasStation && !m.terrain?.length
@@ -1749,6 +1755,16 @@ export function editor() {
       })
       return
     }
+    if (key.startsWith('sectionLength:')) {
+      const tip = selectedTip(Number(key.split(':')[1]))
+      if (!tip || !val || !Number.isFinite(v) || v < 0) {
+        draw()
+        message('Enter a length in metres.')
+        return
+      }
+      changeEnd(tip, tip.anchor + tip.dir * v)
+      return
+    }
     if (key.startsWith('trackWire:')) {
       edit(() => {
         focusSection = Number(key.split(':')[1])
@@ -1778,6 +1794,15 @@ export function editor() {
       return
     }
     const rail = m.tracks.find((t) => t.id === part)
+    if (tool === 'select' && rail && (key === 'start' || key === 'end')) {
+      const dir = key === 'start' ? -1 : 1
+      const tip = trackTip(m, rail, dir)
+      if (tip && (v - tip.edge) * dir < 0) {
+        if (val) changeEnd(tip, v)
+        else draw()
+        return
+      }
+    }
     if (
       tool === 'select' &&
       rail &&
@@ -1957,6 +1982,93 @@ export function editor() {
       load: () => replace(map),
     })
   }
+  function confirmRemoval(title: string, affected: string[], apply: () => void) {
+    if (!affected.length) return apply()
+    dialog(
+      title,
+      '<p>Also removes</p><ul>' +
+        affected.map((a) => '<li>' + esc(a) + '</li>').join('') +
+        '</ul><p>Undo restores the whole edit.</p>',
+      'Delete together',
+      apply,
+    )
+  }
+  function selectedTip(index: number) {
+    const t = get(m.tracks, part)
+    const dir = sectionSide(m, t, index)
+    if (dir) return trackTip(m, t, dir)
+  }
+  function changeEnd(tip: TrackTip, x: number) {
+    const { id, dir, edge, anchor, index } = tip
+    if (Math.abs(x - edge) < 1e-5) {
+      draw()
+      return
+    }
+    const extend = (x - edge) * dir > 0
+    const remove = index >= 0 && Math.abs(x - anchor) < 1e-5
+    let result
+    try {
+      if (!extend) result = shortenTrack(m, id, dir, x)
+    } catch (e) {
+      draw()
+      message((e as Error).message)
+      return
+    }
+    const { map, affected = [] } = result ?? {}
+    if (affected.length) draw()
+    confirmRemoval((remove ? 'Delete section of ' : 'Shorten ') + id + '?', affected, () => {
+      edit(() => {
+        const before = baseline()
+        let focus = id
+        if (map) m = map
+        else {
+          const t = get(m.tracks, id)
+          focus = drawStraight(m, plan(t, edge), plan(t, x), t.station, t, gridOn)
+        }
+        if (!affected.length) {
+          const conflict = blockConflict(m, before)
+          if (conflict) throw Error(conflict)
+        }
+        choose(remove ? '' : focus)
+        if (!remove)
+          focusSection = extend ? (trackTip(m, get(m.tracks, focus), dir)?.index ?? -1) : index
+      })
+    })
+  }
+  function tipPosition(tip: TrackTip, p: Point) {
+    const t = get(m.tracks, tip.id)
+    const at = local(t, p)
+    if ((at.x - tip.edge) * tip.dir > 0) {
+      const match = trackEnd(p)
+      if (
+        match &&
+        match.rail !== t &&
+        heading(match.rail) % 2 === heading(t) % 2 &&
+        Math.abs(local(t, match).y - t.y) < 1e-5
+      )
+        return local(t, match).x
+    }
+    return dragTip(tip, snapValue(at.x), gridOn)
+  }
+  function previewTip(tip: TrackTip, p: Point) {
+    const { id, dir, edge, anchor, label, index } = tip
+    const t = get(m.tracks, id)
+    const x = tipPosition(tip, p)
+    const path = pathLine(plan(t, edge), plan(t, x))
+    const remove = index >= 0 && x === anchor
+    const mark = pathLine(plan(t, x, t.y - 3), plan(t, x, t.y + 3))
+    by('ghost').innerHTML =
+      ((x - edge) * dir >= 0
+        ? way(path, true)
+        : `<path d="${path}" stroke="#c53d21" stroke-width="5.6" stroke-dasharray="2 .6"/>`) +
+      (remove ? '' : `<path d="${mark}" stroke="#932f1a" stroke-width="1.5" stroke-linecap="round"/>`)
+    by('coords').textContent =
+      id +
+      ' · ' +
+      (remove
+        ? 'Delete section ' + label[0].toLowerCase() + label.slice(1)
+        : (index >= 0 ? label + ' · ' : '') + format(Math.abs(x - anchor)))
+  }
   function act(command: string) {
     const [cmd, id] = command.split(':'),
       t = task()
@@ -2094,7 +2206,8 @@ export function editor() {
         const t = get(m.tracks, id)
         resetSelection()
         tool = 'track'
-        start = plan(t, command.split(':')[2] === '1' ? t.end : t.start)
+        const dir = command.split(':')[2] === '1' ? 1 : -1
+        start = { ...plan(t, dir === 1 ? t.end : t.start), tip: trackTip(m, t, dir) }
         break
       }
       case 'through':
@@ -2318,6 +2431,12 @@ export function editor() {
         draw()
         return
       }
+      case 'deleteEnd': {
+        const tip = selectedTip(focusSection)
+        if (tip) changeEnd(tip, tip.anchor)
+        else message('Select a section at a free track end to delete it.')
+        return
+      }
       case 'cutRun':
       case 'remove': {
         const cut = cmd === 'cutRun'
@@ -2347,16 +2466,7 @@ export function editor() {
             resetSelection()
           })
         }
-        if (affected.length)
-          dialog(
-            cut ? 'Remove section of ' + target + '?' : 'Delete ' + target + '?',
-            '<p>Also removes</p><ul>' +
-              affected.map((a) => '<li>' + esc(a) + '</li>').join('') +
-              '</ul><p>Undo restores the whole edit.</p>',
-            'Delete together',
-            apply,
-          )
-        else apply()
+        confirmRemoval(cut ? 'Remove section of ' + target + '?' : 'Delete ' + target + '?', affected, apply)
         return
       }
       case 'removeUnit':
@@ -2444,7 +2554,10 @@ export function editor() {
     )
       return
     if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) act('help')
-    if (e.code === 'Escape') act('cancel')
+    if (e.code === 'Escape') {
+      cancelDrag()
+      act('cancel')
+    }
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
       e.preventDefault()
       act(e.shiftKey ? 'redo' : 'undo')
@@ -2462,6 +2575,11 @@ export function editor() {
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (e.repeat || (tool !== 'select' && (tool !== 'switch' || start))) return
+      e.preventDefault()
+      if (focusSection >= 0 && m.tracks.some((t) => t.id === part)) {
+        act('deleteEnd')
+        return
+      }
       // Selecting between rows cuts just that section.
       const selectedRun = m.diagonals?.find((d) => d.automatic && d.id === part)
       if (selectedRun && focusSection >= 0 && rowsOn(m, selectedRun).length > 2) {
@@ -3021,6 +3139,10 @@ export function editor() {
       })
       return
     }
+    if (tool === 'track' && start?.tip) {
+      changeEnd(start.tip, tipPosition(start.tip, p))
+      return
+    }
     if (tool === 'road' || tool === 'track') {
       if (!start) {
         start = { x, y }
@@ -3092,6 +3214,7 @@ export function editor() {
     })
   }
   function preview(p: Point) {
+    if (tool === 'track' && start?.tip) return previewTip(start.tip, p)
     if (tool === 'switch') return previewBlock(p)
     if (tool === 'populate') return
     if (tool === 'building') {
@@ -3211,6 +3334,7 @@ export function editor() {
         cx: number
         cy: number
         drag: boolean
+        tip?: TrackTip
         extending?: boolean
         drawing?: boolean
         block?: string
@@ -3307,15 +3431,21 @@ export function editor() {
       return
     }
     const tip = el.closest<SVGElement>('[data-tip]')?.dataset
-    if (tip?.tip) {
-      act('extendTip:' + tip.tip + ':' + tip.end)
+    const buffer = tool === 'select' && railPlan() && el.closest<SVGElement>('[data-buffer]')?.dataset
+    const id = tip?.tip || (buffer && buffer.buffer)
+    if (id) {
+      const dir = Number(tip?.end || (buffer && buffer.end)) as Side
+      const handle = trackTip(m, get(m.tracks, id), dir)
+      if (!handle && tip) act('extendTip:' + id + ':' + dir)
       down = {
         x: e.clientX,
         y: e.clientY,
         cx: focus.x,
         cy: focus.y,
         drag: false,
-        extending: true,
+        tip: handle,
+        extending: !!tip,
+        hit: id,
         at: p,
         handle: 'move',
       }
@@ -3369,6 +3499,7 @@ export function editor() {
         dy = e.clientY - down.y
       if (Math.hypot(dx, dy) > 4) down.drag = true
       if (down.drag) {
+        if (down.tip) return previewTip(down.tip, point(e))
         if (linker && !firstSignal && !down.drawing) {
           const end = linker.nearest(down.at, svg.viewBox.baseVal.width / svg.clientWidth, down.hit)
           if (end) {
@@ -3442,11 +3573,16 @@ export function editor() {
     }
   }
   svg.onpointerup = (e) => {
-    if (down?.extending || down?.drawing) {
+    if (down?.tip && down.drag) {
+      changeEnd(down.tip, tipPosition(down.tip, point(e)))
+    } else if (down?.tip && down.extending) {
+      act('extendTip:' + down.tip.id + ':' + down.tip.dir)
+    } else if (down?.extending || down?.drawing) {
       if (down.drawing || down.drag) place(down.drag ? point(e) : down.at)
     } else if (down && !down.drag) {
       message()
-      place(point(e), down.hit, down.unit)
+      const p = down.tip ? plan(get(m.tracks, down.tip.id), down.tip.edge) : point(e)
+      place(p, down.hit, down.unit)
     } else if (down?.block) {
       const moving = blockMove(down.block, down.at, point(e))
       editSwitchwork(
@@ -3489,6 +3625,7 @@ export function editor() {
   const cancelDrag = () => {
     if (down?.lot) clearance = undefined
     if (down?.drawing) start = undefined
+    if (down?.tip) by('coords').textContent = ''
     down = undefined
     by('ghost').replaceChildren()
   }

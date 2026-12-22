@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 44 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 45 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -127,6 +127,10 @@ Choose Editor or press J and choose Yard editor. H lists the editor controls. Sa
 In Network, place a station and click its name or tracks to edit that station. The 162 m starter track has no main signals. Network takes you back to the map. Drag a station name there to move it. Settings opens its name, location and Save station JSON. Older single yards open as one station. Vehicles start in the station you are editing. Their destinations can be anywhere on the network.
 
 Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. An unlinked signal follows its track end when you extend the track, including around a bend. Joining two ends inside a station removes the boundary signals between them. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
+
+In Select, drag a red track end or a gold + to shorten or extend the straight. Red dashes show what will be removed. Where a switch divides the track, click a free end section to set its Length in metres. The distance runs from the switch centre to the buffer.
+
+Drag the end to the first switch to remove that section. You can also click the section, then choose Delete section or press Delete or Backspace. The remaining rails reconnect at the switch. Check the list of affected items if prompted. Undo restores the whole edit. To remove an entire straight, choose Delete whole track.
 
 Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever. You can draw the two straights in either direction.
 

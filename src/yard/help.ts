@@ -215,6 +215,10 @@ export function editorHelp() {
             'Pick both ends to lay a horizontal or vertical straight. Start at an existing end to extend it.',
           ],
           [
+            'Track ends',
+            'Drag a red end or gold + to resize. At a switch, select the end section to enter its length in metres. Delete or Backspace removes the highlighted end up to the switch. Undo restores it.',
+          ],
+          [
             'Add parallel',
             'Select a straight and pick a side. Repeating adds tracks 9 m apart and skips occupied rows.',
           ],
@@ -233,7 +237,7 @@ export function editorHelp() {
           ],
           [
             'Edit switch',
-            'Select the diagonal. Open a row to cut one arm. Add through track rejoins it. Drag the diagonal to move it.',
+            'Select the diagonal. Open a row to cut one arm and keep the track beyond it if there is room. Add through track rejoins it. Drag the diagonal to move it.',
           ],
           [
             'Ladder',
