@@ -213,6 +213,7 @@ export class Land {
   readonly crossings: Box[]
   readonly rail = new Distances()
   readonly hard = new Distances()
+  readonly masts = new Distances()
   readonly banks = new Distances()
   readonly hills: Landscape[] = []
   readonly woods: Area[] = []

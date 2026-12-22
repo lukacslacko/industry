@@ -112,6 +112,8 @@ Continue from either end. A green **+** adds a row. Use the same action in the s
 
 Click between rows to highlight one section of the diagonal. Set **Wires** to **Wired**, **Bare**, or **Auto**. Auto adds wires if both neighbouring tracks have them. Choose **Through** for protected shunting approaches or **Shunting** for moves on sight. The **All** row changes that setting along the whole ladder. You can electrify the first two sections and leave the rest bare. The switch curves follow the adjoining pieces automatically.
 
+In **3D**, follow the lower contact wire across a ladder. It runs straight from row to row. Parallel tracks share a crossbeam where possible. On tighter curves the supports are closer together to keep each straight span within reach of the pantograph.
+
 Drag the diagonal to move it. **Delete** cuts the selected section. Open a row to **Cut** a straight in the direction shown. Any straight of at least 14 m left beyond the crossing stays in place. **Add through track** reconnects it. **Remove whole diagonal** keeps the tracks you drew. Older diagrams with diamonds, single slips or linked crossovers keep their existing routes and editing controls.
 
 ## Gömöri bend

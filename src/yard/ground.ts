@@ -1,3 +1,4 @@
+import type { Land } from './landform'
 import { outer } from './crossings'
 import { mainHeads, signalPost } from './signalling'
 import { lotBox } from './lots'
@@ -221,6 +222,7 @@ export function equipment(g: Shift) {
 }
 
 export class Ground {
+  masts?: Land['masts']
   moving = false
   private readonly lots
   private readonly posts
@@ -364,6 +366,9 @@ export class Ground {
       p.z < l.low ||
       p.z > l.high ||
       // Allow walking back out if a saved position overlaps a new post.
+      (this.masts &&
+        this.masts.distance(p.z, -p.x) < 0 &&
+        (!w || this.masts.distance(p.z, -p.x) <= this.masts.distance(w.z, -w.x))) ||
       this.posts.some((a) => distance(a, p) < a.radius && (!w || distance(a, p) <= distance(a, w))) ||
       g.map.fences?.some((f) => {
         const dx = f.x2 - f.x,

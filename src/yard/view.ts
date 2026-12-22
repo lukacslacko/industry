@@ -33,6 +33,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const land = new Land(g.map)
   const elevation = (w: { x: number; z: number }) => Math.max(0, land.height(w.z, -w.x) + 0.18)
   const decor = scenery(scene, g, land)
+  ground.masts = land.masts
   const { diesel, electric, localTrain, parking, trackers, vehicles } = rollingStock(scene, g)
   const loco = diesel ?? electric ?? { m: localTrain!.unit }
   const cab = diesel?.m ?? child(scene)

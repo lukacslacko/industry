@@ -1,16 +1,16 @@
 import * as T from 'three'
-import { child, v, black, iron, ivory, steel, green, label, PI, type Model } from '../kit'
+import { child, v, black, iron, ivory, steel, label, type Model } from '../kit'
 import type { Land } from './landform'
 import type { Stream } from './stream'
-import { diagonalSections, wired, boundary, get, world, joins, ends } from './layout'
+import { runningRails, world, joins, ends } from './layout'
 import type { Shift } from './shift'
 import { mainHeads, signalPost } from './signalling'
+import { catenary } from './catenary'
 import { shuntHead } from '../rails'
 
 type Frame = ReturnType<typeof world>
 
-// Each piece joins successive cross-sections of the track. Use the same
-// spans as the overhead so a streamed section never repeats a support.
+// Join successive cross-sections of the track bed across water.
 function bridge(m: Model, land: Land, a: Frame, b: Frame, pier: boolean, plain: boolean) {
   const x = (a.x + b.x) / 2,
     z = (a.z + b.z) / 2
@@ -74,23 +74,10 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
       lamps[1].setHex(clear ? 0x1aff93 : 0x15312e)
     }
   })
-  // Reserve supports by span, before streaming their visual details. This
-  // keeps supports at adjacent wires consistent across camera changes.
-  const piers = new Set<string>()
-  const key = (x: number, z: number) => Math.floor(x / 8) + ',' + Math.floor(z / 8)
-  function run(rail: string, start: number, end: number, plain = true, power = wired(m, rail)) {
+  catenary(g, land, stream)
+  function run(rail: string, start: number, end: number, plain = true) {
     const sample = (d: number) => world(m, { rail, x: d })
-    const spans = Math.max(1, Math.ceil((end - start) / 34))
-    const steps = spans * 12
-    const supports = new Set<number>()
-    for (let j = 6; power && j < steps; j += 12) {
-      const p = sample(start + ((end - start) * j) / steps)
-      const id = key(p.x, p.z)
-      if (!piers.has(id) && land.banks.distance(p.z, -p.x) > 3) {
-        supports.add(j)
-        piers.add(id)
-      }
-    }
+    const steps = Math.max(1, Math.ceil((end - start) / 34)) * 12
     for (let first = 0; first < steps; first += 36) {
       const last = Math.min(steps, first + 36)
       const centre = sample(start + ((end - start) * (first + last)) / 2 / steps)
@@ -98,57 +85,17 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
         let prev = sample(start + ((end - start) * first) / steps)
         for (let j = first + 1; j <= last; j++) {
           const p = sample(start + ((end - start) * j) / steps)
-          const wet = water && land.banks.distance((p.z + prev.z) / 2, -(p.x + prev.x) / 2) < 3.5
-          if (wet) bridge(roots, land, prev, p, j % 4 === 0, plain)
-          if (power) {
-            const at = (p: ReturnType<typeof sample>, h: number) => v(p.x, h, p.z)
-            const height = (i: number) => 6.76 - 0.48 * Math.abs(Math.cos(PI * (i / 12)))
-            roots.line(0x403633, at(prev, 5.78), at(p, 5.78), 0.029)
-            roots.line(iron, at(prev, height(j - 1)), at(p, height(j)), 0.025)
-            if (j % 3 === 0) roots.line(iron, at(p, 5.79), at(p, height(j)), 0.018)
-            if (!wet && supports.has(j)) {
-              for (const d of [-1, 1]) {
-                const x = p.x + 5.88 * d * Math.cos(p.yaw),
-                  z = p.z - 5.88 * d * Math.sin(p.yaw)
-                if (
-                  !land.space(z, -x, 0.4) ||
-                  m.signals?.some(
-                    (s) =>
-                      s.rail === rail &&
-                      Math.abs(boundary(get(m.tracks, rail), s.end) - (start + ((end - start) * j) / steps)) < 5,
-                  )
-                )
-                  continue
-                roots.box(0xafa595, x, 0.18, z, 0.65, 0.76, 0.72)
-                for (const a of [-0.19, 0.19]) roots.box(green, x + a, 3.73, z, 0.087, 7.36, 0.15)
-                for (let k = 0; k < 14; k++)
-                  roots.line(
-                    green,
-                    v(x + (k % 2 ? -0.19 : 0.19), 0.5 + k * 0.48, z),
-                    v(x + (k % 2 ? 0.19 : -0.19), 0.98 + k * 0.48, z),
-                    0.045,
-                  )
-                roots.line(green, v(x, 6.35, z), at(p, 6.76), 0.091)
-                roots.line(green, v(x, 5.21, z), at(p, 6.76), 0.068)
-                roots.line(iron, v(x, 5.51, z), at(p, 5.82), 0.054)
-                break
-              }
-            }
-          }
+          if (land.banks.distance((p.z + prev.z) / 2, -(p.x + prev.x) / 2) < 3.5)
+            bridge(roots, land, prev, p, j % 4 === 0, plain)
           prev = p
         }
       })
     }
   }
-  for (const t of m.tracks) if ((water || t.wired) && t.end > t.start) run(t.id, t.start, t.end)
-  for (const d of m.diagonals ?? []) {
-    const pieces = diagonalSections(m, d, g.net.junctions)
-    if (!pieces.length) run(d.id, d.start, d.end)
-    for (const [i, p] of pieces.entries())
-      if (water || p.wired)
-        run(d.id, i ? p.start : d.start, i === pieces.length - 1 ? d.end : p.end, false, p.wired)
+  if (water) {
+    for (const t of runningRails(m)) if (t.end > t.start) run(t.id, t.start, t.end)
+    for (const c of joins(m)) run(c.id, 0, ends(m, c)[0].length, !('at' in c))
   }
-  for (const c of joins(m)) if (water || wired(m, c.id)) run(c.id, 0, ends(m, c)[0].length, !('at' in c))
   return () => {
     if (!signals.length && !shunts.length) return
     const lit = g.lights()
