@@ -211,10 +211,19 @@ export type Aspect = {
   track: string
   end?: string
   available: number
+  extent: number
+  blockedPoint?: string
   required: number
   locks: Lock[]
 }
-type Train = { stock: Unit[]; train: string[]; points: string[]; openGates: string[]; protectedRoads: string[] }
+type Train = {
+  stock: Unit[]
+  train: string[]
+  points: string[]
+  openGates: string[]
+  protectedRoads: string[]
+  electricLead?: number
+}
 function occupied(net: Network, route: Route, stop: number, train: Train) {
   for (const car of train.stock) {
     if (train.train.includes(car.id)) continue
@@ -347,7 +356,15 @@ export class Signalling {
       m = net.map
     const route = net.trace(at, dir, train.points)
     const required = train.train.reduce((n, id) => n + size(get(train.stock, id)), 0)
-    const answer: Aspect = { clear: true, reason: '', track: at.rail, available: 0, required, locks: [] }
+    const answer: Aspect = {
+      clear: true,
+      reason: '',
+      track: at.rail,
+      available: 0,
+      required,
+      extent: 0,
+      locks: [],
+    }
     const stop = (reason: string): Aspect => ({ ...answer, clear: false, reason })
     let limit = route.distance,
       end: string | undefined
@@ -374,9 +391,31 @@ export class Signalling {
     // A receiving road ends before a trailing turnout at its far end.
     // The branch by which this train arrived is behind its first span.
     if (!shunt || shunt.routes.length) {
-      for (const span of route.spans) {
+      for (const [i, span] of route.spans.entries()) {
         if (span.offset >= limit) break
         const dir = span.dir
+        // Between two opposed ladders a train arriving off the first
+        // diagonal berths on the intervening straight. A slip or a
+        // fixed curve at the far end can lead back to the main track.
+        // Leave the departure ladder free, whatever its alignment.
+        if (!shunt && i && m.tracks.some((t) => t.id === span.rail)) {
+          const via = route.spans[i - 1].rail
+          const incoming = net.junctions.find((j) => j.h.id === span.rail && j.arms.some((a) => a.id === via))
+          if (incoming)
+            for (const j of net.junctions) {
+              if (j.h !== incoming.h || j.side === incoming.side || !j.arms.length) continue
+              const zone = j.zones[0]
+              const bar = dir === 1 ? zone.start : zone.end
+              const d = (bar - span.start) * dir
+              if (d <= eps || d > span.length + eps || span.offset + d >= limit) continue
+              if (!j.through && !j.arms.some((p) => p.dir === dir && Math.abs(boundary(j.h, dir) - p.at) < eps))
+                continue
+              limit = span.offset + d
+              end = net.links.includes(j.arms[0].id)
+                ? j.d.id + ' clearance'
+                : net.leverId(j.arms[0].id) + ' clearance'
+            }
+        }
         for (const n of net.nodes) {
           if (n.rail.id !== span.rail || n.dir === dir || n.stub || diagonal(n.rail)) continue
           // Both curves of a double slip share the same clearance zone.
@@ -394,6 +433,11 @@ export class Signalling {
       }
     }
     answer.end = end
+    answer.extent = limit
+    // First position at which the whole cut can stand beyond the
+    // clearance bar. A wire end short of it can strand an otherwise
+    // short enough train across the points.
+    let berth = Infinity
     // An undrawn exit really has zero metres. Do not fall back to the
     // long approach before the last set of points in that case.
     const spans = route.spans.filter((s) => s.offset <= limit + eps)
@@ -414,17 +458,26 @@ export class Signalling {
       for (const [a, b] of this.sectionsOn(t)) {
         const start = ((dir === 1 ? a : b) - span.start) * dir
         const finish = ((dir === 1 ? b : a) - span.start) * dir
-        answer.available = Math.max(answer.available, Math.min(leave, finish) - Math.max(enter, start))
+        const usable = Math.min(leave, finish) - Math.max(enter, start)
+        answer.available = Math.max(answer.available, usable)
+        if (usable + eps >= required) berth = Math.min(berth, span.offset + Math.max(enter, start) + required)
       }
     }
-    if (route.axleStop && !end) return stop('Set ' + route.stop + ' for the route')
+    if (route.axleStop && !end)
+      return { ...stop('Set ' + route.stop + ' for the route'), blockedPoint: route.stop }
     if (!shunt && !span) return stop('No receiving track')
     const blocker = occupied(net, route, limit, train)
     if (blocker) return stop(answer.track + ' occupied or fouled by ' + blocker)
     if (!shunt && answer.available + eps < required) return stop(answer.track + ' too short')
     if (!shunt) {
-      // A crossing beyond the berth is still worked separately in the yard.
-      // Do not admit a train which would be stopped with its tail on the line.
+      // Pushed wagons can run past a wire end. The V43 itself needs
+      // the same margin as the traction limit used by the driver.
+      if (train.electricLead !== undefined) {
+        const off = net.wireEnd(route)
+        if (off && off.offset - 0.2 + train.electricLead + eps < berth) return stop('Wire ends · ' + off.label)
+      }
+      // Roads and gates can be worked on the station lead once the
+      // train is clear of the line, before reaching the final berth.
       for (const road of net.crossings)
         if (!train.protectedRoads.includes(road.id) && findDistance(route, road) - 4.7 < Math.min(required, limit))
           return stop('Hold road ' + road.id)

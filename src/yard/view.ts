@@ -513,11 +513,11 @@ export function rollingStock(scene: T.Scene, g: Shift) {
             const wheel = bogies[4 * i + j]
             const at = world(g.map, g.net.offset(u, offset + z, s.points))
             wheel.position.set(at.x - p.x, 0.442, at.z - p.z).applyAxisAngle(up, -p.yaw)
-            wheel.rotation.set(s.travel / 0.442, at.yaw - p.yaw, 0, 'YXZ')
+            wheel.rotation.set(u === active ? s.travel / 0.442 : 0, at.yaw - p.yaw, 0, 'YXZ')
           }
         }
-        for (const lamp of train.lamps) lamp.light.visible = lamp.end === s.dir
-        const call = s.service
+        for (const lamp of train.lamps) lamp.light.visible = u === active && lamp.end === s.dir
+        const call = s.service?.car === u.id ? s.service : undefined
         const platform = call ? (u.reversed ? 1 : -1) * get(g.map.sites, call.site).side : 0
         const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0
         for (const { door, side, dir, z } of doors)

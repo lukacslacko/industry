@@ -1,4 +1,5 @@
 import { shiftHelp, shiftKeys } from './help'
+import { stationDesk } from './stationDesk'
 import { clamp, STEP } from '../track'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, type Service, type Instruction, type Indication } from './shift'
@@ -62,6 +63,7 @@ export function play(
     '</strong></div><span class="stretch"></span>' +
     btn('order', 'Order · O') +
     btn('map', 'Plan · M') +
+    btn('station', 'Station · Y', '', 'Station master') +
     btn('crew', g.solo ? 'Service · Tab' : 'Crew · Tab') +
     btn('immersive', 'Full screen · I', '', 'Full screen with keys, hide keys, restore panels (I)') +
     btn('mute', 'Sound') +
@@ -699,7 +701,7 @@ export function play(
               )
             : g.marked
               ? 'Tail board fitted · ' + esc(g.tail.car)
-              : 'G · Climb down to ' + (fitted ? 'pick up the tail board' : 'fit the tail board')) +
+              : 'For departure · G to ' + (fitted ? 'collect the tail board' : 'fit the tail board')) +
           '</div>'
         : ''
     const bins =
@@ -814,7 +816,9 @@ export function play(
             .map((u) =>
               btn(
                 'drive:' + u.id,
-                u.id + ' · ' + (u.kind === 'diesel' ? 'Diesel + flagman' : 'Electric'),
+                u.id +
+                  ' · ' +
+                  (u.kind === 'diesel' ? 'Diesel + flagman' : u.kind === 'electric' ? 'Electric' : 'Passenger'),
                 g.engine.id === u.id ? 'lined' : '',
               ),
             )
@@ -879,6 +883,9 @@ export function play(
     if (g.solo && ['signal', 'swap', 'side', 'send', 'zoom'].includes(a)) return
     let msg = ''
     switch (a) {
+      case 'station':
+        stationDesk(g, save, id)
+        return
       case 'drive':
       case 'nextEngine': {
         const engines = t.stock.filter(powered)
@@ -1183,7 +1190,8 @@ export function play(
     const car = target.closest<SVGElement>('[data-unit]')?.dataset.unit
     if (car) action('watch:' + car)
     else if (piece) {
-      if (map.switches.some((p) => p.id === piece)) action('point:' + piece)
+      if (g.offices.some((o) => o.station.id === piece)) action('station:' + piece)
+      else if (map.switches.some((p) => p.id === piece)) action('point:' + piece)
       else if (map.gates?.some((q) => q.id === piece)) action('gate:' + piece)
       else if (g.roadId(piece)) action('road:' + g.roadId(piece))
       else if (map.signals?.some((s) => s.id === piece)) {

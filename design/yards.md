@@ -4,7 +4,9 @@
 
 ## Example yards
 
-**Examples** lists the seven built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+**Examples** lists the eight built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+
+[Freight reception](../yards/freight.json) has two passenger platforms at East Yard, a wired shunting track and a bare warehouse siding. [Receive a train](#receive-a-train) or select X1 to edit its three sections.
 
 [Branch and loop](../yards/junction.json) has four stations. Click **Junction** to try editing a ladder. Select X1 to see how each row works. T2 has a through track and a double slip. The next row has three arms and the last is a fixed curve. Try extending T3 to the left with **Add through track**. Press **Undo** to restore the original ladder.
 
@@ -40,9 +42,22 @@ Press **/** or choose **Find** to search the whole network by name, ID or type. 
 
 ## Station buildings
 
-Choose **Building** beside the station name or click the clock on the plan. Every station has a station master. An existing station building, hut or tower houses the office. Otherwise the editor finds a clear site near the tracks. A platform gets a station building where space allows. **Station building** lets you choose a signal hut, a station building or a signal tower.
+Choose **Building** beside the station name or click the clock on the plan. Every station has a station master. An existing station building, hut or tower houses the office. Where several are available, select one in **Town** and choose **Move station master here** to switch buildings. Otherwise the editor finds a clear site near the tracks. A platform gets a station building where space allows. **Station building** lets you choose a signal hut, a station building or a signal tower.
 
 Drag an automatic building to fix its position, or choose **Fix position and edit** for rotation, appearance and coordinates. **Return to automatic placement** removes the fixed lot. The station keeps its office. Choose **Station master** in the **3D preview** list to see the building from the tracks.
+
+## Receive a train
+
+[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) and choose **Open in editor**. Run **Receive V43 on T3**.
+
+1. At West Mill, press **G**, walk to the back of F1 and press **E** to fit the tail board. Board the cab and request departure with **J**.
+2. Press **Y** or click a station clock on the live plan. The desk pauses the shift. Select **East Yard** and the incoming line from **West Mill**. The first train already occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
+3. Choose **T3** in the list or on the plan. P1 and P4 diverge. P2 stays straight. Check for green at **S2 IN**. **Hold at red** keeps the entry closed until you choose **Release hold**. Only automatic checks can clear it.
+4. Choose **Back to train**. Drive onto T3 and stop with F1 clear of the last points. Secure B17 with its handbrake. Uncouple V43 from B17. Leave the freight wagons together.
+
+You can work individual points on the desk or at the track. Choosing a route changes only the required levers. If any are locked, none move. The list shows the length available to the first facing stop signal or the far clearance bar. An electric locomotive needs wire all the way to a place where the whole train can stand clear. **Request departure** at the origin works like **J**. You can cancel unused clearance at a braked stop.
+
+The other tasks serve East2, shunt a diesel from T4 to T3 on sight and deliver a wagon to Goods. The diesel can use the bare section of X1. Only departures onto the line need a tail board.
 
 ## Station and shunting signals
 
@@ -92,7 +107,7 @@ Drag a selected road to move it or use its gold handles to change its length. Ch
 
 The [sample](../yards/district.json) has two tasks. For freight, set **Start load** to plastic granulate on a hopper and iron sheets on a flatbed. Add **unload** at a cable factory for each wagon. Add **load** there for the flatbed. Each pair of inputs supplies one flatbed of four cable reels. Press **R** at each centre mark with power off and at least 50% brake. Reuse the flatbed without moving between unloading and loading. Return, secure the wagons and detach the engine.
 
-For passenger service, place the train on its own and attach platforms to the station tracks. Select the train, **Add call** for each stop and choose the platforms in order. Include the starting platform for boarding there. Leave room for the full 35.2 m train. **R** opens the platform-side doors for a six-second dwell at the marked centre.
+For passenger service, leave a gap between the set and other vehicles. Other trains can use the same yard. Attach platforms to the station tracks. Select the train, **Add call** for each stop and choose the platforms in order. Include the starting platform for boarding there. Leave room for the full 35.2 m train. **R** opens the platform-side doors for a six-second dwell at the marked centre.
 
 ## Build a first yard
 

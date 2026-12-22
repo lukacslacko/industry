@@ -320,6 +320,9 @@ export function diagram(
     yards = '',
     roads = '',
     stock = ''
+  // The station desk projects the live shift onto one local layout.
+  const local =
+    g && m !== g.map ? new Set([...m.tracks, ...(m.diagonals ?? []), ...joins(m)].map((p) => p.id)) : undefined
   const picked = new Set([chosen])
   if (!g && chosen) {
     const d = m.diagonals?.find((d) => d.id === chosen || m.switches.some((p) => p.id === chosen && p.to === d.id))
@@ -543,6 +546,7 @@ export function diagram(
     )
   }
   for (const r of g?.net.roads ?? crossingUnits(m)) {
+    if (local && !r.tracks.some((t) => local.has(t.rail))) continue
     const colour = g?.roadClear(r.id) ? '#167e4b' : g?.s.closed.includes(r.id) ? '#a7610e' : '#b33d27'
     const x = r.along ? r.first - 7 : r.at,
       y = r.along ? r.at : r.first - 7
@@ -555,7 +559,7 @@ export function diagram(
         tag(r.id, x + (r.along ? -1 : 0), y - (r.along ? 6 : 1), colour, 5.6),
     )
   }
-  if (g && !network)
+  if (g && !network && !local)
     for (const [i, lane] of g.net.lanes.entries()) {
       const at = g.s.traffic[i].at,
         x = lane.unit.along ? at : lane.offset,
@@ -596,9 +600,10 @@ export function diagram(
         tag(gate.id, name.x, name.y, open ? '#167e4b' : '#b33d27', 5.6),
     )
   }
-  for (const c of g?.s.stock ?? task.stock) stock += vehicle(m, c, c.id === unit, g)
+  for (const c of g?.s.stock ?? task.stock)
+    if (!local || local.has(c.rail)) stock += vehicle(m, c, c.id === unit, g)
   let target = ''
-  if (g) {
+  if (g && !local) {
     const a = g.s.command
     const t = a.target === 'site' ? get(m.sites, a.id) : a.target === 'track' ? { rail: a.id, x: a.x! } : undefined
     if (t) {
@@ -607,7 +612,7 @@ export function diagram(
       target = `<path pointer-events="none" fill="#ffcc3e" stroke="#294044" stroke-width=".58" transform="translate(${p.x} ${p.y}) rotate(${heading(r) * 90})" d="M0 0l-3 -4h1.65v-3h2.7v3h1.65z"/>`
     }
   }
-  if (g)
+  if (g && !local)
     for (const role of ['driver', 'flagman'] as const) {
       const w = g.s.crew[role]
       if (!w) continue
@@ -644,7 +649,7 @@ export function diagram(
       )
     }
   }
-  for (const st of (network || g ? m.stations : []) ?? []) {
+  for (const st of (network || (g && !local) ? m.stations : []) ?? []) {
     const ts = m.tracks.filter((r) => r.station === st.id)
     const ys = ts.flatMap((t) => [plan(t, t.start).y, plan(t, t.end).y])
     const y = Math.min(st.y, ...ys)
@@ -700,6 +705,7 @@ export function diagram(
   }
   if (!network)
     for (const h of g?.signalling.heads ?? lowHeads(m)) {
+      if (local && !local.has(h.rail)) continue
       const targets = [...new Set(h.routes.map((r) => r.target))]
       const select = targets.includes(chosen) ? chosen : targets[0]
       badges += face(h.id, h, h.dir, 'Shunt', !!lights?.shunts.has(h), select, targets.join(' / '))

@@ -85,6 +85,7 @@ type State = {
   history: Service[]
   locks: RouteLock[]
   authority?: string
+  entryHolds?: string[]
   block?: string
   blockReversed?: true
   inventory: Record<string, { plastic: number; iron: number }>
@@ -166,6 +167,10 @@ export class Shift {
     this.s = saved ? JSON.parse(saved) : initial(task)
     const state = this.s
     state.locks ??= []
+    if (state.entryHolds)
+      state.entryHolds = [
+        ...new Set(state.entryHolds.filter((id) => map.signals?.some((s) => s.id === id && lineAt(map, s)))),
+      ]
     state.closed = [...new Set(state.closed.map((id) => this.roadId(id) ?? id))]
     state.traffic = this.net.lanes.map((lane, i) => {
       const old = state.traffic?.[i]
@@ -344,9 +349,50 @@ export class Shift {
     const line = lineAt(this.map, signal)
     return !!line && !lineOccupant(this.map, line, this.s.stock, this.net, this.s.points)
   }
-  private context() {
-    const { stock, points, openGates } = this.s
-    return { stock, points, openGates, train: this.train, protectedRoads: this.protectedRoads }
+  private context(dir = this.s.dir, points = this.s.points) {
+    const { stock, openGates } = this.s
+    const train = this.train,
+      index = train.indexOf(this.engine.id)
+    const electricLead =
+      this.engine.kind === 'electric'
+        ? (dir === 1 ? train.slice(index + 1) : train.slice(0, index)).reduce(
+            (d, id) => d + size(this.unit(id)),
+            0,
+          )
+        : undefined
+    return { stock, points, openGates, train, protectedRoads: this.protectedRoads, electricLead }
+  }
+  private checkLock(reading: Aspect) {
+    if (!reading.clear) return reading
+    const held = this.s.locks.find(
+      (l) => l.engine !== this.s.activeEngine && reading.locks.some((k) => k.id === l.id),
+    )
+    return held ? { ...reading, clear: false, reason: held.id + ' reserved for ' + held.engine } : reading
+  }
+  // The desk can test a proposed alignment without moving a point or
+  // lighting a head. The train still needs a line authority to approach.
+  reception(entry: MainSignal, points = this.s.points, dir = this.s.dir) {
+    return this.checkLock(
+      this.signalling.read(mainPosition(this.map, entry), -entry.end as Side, this.context(dir, points)),
+    )
+  }
+  holdEntry(id: string) {
+    const signal = this.map.signals?.find((s) => s.id === id)
+    if (!signal || !lineAt(this.map, signal)) return 'No entry signal here.'
+    const holds = (this.s.entryHolds ??= [])
+    if (holds.includes(id)) {
+      this.s.entryHolds = holds.filter((k) => k !== id)
+      return id + ' · Automatic entry'
+    }
+    holds.push(id)
+    return id + ' · Entry held at red'
+  }
+  cancelDeparture() {
+    if (!this.s.authority) return 'No departure to cancel.'
+    if (!this.stopped) return 'Stop and brake before cancelling departure.'
+    const signal = this.s.authority
+    delete this.s.authority
+    return signal + ' · Departure cancelled'
   }
   // The receiving end is read from the line the train actually holds.
   // This also covers a reversal back into the departure station.
@@ -357,7 +403,7 @@ export class Shift {
     const lead = this.unit(dir === 1 ? this.train.at(-1)! : this.train[0])
     const route = this.net.trace(lead, dir, s.points)
     const result: Indication[] = []
-    const train = this.context()
+    const train = this.context(dir)
     const departure = dir === s.dir && this.map.signals?.find((a) => a.id === s.authority)
     const line = s.block ? get(this.map.curves!, s.block) : departure && lineAt(this.map, departure)
     const along: Side = s.block
@@ -373,27 +419,25 @@ export class Shift {
       const at = mainPosition(this.map, entry),
         facing = -entry.end as Side
       const distance = findDistance(route, at, facing) - size(lead) / 2
-      if (Number.isFinite(distance) && distance >= -1e-6 && distance <= exit)
-        result.push({ ...this.signalling.read(at, facing, train), id: entry.id, kind: 'Entry', distance })
+      if (Number.isFinite(distance) && distance >= -1e-6 && distance <= exit) {
+        const reading = this.reception(entry, s.points, dir)
+        if (s.entryHolds?.includes(entry.id)) {
+          reading.clear = false
+          reading.reason = 'Held by station master'
+        }
+        result.push({ ...reading, id: entry.id, kind: 'Entry', distance })
+      }
     }
     for (const head of heads) {
       const distance = findDistance(route, head, head.dir) - size(lead) / 2
       if (!Number.isFinite(distance) || distance < -1e-6 || distance > exit) continue
       result.push({
-        ...this.signalling.read(head, head.dir, train, head),
+        ...this.checkLock(this.signalling.read(head, head.dir, train, head)),
         id: head.id,
         kind: 'Shunt',
         head,
         distance,
       })
-    }
-    for (const reading of result) {
-      if (!reading.clear) continue
-      const held = s.locks.find((l) => l.engine !== s.activeEngine && reading.locks.some((k) => k.id === l.id))
-      if (held) {
-        reading.clear = false
-        reading.reason = held.id + ' reserved for ' + held.engine
-      }
     }
     return result.sort((a, b) => a.distance - b.distance)
   }
@@ -478,6 +522,12 @@ export class Shift {
     if (!this.marked) return 'Walk to the rear of ' + this.tail.car + ' and fit the tail board with E.'
     const busy = lineOccupant(this.map, a.line, this.s.stock, this.net, this.s.points)
     if (busy) return a.line.id + ' occupied by ' + busy.id + '.'
+    if (this.engine.kind === 'electric') {
+      const path = this.net.trace(this.engine, this.s.dir, this.s.points)
+      const off = this.net.wireEnd(path)
+      const line = path.spans.find((s) => s.rail === a.line!.id)
+      if (off && line && off.offset < line.offset + line.length - 1e-6) return 'Wire ends · ' + off.label
+    }
     this.s.authority = a.signal.id
     return a.signal.id + ' · Clear to ' + a.destination
   }
@@ -512,10 +562,12 @@ export class Shift {
       }
     }
     const a = this.map.signals?.length ? this.nextSignal(dir, true) : undefined
+    const wireEnd =
+      this.engine.kind === 'electric' && a?.line?.wired === false ? ' · Wire ends · ' + a.line.id : ''
     const stop = readings.find((h) => !h.clear)
     const first =
       a && (!stop || a.distance <= stop.distance)
-        ? { distance: a.distance, name: 'Signal ' + a.signal.id }
+        ? { distance: a.distance, name: 'Signal ' + a.signal.id + wireEnd }
         : stop && { distance: stop.distance, name: stop.kind + ' ' + stop.id }
     if (first && first.distance - signalStandOff < limit.distance)
       return {
@@ -527,7 +579,7 @@ export class Shift {
       }
     return limit
   }
-  points(id: string) {
+  pointIssue(id: string) {
     id = this.net.leverId(id)
     if (this.net.links.includes(id)) return id + ' joins two track ends. No switch to throw.'
     const s = this.s,
@@ -543,10 +595,26 @@ export class Shift {
       )
     const locked = this.net.occupied(p, s.stock)
     if (locked) return locked.id + ' axles must clear ' + id + '.'
-    s.locks = s.locks.filter((l) => l.id !== id)
-    s.points = s.points.includes(id) ? s.points.filter((a) => a !== id) : [...s.points, id]
+    return ''
+  }
+  // Check every lever before moving any. A locked blade must leave the
+  // entire requested route unchanged, including a paired slip.
+  throwPoints(ids: string[]) {
+    const s = this.s
+    const change = new Set(ids.map((id) => this.net.leverId(id)))
+    for (const id of change) {
+      const issue = this.pointIssue(id)
+      if (issue) return issue
+    }
+    if (!change.size) return ''
+    s.locks = s.locks.filter((l) => !change.has(l.id))
+    s.points = [...s.points.filter((id) => !change.has(id)), ...[...change].filter((id) => !s.points.includes(id))]
     if (s.authority && this.nextSignal()?.signal.id !== s.authority) delete s.authority
-    return id + ' · ' + (s.points.includes(id) ? 'Diverging' : 'Straight')
+    return ''
+  }
+  points(id: string) {
+    id = this.net.leverId(id)
+    return this.throwPoints([id]) || id + ' · ' + (this.s.points.includes(id) ? 'Diverging' : 'Straight')
   }
   // A buffer may still cover a control when its vehicle centre is
   // already on a neighbouring arc.
@@ -650,6 +718,8 @@ export class Shift {
     if (!contact || distance > 0.02) return 'Bring the buffers into contact.'
     const other = this.cut(contact)
     const engines = [...train, ...other].filter((id) => powered(this.unit(id)))
+    if (engines.some((id) => this.unit(id).kind === 'passenger'))
+      return 'Keep passenger sets separate from other vehicles.'
     if (engines.length > 1) return 'Keep the two engines in separate consists.'
     const near = dir === 1 ? train.at(-1)! : train[0]
     const touched = this.unit(contact)

@@ -84,6 +84,7 @@ const camera = section('View', [
 const panels = section('Panels', [
   key('KeyO', 'order', 'View order and progress'),
   key('KeyM', 'map', 'Show or hide plan'),
+  key('KeyY', 'station', 'Station master · set routes, operate points and hold entry signals'),
   key('KeyI', 'immersive', 'Full screen with keys, hide keys, restore panels'),
   key('Tab', 'crew', 'Show or hide side panel'),
   key('KeyL', 'rules', 'Yard rulebook'),
@@ -110,8 +111,12 @@ const work = section(
       'Fit the tail board on foot with E. Request the empty line from the cab. Green clears the line up to the next entry.',
     ],
     [
+      'Station · Y',
+      'Choose the receiving station and incoming line. Select a track to set its points, or work the levers individually. Hold at red stops arrivals. Release hold restores automatic entry.',
+    ],
+    [
       'Entry',
-      'Green when the whole train fits on the selected free track up to the first facing shunting signal. Check the side panel at red.',
+      'Through and shunting tracks can both receive trains. The whole train must fit before the next signal or clearance bar. The V43 also needs wire to the stopping place.',
     ],
     [
       'Shunting',
@@ -289,17 +294,26 @@ export function editorHelp() {
           ['Town', 'Populate one road or all local roads. Choose type, density and side. New mix changes the preview. Add the outlined pieces together or place one with Place piece.'],
           ['Parked vehicles', 'Include them in a street or place a car, bus or lorry by hand. Drag onto a road to snap to a lane.'],
           ['Roads', 'Select a road, then drag it or its gold end handles. Town pieces stay in place.'],
-          ['Town pieces', 'Browse pieces shows the models and their dimensions. Drag to move, press R to rotate or Delete to remove.'],
-          ['Station buildings', 'Building shows the station master’s office. Choose a hut, station building or tower. Drag it to fix its location. Removing the fixed building restores automatic placement.'],
+          [
+            'Town pieces',
+            'Browse pieces shows the models and their dimensions. Drag to move, press R to rotate or Delete to remove.',
+          ],
+          [
+            'Station buildings',
+            'Building shows the station master’s office. Choose a hut, station building or tower. Drag it to fix its location. Select another suitable building and choose Move station master here. Removing the last one restores automatic placement.',
+          ],
           [
             'Vehicle',
-            'Choose Start load before placing a wagon. Keep engines in separate cuts. The diesel includes a flagman. Run passenger sets alone.',
+            'Choose Start load before placing a wagon. Keep engines in separate cuts. The diesel includes a flagman. Leave a gap between a passenger set and other vehicles.',
           ],
           [
             'Cable factory',
             'Set the start load to plastic granulate on a hopper and iron sheets on a flatbed. Unload both and load the reels onto an empty flatbed.',
           ],
-          ['Passenger', 'Add platforms. Select the train under Tasks and add calls in order.'],
+          [
+            'Passenger',
+            'Keep the set separate from other vehicles. Select the train under Tasks and add platform calls in order.',
+          ],
           ['Tasks', 'Set a vehicle’s load, operations and destination. Leave goals empty for free shunting.'],
           ['Group', 'Give wagons a shared ID to finish coupled.'],
           ['Save JSON', 'Export the layout and all starting tasks. Shift progress saves in this browser.'],

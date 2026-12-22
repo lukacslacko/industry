@@ -1121,8 +1121,6 @@ export function problems(m: Layout, task: Task) {
   }
   validateEdges(m, reject)
   const engines = task.stock.filter(powered)
-  if (engines.some((c) => c.kind === 'passenger') && task.stock.length > 1)
-    reject('Run the passenger set on its own.')
   if (!engines.length) reject('Place a diesel, electric locomotive or passenger train for this task.')
   for (const u of engines)
     if (u.kind === 'electric' && !wired(m, u.rail))
@@ -1132,6 +1130,8 @@ export function problems(m: Layout, task: Task) {
     let engine = false
     for (const [i, c] of row.entries()) {
       if (i && c.x - row[i - 1].x > (size(c) + size(row[i - 1])) / 2 + 0.001) engine = false
+      else if (i && (c.kind === 'passenger' || row[i - 1].kind === 'passenger'))
+        reject('Keep passenger sets separate from other vehicles.')
       if (powered(c)) {
         if (engine) reject('Place each engine in a separate consist.')
         engine = true

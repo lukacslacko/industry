@@ -4,6 +4,7 @@ import ladder from '../../yards/ladder.json'
 import bend from '../../yards/bend.json'
 import riverside from '../../yards/riverside.json'
 import signals from '../../yards/signals.json'
+import freight from '../../yards/freight.json'
 import junction from '../../yards/junction.json'
 import sajoView from './examples/example.webp'
 import valleyView from './examples/district.webp'
@@ -11,6 +12,7 @@ import ladderView from './examples/fan.webp'
 import bendView from './examples/bend.webp'
 import riverView from './examples/riverside.webp'
 import signalView from './examples/signals.webp'
+import freightView from './examples/freight.webp'
 import junctionView from './examples/junction.webp'
 import { btn, dialog } from './ui'
 import { readLayout } from './files'
@@ -18,6 +20,12 @@ import { esc } from './drawing'
 import type { Layout } from './layout'
 
 const examples = [
+  {
+    id: 'freight',
+    map: freight,
+    image: freightView,
+    description: 'Route electric freight onto a wired shunting track',
+  },
   {
     id: 'junction',
     map: junction,

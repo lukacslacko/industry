@@ -220,12 +220,29 @@ export class Network {
             const start = span.dir === 1 ? piece.start - span.start : span.start - piece.end
             const end = start + piece.end - piece.start
             if (end > eps && start < span.length - eps)
-              return { rail: d.id, offset: span.offset + Math.max(0, start) }
+              return {
+                rail: d.id,
+                label: d.id + ' · ' + piece.from.id + '–' + piece.to.id,
+                offset: span.offset + Math.max(0, start),
+              }
           }
           continue
         }
       }
-      if (!wired(this.map, span.rail, undefined, this.junctions)) return { rail: span.rail, offset: span.offset }
+      if (!wired(this.map, span.rail, undefined, this.junctions)) {
+        // On new ladders the short tangent curve has no editor control.
+        // Identify the bare track or diagonal section that supplies it.
+        const j = this.junctions.find((j) => j.d.grid && j.arms.some((p) => p.id === span.rail))
+        if (j) {
+          if (!j.h.wired) return { rail: j.h.id, label: j.h.id, offset: span.offset }
+          const dir = j.arms.find((p) => p.id === span.rail)!.dir
+          const at = j.s + dir * j.toe
+          const piece = diagonalSections(this.map, j.d, this.junctions).find((p) => p.start <= at && p.end >= at)
+          if (piece && !piece.wired)
+            return { rail: j.d.id, label: j.d.id + ' · ' + piece.from.id + '–' + piece.to.id, offset: span.offset }
+        }
+        return { rail: span.rail, label: span.rail, offset: span.offset }
+      }
     }
   }
   occupied(p: Switch, stock: Unit[]) {
@@ -312,8 +329,11 @@ export class Network {
   // Search only moves in the requested direction. At each facing turnout
   // prefer the current setting if its continuation can still reach the goal.
   // Distances count from the leading buffers, irrespective of the car being spotted.
-  nextChange(lead: Unit, target: Position, command: Side, points: string[]) {
+  nextChange(lead: Unit | Position, target: Position, command: Side, points: string[]) {
     const travel = trackDirection(lead, command)
+    // The station master starts at the boundary, with no vehicle offset.
+    const axle = 'kind' in lead ? axleOffset(lead) : 0
+    const front = 'kind' in lead ? size(lead) / 2 : 0
     // null = reachable without changes, undefined = no path in this direction.
     type Result = Change | null | undefined
     const searched = { 1: new Map<Node, Result>(), '-1': new Map<Node, Result>() }
@@ -384,17 +404,14 @@ export class Network {
       return {
         id: this.leverId(exit.id),
         diverging: true,
-        distance: Math.max(0, route.distance - axleOffset(lead)),
+        distance: Math.max(0, route.distance - axle),
       }
     }
     const result = exit
       ? advance(visit(exit.rail.id, exit.x, -exit.dir as Side, exit), travel === 1 ? exit.length - lead.x : lead.x)
       : visit(lead.rail, lead.x, travel)
     if (result) {
-      const distance =
-        route.axleStop && route.stop === result.id
-          ? route.distance - axleOffset(lead)
-          : result.distance - size(lead) / 2
+      const distance = route.axleStop && route.stop === result.id ? route.distance - axle : result.distance - front
       return { ...result, distance: Math.max(0, distance) }
     }
   }

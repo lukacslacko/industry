@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 40 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 41 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -184,7 +184,7 @@ If you delete a bend with no straight beyond it, its signal returns to the survi
 
 In Layout, click a free track end with Signal to place an exit signal. You can also connect tracks directly. Line adds any missing main signals at the two ends it connects. At a terminus, the buffer end needs no signal. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
 
-New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. On a diagonal, Auto adds wires where both neighbouring tracks are wired. Choose Wired or Bare to override Auto just for that section. The short curves at its ends follow the tracks they join. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. The diesel and passenger set can use either type.
+New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. On a diagonal, Auto adds wires where both neighbouring tracks are wired. Choose Wired or Bare to override Auto just for that section. The short curves at its ends follow the tracks they join. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. Check each section of a ladder. A bare gap can prevent an electric train reaching a wired track. The diesel and passenger set can use either type.
 
 The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and direction, fit the tail board and press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 
@@ -199,6 +199,18 @@ The first buffer entering the line puts the exit back to red. Both exits stay re
 The entry clears automatically for the approaching train. Set the points to a free receiving track. If a shunting signal divides the track in your direction, only the section up to that signal must be clear. A wagon sticking across the boundary or fouling the route at a junction also counts. The whole train must fit in one clear length between the white–black–white bars, signals or buffers. Leave one metre short of a signal. Switchwork, curves, crossings and gates do not add parking space.
 
 Check Entry in the side panel for the track, usable length and train length. If the light stays red, stop short and check the reason. Choose another track with the points, hold road traffic or open a gate as needed. The signal changes when the route is clear. You do not need to press J again.
+
+## Station master in open shifts
+
+Every station has a staffed hut, station building or signal tower. Press Y or click the clock on the plan. The shift pauses while the desk is open. Choose the station and incoming line. The desk checks routes for the active train. The amber line shows the current path at red. Green shows a cleared entry.
+
+Select a receiving track to set its points together. Both through tracks and shunting tracks can receive trains. If a route is blocked, check the reason beside the track. A V43 needs continuous wire to the line exit and enough wire to stand clear at the destination. Between opposing ladders, leave the points beyond the far clearance bar free.
+
+You can also work each lever separately. An axle or a locked route prevents a change. Hold at red keeps an entry closed. Release hold restores automatic operation. A hold stays in force until released, including after saving. The low signals follow the route automatically.
+
+From the departure station, Request departure makes the same check as J. The driver must be aboard and the last vehicle marked. At a braked stop, Cancel departure withdraws unused clearance. Once the train enters the line, clear the line with the last buffer.
+
+In Freight reception, choose Receive V43 on T3. Fit the board to F1 at West Mill and return to the cab. Request S1 with J. Press Y to open East Yard. M1 occupies T1. T4 has no wire. Choose T3 and check that S2 IN turns green. P1 and P4 diverge. P2 stays straight. Stop clear on T3, secure B17 and uncouple V43. Keep the two wagons together. Local shunting needs no tail board.
 
 ## Shunting signals in open shifts
 
@@ -222,7 +234,7 @@ Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron s
 
 In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse, move the board to V1 on foot with E and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
 
-For a passenger service, add platform calls in Tasks. Stop with the centre of the two-car set within 1.25 m of the marked platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
+Passenger sets may share a yard with other trains. Keep each set uncoupled. For a passenger service, add platform calls in Tasks. Stop with the centre of the two-car set within 1.25 m of the marked platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
 
 ## Open shifts
 

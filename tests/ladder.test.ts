@@ -141,7 +141,8 @@ test('station rails default to bare, interstation lines to wired, with overrides
   l.wired = false
   const g = new Shift(m, m.tasks[0])
   g.s.boards.push({ ...g.tail, engine: g.engine.id })
-  g.request()
+  assert.match(g.request(), /Wire ends · L1/)
+  assert.equal(g.s.authority, undefined)
   assert.match(g.limit().stop, /Wire ends/)
   delete m.tracks.find((r) => r.id === g.engine.rail)!.wired
   assert.ok(problems(m, m.tasks[0]).some((e) => e.includes(g.engine.id) || e.includes('Electrify')))

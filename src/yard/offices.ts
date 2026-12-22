@@ -14,7 +14,18 @@ import { lotBox, lots, officeKinds, type OfficeKind, type TownPiece } from './lo
 import { lotIssue } from './town'
 
 export type Office = { station: Station; lot: TownPiece; placed: boolean }
-const isOffice = (p: TownPiece) => officeKinds.some((k) => k === p.building)
+export const isOffice = (p: TownPiece) => officeKinds.some((k) => k === p.building)
+
+// The first eligible lot at the station houses the office. Swap only the
+// two lots to preserve the choice in existing yard files and station copies.
+export function staffOffice(m: Layout, target: TownPiece) {
+  const lots = m.town
+  if (!lots?.includes(target) || !isOffice(target)) return
+  const i = lots.findIndex((p) => p.station === target.station && isOffice(p))
+  if (i < 0 || lots[i] === target) return
+  lots[lots.indexOf(target)] = lots[i]
+  lots[i] = target
+}
 const snap = (x: number) => Math.round(x / 3) * 3
 
 // A manually placed station building is staffed in place. Otherwise reserve

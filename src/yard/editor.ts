@@ -18,7 +18,7 @@ import { findPlace, places, type Match } from './find'
 import { partView } from './places'
 import { twoFingers } from './gesture'
 import { lots, officeKinds, type TownPiece, type OfficeKind, type Building } from './lots'
-import { stationOffices, type Office } from './offices'
+import { isOffice, staffOffice, stationOffices, type Office } from './offices'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
 import { planPaint, townSymbols } from './symbols'
 import {
@@ -917,7 +917,7 @@ export function editor() {
                 ? 'Includes a flagman. T switches roles.'
                 : kind === 'electric'
                   ? 'Select a track in Layout to electrify it.'
-                  : 'Place the train on its own and add platform calls.') +
+                  : 'Leave a gap to other vehicles. Add platform calls.') +
               '</p>'
             : select('startLoad', 'Start load', loads(kind), startLoad)) +
           '<p>Touching buffers start coupled. Select the vehicle to edit its work.</p>'
@@ -954,13 +954,18 @@ export function editor() {
     if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow, focusSection)
     if ('building' in p) {
       const staffed = p.station && office(p.station)?.lot === p
+      const another = staffed && m.town?.find((q) => q !== p && q.station === p.station && isOffice(q))
       return (
-        (staffed ? '<p>Station master · ' + esc(get(m.stations!, p.station!).name) + '</p>' : '') +
+        (staffed
+          ? '<p>Station master · ' + esc(get(m.stations!, p.station!).name) + '</p>'
+          : isOffice(p)
+            ? btn('staffOffice', 'Move station master here', 'pale')
+            : '') +
         text +
         lotControls(p) +
         pair(num('x', 'Centre X', p.x), num('y', 'Centre Y', p.y)) +
         btn('copyLot', 'Place another', 'pale') +
-        btn('remove', staffed ? 'Return to automatic placement' : 'Delete ' + esc(p.id), 'remove')
+        btn('remove', staffed && !another ? 'Return to automatic placement' : 'Delete ' + esc(p.id), 'remove')
       )
     }
     if ('start' in p || 'from' in p)
@@ -1977,6 +1982,9 @@ export function editor() {
         })
         return
       }
+      case 'staffOffice':
+        edit(() => staffOffice(m, get(m.town!, part)))
+        return
       case 'copyLot': {
         const p = get(m.town!, part)
         building = p.building

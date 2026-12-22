@@ -122,6 +122,12 @@ test('a facing double slip measures from its far bar and an open exit has no rec
   g = drive(m)
   g.request()
   g.points(lever)
+  assert.equal(g.lights().entry, undefined)
+  assert.match(g.indications()[0].reason, /Wire ends/)
+  m.diagonals![0].wired = true
+  g = drive(m)
+  g.request()
+  g.points(lever)
   assert.equal(g.lights().entry, 'S2')
   assert.ok(Math.abs(g.indications()[0].available - 87) < 1e-6)
 })

@@ -16,6 +16,7 @@ import {
 import { readLayout, output, saveId } from '../src/yard/files'
 import { Shift, transferTime } from '../src/yard/shift'
 import { mainHeads } from '../src/yard/signalling'
+import { lineArrival } from '../src/yard/reception'
 import { Ground } from '../src/yard/ground'
 import { STEP } from '../src/track'
 
@@ -171,8 +172,12 @@ test('district saves validate references, cargo, geometry and the single driving
   const id = saveId(m, 0)
   m.terrain![0].x += 6
   assert.notEqual(saveId(m, 0), id)
-  m.tasks[1].stock.push(m.tasks[0].stock[1])
-  assert.ok(problems(m, m.tasks[1]).some((s) => s.includes('on its own')))
+  const passenger = m.tasks[1]
+  const wagon = { ...m.tasks[0].stock[1], x: passenger.stock[0].x + (35.2 + 12.4) / 2 }
+  passenger.stock.push(wagon)
+  assert.ok(problems(m, passenger).some((s) => s.includes('Keep passenger sets separate')))
+  wagon.x += 3
+  assert.deepEqual(problems(m, passenger), [])
   m.signals![0].rail = 'L1'
   assert.throws(() => readLayout(output(m)), /Unknown reference/)
 })
@@ -457,5 +462,53 @@ test('all three signal exercises can be driven to completion without passing a r
     assert.equal(g.s.locks.length, 0)
     assert.equal(g.s.penalty, 0)
     assert.equal(g.s.block, undefined)
+  }
+})
+
+test('receive freight and passengers, then shunt the bare fourth road without a board or signal penalty', () => {
+  const m = readLayout(readFileSync('yards/freight.json', 'utf8'))
+  for (const [i, t] of m.tasks.entries()) {
+    assert.deepEqual(problems(m, t), [])
+    const g = new Shift(m, t)
+    if (i === 2) {
+      assert.equal(g.marked, false)
+      g.reverse()
+      g.points('P6')
+      g.points('P4')
+      assert.equal(g.limit().stop, 'Buffers · T3')
+      drive(g, 'D07', { rail: 'T3', x: -39 }, 2)
+      assert.equal(g.s.boards.length, 0)
+    } else {
+      if (i === 1) {
+        assert.match(g.start(), /stop at Mill/)
+        wait(g)
+      }
+      markForDeparture(g)
+      assert.match(g.request(), /Clear to East Yard/)
+      assert.equal(g.limit().stop, 'Entry S2')
+      const rail = i === 0 ? 'T3' : i === 1 ? 'T2' : 'T4'
+      assert.match(lineArrival(g, 'S2', rail), /Set for/)
+      assert.equal(g.lights().entry, 'S2')
+      if (i === 0) {
+        drive(g, 'V43', { rail, x: 144 }, 3)
+        assert.match(g.handbrake('B17'), /applied/)
+        assert.match(g.split(2), /Uncoupled/)
+        assert.deepEqual(g.cut('F1'), ['F1', 'B17'])
+      } else if (i === 1) {
+        drive(g, 'M2', get(m.sites, 'East2'), 3)
+        assert.match(g.start(), /stop at East2/)
+        wait(g)
+      } else {
+        drive(g, 'B17', get(m.sites, 'Goods'), 2)
+        assert.match(g.start(), /unload at Goods/)
+        wait(g)
+        assert.match(g.handbrake('B17'), /applied/)
+        assert.match(g.split(1), /Uncoupled/)
+      }
+    }
+    assert.equal(g.complete, true, t.name)
+    assert.equal(g.s.penalty, 0, t.name)
+    assert.equal(g.s.locks.length, 0, t.name)
+    assert.equal(g.s.block, undefined, t.name)
   }
 })

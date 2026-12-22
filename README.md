@@ -8,6 +8,8 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
+[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train) and select **T3** at East Yard.
+
 [Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction) to try a four-track ladder and a station with three exits. In the location menu, choose **Diagonal · X1** for the ladder or **Double slip · P2 · T2** for the blades and lever. Choose **Open in editor** and click **Junction** to edit the [ladder on page 25](docs/yard-rulebook.pdf#page=25). For the [passenger run](design/yards.md#drive-the-circuit), choose **West to Lakeside via the loop** under **Active task**.
 
 [Preview Riverside line](https://lukacslacko.github.io/industry/play/?yard=riverside) to explore two stations, a 2.6 km line and editable streets. Drag to orbit, scroll to zoom and press **H** to hide the controls. **Open in editor** loads the example. **Undo** restores your previous plan.
@@ -16,7 +18,7 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 **Town** lets you [populate streets](design/yards.md#streets-and-buildings) by type, density and side. Use **Place piece** to add individual buildings, trees, street furniture and parked vehicles. Drag to move or press **R** to rotate. In **Terrain**, draw hills, woods, fields, lakes and rivers. Press **V** to preview a selection in 3D. Click a town piece in the preview to edit it.
 
-Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists seven yards.
+Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists eight yards.
 
 [**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, press **X**, set **P1** to diverge and watch **H-P1** turn white. Back onto B1 and stop before S2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
 
@@ -28,7 +30,7 @@ Tracks start with shunting on sight. Select a track and set **Track use → Main
 
 The editor snaps to 3 m by default. A diagonal runs 45 m along for each 9 m across. Select a section between two tracks to set **Wires** and **Track use** independently. Choose **All** to change the whole ladder. Drag to move it or cut a section while keeping the drawn tracks. Open a row to cut one arm. **Add through track** rejoins it. Select a 90° turn with zero exit length and choose **Continue to 180°**. Choose **Start load** while placing wagons or when editing them in **Tasks**.
 
-In **Network**, choose **Line** and drag between any two free track ends. On closely spaced tracks, pick the marker with the track ID. Select a line and choose **Change end** to move its connection. New stations start without main signals. **Line** adds signals at the ends it connects. You can also place an exit at a free end with **Signal**. Lines work both ways. Connect two ends of one station to form a return loop. For a third exit, draw a branch in the station. It can turn through 90° before joining a line. Use **Overhead wires** on each track or connection. New station tracks start bare and interstation lines start wired. [Network and service guide](design/yards.md#connect-stations)
+In **Network**, choose **Line** and drag between any two free track ends. On closely spaced tracks, pick the marker with the track ID. Select a line and choose **Change end** to move its connection. New stations start without main signals. **Line** adds signals at the ends it connects. You can also place an exit at a free end with **Signal**. Lines work both ways. Connect two ends of one station to form a return loop. For a third exit, draw a branch in the station. It can turn through 90° before joining a line. Use **Overhead wires** on each track or connection. Select a diagonal to change **Wires** and **Track use** independently between each pair of tracks. New station tracks start bare and interstation lines start wired. [Network and service guide](design/yards.md#connect-stations)
 
 **Gömöri** opens [Gömöri bend](yards/bend.json). Open the shed doors at SH1, take H1 around the 56 m radius curve, protect R1, open K1 and fill both hatches at M. Leave H1 secured and return D1 to the shed. The layout is inspired by the industrial approaches to Gömöri station.
 

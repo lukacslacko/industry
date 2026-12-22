@@ -6,7 +6,7 @@ import { blank, local, plan } from '../src/yard/layout'
 import { readLayout, openNetwork, output, saveId } from '../src/yard/files'
 import { placeStation, copyStation, moveStation, stationFile, stationView } from '../src/yard/district'
 import { officeKinds, lotBox } from '../src/yard/lots'
-import { stationOffices } from '../src/yard/offices'
+import { staffOffice, stationOffices } from '../src/yard/offices'
 import { lotIssue } from '../src/yard/town'
 import { buildingModel } from '../src/yard/buildings'
 import { Land } from '../src/yard/landform'
@@ -14,6 +14,26 @@ import { Shift } from '../src/yard/shift'
 import { diagram } from '../src/yard/drawing'
 import { viewpoints } from '../src/yard/places'
 
+test('a station master can move to another existing building without removing the tower or affecting other stations', () => {
+  const m = readLayout(readFileSync('yards/freight.json', 'utf8'))
+  const selected = (map = m) => stationOffices(map).map((o) => o.lot.id)
+  assert.deepEqual(selected(), ['Tower', 'Hut'])
+  const count = m.town!.length
+  staffOffice(
+    m,
+    m.town!.find((p) => p.id === 'Station')!,
+  )
+  assert.deepEqual(selected(readLayout(output(m))), ['Station', 'Hut'])
+  assert.equal(m.town!.length, count)
+  staffOffice(
+    m,
+    m.town!.find((p) => p.id === 'Hall')!,
+  )
+  assert.deepEqual(selected(), ['Station', 'Hut'])
+  const single = stationFile(m, 'ST2')
+  assert.deepEqual(selected(single), ['Station'])
+  assert.ok(single.town!.find((p) => p.id === 'Tower'))
+})
 test('every station starts with a clear, staffed building facing its tracks, without adding a signal or a permanent lot', () => {
   for (const h of [0, 1, 2, 3]) {
     const m = blank()
