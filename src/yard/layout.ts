@@ -11,7 +11,10 @@ export type Side = 1 | -1
 // Heading is the clockwise quarter-turn from the original horizontal grid.
 // Chainage is local to the track, independent of travel direction.
 export type Rail = {
+  // On a straight, wired describes the first section. Power changes
+  // only at these switch centres, in increasing local metres.
   wired?: boolean
+  wireBreaks?: number[]
   through?: boolean
   // Minimum straight supplied with a switch block. Drawing more rail
   // takes ownership of it so removing the block keeps the new track.
@@ -207,10 +210,30 @@ export function get<T extends { id: string }>(list: T[], id: string) {
 }
 export const runningRails = (m: Layout): Rail[] => (m.diagonals?.length ? [...m.tracks, ...m.diagonals] : m.tracks)
 export const incline = (m: Layout, p: Curve) => m.diagonals?.find((d) => d.id === p.to)
+// A contact wire ends on the common axis of the switch. Pick the
+// side explicitly for an approaching route, including at a legacy toe.
+export function trackWire(t: Rail, x: number, side: Side = 1): boolean {
+  let on = !!t.wired
+  for (const cut of t.wireBreaks ?? []) {
+    if (x < cut - 1e-6 || (side < 0 && x <= cut + 1e-6)) break
+    on = !on
+  }
+  return on
+}
+
+export function wireRuns(t: Rail) {
+  const edges = [t.start, ...(t.wireBreaks ?? []), t.end]
+  return edges.slice(1).map((end, i) => ({
+    start: edges[i],
+    end,
+    wired: i % 2 === 0 ? !!t.wired : !t.wired,
+  }))
+}
+
 export function wired(m: Layout, id: string, at?: number, joints?: Junction[]): boolean {
   const t = runningRails(m).find((t) => t.id === id)
   if (t) {
-    if (!diagonal(t)) return !!t.wired
+    if (!diagonal(t)) return at === undefined ? !!t.wired && !t.wireBreaks?.length : trackWire(t, at)
     const pieces = diagonalSections(m, t, joints)
     if (at === undefined) return pieces.length ? pieces.every((s) => s.wired) : !!t.wired
     return pieces.find((s) => at >= s.start && at <= s.end)?.wired ?? !!t.wired
@@ -235,7 +258,9 @@ export function wired(m: Layout, id: string, at?: number, joints?: Junction[]): 
       const { s, toe } = intersection(get(m.tracks, previous.from), r)
       return wired(m, r.id, s + (previous as Switch).dir * toe, joints)
     }
-    return !!r.wired
+    if (!r.wireBreaks?.length) return !!r.wired
+    const end = ends(m, previous).find((e) => e.rail === r)!
+    return trackWire(r, end.x, end.dir === 1 ? -1 : 1)
   }
   return p.wired ?? (!!p.line || (supplied(p.from) && supplied(p.to)))
 }
@@ -801,13 +826,17 @@ export function diagonalSections(m: Layout, d: Diagonal, joints = junctions(m)) 
     const override =
       wire.length && (covers(wire) || wire.some((s) => !s.wired)) ? wire.every((s) => s.wired) : d.wired
     const through = use.some((s) => s.through) || (!covers(use) && !!d.through)
+    // The approach on the left turns onto this piece and the other
+    // turnout delivers it to the right, even on a reversed ladder.
+    const autoWired = trackWire(left.h, left.x, -1) && trackWire(right.h, right.x, 1)
     return {
       start,
       end,
       from: left.h,
       to: right.h,
       through,
-      wired: override ?? !!(d.automatic && left.h.wired && right.h.wired),
+      autoWired,
+      wired: override ?? !!(d.automatic && autoWired),
       auto: override === undefined && !!d.automatic,
     }
   })
@@ -1122,9 +1151,13 @@ export function problems(m: Layout, task: Task) {
   validateEdges(m, reject)
   const engines = task.stock.filter(powered)
   if (!engines.length) reject('Place a diesel, electric locomotive or passenger train for this task.')
-  for (const u of engines)
-    if (u.kind === 'electric' && !wired(m, u.rail))
+  for (const u of engines) {
+    if (u.kind !== 'electric') continue
+    const t = get(m.tracks, u.rail)
+    const half = size(u) / 2
+    if (wireRuns(t).some((s) => !s.wired && s.start < u.x + half && s.end > u.x - half))
       reject('Electrify ' + u.rail + ' for ' + u.id + '. Select the track in Layout.')
+  }
   for (const rail of m.tracks) {
     const row = task.stock.filter((c) => c.rail === rail.id).sort((a, b) => a.x - b.x)
     let engine = false

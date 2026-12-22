@@ -85,6 +85,7 @@ export function moveStation(m: Layout, s: Station, p: Point) {
     dy = p.y - s.y
   for (const t of m.tracks.filter((r) => r.station === s.id)) {
     const delta = rotate(-heading(t), dx, dy)
+    if (t.wireBreaks) t.wireBreaks = t.wireBreaks.map((x) => x + delta.x)
     t.start += delta.x
     t.end += delta.x
     t.y += delta.y

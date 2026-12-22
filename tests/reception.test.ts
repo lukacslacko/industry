@@ -5,6 +5,7 @@ import { readLayout } from '../src/yard/files'
 import { get, parkingSections, size } from '../src/yard/layout'
 import { lineArrival, receivingRoads } from '../src/yard/reception'
 import { Shift } from '../src/yard/shift'
+import { setTrackWire } from '../src/yard/trackWires'
 
 const yard = (name = 'freight') => readLayout(readFileSync('yards/' + name + '.json', 'utf8'))
 function shift(m = yard(), i = 0) {
@@ -130,6 +131,28 @@ test('an entry to a siding needs only the clear section up to the first facing l
   assert.equal(g.lights().entry, undefined, 'a buffer over the boundary fouls the berth')
   assert.match(g.indications()[0].reason, /M1/)
 })
+test('a facing wire end allows a berth before the switch without giving a second signal block', () => {
+  const m = yard()
+  const t = get(m.tracks, 'T1')
+  setTrackWire(m, t, 1, false)
+  const g = shift(m)
+  board(g)
+  g.request()
+  assert.match(g.indications()[0].reason, /occupied.*M1/)
+  Object.assign(g.unit('M1'), { rail: 'T4', x: 130 })
+  const first = g.indications()[0]
+  assert.equal(first.clear, true)
+  assert.equal(first.track, t.id)
+  assert.equal(first.available, parkingSections(m, t)[0][1] - t.start)
+  assert.deepEqual(
+    first.locks.map((p) => p.id),
+    ['P1'],
+  )
+  assert.match(lineArrival(g, 'S2', 'T2'), /Set for T2/)
+  assert.equal(g.lights().entry, 'S2')
+  assert.equal(g.indications()[0].track, 'T2')
+})
+
 test('the bare end of a ladder blocks electric reception even if the destination has wire', () => {
   const m = yard()
   get(m.tracks, 'T4').wired = true

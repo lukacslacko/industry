@@ -221,7 +221,7 @@ export function editorHelp() {
           ['Snap', '3 m grid by default. Click Snap to place freely.'],
           [
             'Wires',
-            'Select a track and set Overhead wires. On a diagonal, choose Wired, Bare or Auto for each section. Auto follows both tracks.',
+            'Select a straight on either side of a switch. Set that section to Wired or Bare. Whole track changes both sides. On a diagonal, Auto follows the two connecting sections.',
           ],
           [
             'Switch',

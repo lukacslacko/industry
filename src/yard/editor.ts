@@ -36,7 +36,16 @@ import {
   type Routes,
   type Shape,
 } from './blocks'
-import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
+import {
+  diagonalGuide,
+  turnoutPanel,
+  diagonalPanel,
+  trackLinks,
+  tipHandles,
+  tipDirection,
+  trackWireControls,
+} from './switchPanel'
+import { fitTrackWires, setTrackWire, trackSections } from './trackWires'
 import { project, centreline, fromPort, toPort, samePort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
 import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel, setSection } from './diagonal'
@@ -517,6 +526,7 @@ export function editor() {
           }
         })
       }
+      fitTrackWires(m)
       m = readLayout(output(m))
     } catch (e) {
       restore(prev)
@@ -968,16 +978,13 @@ export function editor() {
         btn('remove', staffed && !another ? 'Return to automatic placement' : 'Delete ' + esc(p.id), 'remove')
       )
     }
-    if ('start' in p || 'from' in p)
+    if ('start' in p) text += trackWireControls(m, p, focusSection)
+    if ('from' in p)
       text += select(
         'wired',
         'Overhead wires',
-        [
-          ['0', 'No'],
-          ['1', 'Electrified'],
-          ...('from' in p && !('line' in p && p.line) ? [['auto', 'Follow both tracks']] : []),
-        ],
-        'from' in p && !('line' in p && p.line) && p.wired === undefined ? 'auto' : wired(m, p.id) ? '1' : '0',
+        [['0', 'No'], ['1', 'Electrified'], ...(!('line' in p && p.line) ? [['auto', 'Follow both tracks']] : [])],
+        !('line' in p && p.line) && p.wired === undefined ? 'auto' : wired(m, p.id) ? '1' : '0',
       )
     if ('name' in p && !network()) return officeControls(p)
     if ('name' in p)
@@ -1042,9 +1049,9 @@ export function editor() {
     }
     if ('start' in p)
       text =
+        text +
         parallelControls(p) +
         trackLinks(m, p) +
-        text +
         pair(num('start', 'Start (m)', p.start), num('end', 'End (m)', p.end)) +
         num('y', 'Lateral offset (m)', p.y) +
         '<p>Increasing distance ' +
@@ -1436,7 +1443,9 @@ export function editor() {
           row(
             'piece:' + t.id,
             t.id,
-            format(t.end - t.start) + (t.through ? ' · Through' : '') + (t.wired ? ' · Wired' : ''),
+            format(t.end - t.start) +
+              (t.through ? ' · Through' : '') +
+              (t.wireBreaks?.length ? ' · Part wired' : t.wired ? ' · Wired' : ''),
           ),
         )
         .join('') +
@@ -1715,6 +1724,13 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
+    if (key.startsWith('trackWire:')) {
+      edit(() => {
+        focusSection = Number(key.split(':')[1])
+        setTrackWire(m, get(m.tracks, part), focusSection, !!v)
+      })
+      return
+    }
     if (key.startsWith('section:')) {
       const [, index, property] = key.split(':')
       edit(() => {
@@ -1818,7 +1834,10 @@ export function editor() {
           if (v) p.through = true
           else delete p.through
         } else if (key === 'wired' && ('start' in p || 'from' in p)) {
-          if (val === 'auto') delete p.wired
+          if ('start' in p) {
+            setTrackWire(m, p, 'all', !!v)
+            focusSection = -1
+          } else if (val === 'auto') delete p.wired
           else p.wired = !!v
         } else {
           if('start' in p) delete p.support
@@ -2929,6 +2948,12 @@ export function editor() {
         }
       } else if (rail) choose(rail.id)
       else resetSelection()
+      const track = m.tracks.find((t) => t.id === part)
+      if (track) {
+        const x = local(track, p).x
+        const pieces = trackSections(m, track)
+        if (pieces.length > 1) focusSection = pieces.findIndex((s) => x >= s.start && x <= s.end)
+      }
       draw()
       return
     }

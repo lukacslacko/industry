@@ -1,3 +1,4 @@
+import { trackSections } from './trackWires'
 import { rowsOn, rowLabel, nextRow } from './diagonal'
 import { shapes, routes, terminal, type Routes, type Shape } from './blocks'
 import { compactTurnout, connectionType } from './ladder'
@@ -20,7 +21,7 @@ import {
   type Side,
 } from './layout'
 import { esc } from './drawing'
-import { btn, format, option } from './ui'
+import { btn, format, option, select } from './ui'
 
 const notes: Record<Shape, string> = {
   turnout: 'Click where the branch leaves the straight. On a crossover, click the end that stays straight.',
@@ -87,21 +88,56 @@ function extendControls(m: Layout, d: Diagonal, rows = rowsOn(m, d)) {
   return '<h3>Extend ' + esc(d.id) + ' by one row</h3><div class="controls">' + extend(-1) + extend(1) + '</div>'
 }
 
+function sectionMenu(field: string, label: string, value: string, options: string[][]) {
+  return (
+    '<select aria-label="' +
+    esc(label) +
+    '" data-field="' +
+    field +
+    '">' +
+    (value === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : '') +
+    options.map(([v, name]) => option(v, name, value)).join('') +
+    '</select>'
+  )
+}
+
+export function trackWireControls(m: Layout, t: Rail, selected: number) {
+  const pieces = trackSections(m, t)
+  const options = [
+    ['1', 'Wired'],
+    ['0', 'Bare'],
+  ]
+  const whole = t.wireBreaks?.length ? 'mixed' : t.wired ? '1' : '0'
+  if (pieces.length === 1) return select('wired', 'Overhead wires', options, whole)
+  function row(index: number | 'all', label: string, length: number, value: string) {
+    return (
+      '<div class="sectionRow' +
+      (index === selected ? ' current' : '') +
+      '">' +
+      btn('section:' + t.id + ':' + index, esc(label), '', 'Show ' + label + ' on plan') +
+      '<span>' +
+      format(length) +
+      '</span>' +
+      sectionMenu(index === 'all' ? 'wired' : 'trackWire:' + index, label + ' · Overhead wires', value, options) +
+      '</div>'
+    )
+  }
+  const rows = pieces.map((s, i) => row(i, s.label, s.end - s.start, s.wired ? '1' : '0'))
+  if (heading(t) >= 2) rows.reverse()
+  return (
+    '<div class="sectionTable trackWires"><div class="sectionRow"><b>Section</b><b>Length</b><b>Wires</b></div>' +
+    rows.join('') +
+    row('all', 'Whole track', t.end - t.start, whole) +
+    '</div>'
+  )
+}
+
 function sectionControls(m: Layout, d: Diagonal, selected: number) {
   const pieces = diagonalSections(m, d)
   if (!pieces.length) return ''
   function row(index: number | 'all', label: string, wire: string, use: string, auto = 'Auto') {
     const menu = (key: string, title: string, value: string, options: string[][]) =>
-      '<select aria-label="' +
-      esc(label + ' · ' + title) +
-      '" data-field="section:' +
-      index +
-      ':' +
-      key +
-      '">' +
-      (value === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : '') +
-      options.map(([v, name]) => option(v, name, value)).join('') +
-      '</select>'
+      sectionMenu('section:' + index + ':' + key, label + ' · ' + title, value, options)
     return (
       '<div class="sectionRow' +
       (index === selected ? ' current' : '') +
@@ -126,18 +162,12 @@ function sectionControls(m: Layout, d: Diagonal, selected: number) {
     '<div class="sectionTable"><div class="sectionRow"><b>Section</b><b>Wires</b><b>Track use</b></div>' +
     pieces
       .map((s, i) =>
-        row(
-          i,
-          s.from.id + ' – ' + s.to.id,
-          wire[i],
-          use[i],
-          'Auto · ' + (s.from.wired && s.to.wired ? 'on' : 'off'),
-        ),
+        row(i, s.from.id + ' – ' + s.to.id, wire[i], use[i], 'Auto · ' + (s.autoWired ? 'on' : 'off')),
       )
       .join('') +
     (pieces.length > 1 ? row('all', 'All', common(wire), common(use)) : '') +
     '</div>' +
-    (d.automatic ? '<p>Auto adds wires when both tracks are electrified.</p>' : '')
+    (d.automatic ? '<p>Auto follows the two track sections that turn onto each diagonal.</p>' : '')
   )
 }
 

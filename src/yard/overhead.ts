@@ -10,6 +10,8 @@ import {
   planEnds,
   project,
   turnoutShape,
+  trackWire,
+  wireRuns,
   wired,
   type Layout,
   type Point,
@@ -104,7 +106,7 @@ export function wirePlan(m: Layout) {
       // need its own wire to remain within reach of the collector.
       if (
         q.radius * (1 - Math.cos(q.theta / 2)) > 0.65 ||
-        (p.wired && (!q.h.wired || !wired(m, d.id, q.s + p.dir * q.toe, joints)))
+        (p.wired && (!trackWire(q.h, p.at) || !wired(m, d.id, q.s + p.dir * q.toe, joints)))
       )
         curved.push({ rail: p.id, length: q.length, at: (s) => project(m, { rail: p.id, x: s }) })
       continue
@@ -121,10 +123,12 @@ export function wirePlan(m: Layout) {
     if (a.stub) limits.get(a.rail)!.end = first
     if (b.stub) limits.get(b.rail)!.start = last
     straight(a.rail, plan(a.rail, first), plan(b.rail, last), p.id)
-    if (!a.rail.wired) straight(a.rail, plan(a.rail, a.x), plan(a.rail, first), p.id)
-    if (!b.rail.wired) straight(b.rail, plan(b.rail, last), plan(b.rail, b.x), p.id)
+    if (!trackWire(a.rail, a.x, 1)) straight(a.rail, plan(a.rail, a.x), plan(a.rail, first), p.id)
+    if (!trackWire(b.rail, b.x, -1)) straight(b.rail, plan(b.rail, last), plan(b.rail, b.x), p.id)
   }
-  for (const [t, { start, end }] of limits) if (t.wired) straight(t, plan(t, start), plan(t, end))
+  for (const [t, { start, end }] of limits) {
+    for (const s of wireRuns({ ...t, start, end })) if (s.wired) straight(t, plan(t, s.start), plan(t, s.end))
+  }
   for (const d of m.diagonals ?? []) {
     const pieces = diagonalSections(m, d, joints)
     const { start, end } = planEnds(d, joints)

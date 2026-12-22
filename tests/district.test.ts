@@ -17,6 +17,7 @@ import { readLayout, output, saveId } from '../src/yard/files'
 import { Shift, transferTime } from '../src/yard/shift'
 import { mainHeads } from '../src/yard/signalling'
 import { lineArrival } from '../src/yard/reception'
+import { setTrackWire } from '../src/yard/trackWires'
 import { Ground } from '../src/yard/ground'
 import { STEP } from '../src/track'
 
@@ -463,6 +464,30 @@ test('all three signal exercises can be driven to completion without passing a r
     assert.equal(g.s.penalty, 0)
     assert.equal(g.s.block, undefined)
   }
+})
+
+test('receive an electric freight on the wired side of a shunting track and protect the bare side', () => {
+  const m = readLayout(readFileSync('yards/freight.json', 'utf8'))
+  const t = get(m.tracks, 'T2')
+  delete t.through
+  setTrackWire(m, t, 0, false)
+  const g = new Shift(m, m.tasks[0])
+  markForDeparture(g)
+  assert.match(g.request(), /Clear to East Yard/)
+  assert.match(lineArrival(g, 'S2', t.id), /Set for T2/)
+  assert.equal(g.lights().entry, 'S2')
+  drive(g, 'V43', { rail: t.id, x: 144 }, 3)
+  assert.equal(g.s.block, undefined)
+  assert.equal(g.s.penalty, 0)
+  assert.equal(resume(g).engine.rail, t.id)
+
+  setTrackWire(m, t, 0, true)
+  setTrackWire(m, t, 1, false)
+  const blocked = new Shift(m, m.tasks[0])
+  markForDeparture(blocked)
+  blocked.request()
+  assert.match(lineArrival(blocked, 'S2', t.id), /Wire ends · T2 · Right of P2/)
+  assert.equal(blocked.lights().entry, undefined)
 })
 
 test('receive freight and passengers, then shunt the bare fourth road without a board or signal penalty', () => {

@@ -5,6 +5,7 @@ import { stationOffices, type Office } from './offices'
 import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
 import { beside } from '../sight'
+import { trackSections } from './trackWires'
 import { doubleSlip, leverSite } from './ladder'
 import { yardMark } from '../track'
 import {
@@ -14,6 +15,7 @@ import {
   incline,
   runningRails,
   diagonalSections,
+  wireRuns,
   planEnds,
   lineAt,
   centreline,
@@ -354,10 +356,25 @@ export function diagram(
   }
   const junctionList = junctions(m)
   for (const r of m.tracks) {
-    const { start, end } = g ? r : planEnds(r, junctionList)
+    const axis = planEnds(r, junctionList)
+    const { start, end } = g ? r : axis
     const path = pathLine(plan(r, start), plan(r, end))
-    if (start !== end)
-      rails += group(r.id, (r.through ? protectedRail(path) : '') + way(path) + (!g && r.wired ? wire(path) : ''))
+    if (start !== end) {
+      let highlight = '',
+        power = ''
+      if (!g) {
+        if (section >= 0 && picked.has(r.id)) {
+          const s = trackSections(m, r, junctionList)[section]
+          if (s) {
+            const target = pathLine(plan(r, s.start), plan(r, s.end))
+            highlight = `<path data-track-section="${section}" d="${target}" stroke="#f4b52f" stroke-width="7" stroke-linecap="round"/>`
+          }
+        }
+        for (const s of wireRuns({ ...r, start, end }))
+          if (s.wired) power += wire(pathLine(plan(r, s.start), plan(r, s.end)))
+      }
+      rails += group(r.id, highlight + (r.through ? protectedRail(path) : '') + way(path) + power)
+    }
     if (r.start === r.end) {
       const p = plan(r, r.start)
       if (!g && !network && joins(district).filter((c) => c.from === r.id || c.to === r.id).length < 2)
@@ -367,8 +384,15 @@ export function diagram(
         )
       continue
     }
-    const label = plan(r, r.start - 6)
-    if (!network) top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
+    if (!network) {
+      // A siding beginning on a ladder has its tangent 6 m beyond the
+      // lever. Put its name at a free end, clear of the point marker.
+      const offset = Math.max(6, r.id.length * 1.3 + 3.5)
+      const x =
+        axis.start < r.start ? (axis.end > r.end ? (r.start + r.end) / 2 : r.end + offset) : r.start - offset
+      const label = plan(r, x)
+      top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
+    }
     for (const x of [r.start, r.end]) {
       if (!joins(district).some((p) => ends(district, p).some((n) => n.rail === r && x === n.x && n.stub)))
         rails += group(

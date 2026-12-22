@@ -1,3 +1,4 @@
+import { fitTrackWire, fitTrackWires, moveWireBreak } from './trackWires'
 import { align, joinRails } from './align'
 import { diagonalReach, fitDiagonal } from './diagonal'
 // The editor treats a switch and its tangent approaches as one movable part.
@@ -39,6 +40,7 @@ import {
   slipToe,
   trackGrid,
   turnoutShape,
+  wireRuns,
   type Diagonal,
   type Junction,
   type Layout,
@@ -180,6 +182,10 @@ function fitRails(m: Layout, rows: Rail[], grid: boolean, refit?: Switch) {
 }
 export function addThrough(m: Layout, p: Switch, rail: Rail, grid: boolean) {
   const d = incline(m, p)
+  // Reconnect an existing approach before extending the short lead
+  // over the switch, so its original wire boundary survives the join.
+  fitRails(m, [rail], grid, p)
+  if (!m.tracks.includes(rail) || !ends(m, p).some((e) => e.rail === rail && e.stub)) return d?.id ?? p.id
   if (d) {
     const j = intersection(rail, d)
     const room = Math.max(15, j.toe + 6)
@@ -262,8 +268,10 @@ export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
       })
     }
   }
+  const wires = rail.wireBreaks && wireRuns(rail)
+  let rest
   if (beyond) {
-    const rest = { ...rail, id: next }
+    rest = { ...rail, id: next }
     rest[dir === 1 ? 'start' : 'end'] = limit
     m.tracks.push(rest)
   }
@@ -272,6 +280,10 @@ export function endBranch(m: Layout, p: Switch, rail: Rail, grid: boolean) {
   if (rail.end - rail.start < 14)
     extendApproach(m, rail, back(dir), grid ? outwardGrid(x - dir * 14, back(dir)) : x - dir * 14)
   if (d) fitDiagonal(m, d)
+  if (wires) {
+    fitTrackWire(m, rail, wires)
+    if (rest) fitTrackWire(m, rest, wires)
+  }
   return p.id
 }
 // A rail which already projects past the tangent becomes a through row.
@@ -515,6 +527,7 @@ export function removeBlock(m: Layout, id: string) {
   }
   m.switches = m.switches.filter((p) => !removed.includes(p))
   clean(m, ids)
+  fitTrackWires(m)
 }
 export function removeRow(m: Layout, d: Diagonal, dir: Side) {
   const rows = junctions(m)
@@ -530,6 +543,7 @@ export function removeRow(m: Layout, d: Diagonal, dir: Side) {
     d.sections = d.sections.filter((s) => (dir > 0 ? s.end <= prev.s + 1e-5 : s.start >= prev.s - 1e-5))
   retained.at = prev.x - retained.dir * intersection(prev.h, d).toe
   clean(m, new Set([last.h.id]))
+  fitTrackWire(m, last.h)
   return d.id
 }
 
@@ -596,6 +610,8 @@ export function moveBlock(
     dy = shift
   }
   const original = arms.flatMap((p) => ends(m, p)).filter((e) => !diagonal(e.rail))
+  if (d) for (const j of rows) moveWireBreak(j.h, j.x, j.x + dx)
+  else for (const e of original) moveWireBreak(e.rail, e.x, e.x + dx)
   for (const t of tracks)
     if (!fixed.includes(t)) {
       t.start += dx
@@ -779,7 +795,8 @@ export function replaceBlock(m: Layout, id: string, shape: Shape, grid: boolean,
       const far = p.at + p.dir * (p.span ?? switchSpan(gap, false))
       // Mirror both loose approaches in place. Keep existing rails
       // pinned and extend just the missing length under the new points.
-      for (const { rail } of ends(m, p)) {
+      for (const { rail, x } of ends(m, p)) {
+        moveWireBreak(rail, x, p.at + far - x)
         if (rail.support && free(m, rail, [p])) {
           const sum = p.at + far
           ;[rail.start, rail.end] = [sum - rail.end, sum - rail.start]

@@ -1,9 +1,12 @@
+import { trackSections } from './trackWires'
 import { crossingLanes, crossingUnits } from './crossings'
 import { dieselAxle, wagonAxle, yardMark } from '../track'
 import { switchEnd, gauge, guardLength } from '../points'
 import { doubleSlip } from './ladder'
 import {
   ends,
+  diagonal,
+  trackWire,
   diagonalSections,
   wired,
   junctions,
@@ -203,17 +206,19 @@ export class Network {
     // wheel up to the switch limit when a switch changes behind the car.
     return follow(this.trace(u, delta < 0 ? -1 : 1, points, true), Math.abs(delta))
   }
-  // A trace can cross several slip switches in a single span. Check only
+  // A trace can pass several wire changes in a single span. Check only
   // the portion actually travelled, in the order the collector reaches it.
   wireEnd(route: Route) {
     for (const span of route.spans) {
       if (span.length <= eps) continue
-      const d = this.map.diagonals?.find((d) => d.id === span.rail)
-      if (d) {
-        const pieces = diagonalSections(this.map, d, this.junctions)
+      const t = this.rails.find((r) => r.id === span.rail)
+      if (t && (diagonal(t) || t.wireBreaks?.length)) {
+        const pieces = diagonal(t)
+          ? diagonalSections(this.map, t, this.junctions)
+          : trackSections(this.map, t, this.junctions)
         if (pieces.length) {
-          pieces[0].start = d.start
-          pieces.at(-1)!.end = d.end
+          pieces[0].start = t.start
+          pieces.at(-1)!.end = t.end
           if (span.dir === -1) pieces.reverse()
           for (const piece of pieces) {
             if (piece.wired) continue
@@ -221,8 +226,8 @@ export class Network {
             const end = start + piece.end - piece.start
             if (end > eps && start < span.length - eps)
               return {
-                rail: d.id,
-                label: d.id + ' · ' + piece.from.id + '–' + piece.to.id,
+                rail: t.id,
+                label: t.id + ' · ' + ('label' in piece ? piece.label : piece.from.id + '–' + piece.to.id),
                 offset: span.offset + Math.max(0, start),
               }
           }
@@ -234,8 +239,13 @@ export class Network {
         // Identify the bare track or diagonal section that supplies it.
         const j = this.junctions.find((j) => j.d.grid && j.arms.some((p) => p.id === span.rail))
         if (j) {
-          if (!j.h.wired) return { rail: j.h.id, label: j.h.id, offset: span.offset }
           const dir = j.arms.find((p) => p.id === span.rail)!.dir
+          const x = j.x - dir * j.toe
+          if (!trackWire(j.h, x)) {
+            const s = trackSections(this.map, j.h, this.junctions).find((s) => x >= s.start && x <= s.end)
+            const label = j.h.id + (s && j.h.wireBreaks?.length ? ' · ' + s.label : '')
+            return { rail: j.h.id, label, offset: span.offset }
+          }
           const at = j.s + dir * j.toe
           const piece = diagonalSections(this.map, j.d, this.junctions).find((p) => p.start <= at && p.end >= at)
           if (piece && !piece.wired)

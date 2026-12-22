@@ -438,6 +438,7 @@ export class Signalling {
     // clearance bar. A wire end short of it can strand an otherwise
     // short enough train across the points.
     let berth = Infinity
+    const off = !shunt && train.electricLead !== undefined ? net.wireEnd(route) : undefined
     // An undrawn exit really has zero metres. Do not fall back to the
     // long approach before the last set of points in that case.
     const spans = route.spans.filter((s) => s.offset <= limit + eps)
@@ -447,14 +448,27 @@ export class Signalling {
       const dir = span.dir
       const t = get(m.tracks, span.rail)
       const room = Math.min(span.length, limit - span.offset)
+      // When the wire ends at a switch on the receiving straight,
+      // berth on this side of its clearance bar. The wire is not a
+      // block signal. Keep the existing occupancy check and locks.
+      const cut =
+        off && off.rail === t.id && off.offset > span.offset + eps && off.offset < span.offset + room - eps
+          ? off.offset - span.offset
+          : Infinity
       let enter = 0
       if (!shunt)
         for (const n of net.nodes) {
           if (n.rail !== t || n.stub || n.dir !== dir) continue
           const dx = (n.x - span.start) * dir
-          if (dx >= -eps && dx <= room + eps) enter = Math.max(enter, (clearanceBar(n) - span.start) * dir)
+          const centre = ((n.junction?.x ?? n.x) - span.start) * dir
+          if (centre < cut - eps && dx >= -eps && dx <= room + eps)
+            enter = Math.max(enter, (clearanceBar(n) - span.start) * dir)
         }
-      const leave = Math.min(room, limit - span.offset - (end && !end.endsWith(' clearance') ? signalStandOff : 0))
+      const leave = Math.min(
+        room,
+        cut - 0.2 + (train.electricLead ?? 0),
+        limit - span.offset - (end && !end.endsWith(' clearance') ? signalStandOff : 0),
+      )
       for (const [a, b] of this.sectionsOn(t)) {
         const start = ((dir === 1 ? a : b) - span.start) * dir
         const finish = ((dir === 1 ? b : a) - span.start) * dir
@@ -472,10 +486,8 @@ export class Signalling {
     if (!shunt) {
       // Pushed wagons can run past a wire end. The V43 itself needs
       // the same margin as the traction limit used by the driver.
-      if (train.electricLead !== undefined) {
-        const off = net.wireEnd(route)
-        if (off && off.offset - 0.2 + train.electricLead + eps < berth) return stop('Wire ends · ' + off.label)
-      }
+      if (off && train.electricLead !== undefined && off.offset - 0.2 + train.electricLead + eps < berth)
+        return stop('Wire ends · ' + off.label)
       // Roads and gates can be worked on the station lead once the
       // train is clear of the line, before reaching the final berth.
       for (const road of net.crossings)

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 42 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 43 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -184,7 +184,9 @@ If you delete a bend with no straight beyond it, its signal returns to the survi
 
 In Layout, click a free track end with Signal to place an exit signal. You can also connect tracks directly. Line adds any missing main signals at the two ends it connects. At a terminus, the buffer end needs no signal. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
 
-New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. On a diagonal, Auto adds wires where both neighbouring tracks are wired. Choose Wired or Bare to override Auto just for that section. The short curves at its ends follow the tracks they join. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. Check each section of a ladder. A bare gap can prevent an electric train reaching a wired track. The diesel and passenger set can use either type.
+New station straights start bare. Interstation lines start wired. Blue dashes on the editor plan show the wire. Select a straight on either side of a switch to highlight that section. Choose Wired or Bare. Whole track changes all sections. A double slip gives one boundary at its centre. Track use applies to the whole straight.
+
+On a diagonal, Auto adds wire when both track sections that turn onto it are wired. Choose Wired or Bare to override Auto for one section. The short curves follow the pieces they join. An electric freight can arrive on the wired side of a shunting track and leave the other side bare for a diesel. If wire ends at a switch, the train can stop clear on the approach side. The same occupancy checks apply up to the next signal or end of the receiving track. The V43 must start under wire and will stop short of its end. The diesel and passenger set can use either type.
 
 The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and direction, fit the tail board and press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 

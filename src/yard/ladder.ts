@@ -1,3 +1,4 @@
+import { moveWireBreak } from './trackWires'
 import { leverAlong, leverOffset } from '../gauge'
 import {
   directionArrow,
@@ -22,6 +23,7 @@ import {
   turnoutShape,
   boundary,
   wired,
+  trackWire,
   type Diagonal,
   type Layout,
   type Rail,
@@ -196,6 +198,8 @@ export function splitTurnout(m: Layout, p: Switch) {
   m.switches.splice(m.switches.indexOf(p), 1, first)
   const last = addSlip(m, t, d, -p.dir as Side)
   last.wired = p.wired
+  moveWireBreak(h, first.at, intersection(h, d).x)
+  moveWireBreak(t, last.at, intersection(t, d).x)
   return d.id
 }
 
@@ -214,14 +218,16 @@ export function compactTurnout(m: Layout, d: Diagonal) {
   if (Math.abs(span - switchSpan(gap, false)) > 1e-6) p.span = Number(span.toFixed(8))
   const powered = arms.every((p) => wired(m, p.id)) && wired(m, d.id)
   if (d.through || d.sections?.some((s) => s.through)) p.through = true
-  if (a.wired !== undefined || b.wired !== undefined || powered !== !!(h.wired && t.wired)) p.wired = powered
+  const auto = trackWire(h, a.at) && trackWire(t, b.at)
+  if (a.wired !== undefined || b.wired !== undefined || powered !== auto) p.wired = powered
   return p
 }
 
 export function combineTurnout(m: Layout, d: Diagonal) {
   const p = compactTurnout(m, d)
   if (!p) throw Error('A switch needs one diagonal with just two end connections.')
-  m.switches = m.switches.flatMap((s) => s.id === p.id ? [p] : s.to === d.id ? [] : [s])
+  for (const { rail, x } of ends(m, p)) moveWireBreak(rail, intersection(rail, d).x, x)
+  m.switches = m.switches.flatMap((s) => (s.id === p.id ? [p] : s.to === d.id ? [] : [s]))
   m.diagonals = m.diagonals!.filter((s) => s !== d)
   return p.id
 }

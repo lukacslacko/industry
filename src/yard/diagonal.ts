@@ -1,3 +1,4 @@
+import { fitTrackWires } from './trackWires'
 import { align, joinRails } from './align'
 import { addSlip, connectionType } from './ladder'
 import {
@@ -389,6 +390,7 @@ function keepRuns(m: Layout, d: Diagonal, runs: Junction[][], ignore?: Rail) {
   }
   for (const q of active) fitDiagonal(m, q, undefined, ignore)
   pruneTips(m, new Set(original.map((p) => p.from)))
+  fitTrackWires(m)
   return active[0]?.id ?? ''
 }
 

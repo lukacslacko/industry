@@ -1,5 +1,7 @@
+import { fitTrackWire } from './trackWires'
 import {
   diagonal,
+  wireRuns,
   ends,
   heading,
   joins,
@@ -37,6 +39,10 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
     if (group.has(r.id)) {
       r.heading = (heading(r) + 2) % 4
       r.y = -r.y
+      if (r.wireBreaks) {
+        if (r.wireBreaks.length % 2) r.wired = !r.wired
+        r.wireBreaks = r.wireBreaks.map((x) => -x).reverse()
+      }
       ;[r.start, r.end] = [-r.end, -r.start]
       if (diagonal(r)) {
         r.origin = -r.origin
@@ -97,6 +103,7 @@ export function joinRails(m: Layout, keep: Rail, matches: Rail[], lo = keep.star
       if (g.rail === t.id && g.shed && (g.shed === 1 ? lo < t.start : hi > t.end))
         throw Error(g.id + ' uses this end of ' + t.id + '.')
   }
+  const runs = joined.length ? matches.filter((t) => t.start < t.end).flatMap(wireRuns) : []
   keep.start = lo
   keep.end = hi
   delete keep.support
@@ -113,8 +120,8 @@ export function joinRails(m: Layout, keep: Rail, matches: Rail[], lo = keep.star
       ...m.tasks.flatMap((t) => [...t.stock, ...t.goals]),
     ])
       if (a.rail === t.id) a.rail = keep.id
-    keep.wired ||= t.wired
     keep.through ||= t.through
     m.tracks.splice(m.tracks.indexOf(t), 1)
   }
+  if (runs.length && runs.some((r) => r.wired)) fitTrackWire(m, keep, runs)
 }

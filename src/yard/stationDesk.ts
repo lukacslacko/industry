@@ -146,7 +146,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
             .map((id) => id + (s.points.includes(id) ? ' straight' : ' diverging'))
             .join(', ')
           return `<button data-act="route:${track.id}" aria-pressed="${current}" title="${esc(issue || controls || 'Points set')}" ${issue ? 'disabled' : ''}>
-          <b>${esc(track.id)}</b><span>${track.through ? 'Through' : 'Shunting'} · ${track.wired ? 'Wired' : 'Bare'}<small>${esc(caption)}</small></span>
+          <b>${esc(track.id)}</b><span>${track.through ? 'Through' : 'Shunting'} · ${track.wireBreaks?.length ? 'Part wired' : track.wired ? 'Wired' : 'Bare'}<small>${esc(caption)}</small></span>
           <strong>${current ? 'Lined' : issue ? 'Blocked' : 'Set route'}</strong></button>`
         })
         .join('')}</div></section>`

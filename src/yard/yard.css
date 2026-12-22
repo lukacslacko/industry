@@ -1695,6 +1695,13 @@ dialog.yardPreview[open] {
   border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
+.trackWires .sectionRow {
+  grid-template-columns: minmax(0, 1fr) 64px minmax(84px, 30%);
+}
+.trackWires .sectionRow:last-child {
+  border-bottom: 0;
+  background: #e8eee1;
+}
 .sectionRow.current {
   background: #ffe9aa;
 }

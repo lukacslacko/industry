@@ -1,5 +1,6 @@
 import { lots, townLimit, officeKinds } from './lots'
 import { validAlignment } from './alignment'
+import { trackSections } from './trackWires'
 import { convertLadders } from './ladder'
 import { groupYard } from './district'
 import {
@@ -117,7 +118,8 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     list(m.diagonals, 32)
     for (const d of m.diagonals) {
       check(
-        number(d.origin) &&
+        d.wireBreaks === undefined &&
+          number(d.origin) &&
           number(d.slope) &&
           Math.abs(d.slope) >= 1.4 &&
           Math.abs(d.slope) <= 6 &&
@@ -239,6 +241,22 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
         (p.span === undefined || (!d && number(p.span) && p.span >= switchSpan(Math.abs(to.y - from.y), false) && p.span <= 120)),
       'Invalid switch ' + p.id + '.',
     )
+  }
+  const split = m.tracks.filter((t) => t.wireBreaks !== undefined)
+  if (split.length) {
+    const joints = junctions(m)
+    for (const t of split) {
+      const cuts = t.wireBreaks!
+      check(
+        Array.isArray(cuts) && cuts.length && cuts.length <= 96 && cuts.every(number),
+        'Invalid electrification on ' + t.id + '.',
+      )
+      const sections = trackSections(m, t, joints).slice(1)
+      check(
+        cuts.every((x, i) => (!i || x > cuts[i - 1] + 1e-5) && sections.some((s) => Math.abs(x - s.start) < 1e-6)),
+        'Change electrification at a switch on ' + t.id + '.',
+      )
+    }
   }
   for (const r of m.roads) check([r.x, r.y, r.x2, r.y2].every(number), 'Invalid road ' + r.id + '.')
   const length = (r: { x: number; y: number; x2: number; y2: number }) => Math.hypot(r.x2 - r.x, r.y2 - r.y)
