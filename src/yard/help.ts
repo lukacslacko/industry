@@ -218,6 +218,10 @@ export function editorHelp() {
             'Add parallel',
             'Select a straight and pick a side. Repeating adds tracks 9 m apart and skips occupied rows.',
           ],
+          [
+            'Track numbering',
+            'From building numbers tracks outward from the station master. It skips IDs used elsewhere. Choose Manual IDs to keep existing numbers. Named tracks keep their names.',
+          ],
           ['Snap', '3 m grid by default. Click Snap to place freely.'],
           [
             'Wires',

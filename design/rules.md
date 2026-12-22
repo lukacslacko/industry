@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 43 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 44 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -133,6 +133,8 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
 Select a straight and choose a side under Add parallel. Repeat for more tracks 9 m apart. You can also draw each straight with Track.
+
+New stations number tracks from the station building outward. Older yards keep their numbers. Under Tracks in Layout, set Track numbering to From building to apply this order. The editor uses the lowest free T numbers in the network and keeps custom names. Vehicles, signals and tasks stay with their tracks. Choose Manual IDs to keep the current numbers when you add a row or move the building.
 
 Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 45 m along for each 9 m across. The pointer sets the side and number of rows. The preview shows each connection.
 

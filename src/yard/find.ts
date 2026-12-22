@@ -1,3 +1,4 @@
+import { listedTracks } from './numbering'
 import { crops, diagonal, junctions, runningRails, sites, vehicles, type Layout, type Point } from './layout'
 import { doubleSlip, leverSite } from './ladder'
 import { lots } from './lots'
@@ -47,7 +48,7 @@ export function places(m: Layout, active: number) {
       )
     else add('layout', c.id, 'Curve', tracks.get(c.from), c.from + ' ↔ ' + c.to)
   }
-  for (const t of runningRails(m))
+  for (const t of [...listedTracks(m), ...(m.diagonals ?? [])])
     if (t.start !== t.end)
       add('layout', t.id, diagonal(t) ? 'Diagonal' : t.through ? 'Through track' : 'Track', t.station)
   const rows = junctions(m)

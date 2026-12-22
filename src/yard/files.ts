@@ -64,6 +64,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     for (const s of m.stations) {
       check(name(s.name) && number(s.x) && number(s.y), 'Invalid station.')
       check(s.office === undefined || officeKinds.includes(s.office), 'Invalid station building.')
+      check(s.numbering === undefined || s.numbering === 'building', 'Invalid track numbering.')
     }
   }
   if (m.signals !== undefined) {
@@ -340,7 +341,7 @@ export const saveId = (m: Layout, n: number) => {
     m.tasks[n],
     ...(m.gates?.length ? [m.gates] : []),
     ...(m.curves?.length ? [m.curves] : []),
-    ...(!legacy && m.stations?.length ? [m.stations] : []),
+    ...(!legacy && m.stations?.length ? [m.stations.map(({ numbering, ...s }) => s)] : []),
     ...(m.signals?.length ? [m.signals] : []),
     ...(m.shunts?.length ? [m.shunts] : []),
     ...(m.terrain?.length ? [m.terrain] : []),

@@ -100,7 +100,7 @@ export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & {
   toEnd?: Side
   alignment?: Alignment
 }
-export type Station = Point & { id: string; name: string; office?: OfficeKind }
+export type Station = Point & { id: string; name: string; office?: OfficeKind; numbering?: 'building' }
 export type MainSignal = { id: string; rail: string; end: Side }
 // A pair of opposing low heads is a single editor item. Set facing for
 // a one-way approach. A station boundary always has its own pair.

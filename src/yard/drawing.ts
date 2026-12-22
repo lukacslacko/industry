@@ -33,6 +33,7 @@ import {
   get,
   size,
   type Unit,
+  type Rail,
   type Layout,
   type Box,
   type Point,
@@ -355,8 +356,24 @@ export function diagram(
     )
   }
   const junctionList = junctions(m)
-  for (const r of m.tracks) {
+  // Group labels at the shared end of parallel rows, including tracks
+  // drawn in opposite directions. A switch on a stub occupies that end.
+  const columns = new Map<string, number>()
+  function column(t: Rail, x: number, dir: Side) {
+    if (network || t.start === t.end) return
+    const h = heading(t),
+      sign = h < 2 ? 1 : -1
+    const key = [t.station, h % 2, dir * sign, Math.round(x * sign * 100)].join('/')
+    columns.set(key, (columns.get(key) ?? 0) + 1)
+    return key
+  }
+  const axes = m.tracks.map((r) => {
     const axis = planEnds(r, junctionList)
+    const a = axis.start === r.start ? column(r, r.start, -1) : undefined
+    const b = axis.end === r.end ? column(r, r.end, 1) : undefined
+    return { r, axis, a, b }
+  })
+  for (const { r, axis, a, b } of axes) {
     const { start, end } = g ? r : axis
     const path = pathLine(plan(r, start), plan(r, end))
     if (start !== end) {
@@ -385,11 +402,23 @@ export function diagram(
       continue
     }
     if (!network) {
-      // A siding beginning on a ladder has its tangent 6 m beyond the
-      // lever. Put its name at a free end, clear of the point marker.
       const offset = Math.max(6, r.id.length * 1.3 + 3.5)
-      const x =
-        axis.start < r.start ? (axis.end > r.end ? (r.start + r.end) / 2 : r.end + offset) : r.start - offset
+      const first = a ? columns.get(a)! : 0,
+        last = b ? columns.get(b)! : 0
+      let x = first > last || (first === last && heading(r) < 2) ? r.start - offset : r.end + offset
+      if (!a && !b) {
+        const points = [
+          axis.start,
+          ...junctionList.filter((j) => j.h === r && j.through).map((j) => j.x),
+          axis.end,
+        ].sort((a, b) => a - b)
+        let room = 0
+        for (let i = 1; i < points.length; i++)
+          if (points[i] - points[i - 1] > room) {
+            room = points[i] - points[i - 1]
+            x = points[i] - room / 2
+          }
+      }
       const label = plan(r, x)
       top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
     }

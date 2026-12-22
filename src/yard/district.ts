@@ -67,7 +67,7 @@ export const stationHalf = 27 * trackGrid
 export function placeStation(m: Layout, p: Point, h = 0) {
   groupYard(m)
   const id = nextName(allParts(m), 'ST')
-  ;(m.stations ??= []).push({ id, name: 'Station ' + id.slice(2), ...p })
+  ;(m.stations ??= []).push({ id, name: 'Station ' + id.slice(2), numbering: 'building', ...p })
   const { x, y } = rotate(-h, p.x, p.y)
   const t = {
     id: nextName(allParts(m), 'T'),

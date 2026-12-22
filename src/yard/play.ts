@@ -1,3 +1,4 @@
+import { listedTracks } from './numbering'
 import { shiftHelp, shiftKeys } from './help'
 import { stationDesk } from './stationDesk'
 import { clamp, STEP } from '../track'
@@ -383,7 +384,7 @@ export function play(
     const targets = [
       ...map.sites.filter((a) => serves(a, u.kind)).map((a) => ['site:' + a.id, a.id + ' · ' + sites[a.kind]]),
       ['couple:', 'Buffer contact'],
-      ...map.tracks.map((r) => ['track:' + r.id, 'Spot on ' + r.id]),
+      ...listedTracks(map).map((r) => ['track:' + r.id, 'Spot on ' + r.id]),
       ...g.net.levers.map((p) => ['clear:' + p.id, 'Clear ' + p.id]),
     ]
     if (!targets.some((a) => a[0] === target)) target = targets[0][0]

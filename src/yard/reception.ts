@@ -1,3 +1,4 @@
+import { listedTracks } from './numbering'
 import { stationView } from './district'
 import { get, lineAt, parkingSections, stationOf, type MainSignal, type Rail, type Side } from './layout'
 import { Network } from './network'
@@ -20,7 +21,7 @@ export function receivingRoads(g: Shift, entry: MainSignal): Reception[] {
     dir = -entry.end as Side
   const choices: Reception[] = []
   const current = g.reception(entry)
-  for (const track of local.tracks) {
+  for (const track of listedTracks(local)) {
     if (track.end <= track.start) continue
     if (current.track === track.id && current.available > 0 && !current.blockedPoint) {
       choices.push({ track, aspect: current, changes: [], issue: current.reason })

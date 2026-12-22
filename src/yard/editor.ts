@@ -1,3 +1,4 @@
+import { listedTracks, numbered, numberTracks, renameParts } from './numbering'
 import { crossingUnits } from './crossings'
 import {
   terrainTools,
@@ -82,7 +83,6 @@ import {
   postsFor,
   connectCurve,
   geometry,
-  joins,
   nearEnd,
   shedAt,
   shedFront,
@@ -487,8 +487,9 @@ export function editor() {
       message('Browser storage unavailable. Use Save JSON to keep changes.')
     }
   }
-  function edit(fn: () => void) {
+  function edit(fn: () => void, renumber = true) {
     const prev = snapshot()
+    const previousOwner = owner
     const active = tool
     const anchor = start
     const placing = tool === 'station' ? { source, template, newStation } : undefined
@@ -528,6 +529,18 @@ export function editor() {
       }
       fitTrackWires(m)
       m = readLayout(output(m))
+      // Resolve the building on the finished layout. Its automatic site
+      // can move when a row, platform or parcel is added.
+      if (
+        renumber &&
+        owner &&
+        (owner === previousOwner || active === 'station') &&
+        m.stations?.find((s) => s.id === owner)?.numbering === 'building'
+      ) {
+        const changes = numberTracks(m, owner, office(owner)!.lot)
+        part = changes.get(part) ?? part
+        focusRow = changes.get(focusRow) ?? focusRow
+      }
     } catch (e) {
       restore(prev)
       if (active === 'switch' || active === 'signal' || active === 'track') {
@@ -594,11 +607,11 @@ export function editor() {
       tab = 'network'
       resetSelection()
       if (!owner) tool = 'station'
-    })
+    }, false)
     fit()
   }
   const tracks = (across = tab === 'tasks') =>
-    (across ? m : localMap()).tracks.map((r) => [
+    listedTracks(across ? m : localMap()).map((r) => [
       r.id,
       r.id + (across && r.station ? ' · ' + get(m.stations!, r.station).name : ''),
     ])
@@ -939,6 +952,17 @@ export function editor() {
   function locationFields(p: { rail: string; x: number }) {
     return pair(select('rail', 'Track', tracks(false), p.rail), num('x', 'Centre (m)', p.x))
   }
+  function trackOrder(st: Station) {
+    return select(
+      'numbering',
+      'Track numbering',
+      [
+        ['building', 'From building'],
+        ['manual', 'Manual IDs'],
+      ],
+      st.numbering ?? 'manual',
+    )
+  }
   function officeControls(st: Station) {
     const o = office(st.id)!
     if (o.placed) return btn('office:' + st.id, 'Edit ' + lots[o.lot.building].name.toLowerCase(), 'pale')
@@ -995,6 +1019,8 @@ export function editor() {
         '</div>' +
         field('stationName', 'Station name', p.name) +
         officeControls(p) +
+        trackOrder(p) +
+        '<p>From building assigns the lowest free T numbers to the nearest tracks. Custom names stay fixed.</p>' +
         pair(num('stationX', 'Centre X', p.x), num('stationY', 'Centre Y', p.y)) +
         btn('stationFile:' + p.id, 'Save station JSON', 'pale') +
         '<p>Station files include tracks, equipment and town pieces. Tasks, trains and terrain stay in the network.</p>' +
@@ -1436,8 +1462,10 @@ export function editor() {
             )
             .join('')
         : '') +
-      '<h3>Tracks</h3>' +
-      yard.tracks
+      '<div class="trackOrder"><h3>Tracks</h3>' +
+      (yard.stations?.length ? trackOrder(yard.stations[0]) : '') +
+      '</div>' +
+      listedTracks(yard)
         .filter((t) => t.start !== t.end)
         .map((t) =>
           row(
@@ -1686,20 +1714,9 @@ export function editor() {
     by('inspector').scrollTop = 0
   }
   function changeId(old: string, id: string) {
-    get(allParts(m), old).id = id
-    for (const p of joins(m)) {
-      if (p.from === old) p.from = id
-      if (p.to === old) p.to = id
-    }
-    for (const site of [...m.sites, ...(m.gates ?? []), ...(m.signals ?? []), ...(m.shunts ?? [])])
-      if (site.rail === old) site.rail = id
-    for (const t of m.tasks) {
-      for (const c of t.stock) if (c.rail === old) c.rail = id
-      for (const g of t.goals) {
-        if (g.rail === old) g.rail = id
-        for (const a of g.work) if (a.site === old) a.site = id
-      }
-    }
+    const track = m.tracks.find((t) => t.id === old)
+    if (track?.station && id !== old && numbered(id)) delete get(m.stations!, track.station).numbering
+    renameParts(m, new Map([[old, id]]))
     part = id
   }
   function goal(t: Task) {
@@ -1724,6 +1741,14 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
+    if (key === 'numbering') {
+      edit(() => {
+        const station = get(m.stations!, owner!)
+        if (val === 'building') station.numbering = 'building'
+        else delete station.numbering
+      })
+      return
+    }
     if (key.startsWith('trackWire:')) {
       edit(() => {
         focusSection = Number(key.split(':')[1])

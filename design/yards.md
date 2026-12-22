@@ -23,6 +23,14 @@
 3. Call at **W** again. Set only **P1** to diverge and hold **R1**. Request **S4**. Take the diagonal across the ladder. Reopen **R1** once clear.
 4. Follow the bend to the north. Stop short of **S9** unless it has cleared. Once the train is clear of the line from West, request **S9** for Lakeside. Call at **Lake** to finish.
 
+## Number station tracks
+
+In **Layout**, choose **Track numbering** beside **Tracks** or open the station’s **Settings**. New stations use **From building**. Existing yards keep their IDs until you enable it. The station master’s building sets the order, with the nearest parallel track first. A short siding between two longer tracks still gets the middle number. Open curve tips and switch ends come last.
+
+Adding a row or moving the building can change the numbers. The editor updates switches, lines, signals, gates, sites, vehicles and task destinations together. A wire boundary stays on its original track. Only IDs such as T1 and T2 change. Custom names stay fixed, and the editor skips IDs used elsewhere in the network.
+
+Choose **Manual IDs** to freeze the current numbers. Typing a new T number also switches to manual numbering. **Undo** restores the previous IDs. As with other layout changes, renaming tracks gives the edited layout a separate shift save.
+
 ## Move around the plan
 
 Each station remembers its zoom and position while you edit. Drag empty space to pan. Scroll or press **+** and **−** to zoom. **F** fits the current plan. On a touch screen, pan or pinch with two fingers in the plan or 3D preview. Swipe the toolbar to reach more tools.
@@ -191,7 +199,7 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Collection | Fields and meaning |
 | --- | --- |
 | Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `shunts?`, `terrain?`, `town?` |
-| Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. Optional `office` selects `hut`, `station` or `tower` for automatic placement. The first matching town building takes priority. In a network, every track, road and fence names its owner with `station`. |
+| Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. Optional `office` selects `hut`, `station` or `tower` for automatic placement. The first matching town building takes priority. Optional `numbering: "building"` orders T numbers outward from the building in the editor. Omit it for manual IDs. In a network, every track, road and fence names its owner with `station`. |
 | Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
 | Shunting signal | `shunts` stores `id`, `rail`, `x` and `facing` (0 for both, 1 for increasing distance, −1 for decreasing). Automatic heads follow the through tracks and switches. |
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood, hill or field. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). A field accepts `crop` (`grain`, `green` or `soil`) and `rows` (`x` or `y`). |
