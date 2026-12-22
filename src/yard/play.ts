@@ -1110,6 +1110,7 @@ export function play(
     hud()
     plan()
   }
+  yard.setStation((id) => action('station:' + id))
   yard.setLever((l) => {
     if (l === 'Horn') {
       sound.start()

@@ -1,3 +1,4 @@
+import type { Object3D, Raycaster, Scene } from 'three'
 import { roofTiles as tiles, metalRoofs } from '../finishes'
 import { pane } from '../glazing'
 import { worker } from '../worker'
@@ -6,7 +7,7 @@ import { label, Model, PI, ivory, black, iron, steel, glass, green, v, choose, w
 import { distantTree, shrubs, tree } from '../planting'
 import { vehicle } from '../street'
 import { hip, tiledHip } from '../roofs'
-import { chimneyHeights, lots, parked, tankHeights, type TownPiece } from './lots'
+import { chimneyHeights, lotBox, lots, parked, tankHeights, type TownPiece } from './lots'
 import type { Road } from './layout'
 import type { Stream } from './stream'
 
@@ -605,6 +606,20 @@ export function buildingModel(p: TownPiece, far = false, name?: string) {
   m.position.set(-p.y, 0, p.x)
   m.rotation.y = (-p.heading * PI) / 2
   return m
+}
+
+// Town geometry is batched in blocks. Resolve the visible surface back to
+// its parcel in both editor previews and the outside driving camera.
+export function pickBuilding(scene: Scene, ray: Raycaster) {
+  const hit = ray.intersectObjects(scene.children.filter((o) => o.userData.parcels))[0]
+  if (!hit) return
+  let root: Object3D = hit.object
+  while (!root.userData.parcels && root.parent) root = root.parent
+  const lot = (root.userData.parcels as TownPiece[]).find((p) => {
+    const b = lotBox(p)
+    return Math.abs(hit.point.z - b.x) <= b.w / 2 + 0.1 && Math.abs(hit.point.x + b.y) <= b.h / 2 + 0.1
+  })
+  if (lot) return { lot, distance: hit.distance }
 }
 
 export function townModels(stream: Stream, pieces: TownPiece[], roads: Road[], offices: Office[] = []) {

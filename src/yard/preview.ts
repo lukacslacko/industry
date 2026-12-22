@@ -5,7 +5,8 @@ import { Shift } from './shift'
 import { geometry, type Box, type Layout, type Point, type Task } from './layout'
 import { viewpoints } from './places'
 import { Land } from './landform'
-import { lotBox, type TownPiece } from './lots'
+import type { TownPiece } from './lots'
+import { pickBuilding } from './buildings'
 import { daylight } from '../sky'
 import { scenery } from './scenery'
 import { rollingStock, releaseScene } from './view'
@@ -185,14 +186,7 @@ export function previewYard(
       ),
       camera,
     )
-    const hit = ray.intersectObjects(scene.children.filter((o) => o.userData.parcels))[0]
-    if (!hit) return
-    let root: T.Object3D = hit.object
-    while (!root.userData.parcels && root.parent) root = root.parent
-    const piece = (root.userData.parcels as TownPiece[]).find((p) => {
-      const b = lotBox(p)
-      return Math.abs(hit.point.z - b.x) <= b.w / 2 + 0.1 && Math.abs(hit.point.x + b.y) <= b.h / 2 + 0.1
-    })
+    const piece = pickBuilding(scene, ray)?.lot
     if (piece && (map.town?.includes(piece) || g.offices.some((o) => o.lot === piece))) {
       panel.close()
       actions.edit(piece.id)

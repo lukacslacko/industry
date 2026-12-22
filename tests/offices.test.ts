@@ -8,7 +8,9 @@ import { placeStation, copyStation, moveStation, stationFile, stationView } from
 import { officeKinds, lotBox } from '../src/yard/lots'
 import { staffOffice, stationOffices } from '../src/yard/offices'
 import { lotIssue } from '../src/yard/town'
-import { buildingModel } from '../src/yard/buildings'
+import * as T from 'three'
+import { buildingModel, pickBuilding, townModels } from '../src/yard/buildings'
+import { Stream } from '../src/yard/stream'
 import { Land } from '../src/yard/landform'
 import { Shift } from '../src/yard/shift'
 import { diagram } from '../src/yard/drawing'
@@ -109,6 +111,24 @@ test('the hut, tower and station each show one uniformed master at the desk and 
   }
 })
 
+test('a 3D click identifies the specific staffed roof in a shared town mesh', () => {
+  const m = readLayout(readFileSync('yards/freight.json', 'utf8')),
+    offices = stationOffices(m)
+  const scene = new T.Scene(),
+    stream = new Stream(scene)
+  townModels(stream, m.town!, m.roads, offices)
+  for (const office of offices) {
+    const lot = office.lot
+    stream.update(-lot.y, lot.x)
+    scene.updateMatrixWorld(true)
+    const ray = new T.Raycaster(new T.Vector3(-lot.y, 42, lot.x), new T.Vector3(0, -1, 0))
+    const hit = pickBuilding(scene, ray)
+    assert.equal(hit?.lot, lot)
+    assert.ok(hit!.distance < 42)
+    ray.far = 0.1
+    assert.equal(pickBuilding(scene, ray), undefined)
+  }
+})
 test('staff existing lots once and keep the station projection local on every bundled network', () => {
   const dir = new URL('../yards/', import.meta.url)
   for (const name of readdirSync(dir).filter((s) => s.endsWith('.json'))) {

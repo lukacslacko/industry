@@ -2043,6 +2043,12 @@ dialog.yardPreview[open] {
   .deskLevers > div {
     grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
   }
+  .deskDepart .deskSignal > span:nth-child(3) {
+    flex-basis: max-content;
+  }
+  .deskDepart .deskSignal > button {
+    flex-grow: 1;
+  }
   .stationDesk footer {
     bottom: -12px;
   }

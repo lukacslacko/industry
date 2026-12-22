@@ -133,6 +133,7 @@ const mouse = section(
   'Mouse and plan',
   [
     ['Drag', 'Look around or orbit outside.'],
+    ['Station', 'Click the staffed building in External view or the clock on the plan to open the station desk.'],
     ['Scroll', 'Zoom outside or in flag view.'],
     ['On foot', 'Mark a wheel, joint or control. Use Q to face it.'],
     ['Aboard', 'Pick a wagon and destination. Use Route to set points and crossings.'],

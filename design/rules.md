@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 41 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 42 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -202,7 +202,7 @@ Check Entry in the side panel for the track, usable length and train length. If 
 
 ## Station master in open shifts
 
-Every station has a staffed hut, station building or signal tower. Press Y or click the clock on the plan. The shift pauses while the desk is open. Choose the station and incoming line. The desk checks routes for the active train. The amber line shows the current path at red. Green shows a cleared entry.
+Every station has a staffed hut, station building or signal tower. In External view, click that building to open its desk. You can also press Y or click the clock on the plan. The shift pauses while the desk is open. Choose the station and incoming line. The desk checks routes for the active train. The amber line shows the current path at red. Green shows a cleared entry.
 
 Select a receiving track to set its points together. Both through tracks and shunting tracks can receive trains. If a route is blocked, check the reason beside the track. A V43 needs continuous wire to the line exit and enough wire to stand clear at the destination. Between opposing ladders, leave the points beyond the far clearance bar free.
 

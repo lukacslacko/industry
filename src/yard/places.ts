@@ -29,6 +29,76 @@ import { lotBox, skyline, type TownPiece } from './lots'
 type Viewpoint = Point & { distance?: number; yaw?: number; pitch?: number; height?: number }
 type Target = { name: string; view: Viewpoint }
 
+type Roof = Box & { top: number }
+
+function buildings(m: Layout, focus: Point, radius: number, extra: TownPiece[] = []) {
+  const obstacles: Roof[] = []
+  for (const p of [...(m.town ?? []), ...extra]) {
+    if (p === focus || Math.abs(p.x - focus.x) > radius + 24 || Math.abs(p.y - focus.y) > radius + 24) continue
+    obstacles.push({ ...lotBox(p), top: skyline(p) })
+  }
+  for (const s of m.sites) {
+    const top = { platform: 6, warehouse: 10, oil: 12, cable: 10, grain: 20, timber: 8 }[s.kind]
+    obstacles.push({ ...footprint(m, s), top })
+  }
+  for (const g of m.gates ?? []) if (g.shed) obstacles.push({ ...shedBox(m, g), top: 7 })
+  return obstacles
+}
+
+// Distance to the near eave along a unit sight line on the plan.
+function eave(p: Point, dx: number, dy: number, q: Roof) {
+  const u = (q.x - p.x) / (dx || 1e-12),
+    v = (q.y - p.y) / (dy || 1e-12)
+  const w = (q.w * 0.5) / Math.abs(dx || 1e-12),
+    h = (q.h * 0.5) / Math.abs(dy || 1e-12)
+  const near = Math.max(0, u - w, v - h)
+  return near <= Math.min(u + w, v + h) ? near : Infinity
+}
+
+// Choose a clear side only when opening the outside camera. Sampling
+// the ends too keeps both passenger cars visible behind a long canopy.
+// User orbit and zoom stay entirely manual while the train is moving.
+export function trainAngle(
+  m: Layout,
+  extra: TownPiece[],
+  centre: Point,
+  axis: number,
+  distance: number,
+  half: number,
+  preferred: number,
+) {
+  const roofs = buildings(m, centre, distance + half, extra)
+  let best = { yaw: axis + preferred, pitch: 0.31 },
+    score = Infinity
+  const samples = [-half, -half / 2, 0, half / 2, half].map((d) => ({
+    x: centre.x + d * Math.cos(axis),
+    y: centre.y - d * Math.sin(axis),
+  }))
+  const angles = [preferred, -preferred, Math.PI - preferred, Math.PI + preferred, 0.52, -0.52, 2.62, -2.62]
+  for (const [i, angle] of angles.entries()) {
+    const yaw = axis + angle
+    let pitch = 0.31
+    for (const p of samples) {
+      const vx = centre.x + Math.cos(yaw) * distance - p.x,
+        vy = centre.y - Math.sin(yaw) * distance - p.y
+      const length = Math.hypot(vx, vy)
+      for (const q of roofs) {
+        const near = eave(p, vx / length, vy / length, q)
+        if (near >= length || near < 1e-6) continue
+        const rise = ((q.top + 0.65 - 1.48) * length) / near
+        pitch = Math.max(pitch, Math.atan2(rise + 1.48, distance))
+      }
+    }
+    const cost = pitch + i * 0.045
+    if (cost < score) {
+      score = cost
+      best = { yaw, pitch: Math.min(1.16, pitch) }
+    }
+    if (i === 0 && pitch === 0.31) break
+  }
+  return best
+}
+
 // Start on the front of the lot. Try either side before lifting the camera
 // above neighbouring buildings, including working sheds and platforms.
 function lotView(m: Layout, p: TownPiece): Viewpoint {
@@ -37,16 +107,7 @@ function lotView(m: Layout, p: TownPiece): Viewpoint {
   const cabin = p.building === 'hut' || p.building === 'tower'
   const height = h * (p.building === 'tower' ? 0.55 : 0.47)
   const distance = Math.max(10, Math.max(b.w, b.h) * 1.44, h * 1.78)
-  const obstacles: (Box & { top: number })[] = []
-  for (const q of m.town ?? []) {
-    if (q === p || Math.hypot(q.x - p.x, q.y - p.y) > 1.8 * distance + 24) continue
-    obstacles.push({ ...lotBox(q), top: skyline(q) })
-  }
-  for (const s of m.sites) {
-    const top = { platform: 6, warehouse: 10, oil: 12, cable: 10, grain: 20, timber: 8 }[s.kind]
-    obstacles.push({ ...footprint(m, s), top })
-  }
-  for (const g of m.gates ?? []) if (g.shed) obstacles.push({ ...shedBox(m, g), top: 7 })
+  const obstacles = buildings(m, p, 1.8 * distance)
   let best = Infinity,
     yaw = 0,
     pitch = 0
@@ -58,13 +119,8 @@ function lotView(m: Layout, p: TownPiece): Viewpoint {
       dy = -Math.sin(direction)
     let lift = pitchMin
     for (const q of obstacles) {
-      // Intersect a plan ray with the lot, then clear the near eave.
-      const u = (q.x - p.x) / dx,
-        v = (q.y - p.y) / dy
-      const w = (q.w * 0.5) / Math.abs(dx),
-        d = (q.h * 0.5) / Math.abs(dy)
-      const near = Math.max(0, u - w, v - d)
-      if (near >= 1.8 * distance || near > Math.min(u + w, v + d)) continue
+      const near = eave(p, dx, dy, q)
+      if (near >= 1.8 * distance) continue
       lift = Math.max(lift, Math.atan2(q.top + 1 - height, near))
     }
     const score = lift + i * 0.047
@@ -139,7 +195,13 @@ function vehicleView(m: Layout, task: Task, u: Unit, selected: boolean): Viewpoi
   const axis = angle(rail)
   const platform = m.sites.find((s) => s.kind === 'platform' && s.rail === u.rail && Math.abs(s.x - u.x) < 70)
   const side = platform?.side ?? -1
-  if (!powered(u) || selected) return { ...plan(rail, u.x), pitch: 0.225, yaw: side * 2.38 - axis, distance: 35 }
+  if (!powered(u) || selected)
+    return {
+      ...plan(rail, u.x),
+      pitch: 0.225,
+      yaw: side * 2.38 - axis,
+      distance: u.kind === 'passenger' ? 47 : 35,
+    }
 
   // Look along the consist, from the opposite side to a platform canopy.
   // An isolated locomotive near a stop looks back into its own yard.
@@ -162,7 +224,7 @@ function vehicleView(m: Layout, task: Task, u: Unit, selected: boolean): Viewpoi
     ...plan(rail, u.x + dir * 17, rail.y - side * 3.1),
     pitch: 0.225,
     yaw: side * (dir === 1 ? 2.927 : Math.PI - 2.927) - axis,
-    distance: 52,
+    distance: u.kind === 'passenger' ? 63 : 52,
   }
 }
 

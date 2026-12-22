@@ -51,7 +51,7 @@ Drag an automatic building to fix its position, or choose **Fix position and edi
 [Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) and choose **Open in editor**. Run **Receive V43 on T3**.
 
 1. At West Mill, press **G**, walk to the back of F1 and press **E** to fit the tail board. Board the cab and request departure with **J**.
-2. Press **Y** or click a station clock on the live plan. The desk pauses the shift. Select **East Yard** and the incoming line from **West Mill**. The first train already occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
+2. Press **Y**, click a station clock on the live plan or click the staffed building in **External** view. The desk pauses the shift. Select **East Yard** and the incoming line from **West Mill**. The first train already occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
 3. Choose **T3** in the list or on the plan. P1 and P4 diverge. P2 stays straight. Check for green at **S2 IN**. **Hold at red** keeps the entry closed until you choose **Release hold**. Only automatic checks can clear it.
 4. Choose **Back to train**. Drive onto T3 and stop with F1 clear of the last points. Secure B17 with its handbrake. Uncouple V43 from B17. Leave the freight wagons together.
 

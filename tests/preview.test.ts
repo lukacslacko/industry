@@ -4,12 +4,44 @@ import { readFileSync } from 'node:fs'
 import { blank, ends, plan, problems, project } from '../src/yard/layout'
 import { readLayout } from '../src/yard/files'
 import { Shift } from '../src/yard/shift'
-import { partView, viewpoints } from '../src/yard/places'
+import { partView, trainAngle, viewpoints } from '../src/yard/places'
 import { riverPath } from '../src/yard/landform'
 import type { TownPiece } from '../src/yard/lots'
 
 const centre = { x: 170, y: 40 }
 
+test('outside views clear station buildings, platform canopies and automatic towers in every orientation', () => {
+  const m = readLayout(readFileSync('yards/freight.json', 'utf8'))
+  const train = m.tasks[0].stock.find((u) => u.kind === 'passenger')!
+  const preview = viewpoints(m, m.tasks[0], { x: 153, y: 0 }, 'ST2', '', train.id, [])[0].view
+  assert.ok(preview.distance! > 35.2, 'the full passenger set fits in the selected view')
+  for (const [x, y, half] of [
+    [-469, -54, 17.3],
+    [153, 0, 17.6],
+  ]) {
+    const view = trainAngle(m, [], { x, y }, 0, 33, half, 1.09)
+    assert.ok(Math.sin(view.yaw) < 0, 'the near side is occupied by a platform')
+    assert.equal(view.pitch, 0.31)
+  }
+  const blankYard = blank()
+  for (const heading of [0, 1, 2, 3]) {
+    const axis = (-heading * Math.PI) / 2,
+      preferred = 1.09
+    const focus = { x: 5100, y: -2022 }
+    const lot: TownPiece = {
+      id: 'O',
+      heading,
+      building: 'tower',
+      variant: 0,
+      x: focus.x + Math.cos(axis + preferred) * 15,
+      y: focus.y - Math.sin(axis + preferred) * 15,
+    }
+    const normal = trainAngle(blankYard, [], focus, axis, 30, 12, preferred)
+    assert.equal(normal.yaw, axis + preferred)
+    const clear = trainAngle(blankYard, [lot], focus, axis, 30, 12, preferred)
+    assert.equal(clear.yaw, axis - preferred)
+  }
+})
 test('lot views face the frontage, clear obstructions and frame both cars and chimneys', () => {
   const m = blank()
   const p: TownPiece = { id: 'W', x: 6, y: 0, building: 'workshop', heading: 0, variant: 0 }

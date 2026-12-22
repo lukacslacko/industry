@@ -15,6 +15,8 @@ import { stepAlong, stepX, dieselBrakeZ } from '../steps'
 import { clamp } from '../track'
 import { child, v, PI, iron, ivory, black } from '../kit'
 import { world, size, get, powered, type Unit } from './layout'
+import { pickBuilding } from './buildings'
+import { trainAngle } from './places'
 import { scenery } from './scenery'
 import { Land } from './landform'
 import { farPlane } from './distance'
@@ -195,6 +197,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     })
     return u
   }
+  const externalOffset = () =>
+    g.train.length === 1 ? 0 : (g.train.indexOf(g.engine.id) < g.train.length / 2 ? 1 : -1) * (g.solo ? 10 : 5)
   function view(dt: number, flag: ReturnType<Shift['guidance']>['flag'], aim?: import('./ground').Choice) {
     for (const update of trackers) update(dt)
     const w = ground.walker,
@@ -270,21 +274,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     } else if (style === 0 || style === 3) {
       if (style === 0 && w) centre = v(w.x, elevation(w), w.z)
       else if (style === 3) centre = vehicles.get(u.id)!.position
-      else
-        centre = local(
-          g.engine,
-          0,
-          0,
-          g.train.length > 1
-            ? g.train.indexOf(g.engine.id) < g.train.length / 2
-              ? g.solo
-                ? 10
-                : 5
-              : g.solo
-                ? -10
-                : -5
-            : 0,
-        )
+      else centre = local(g.engine, 0, 0, externalOffset())
       camera.position
         .set(
           Math.sin(yaw) * Math.cos(pitch) * zoom,
@@ -365,6 +355,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   }
   let drag: { x: number; y: number; moved: boolean } | undefined
   let lever: ((l: Lever) => void) | undefined
+  let visit: ((station: string) => void) | undefined
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId)
     drag = { x: e.clientX, y: e.clientY, moved: false }
@@ -385,16 +376,26 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     }
   }
   canvas.onpointerup = (e) => {
-    if (!watching && style === 1 && !ground.walker && drag && !drag.moved) {
+    const cabClick = style === 1 && !ground.walker
+    if (!watching && (cabClick || style === 0 || style === 3) && drag && !drag.moved && e.button === 0) {
       const ray = new T.Raycaster(),
         b = canvas.getBoundingClientRect()
       ray.setFromCamera(
         new T.Vector2(((e.clientX - b.left) * 2) / b.width - 1, 1 - ((e.clientY - b.top) * 2) / b.height),
         camera,
       )
-      const hit = ray.intersectObjects(controls.targets, false)[0],
-        key = hit && controls.keys.get(hit.object)
-      if (key) lever?.(key)
+      if (cabClick) {
+        const hit = ray.intersectObjects(controls.targets, false)[0],
+          key = hit && controls.keys.get(hit.object)
+        if (key) lever?.(key)
+      } else {
+        const hit = pickBuilding(scene, ray)
+        const office = hit && g.offices.find((o) => o.lot === hit.lot)
+        if (hit && office) {
+          ray.far = hit.distance
+          if (!ray.intersectObjects([...vehicles.values()]).length) visit?.(office.station.id)
+        }
+      }
     }
     drag = undefined
   }
@@ -409,6 +410,9 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   return {
     view,
     sound,
+    setStation(fn: (id: string) => void) {
+      visit = fn
+    },
     setLever(fn: (l: Lever) => void) {
       lever = fn
     },
@@ -428,6 +432,24 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         zoom = ground.walker ? 8 : localTrain ? 33 : 30
         pitch = 0.31
         yaw = g.solo ? 1.09 : -2.33
+        if (!ground.walker) {
+          const p = bodyPose(g, g.engine)
+          const offset = externalOffset()
+          const target = { x: p.z + Math.cos(p.yaw) * offset, y: -p.x - Math.sin(p.yaw) * offset }
+          if (localTrain || g.train.length > 1)
+            zoom *= clamp((1.42 * canvas.clientHeight) / Math.max(1, canvas.clientWidth), 1, 1.8)
+          const clear = trainAngle(
+            g.map,
+            g.offices.filter((o) => !o.placed).map((o) => o.lot),
+            target,
+            p.yaw,
+            zoom,
+            Math.max(12, Math.abs(offset) + size(g.engine) / 2),
+            yaw,
+          )
+          pitch = clear.pitch
+          yaw = clear.yaw
+        }
       }
     },
     get mode() {
