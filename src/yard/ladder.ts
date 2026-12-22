@@ -189,6 +189,7 @@ export function splitTurnout(m: Layout, p: Switch) {
     start: p.dir * toe + (p.dir < 0 ? -middle : 0),
     end: p.dir * toe + (p.dir > 0 ? middle : 0),
     wired: wired(m, p.id),
+    through: p.through,
   }
   const first: Switch = { id: p.id, from: h.id, to: d.id, at: p.at, dir: p.dir, wired: p.wired }
   ;(m.diagonals ??= []).push(d)
@@ -211,7 +212,8 @@ export function compactTurnout(m: Layout, d: Diagonal) {
   if (arms.some((p) => !ends(m, p).some((e) => e.rail === d && e.stub))) return
   const p: Switch = { id: a.id, from: a.from, to: b.from, at: a.at, dir: a.dir }
   if (Math.abs(span - switchSpan(gap, false)) > 1e-6) p.span = Number(span.toFixed(8))
-  const powered = arms.every((p) => wired(m, p.id)) && !!d.wired
+  const powered = arms.every((p) => wired(m, p.id)) && wired(m, d.id)
+  if (d.through || d.sections?.some((s) => s.through)) p.through = true
   if (a.wired !== undefined || b.wired !== undefined || powered !== !!(h.wired && t.wired)) p.wired = powered
   return p
 }

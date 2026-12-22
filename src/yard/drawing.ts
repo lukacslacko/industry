@@ -12,8 +12,8 @@ import {
   junctions,
   incline,
   runningRails,
-  tangent,
-  spacing,
+  diagonalSections,
+  planEnds,
   lineAt,
   centreline,
   geometry,
@@ -311,6 +311,7 @@ export function diagram(
   district = m,
   geography = false,
   linking = false,
+  section = -1,
 ) {
   let rails = '',
     top = '',
@@ -346,8 +347,12 @@ export function diagram(
         '" stroke="#fff4cc" stroke-width=".47" stroke-dasharray="3.4 2"/>',
     )
   }
+  const junctionList = junctions(m)
   for (const r of m.tracks) {
-    const path = pathLine(plan(r, r.start), plan(r, r.end))
+    const { start, end } = g ? r : planEnds(r, junctionList)
+    const path = pathLine(plan(r, start), plan(r, end))
+    if (start !== end)
+      rails += group(r.id, (r.through ? protectedRail(path) : '') + way(path) + (!g && r.wired ? wire(path) : ''))
     if (r.start === r.end) {
       const p = plan(r, r.start)
       if (!g && !network && joins(district).filter((c) => c.from === r.id || c.to === r.id).length < 2)
@@ -357,7 +362,6 @@ export function diagram(
         )
       continue
     }
-    rails += group(r.id, (r.through ? protectedRail(path) : '') + way(path) + (!g && r.wired ? wire(path) : ''))
     const label = plan(r, r.start - 6)
     if (!network) top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
     for (const x of [r.start, r.end]) {
@@ -371,18 +375,44 @@ export function diagram(
     }
   }
   for (const d of m.diagonals ?? []) {
-    const path = pathLine(plan(d, d.start), plan(d, d.end))
-    rails += group(
-      d.id,
-      (d.through ? protectedRail(path) : '') + way(path, false) + (!g && d.wired ? wire(path) : ''),
-    )
-    const mid = plan(
-      d,
-      d.start + Math.min((d.end - d.start) / 2, (Math.hypot(d.slope, 1) * spacing) / 2 - tangent(d.slope)),
-    )
+    const parts = diagonalSections(m, d, junctionList)
+    const { start, end } = g ? d : planEnds(d, junctionList)
+    if (parts.length) {
+      parts[0].start = start
+      parts.at(-1)!.end = end
+    }
+    if (!parts.length) rails += group(d.id, way(pathLine(plan(d, start), plan(d, end))))
+    for (const [i, s] of parts.entries()) {
+      const path = pathLine(plan(d, s.start), plan(d, s.end))
+      const active = picked.has(d.id) && (section < 0 || section === i)
+      const label =
+        s.from.id +
+        ' – ' +
+        s.to.id +
+        (s.wired ? ' · Wired' : ' · Bare') +
+        (s.through ? ' · Through' : ' · Shunting')
+      rails +=
+        '<g data-piece="' +
+        d.id +
+        '" data-section="' +
+        i +
+        '"' +
+        (active ? ' class="picked"' : '') +
+        '>' +
+        '<title>' +
+        esc(label) +
+        '</title>' +
+        (active && section === i
+          ? `<path d="${path}" stroke="#f4b52f" stroke-width="7" stroke-linecap="round"/>`
+          : '') +
+        (s.through ? protectedRail(path) : '') +
+        way(path) +
+        (!g && s.wired ? wire(path) : '') +
+        '</g>'
+    }
+    const mid = plan(d, (start + (parts[0]?.end ?? end)) / 2)
     if (!network) top += group(d.id, tag(d.id, mid.x, mid.y, '#365776', 3.8))
   }
-  const junctionList = junctions(m)
   for (const z of junctionList)
     for (const b of z.marks) {
       top +=
@@ -397,6 +427,8 @@ export function diagram(
   const lined = (id: string) => g?.net.isDiverging(g.s.points, id) ?? false
   for (const p of joins(m).sort((a, b) => Number(lined(a.id)) - Number(lined(b.id)))) {
     const [a, b] = ends(m, p)
+    const d = incline(m, p)
+    if (d && !g) continue
     const steps = Math.max(30, Math.min(240, Math.ceil(a.length / 3)))
     const path = p.line
       ? linePath(geometry(m, p))
@@ -407,14 +439,14 @@ export function diagram(
     const set = (!a.stub || !b.stub) && lined(p.id)
     rails += group(
       g?.net.leverId(p.id) ?? p.id,
-      (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') +
+      ('through' in p && p.through ? protectedRail(path) : '') +
+        (p.line ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="7.5"/>` : '') +
         (network && p.line
           ? `<path d="${path}" fill="none" stroke="#207565" stroke-width="3" vector-effect="non-scaling-stroke"/>`
           : '') +
         way(path, set) +
         (!g && wired(m, p.id) ? wire(path) : ''),
     )
-    const d = incline(m, p)
     if (d) {
       const r = p as Switch,
         t = get(m.tracks, r.from)
@@ -484,12 +516,18 @@ export function diagram(
   }
   if (!g && !network)
     for (const j of junctionList) {
-      if (!j.through) continue
       const a = plan(j.h, j.x)
-      const title = ['Diamond', 'Single slip', 'Double slip'][j.arms.length]
+      const lever = j.arms[0] && leverSite(m, j.arms[0], j)
+      const title = j.through
+        ? ['Diamond', 'Single slip', 'Double slip'][j.arms.length]
+        : lever
+          ? 'Switch'
+          : 'Curve'
+      const point = plan(j.h, j.x, j.h.y - j.side * 5)
       top += group(
-        j.arms[0]?.id ?? j.d.id,
-        `<circle cx="${a.x}" cy="${a.y}" r="3" fill="transparent"><title>${title} · Edit routes</title></circle>`,
+        lever ? j.arms[0].id : j.d.id,
+        (lever ? tag(j.arms[0].id, point.x, point.y, '#445760', 3.8) : '') +
+          `<circle cx="${a.x}" cy="${a.y}" r="1.45" fill="#faf6dd" stroke="#1b4141" stroke-width=".5"><title>${title} · ${esc(j.h.id)}</title></circle>`,
       )
     }
   for (const s of m.sites) {

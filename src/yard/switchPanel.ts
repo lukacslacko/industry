@@ -4,6 +4,7 @@ import { compactTurnout, connectionType } from './ladder'
 import {
   ends,
   boundary,
+  diagonalSections,
   heading,
   incline,
   junctions,
@@ -19,7 +20,7 @@ import {
   type Side,
 } from './layout'
 import { esc } from './drawing'
-import { btn, format } from './ui'
+import { btn, format, option } from './ui'
 
 const notes: Record<Shape, string> = {
   turnout: 'Click where the branch leaves the straight. On a crossover, click the end that stays straight.',
@@ -57,9 +58,9 @@ export function diagonalGuide(m: Layout, id: string) {
     (d ? extendControls(m, d) : '') +
     '<div class="junctionGuide">' +
     [
-      ['2', 'Curve', 'M2 23H25 Q37 23 49 17L76 4'],
-      ['3', 'Switch', 'M2 23H76 M25 23 Q37 23 49 17L76 4'],
-      ['4', 'Double slip', 'M2 15H76 M2 27L76 3 M2 15 Q39 15 56 9L76 3 M76 15 Q39 15 22 21L2 27'],
+      ['2', 'Curve', 'M2 23H27L76 4'],
+      ['3', 'Switch', 'M2 23H76 M27 23L76 4'],
+      ['4', 'Double slip', 'M2 15H76 M2 27L76 3'],
     ]
       .map(
         ([n, label, path]) =>
@@ -84,6 +85,60 @@ function extendControls(m: Layout, d: Diagonal, rows = rowsOn(m, d)) {
     return btn('addRun:' + d.id + ':' + dir, icon + ' From ' + esc(row.h.id), 'pale')
   }
   return '<h3>Extend ' + esc(d.id) + ' by one row</h3><div class="controls">' + extend(-1) + extend(1) + '</div>'
+}
+
+function sectionControls(m: Layout, d: Diagonal, selected: number) {
+  const pieces = diagonalSections(m, d)
+  if (!pieces.length) return ''
+  function row(index: number | 'all', label: string, wire: string, use: string, auto = 'Auto') {
+    const menu = (key: string, title: string, value: string, options: string[][]) =>
+      '<select aria-label="' +
+      esc(label + ' · ' + title) +
+      '" data-field="section:' +
+      index +
+      ':' +
+      key +
+      '">' +
+      (value === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : '') +
+      options.map(([v, name]) => option(v, name, value)).join('') +
+      '</select>'
+    return (
+      '<div class="sectionRow' +
+      (index === selected ? ' current' : '') +
+      '">' +
+      btn('section:' + d.id + ':' + index, esc(label), '', 'Show ' + label + ' on plan') +
+      menu('wired', 'Overhead wires', wire, [
+        ['1', 'Wired'],
+        ['0', 'Bare'],
+        ...(d.automatic ? [['auto', auto]] : []),
+      ]) +
+      menu('through', 'Track use', use, [
+        ['0', 'Shunting'],
+        ['1', 'Through'],
+      ]) +
+      '</div>'
+    )
+  }
+  const wire = pieces.map((s) => (s.auto ? 'auto' : s.wired ? '1' : '0'))
+  const use = pieces.map((s) => (s.through ? '1' : '0'))
+  const common = (vals: string[]) => (vals.every((v) => v === vals[0]) ? vals[0] : 'mixed')
+  return (
+    '<div class="sectionTable"><div class="sectionRow"><b>Section</b><b>Wires</b><b>Track use</b></div>' +
+    pieces
+      .map((s, i) =>
+        row(
+          i,
+          s.from.id + ' – ' + s.to.id,
+          wire[i],
+          use[i],
+          'Auto · ' + (s.from.wired && s.to.wired ? 'on' : 'off'),
+        ),
+      )
+      .join('') +
+    (pieces.length > 1 ? row('all', 'All', common(wire), common(use)) : '') +
+    '</div>' +
+    (d.automatic ? '<p>Auto adds wires when both tracks are electrified.</p>' : '')
+  )
 }
 
 export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow: string) {
@@ -130,13 +185,9 @@ export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: s
       : '') +
     btn('remove', rows.length > 2 ? 'Remove whole diagonal' : 'Remove diagonal', 'remove') +
     '<p>Drawn tracks stay in place. Drag the diagonal along them to move it.</p>' +
-    '<details class="switchMore"><summary>Position and wiring</summary>' +
+    '<details class="switchMore"><summary>Position and ID</summary>' +
     shift(d.id, d) +
     properties +
-    [d, ...m.switches.filter((p) => p.to === d.id)]
-      .filter((p) => p.id !== focus)
-      .map((p) => btn('piece:' + p.id, esc(p.id), 'pale'))
-      .join('') +
     '</details>'
   )
 }
@@ -213,6 +264,7 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
     ' / ' +
     esc(p.to) +
     '</h3>' +
+    properties +
     '<p>Drag to move. A connected switch follows its track. Drag a gold + to extend a rail.</p>' +
     shift(p.id, a) +
     ab.map((e) => throughRow(m, p, e.rail)).join('') +
@@ -222,15 +274,20 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
     btn('flipBlock:' + p.id, type === 'Crossover' ? 'Reverse crossover' : 'Reverse branch', 'pale') +
     btn('replaceBlock:' + p.id + ':ladder', 'Convert to ladder', 'pale') +
     '</div>' +
-    replacements(p.id, type === 'Crossover' ? 'crossover' : 'turnout', choices) +
-    '<details class="switchMore"><summary>Position and wiring</summary>' +
-    properties +
-    '</details>'
+    replacements(p.id, type === 'Crossover' ? 'crossover' : 'turnout', choices)
   )
 }
 
-export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow = '') {
-  if (d.automatic) return fittedPanel(m, d, focus, properties, focusRow)
+export function diagonalPanel(
+  m: Layout,
+  d: Diagonal,
+  focus: string,
+  properties: string,
+  focusRow = '',
+  section = -1,
+) {
+  const controls = sectionControls(m, d, section)
+  if (d.automatic) return controls + fittedPanel(m, d, focus, properties, focusRow)
   const rows = junctions(m)
     .filter((j) => j.d === d)
     .sort((a, b) => a.s - b.s)
@@ -241,6 +298,7 @@ export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties:
   const main = selected?.through ? ['Diamond', 'Single slip', 'Double slip'][selected.arms.length] : 'Ladder'
   const editRows = [...rows].sort((a, b) => Number(b === selected) - Number(a === selected))
   return (
+    controls +
     '<h3>' +
     main +
     ' · ' +
@@ -336,12 +394,8 @@ export function diagonalPanel(m: Layout, d: Diagonal, focus: string, properties:
       })
       .join('') +
     (compactTurnout(m, d) ? btn('combineTurnout:' + d.id, 'Convert to turnout', 'pale') : '') +
-    '<details class="switchMore"><summary>IDs and wiring</summary>' +
+    '<details class="switchMore"><summary>Diagonal ID</summary>' +
     properties +
-    [d, ...m.switches.filter((p) => p.to === d.id)]
-      .filter((p) => p.id !== focus)
-      .map((p) => btn('piece:' + p.id, esc(p.id), 'pale'))
-      .join('') +
     '</details>'
   )
 }

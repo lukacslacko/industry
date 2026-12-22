@@ -23,7 +23,16 @@ export type Rail = {
   y: number
   heading?: number
 }
-export type Diagonal = Rail & { origin: number; slope: number; grid?: true; automatic?: true }
+// Section limits are local distances between the centres of two rows.
+// They survive track renames, station copies and moving the whole ladder.
+export type Section = { start: number; end: number; wired?: boolean; through?: boolean }
+export type Diagonal = Rail & {
+  origin: number
+  slope: number
+  grid?: true
+  automatic?: true
+  sections?: Section[]
+}
 export const diagonal = (r: Rail): r is Diagonal => 'slope' in r
 export const heading = (t: Rail) => t.heading ?? 0
 export const angle = (t: Rail) => (heading(t) * Math.PI) / 2 + (diagonal(t) ? Math.atan(1 / t.slope) : 0)
@@ -71,6 +80,7 @@ export type Position = { rail: string; x: number; reversed?: true }
 export const trackDirection = (p: Position, dir: Side): Side => (p.reversed ? (-dir as Side) : dir)
 export type Switch = {
   wired?: boolean
+  through?: boolean
   span?: number
   id: string
   from: string
@@ -197,9 +207,14 @@ export function get<T extends { id: string }>(list: T[], id: string) {
 }
 export const runningRails = (m: Layout): Rail[] => (m.diagonals?.length ? [...m.tracks, ...m.diagonals] : m.tracks)
 export const incline = (m: Layout, p: Curve) => m.diagonals?.find((d) => d.id === p.to)
-export function wired(m: Layout, id: string) {
+export function wired(m: Layout, id: string, at?: number, joints?: Junction[]): boolean {
   const t = runningRails(m).find((t) => t.id === id)
-  if (t) return !!t.wired
+  if (t) {
+    if (!diagonal(t)) return !!t.wired
+    const pieces = diagonalSections(m, t, joints)
+    if (at === undefined) return pieces.length ? pieces.every((s) => s.wired) : !!t.wired
+    return pieces.find((s) => at >= s.start && at <= s.end)?.wired ?? !!t.wired
+  }
   const p = get(joins(m), id)
   // Look through invisible arc joints to the nearest actual station tracks.
   function supplied(start: string) {
@@ -215,6 +230,10 @@ export function wired(m: Layout, id: string) {
       if (next.line) return true
       previous = next
       r = get(runningRails(m), next.from === r.id ? next.to : next.from)
+    }
+    if (diagonal(r) && 'at' in previous) {
+      const { s, toe } = intersection(get(m.tracks, previous.from), r)
+      return wired(m, r.id, s + (previous as Switch).dir * toe, joints)
     }
     return !!r.wired
   }
@@ -749,6 +768,50 @@ export function junctions(m: Layout) {
   )
 }
 export type Junction = ReturnType<typeof junctions>[number]
+
+// Draw a station plan up to the intersection of the two axes. The train
+// and the 3D rails still use the tangent points on either side of it.
+export function planEnds(t: Rail, joints: Junction[]) {
+  let { start, end } = t
+  for (const j of joints) {
+    if (j.d !== t && j.h !== t) continue
+    const x = j.d === t ? j.s : j.x
+    start = Math.min(start, x)
+    end = Math.max(end, x)
+  }
+  return { start, end }
+}
+
+// Keep the physical, continuous diagonal for bogies and route locking.
+// A switch's short tangent arcs belong to the adjacent piece, so there
+// is no separate electrical or traffic setting to make at a blade tip.
+export function diagonalSections(m: Layout, d: Diagonal, joints = junctions(m)) {
+  const rows = joints.filter((j) => j.d === d).sort((a, b) => a.s - b.s)
+  return rows.slice(1).map((right, i) => {
+    const left = rows[i]
+    const start = left.s,
+      end = right.s
+    const overlap = d.sections?.filter((s) => s.start < end - 1e-5 && s.end > start + 1e-5) ?? []
+    // Inserting a row subdivides a piece. Removing one never bridges an
+    // unwired gap or loses the protection of a previously marked route.
+    const wire = overlap.filter((s) => s.wired !== undefined)
+    const use = overlap.filter((s) => s.through !== undefined)
+    const covers = (a: Section[]) =>
+      a.reduce((n, s) => n + Math.min(end, s.end) - Math.max(start, s.start), 0) >= end - start - 1e-5
+    const override =
+      wire.length && (covers(wire) || wire.some((s) => !s.wired)) ? wire.every((s) => s.wired) : d.wired
+    const through = use.some((s) => s.through) || (!covers(use) && !!d.through)
+    return {
+      start,
+      end,
+      from: left.h,
+      to: right.h,
+      through,
+      wired: override ?? !!(d.automatic && left.h.wired && right.h.wired),
+      auto: override === undefined && !!d.automatic,
+    }
+  })
+}
 export function parkingSections(m: Layout, t: Rail) {
   let clear = [[t.start, t.end]]
   function exclude(a: number, b: number) {

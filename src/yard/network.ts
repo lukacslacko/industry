@@ -4,6 +4,8 @@ import { switchEnd, gauge, guardLength } from '../points'
 import { doubleSlip } from './ladder'
 import {
   ends,
+  diagonalSections,
+  wired,
   junctions,
   runningRails,
   type Junction,
@@ -200,6 +202,31 @@ export class Network {
     // The limit governs new movement. It must never pull an existing
     // wheel up to the switch limit when a switch changes behind the car.
     return follow(this.trace(u, delta < 0 ? -1 : 1, points, true), Math.abs(delta))
+  }
+  // A trace can cross several slip switches in a single span. Check only
+  // the portion actually travelled, in the order the collector reaches it.
+  wireEnd(route: Route) {
+    for (const span of route.spans) {
+      if (span.length <= eps) continue
+      const d = this.map.diagonals?.find((d) => d.id === span.rail)
+      if (d) {
+        const pieces = diagonalSections(this.map, d, this.junctions)
+        if (pieces.length) {
+          pieces[0].start = d.start
+          pieces.at(-1)!.end = d.end
+          if (span.dir === -1) pieces.reverse()
+          for (const piece of pieces) {
+            if (piece.wired) continue
+            const start = span.dir === 1 ? piece.start - span.start : span.start - piece.end
+            const end = start + piece.end - piece.start
+            if (end > eps && start < span.length - eps)
+              return { rail: d.id, offset: span.offset + Math.max(0, start) }
+          }
+          continue
+        }
+      }
+      if (!wired(this.map, span.rail, undefined, this.junctions)) return { rail: span.rail, offset: span.offset }
+    }
   }
   occupied(p: Switch, stock: Unit[]) {
     // Protect the complete wheelbase, including the space between axles.

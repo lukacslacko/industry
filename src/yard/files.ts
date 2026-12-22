@@ -112,7 +112,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   list(m.switches, 96)
   if (m.diagonals !== undefined) {
     list(m.diagonals, 32)
-    for (const d of m.diagonals)
+    for (const d of m.diagonals) {
       check(
         number(d.origin) &&
           number(d.slope) &&
@@ -122,6 +122,24 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
           (d.automatic === undefined || (d.automatic === true && Math.abs(d.slope) === slipSlope)),
         'Invalid diagonal ' + d.id + '.',
       )
+      if (d.sections === undefined) continue
+      list(d.sections, 320)
+      let previous = -Infinity
+      for (const s of d.sections) {
+        check(
+          Number.isFinite(s.start) &&
+            Number.isFinite(s.end) &&
+            s.start >= previous - 1e-5 &&
+            s.end > s.start &&
+            s.start >= d.start - 20 &&
+            s.end <= d.end + 20 &&
+            (s.wired === undefined || typeof s.wired === 'boolean') &&
+            (s.through === undefined || typeof s.through === 'boolean'),
+          'Invalid section on ' + d.id + '.',
+        )
+        previous = s.end
+      }
+    }
   }
   for (const t of m.tracks) check(!('slope' in t), 'Use diagonals for oblique track.')
 
@@ -197,6 +215,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   const slips = new Set<string>()
   for (const p of m.switches) {
     const d = incline(m, p)
+    check(p.through === undefined || (!d && typeof p.through === 'boolean'), 'Invalid switch use on ' + p.id + '.')
     if (d) {
       const h = get(m.tracks, p.from),
         q = intersection(h, d)

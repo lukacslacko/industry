@@ -526,6 +526,8 @@ export function removeRow(m: Layout, d: Diagonal, dir: Side) {
   m.switches = m.switches.filter((p) => !last.arms.includes(p) && (!prev.arms.includes(p) || p === retained))
   if (dir > 0) d.end = prev.s - prev.toe
   else d.start = prev.s + prev.toe
+  if (d.sections)
+    d.sections = d.sections.filter((s) => (dir > 0 ? s.end <= prev.s + 1e-5 : s.start >= prev.s - 1e-5))
   retained.at = prev.x - retained.dir * intersection(prev.h, d).toe
   clean(m, new Set([last.h.id]))
   return d.id

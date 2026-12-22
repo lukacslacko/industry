@@ -7,6 +7,7 @@ import {
   samePort,
   allParts,
   diagonal,
+  diagonalSections,
   ends,
   get,
   joins,
@@ -37,7 +38,7 @@ export type LowHead = Position & {
   dir: Side
   // A manual head has no routes and divides its track for every move.
   // An automatic one guards all through exits of the same approach.
-  routes: { approach: string; via: string; target: string }[]
+  routes: { approach: string; via: string; target: string; section?: { start: number; end: number } }[]
 }
 export const mainPosition = (m: Layout, s: MainSignal): Position => ({
   rail: s.rail,
@@ -72,8 +73,17 @@ export function lowHeads(m: Layout) {
   for (const s of m.shunts ?? [])
     for (const dir of sides)
       if (!s.facing || s.facing === dir) heads.push({ id: s.id, rail: s.rail, x: s.x, dir, routes: [] })
-  if (!m.tracks.some((t) => t.through) && !m.diagonals?.some((d) => d.through)) return heads
+  const protectedLinks = new Set(m.switches.filter((p) => p.through).map((p) => p.id))
+  if (
+    !protectedLinks.size &&
+    !m.tracks.some((t) => t.through) &&
+    !m.diagonals?.some((d) => d.through || d.sections?.some((s) => s.through))
+  )
+    return heads
   const diamonds = junctions(m)
+  const protectedPieces = new Map(
+    m.diagonals?.map((d) => [d, diagonalSections(m, d, diamonds).filter((s) => s.through)]),
+  )
   const paths = joins(m)
     .filter((p) => !p.line)
     .flatMap((p) => {
@@ -81,7 +91,12 @@ export function lowHeads(m: Layout) {
       return pair.map((to, i) => ({ from: pair[1 - i], to, id: p.id }))
     })
   const cache = new Map<string, number[][]>()
-  function protect({ from: { rail: t, x, dir }, id }: (typeof paths)[number], via: string, target: string) {
+  function protect(
+    { from: { rail: t, x, dir }, id }: (typeof paths)[number],
+    via: string,
+    target: string,
+    section?: { start: number; end: number },
+  ) {
     if (t.end === t.start) return
     const j = diamonds.find((j) => j.arms.some((a) => a.id === id))
     const zone = j?.zones.find((z) => z.rail === t)
@@ -101,12 +116,12 @@ export function lowHeads(m: Layout) {
       cache.set(key, sections)
     }
     const room = cache.get(key)!.filter(([a, b]) => (dir === 1 ? a < limit : b > limit))
-    const section = dir === 1 ? room.at(-1) : room[0]
-    const [a, b] = section ?? [t.start, t.end]
+    const space = dir === 1 ? room.at(-1) : room[0]
+    const [a, b] = space ?? [t.start, t.end]
     const margin = Math.min(1, (b - a) / 2)
     const at = Math.min(b - margin, Math.max(a + margin, desired))
     const same = heads.find((a) => a.rail === t.id && a.dir === dir && Math.abs(at - a.x) < 4)
-    const route = { approach: id, via, target }
+    const route = { approach: id, via, target, ...(section && { section }) }
     if (same) {
       if (same.routes.length) same.routes.push(route)
       return
@@ -114,8 +129,23 @@ export function lowHeads(m: Layout) {
     heads.push({ id: 'H-' + id, rail: t.id, x: at, dir, routes: [route] })
   }
   for (const path of paths) {
-    if (!path.to.rail.through) continue
     const { rail, x, dir } = path.from
+    const target = path.to.rail
+    if (diagonal(target)) {
+      // Protect only approaches that can reach a protected piece. A
+      // turnout onto a siding before it remains an on-sight movement.
+      const pieces = protectedPieces.get(target)!
+      const first =
+        dir === 1
+          ? pieces.find((s) => s.end > path.to.x + eps)
+          : pieces
+              .slice()
+              .reverse()
+              .find((s) => s.start < path.to.x - eps)
+      if (first) protect(path, path.id, target.id, { start: first.start, end: first.end })
+      continue
+    }
+    if (!target.through && !protectedLinks.has(path.id)) continue
     if (!diagonal(rail)) protect(path, path.id, path.to.rail.id)
     else {
       // The clearance zones of neighbouring slips can overlap. Never
@@ -266,11 +296,15 @@ function locksOn(net: Network, route: Route, stop: number) {
 // them, even if an automatic signal faces a siding in the middle.
 function protects(net: Network, route: Route, h: LowHead, limit: number) {
   if (!h.routes.length || net.rails.find((t) => t.id === h.rail)?.through) return true
-  return h.routes.some(({ via, approach }) => {
+  return h.routes.some(({ via, approach, section, target }) => {
     const conflict = route.axleStop && route.distance <= limit + eps
     const reaches = (id: string) =>
       route.spans.some((s) => s.rail === id && s.offset < limit) || (conflict && route.stop === net.leverId(id))
-    return reaches(approach) && reaches(via)
+    return (
+      reaches(approach) &&
+      reaches(via) &&
+      (!section || intersects(route, limit, target, section.start, section.end) || conflict)
+    )
   })
 }
 

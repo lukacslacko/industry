@@ -38,7 +38,10 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
       r.heading = (heading(r) + 2) % 4
       r.y = -r.y
       ;[r.start, r.end] = [-r.end, -r.start]
-      if (diagonal(r)) r.origin = -r.origin
+      if (diagonal(r)) {
+        r.origin = -r.origin
+        if (r.sections) r.sections = r.sections.map((s) => ({ ...s, start: -s.end, end: -s.start })).reverse()
+      }
     }
   for (const p of m.switches)
     if (group.has(p.from)) {

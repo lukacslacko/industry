@@ -3,6 +3,7 @@ import { addSlip, connectionType } from './ladder'
 import {
   allParts,
   boundary,
+  diagonalSections,
   ends,
   get,
   heading,
@@ -25,6 +26,7 @@ import {
   type MainSignal,
   type Point,
   type Rail,
+  type Section,
   type Side,
 } from './layout'
 
@@ -40,6 +42,43 @@ export const rowsOn = (m: Layout, d: Diagonal) =>
   junctions(m)
     .filter((j) => j.d === d)
     .sort((a, b) => a.s - b.s)
+
+type Settings = Pick<Section, 'wired' | 'through'>
+function sections(m: Layout, d: Diagonal, ignore?: Rail) {
+  const rows = rowsOn(m, d).filter((j) => j.h !== ignore)
+  return diagonalSections(m, d, rows).map(({ start, end, auto, wired, through }): Section => ({
+    start,
+    end,
+    wired: auto ? undefined : wired,
+    through: through || undefined,
+  }))
+}
+
+function storeSections(d: Diagonal, pieces: Section[]) {
+  delete d.wired
+  delete d.through
+  const changed = pieces.filter((s) => s.wired !== undefined || s.through)
+  if (changed.length) d.sections = changed
+  else delete d.sections
+}
+
+export function setSection(m: Layout, d: Diagonal, index: number | 'all', changes: Settings) {
+  const pieces = sections(m, d)
+  if (index !== 'all' && !pieces[index]) throw Error('Choose a section of the diagonal.')
+  const rows = rowsOn(m, d)
+  for (const [i, piece] of pieces.entries()) {
+    if (i !== index && index !== 'all') continue
+    Object.assign(piece, changes)
+    if ('wired' in changes) {
+      // Old layouts allowed overrides on individual curves. An explicit
+      // edit replaces these only on the two ends of the chosen piece.
+      for (const p of rows[i].arms) if (p.dir === 1) delete p.wired
+      for (const p of rows[i + 1].arms) if (p.dir === -1) delete p.wired
+    }
+  }
+  storeSections(d, pieces)
+}
+
 export function nextRow(j: Junction, dir: Side) {
   const across = dir * Math.sign(j.d.slope) * spacing
   return plan(j.h, j.x + j.d.slope * across, j.h.y + across)
@@ -250,26 +289,27 @@ export function fitDiagonal(m: Layout, d: Diagonal, only?: Rail, ignore?: Rail) 
     if (t.support && t.start === t.end && m.switches.some((p) => p.from === t.id && p.to === d.id)) continue
     fitRow(m, d, t)
   }
-  if (only) return
-  for (const dir of sides) {
-    if (connected.has(dir)) continue
-    const s = boundary(d, other(dir)) - dir * toe
-    const p = rotate(-h, plan(d, s).x, plan(d, s).y)
-    const x = Number((p.x - dir * toe).toFixed(8))
-    const t: Rail = {
-      id: nextName(allParts(m), 'T'),
-      heading: d.heading,
-      station: d.station,
-      start: x,
-      end: x,
-      y: Number(p.y.toFixed(8)),
-      support: true,
+  if (!only)
+    for (const dir of sides) {
+      if (connected.has(dir)) continue
+      const s = boundary(d, other(dir)) - dir * toe
+      const p = rotate(-h, plan(d, s).x, plan(d, s).y)
+      const x = Number((p.x - dir * toe).toFixed(8))
+      const t: Rail = {
+        id: nextName(allParts(m), 'T'),
+        heading: d.heading,
+        station: d.station,
+        start: x,
+        end: x,
+        y: Number(p.y.toFixed(8)),
+        support: true,
+      }
+      m.tracks.push(t)
+      addSlip(m, t, d, dir)
+      const signal = advancing.get(other(dir))
+      if (signal) m.signals!.push({ ...signal, rail: t.id })
     }
-    m.tracks.push(t)
-    addSlip(m, t, d, dir)
-    const signal = advancing.get(other(dir))
-    if (signal) m.signals!.push({ ...signal, rail: t.id })
-  }
+  if (d.sections) storeSections(d, sections(m, d, ignore))
 }
 
 export function drawDiagonal(m: Layout, from: Point, to: Point, station?: string, grid = true) {
@@ -301,20 +341,24 @@ export function drawDiagonal(m: Layout, from: Point, to: Point, station?: string
     end: 0,
   }
   if (!joined.length) (m.diagonals ??= []).push(d)
+  // Strokes drawn in either order share a tangent. Translate the old
+  // section limits into the surviving diagonal's local coordinates.
+  const scale = Math.hypot(1, 1 / d.slope)
+  const keep = joined.flatMap((old) => {
+    const delta = (old.origin - d.origin) * scale
+    return sections(m, old).map((s) => ({ ...s, start: s.start + delta, end: s.end + delta }))
+  })
   d.automatic = true
   for (const old of joined) {
     lo = Math.min(lo, run(old, old.start - slipToe(old)))
     hi = Math.max(hi, run(old, old.end + slipToe(old)))
     if (old === d) continue
     for (const p of m.switches) if (p.to === old.id) p.to = d.id
-    if (old.through) d.through = true
-    if (old.wired) d.wired = true
     m.diagonals!.splice(m.diagonals!.indexOf(old), 1)
   }
-  const scale = Math.hypot(1, 1 / d.slope)
+  storeSections(d, keep)
   d.start = (lo - d.origin) * scale + slipToe(d)
   d.end = (hi - d.origin) * scale - slipToe(d)
-  if (!joined.length && host.wired && target?.wired) d.wired = true
   fitDiagonal(m, d)
   return { id: d.id, end: dir, point: plan(host, x, y) }
 }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { child, v, black, iron, ivory, steel, green, label, PI, type Model } from '../kit'
 import type { Land } from './landform'
 import type { Stream } from './stream'
-import { runningRails, wired, boundary, get, world, joins, ends } from './layout'
+import { diagonalSections, wired, boundary, get, world, joins, ends } from './layout'
 import type { Shift } from './shift'
 import { mainHeads, signalPost } from './signalling'
 import { shuntHead } from '../rails'
@@ -78,8 +78,7 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
   // keeps supports at adjacent wires consistent across camera changes.
   const piers = new Set<string>()
   const key = (x: number, z: number) => Math.floor(x / 8) + ',' + Math.floor(z / 8)
-  function run(rail: string, start: number, end: number, plain = true) {
-    const power = wired(m, rail)
+  function run(rail: string, start: number, end: number, plain = true, power = wired(m, rail)) {
     const sample = (d: number) => world(m, { rail, x: d })
     const spans = Math.max(1, Math.ceil((end - start) / 34))
     const steps = spans * 12
@@ -141,7 +140,14 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
       })
     }
   }
-  for (const t of runningRails(m)) if ((water || t.wired) && t.end > t.start) run(t.id, t.start, t.end)
+  for (const t of m.tracks) if ((water || t.wired) && t.end > t.start) run(t.id, t.start, t.end)
+  for (const d of m.diagonals ?? []) {
+    const pieces = diagonalSections(m, d, g.net.junctions)
+    if (!pieces.length) run(d.id, d.start, d.end)
+    for (const [i, p] of pieces.entries())
+      if (water || p.wired)
+        run(d.id, i ? p.start : d.start, i === pieces.length - 1 ? d.end : p.end, false, p.wired)
+  }
   for (const c of joins(m)) if (water || wired(m, c.id)) run(c.id, 0, ends(m, c)[0].length, !('at' in c))
   return () => {
     if (!signals.length && !shunts.length) return

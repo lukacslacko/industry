@@ -1,4 +1,5 @@
-import { crops, diagonal, runningRails, sites, vehicles, type Layout, type Point } from './layout'
+import { crops, diagonal, junctions, runningRails, sites, vehicles, type Layout, type Point } from './layout'
+import { doubleSlip, leverSite } from './ladder'
 import { lots } from './lots'
 import { esc } from './drawing'
 import { field } from './ui'
@@ -47,8 +48,21 @@ export function places(m: Layout, active: number) {
     else add('layout', c.id, 'Curve', tracks.get(c.from), c.from + ' ↔ ' + c.to)
   }
   for (const t of runningRails(m))
-    add('layout', t.id, diagonal(t) ? 'Diagonal' : t.through ? 'Through track' : 'Track', t.station)
-  for (const p of m.switches) add('layout', p.id, 'Switch', tracks.get(p.from), p.from + ' ↔ ' + p.to, 'points')
+    if (t.start !== t.end)
+      add('layout', t.id, diagonal(t) ? 'Diagonal' : t.through ? 'Through track' : 'Track', t.station)
+  const rows = junctions(m)
+  for (const p of m.switches) {
+    const j = rows.find((j) => j.arms.includes(p))
+    if (j && !leverSite(m, p, j)) continue
+    add(
+      'layout',
+      p.id,
+      j && doubleSlip(j) ? 'Double slip' : 'Switch',
+      tracks.get(p.from),
+      p.from + ' ↔ ' + p.to,
+      'switch points',
+    )
+  }
   for (const s of m.shunts ?? []) add('layout', s.id, 'Shunting signal', tracks.get(s.rail), s.rail)
   for (const s of m.signals ?? []) add('layout', s.id, 'Main signal', tracks.get(s.rail), s.rail)
   for (const s of m.sites) add('layout', s.id, sites[s.kind], tracks.get(s.rail), s.rail, s.kind)

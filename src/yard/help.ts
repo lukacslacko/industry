@@ -215,7 +215,7 @@ export function editorHelp() {
           ['Snap', '3 m grid by default. Click Snap to place freely.'],
           [
             'Wires',
-            'Select a track or connection and set Overhead wires. Station tracks start bare. Lines start wired.',
+            'Select a track and set Overhead wires. On a diagonal, choose Wired, Bare or Auto for each section. Auto follows both tracks.',
           ],
           [
             'Switch',
@@ -251,7 +251,7 @@ export function editorHelp() {
           ],
           [
             'Track use',
-            'Select a track. Main / through adds low signals on approaches. Shunting allows movement on sight.',
+            'Choose Through to protect approaches with low signals. Shunting allows movement on sight. Each diagonal section has its own setting.',
           ],
           [
             'Shunting signal',

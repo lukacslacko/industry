@@ -18,7 +18,6 @@ import {
   actions,
   serves,
   powered,
-  wired,
   lineAt,
   samePort,
   fromPort,
@@ -500,7 +499,7 @@ export class Shift {
     // the wires and an electric can leave wagons beyond the wire end.
     if (this.engine.kind === 'electric') {
       const route = this.net.trace(this.engine, dir, s.points)
-      const off = route.spans.find((span) => span.length > 0 && !wired(this.map, span.rail))
+      const off = this.net.wireEnd(route)
       if (off) {
         const distance = Math.max(0, off.offset - size(this.engine) / 2 - 0.2)
         if (distance < limit.distance)

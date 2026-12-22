@@ -1683,6 +1683,37 @@ dialog.yardPreview[open] {
 #inspector .switchCards [aria-pressed='true'] .branch {
   stroke: #ffce5b;
 }
+.sectionTable {
+  margin: 0 -4px 8px;
+}
+.sectionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 5px;
+  align-items: center;
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.sectionRow.current {
+  background: #ffe9aa;
+}
+.sectionRow b {
+  color: #405d56;
+}
+.yards .sectionRow button {
+  text-align: left;
+  font-size: 13px;
+  color: var(--sea);
+  overflow-wrap: anywhere;
+  padding: 7px 1px;
+}
+.yards .sectionRow select {
+  font-size: 13px;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 2px;
+}
 .switchRow,
 .switchEnd {
   display: flex;

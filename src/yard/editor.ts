@@ -38,7 +38,7 @@ import {
 import { diagonalGuide, turnoutPanel, diagonalPanel, trackLinks, tipHandles, tipDirection } from './switchPanel'
 import { project, centreline, fromPort, toPort, samePort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
-import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel } from './diagonal'
+import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel, setSection } from './diagonal'
 import { removal } from './removal'
 import { lowHeads, shuntingSignal } from './signalling'
 import {
@@ -98,6 +98,8 @@ import {
   junctions,
   runningRails,
   diagonal,
+  diagonalSections,
+  planEnds,
   wired,
   cargoLabel,
   nextName,
@@ -261,8 +263,10 @@ export function editor() {
     redo: string[] = []
   const task = () => m.tasks[n]
   let focusRow = ''
+  let focusSection = -1
   const resetSelection = () => {
     focusRow = ''
+    focusSection = -1
     part = selected = firstSignal = source = ''
     template = undefined
     newStation = { newName: '', newX: '', newY: '' }
@@ -418,7 +422,19 @@ export function editor() {
     scale = saved.scale
     view()
   }
-  const historyState = () => ({ m, n, owner, tab, part, selected, focus, scale, views: [...views] })
+  const historyState = () => ({
+    m,
+    n,
+    owner,
+    tab,
+    part,
+    focusRow,
+    focusSection,
+    selected,
+    focus,
+    scale,
+    views: [...views],
+  })
   const snapshot = () => JSON.stringify(historyState())
   function restore(raw: string) {
     const data: ReturnType<typeof historyState> = JSON.parse(raw)
@@ -428,6 +444,8 @@ export function editor() {
     tab = data.tab
     n = data.n
     part = data.part
+    focusRow = data.focusRow
+    focusSection = data.focusSection
     selected = data.selected
     focus = data.focus
     scale = data.scale
@@ -536,7 +554,7 @@ export function editor() {
       if (j.arms.some((a) => a.id === hit)) return true
       if (hit !== j.d.id && hit !== j.h.id) return false
       const q = local(j.h, point)
-      return Math.abs(q.x - j.x) <= j.cut && Math.abs(q.y - j.h.y) < 4.5
+      return Math.abs(q.x - j.x) <= 4 && Math.abs(q.y - j.h.y) < 4.5
     })
   }
   function replace(data: Layout) {
@@ -896,6 +914,7 @@ export function editor() {
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
+    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow, focusSection)
     if ('building' in p)
       return (
         text +
@@ -954,7 +973,7 @@ export function editor() {
         btn('network', 'Network') +
         btn('remove', 'Delete signal', 'remove')
       )
-    if ('start' in p) {
+    if ('start' in p || 'at' in p) {
       text += select(
         'through',
         'Track use',
@@ -974,7 +993,6 @@ export function editor() {
           '</p>'
       }
     }
-    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow)
     if ('start' in p)
       text =
         parallelControls(p) +
@@ -992,8 +1010,6 @@ export function editor() {
           .map(([a, b]) => '<p>' + digits(a) + ' – ' + format(b) + ' · ' + format(b - a) + ' clear</p>')
           .join('') || '<p>No clear space</p>')
     else if ('at' in p) {
-      const d = incline(m, p)
-      if (d) return diagonalPanel(m, d, p.id, text, focusRow)
       return turnoutPanel(m, p, text + num('at', 'First point (m)', p.at))
     } else if ('from' in p) {
       const curve = geometry(m, p)
@@ -1387,7 +1403,17 @@ export function editor() {
       (yard.diagonals?.length
         ? '<h3>Ladders and crossings</h3>' +
           yard.diagonals
-            .map((d) => row('piece:' + d.id, d.id, format(d.end - d.start) + (d.wired ? ' · Wired' : '')))
+            .map((d) => {
+              const sections = diagonalSections(m, d)
+              const wired = sections.filter((s) => s.wired).length
+              return row(
+                'piece:' + d.id,
+                d.id,
+                sections.length +
+                  (sections.length === 1 ? ' section' : ' sections') +
+                  (wired ? ' · ' + wired + ' wired' : ''),
+              )
+            })
             .join('')
         : '') +
       '<h3>Switches</h3>' +
@@ -1494,6 +1520,7 @@ export function editor() {
       m,
       terrain(),
       tool === 'link',
+      focusSection,
     )
     if (proposals.length)
       by('art').insertAdjacentHTML(
@@ -1575,6 +1602,11 @@ export function editor() {
     resetSelection()
     if (id && m.tracks.some((t) => t.id === id && t.start === t.end))
       id = m.switches.find((p) => p.from === id || p.to === id)?.id ?? id
+    const arm = m.switches.find((p) => p.id === id)
+    if (arm && incline(m, arm)) {
+      focusRow = arm.from
+      id = arm.to
+    }
     part = id
     selected = car
     if (car) tab = 'tasks'
@@ -1634,6 +1666,17 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
+    if (key.startsWith('section:')) {
+      const [, index, property] = key.split(':')
+      edit(() => {
+        const d = get(m.diagonals!, part)
+        const i = index === 'all' ? 'all' : Number(index)
+        setSection(m, d, i, { [property]: val === 'auto' ? undefined : !!v })
+        focusSection = i === 'all' ? -1 : i
+        focusRow = ''
+      })
+      return
+    }
     if (tool === 'signal' && (key === 'signalMode' || key === 'facing')) {
       if (key === 'signalMode') signalMode = val
       else signalFacing = v as ShuntSignal['facing']
@@ -1719,7 +1762,7 @@ export function editor() {
               y: key === 'stationY' ? snapValue(v) : p.y,
             })
         } else if (key === 'id') changeId(part, val)
-        else if (key === 'through' && 'start' in p) {
+        else if (key === 'through' && ('start' in p || 'at' in p)) {
           if (v) p.through = true
           else delete p.through
         } else if (key === 'wired' && ('start' in p || 'from' in p)) {
@@ -2156,6 +2199,13 @@ export function editor() {
       case 'piece':
         choose(id)
         break
+      case 'section': {
+        const i = command.split(':')[2]
+        focusSection = i === 'all' ? -1 : Number(i)
+        focusRow = ''
+        draw()
+        return
+      }
       case 'cutRun':
       case 'remove': {
         const cut = cmd === 'cutRun'
@@ -2296,8 +2346,12 @@ export function editor() {
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) act('rotateLot')
     if (e.code === 'Delete' || e.code === 'Backspace') {
       if (e.repeat || (tool !== 'select' && (tool !== 'switch' || start))) return
-      // Selecting a point in a ladder targets its own row. Selecting
-      // the diagonal itself still removes the whole block.
+      // Selecting between rows cuts just that section.
+      const selectedRun = m.diagonals?.find((d) => d.automatic && d.id === part)
+      if (selectedRun && focusSection >= 0 && rowsOn(m, selectedRun).length > 2) {
+        act('cutRun:' + part + ':' + focusSection)
+        return
+      }
       const rows = part ? junctions(m) : []
       const row = rows.find((j) => j.arms.some((a) => a.id === part) || (part === j.d.id && focusRow === j.h.id))
       if (row?.d.automatic) {
@@ -2497,7 +2551,11 @@ export function editor() {
         '"/><path fill="none" stroke="#fff9cd" stroke-width=".66" d="' +
         line +
         '"/>'
-      if (d) html += path(pathLine(plan(d, d.start), plan(d, d.end)))
+      const joints = junctions(ghost)
+      if (d) {
+        const range = planEnds(d, joints)
+        html += path(pathLine(plan(d, range.start), plan(d, range.end)))
+      }
       for (const row of ghost.tracks) {
         const original = m.tracks.find((t) => t.id === row.id)
         const old =
@@ -2521,15 +2579,16 @@ export function editor() {
               if (old[end] !== row[end]) html += path(pathLine(plan(old, old[end]), plan(row, row[end])))
         }
       }
-      for (const r of group) {
-        const l = ends(ghost, r)[0].length
-        html += path(
-          Array.from({ length: 45 }, (_, i) => {
-            const a = project(ghost, { rail: r.id, x: (i * l) / 44 })
-            return (i ? 'L' : 'M') + a.x + ' ' + a.y
-          }).join(''),
-        )
-      }
+      if (!d)
+        for (const r of group) {
+          const l = ends(ghost, r)[0].length
+          html += path(
+            Array.from({ length: 45 }, (_, i) => {
+              const a = project(ghost, { rail: r.id, x: (i * l) / 44 })
+              return (i ? 'L' : 'M') + a.x + ' ' + a.y
+            }).join(''),
+          )
+        }
       if (d && target) {
         const rows = rowsOn(ghost, d)
         target.innerHTML = error
@@ -2791,6 +2850,11 @@ export function editor() {
       else if (hit) {
         choose(hit)
         focusRow = rowAt(hit, p)?.h.id ?? ''
+        const d = m.diagonals?.find((d) => d.id === hit)
+        if (d && !focusRow) {
+          const x = local(d, p).x
+          focusSection = diagonalSections(m, d).findIndex((s) => x >= s.start && x <= s.end)
+        }
       } else if (rail) choose(rail.id)
       else resetSelection()
       draw()

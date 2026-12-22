@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 39 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 40 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -140,7 +140,9 @@ Two ends form a fixed curve. Three form a switch. Four form a double slip. You c
 
 Draw another stroke from the end of the diagonal to continue a ladder. A green + adds one row. To start a siding, finish the diagonal on an empty row. Drag the gold + to draw the siding. Two arms converging from the same side share a short lead.
 
-Select a diagonal and open a row. Cut removes the arm in the direction of the arrow. A straight of at least 14 m beyond the crossing stays separate with its equipment. Add through track restores the connection. Drag the diagonal to move it. Remove a section cuts between the two named rows. Remove whole diagonal keeps the tracks you drew. Undo restores the whole edit.
+Select a diagonal between two tracks. Each section has its own Wires and Track use settings. All changes the entire ladder. Select a track pair in the list to highlight that section. Delete cuts the selected section.
+
+To edit the junction, open a row. Cut removes the arm in the direction of the arrow. A straight of at least 14 m beyond the crossing stays separate with its equipment. Add through track restores the connection. Drag the diagonal to move it. Remove a section cuts between the two named rows. Remove whole diagonal keeps the tracks you drew. Undo restores the whole edit.
 
 Older layouts keep their routes. A diamond crosses two tracks without a curved connection. A single slip adds one curved connection. Select one of these crossings to change its routes.
 
@@ -182,7 +184,7 @@ If you delete a bend with no straight beyond it, its signal returns to the survi
 
 In Layout, click a free track end with Signal to place an exit signal. You can also connect tracks directly. Line adds any missing main signals at the two ends it connects. At a terminus, the buffer end needs no signal. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
 
-New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. Curves and switch routes normally follow both end tracks. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. The diesel and passenger set can use either type.
+New station straights start bare. Interstation lines start wired. Select a track or connection to change Overhead wires. On a diagonal, Auto adds wires where both neighbouring tracks are wired. Choose Wired or Bare to override Auto just for that section. The short curves at its ends follow the tracks they join. Blue dashes on the editor plan indicate wires. The V43 must start under wire and will stop at its end. The diesel and passenger set can use either type.
 
 The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and direction, fit the tail board and press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 
@@ -200,7 +202,7 @@ Check Entry in the side panel for the track, usable length and train length. If 
 
 ## Shunting signals in open shifts
 
-Station tracks start as Shunting. Move on sight and stop clear of obstructions. Select a track and change Track use to Main / through for automatic low signals on approaches from connected tracks. A blue edge marks a through track. At a ladder, one low signal before the first points checks the selected route through the slips. With the route set away from the through tracks, shunt on sight.
+Station tracks start as Shunting. Move on sight and stop clear of obstructions. Select a track and change Track use to Main / through for automatic low signals on approaches from connected tracks. A blue edge marks a through track. On a ladder, a low signal before the first points protects any through section on the selected route. Taking a siding before the protected section allows shunting on sight. With the route set away from the through tracks, shunt on sight.
 
 To divide a track, choose Signal and click along the straight. A pair protects both directions. Select a head to change direction, drag it to move the boundary or delete it. Keep the posts clear of platforms, buildings, gates and crossings. The arrow on the plan shows the direction of travel. In 3D the arrow points to the track.
 
