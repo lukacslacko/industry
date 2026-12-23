@@ -8,6 +8,7 @@ import { groupYard, moveStation, stationFile, copyStation, stationView } from '.
 import { yardMark } from '../src/track'
 import { removal } from '../src/yard/removal'
 import { drawStraight, initialBlock, placeBlock } from '../src/yard/blocks'
+import { drawDiagonal } from '../src/yard/diagonal'
 
 function stations() {
   const m = readLayout(readFileSync('yards/district.json', 'utf8'))
@@ -181,6 +182,72 @@ function local(dir: Side = 1) {
   m.tasks[0].stock = [{ id: 'D', kind: 'diesel', rail: 'A', x: dir === 1 ? 35 : 285, loaded: false }]
   return m
 }
+test('H-P6 reads the ladder from T3 to T1 independently of the reverser and selected engine', () => {
+  const m = blank()
+  m.tracks = [
+    { id: 'T1', start: -189, end: 189, y: 0, wired: true, through: true },
+    { id: 'T2', start: -105, end: 105, y: 9, through: true },
+    { id: 'T3', start: -189, end: 189, y: 18 },
+  ]
+  for (const d of [-1, 1]) drawDiagonal(m, { x: 150 * d, y: 0 }, { x: 105 * d, y: 9 })
+  for (const d of [-1, 1]) drawDiagonal(m, { x: 105 * d, y: 9 }, { x: 60 * d, y: 18 })
+  m.tasks[0].stock = [
+    { id: 'D1', kind: 'diesel', rail: 'T3', x: 36, loaded: false },
+    { id: 'V1', kind: 'electric', rail: 'T1', x: 93, loaded: false },
+    { id: 'H5', kind: 'box', rail: 'T2', x: -39, loaded: false },
+  ]
+  const g = drive(m)
+  const h = get(g.signalling.heads, 'H-P6')
+  g.reverse()
+  for (const id of ['P2', 'P5', 'P6']) g.points(id)
+  assert.equal(g.indications()[0].id, 'H-P5')
+  assert.equal(g.lights().low(h), 'Red')
+  assert.equal(g.lights().reading(h).blockedPoint, 'P3')
+  g.points('P3')
+  assert.equal(g.lights().reading(h).track, 'T1')
+  assert.equal(g.lights().low(h), 'White')
+  const white = g.lights().shunts
+  assert.equal(g.reverse(), '')
+  assert.equal(g.indications()[0].head, h)
+  assert.equal(g.indications()[0].clear, true)
+  assert.deepEqual(g.lights().shunts, white)
+  g.handbrake('D1')
+  assert.equal(g.takeOver('V1'), '')
+  assert.deepEqual(g.lights().shunts, white)
+  g.unit('V1').x = 174
+  assert.equal(g.lights().low(h), 'Red')
+  assert.equal(g.lights().reading(h).occupiedBy, 'V1', 'the selected engine occupies its own track')
+})
+test('paired subdivisions give one physical approach priority even when both engines face away', () => {
+  const m = local()
+  m.tasks[0].stock.push({ id: 'E', kind: 'diesel', rail: 'A', x: 265, loaded: false })
+  m.shunts = [105, 215].map((x, i) => ({ id: 'H' + i, rail: 'A', x, facing: 0 }))
+  const g = drive(m)
+  const white = (g: Shift) => [...g.lights().shunts].map((h) => [h.id, h.dir])
+  assert.deepEqual(white(g), [['H1', -1]])
+  assert.equal(g.limit().stop, 'Shunt H0')
+  g.reverse()
+  assert.deepEqual(white(g), [['H1', -1]])
+  assert.deepEqual(white(resume(g)), [['H1', -1]])
+  g.unit('E').x = 300
+  assert.deepEqual(white(g), [['H0', 1]])
+  g.unit('D').x = 103
+  assert.deepEqual(white(g), [], 'buffers overlapping the post occupy both sections')
+})
+test('one-way signals read their own sections even in a preview with no driver', () => {
+  const m = local()
+  m.tasks[0].stock = []
+  m.shunts = [95, 205].map((x, i) => ({ id: 'H' + i, rail: 'A', x, facing: 1 }))
+  stock(m, 'A', 155)
+  const g = new Shift(m, m.tasks[0])
+  const [first, second] = g.signalling.heads
+  assert.deepEqual(g.indications(), [])
+  assert.equal(g.lights().low(first), 'Red')
+  assert.equal(g.lights().low(second), 'White')
+  g.unit('W').x = 250
+  assert.equal(g.lights().low(first), 'White')
+  assert.equal(g.lights().low(second), 'Red')
+})
 test('ordinary yard tracks are on sight until subdivided, and a pair never clears against itself', () => {
   for (const dir of [1, -1] as Side[]) {
     const m = local(dir)
@@ -421,6 +488,29 @@ test('a facing switch protects the through road, with an on-sight route past it'
   assert.equal(g.routeLock('P'), undefined)
   assert.equal(g.s.penalty, 30)
   assert.ok(Math.abs(g.engine.x + size(g.engine) / 2 - 179) < 0.001)
+})
+test('a siding signal stays red from the first passing buffer until the whole cut clears its points', () => {
+  for (const side of [-1, 1]) {
+    const m = local()
+    m.tracks.push({ id: 'B', start: 135, end: 340, y: 9, through: true })
+    m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+    stock(m, 'A', 0)
+    const [diesel, wagon] = m.tasks[0].stock
+    wagon.x = diesel.x + (side * (size(diesel) + size(wagon))) / 2
+    const g = drive(m)
+    const [h] = g.signalling.heads
+    assert.equal(g.lights().low(h), 'White')
+    g.throttle(2)
+    for (let i = 0; i < 3000 && !g.routeLock('P'); i++) g.tick()
+    assert.equal(g.routeLock('P'), 'Shunt H-P')
+    for (let i = 0; i < 3000 && g.routeLock('P'); i++) {
+      assert.equal(g.lights().low(h), 'Red')
+      g.tick()
+    }
+    assert.equal(g.routeLock('P'), undefined)
+    assert.ok(Math.min(g.engine.x, g.unit('W').x) > 90 + yardMark.straight)
+    assert.equal(g.lights().low(h), 'White')
+  }
 })
 test('a shunt off a siding cannot pass a wrongly set trailing switch or enter a fouled main track', () => {
   const m = local()

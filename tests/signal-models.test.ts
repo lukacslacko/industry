@@ -91,7 +91,7 @@ test('a low head displays both lights for an occupied road, and red alone after 
   assert.equal(lamp(h, 'Red'), 0xff2012)
   assert.equal(lamp(h, 'White'), 0x20282c)
 })
-test('paired low heads occupy opposite sides, and the automatic head lights white on a clear approach', () => {
+test('the plan and the 3D lamp follow the points even with the reverser set away from H-P1', () => {
   const m = example()
   const g = new Shift(m, m.tasks[0])
   const scene = new Scene()
@@ -107,12 +107,24 @@ test('paired low heads occupy opposite sides, and the automatic head lights whit
     assert.ok(h.getObjectByName('Red')!.position.y > h.getObjectByName('White')!.position.y)
     assert.equal(lamp(h, 'Red'), 0xff2012)
   }
-  g.reverse()
   const h = scene.getObjectByName('Shunt H-P1')!
-  update()
-  assert.equal(lamp(h, 'Red'), 0xff2012)
+  function check(white: boolean) {
+    update()
+    assert.equal(lamp(h, 'Red'), white ? 0x451819 : 0xff2012)
+    assert.equal(lamp(h, 'White'), white ? 0xfffce1 : 0x20282c)
+    const plan = diagram(m, g.task, '', '', g)
+    assert.ok(plan.includes('data-head="H-P1" data-kind="Shunt" data-dir="-1" data-clear="' + white + '"'))
+  }
+  check(false)
   g.points('P1')
-  update()
-  assert.equal(lamp(h, 'White'), 0xfffce1)
-  assert.match(diagram(m, g.task, '', '', g), /data-head="H-P1" data-kind="Shunt" data-dir="-1" data-clear="true"/)
+  assert.equal(g.indications().length, 0)
+  check(true)
+  g.reverse()
+  assert.equal(g.indications()[0].clear, true)
+  check(true)
+  g.points('P1')
+  assert.equal(g.limit().stop, 'Shunt H-P1')
+  check(false)
+  g.reverse()
+  check(false)
 })

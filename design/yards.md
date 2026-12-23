@@ -85,11 +85,13 @@ Each linked entry gets an **ADV** repeater up to 450 m back along the line. Whit
 
 Ordinary tracks allow shunting on sight. Choose **Track use → Main / through** to protect approaches from connected tracks. A blue edge marks the through track. Automatic heads move with their junctions. On a ladder, one head before the first points protects the selected route through the slips. Hover over the signal to see which tracks it protects. **Add through track** on a switch extends the physical rail. **Track use** decides how it is signalled.
 
-To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Keep both posts clear of buildings and platforms. Stop at upper red alone. Lower white alone clears the next section. Passing white locks the route until the last buffer clears the points or the whole train backs behind the signal. Changing engines leaves that route reserved for the original train. Check gates and road crossings separately.
+To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Keep both posts clear of buildings and platforms.
+
+Stop at upper red alone. Lower white alone clears the next section. Shunting signals follow the points and track occupancy independently of the reverser. At a pair, the train's position determines which head can clear. Check **Y** for the selected route or obstruction. Passing white locks the route until the last buffer clears the points or the whole train backs behind the signal. Changing engines leaves that route reserved for the original train. Check gates and road crossings separately.
 
 [**Preview Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) or open the [yard file](../yards/signals.json). Choose **Open in editor** and a task.
 
-- **Shunt from B2 to B1** starts facing away from P1. Press **X**, then set **P1** to diverge. H-P1 turns white. Back onto B1. Stop between P1 and S2 with the whole diesel off the points.
+- **Shunt from B2 to B1** starts facing away from P1. Set **P1** to diverge. H-P1 turns white. Press **X** and back onto B1. Stop between P1 and S2 with the whole diesel off the points.
 - **Receive freight before H1** starts on A1. Fit the board to F3 and request S1 with **J**. S2 clears for B1 even with F1 parked beyond H1. Bring V1 to 633 m on B1, short of H1.
 - **Divert to B2 and cross R1** starts with B17 occupying B1. Fit the board on D1 and press **J**. S2 remains red until you set P1 to B2. Hold R1, wait for the rail lights to turn green and stop at 756 m on B2. Reopen R1.
 

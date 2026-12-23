@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 51 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 52 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -236,15 +236,17 @@ In Freight reception, choose Receive V43 on T3. Fit the board to F1 at West Mill
 
 ## Shunting signals in open shifts
 
-Station tracks start as Shunting. Move on sight and stop clear of obstructions. Select a track and change Track use to Main / through for automatic low signals on approaches from connected tracks. A blue edge marks a through track. On a ladder, a low signal before the first points protects any through section on the selected route. Taking a siding before the protected section allows shunting on sight. With the route set away from the through tracks, shunt on sight.
+Station tracks start as Shunting. Move on sight and stop clear of obstructions. Select a track and change Track use to Main / through for automatic low signals on approaches from connected tracks. A blue edge marks a through track. On a ladder, a low signal before the first points protects any through section on the selected route. Taking a siding before the protected section allows shunting on sight.
 
 To divide a track, choose Signal and click along the straight. A pair protects both directions. Select a head to change direction, drag it to move the boundary or delete it. Keep the posts clear of platforms, buildings, gates and crossings. The arrow on the plan shows the direction of travel. In 3D the arrow points to the track.
 
-Upper red alone means stop. Lower white alone clears the approaching shunt up to the next signal or limit. The opposite head stays red. Check points, road crossings and gates separately. A red signal stops the leading buffers one metre short and costs 30 points if you run up to the stop.
+Upper red alone means stop. Lower white alone clears the shunt up to the next signal or limit. Set the points for a clear route. The low signal checks the track ahead of its post, including vehicles fouling the points. Changing the reverser or selecting another engine leaves ordinary shunting signals unchanged. Check road crossings and gates separately. Running up to a red signal stops the leading buffers one metre short and costs 30 points.
+
+At paired signals, the train's position selects the head that can clear. The opposite head stays red. If trains wait at both ends of an empty section between pairs, the nearer train gets white first. Use Y to check the route or see what is holding a signal at red.
 
 Passing a clear head locks its route. After a white shunting signal, clear the points with the last buffer or reverse the whole train behind the signal before changing them. The shunting route stays with that train if you change engines. After a green or yellow entry, you can set a new route once the whole train has stopped clear of the line and switchwork.
 
-In Station signals, select Shunt from B2 to B1. Press X and set P1 to diverge. Watch H-P1 turn white. Reverse into B1 and brake before the red exit S2. Receive freight before H1 demonstrates a green entry with a wagon in the next section. In Divert to B2 and cross R1, B17 blocks B1. Set P1 for B2 and hold R1 before crossing.
+In Station signals, select Shunt from B2 to B1. Set P1 to diverge. H-P1 turns white while the diesel still faces away. Press X to back onto B1 and brake before the red exit S2. Receive freight before H1 demonstrates a green entry with a wagon in the next section. In Divert to B2 and cross R1, B17 blocks B1. Set P1 for B2 and hold R1 before crossing.
 
 ## Shunting onto wagons
 

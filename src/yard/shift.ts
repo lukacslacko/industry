@@ -405,18 +405,76 @@ export class Shift {
         : undefined
     return { stock, points, openGates, train, protectedRoads: this.protectedRoads, electricLead }
   }
-  private checkLock(reading: Aspect) {
+  private checkLock(reading: Aspect, engine: string | undefined) {
     if (!reading.clear) return reading
-    const held = this.s.locks.find(
-      (l) => l.engine !== this.s.activeEngine && reading.locks.some((k) => k.id === l.id),
-    )
+    const held = this.s.locks.find((l) => l.engine !== engine && reading.locks.some((k) => k.id === l.id))
     return held ? { ...reading, clear: false, reason: held.id + ' reserved for ' + held.engine } : reading
+  }
+  // Look back along the lined track to the first buffer. A pushed cut
+  // counts as an approach too, even with its engine at the far end.
+  private approach(head: LowHead, points: string[]) {
+    const route = this.net.trace(head, -head.dir as Side, points)
+    let distance = Infinity
+    let car: Unit | undefined
+    for (const c of this.s.stock) {
+      const d = findDistance(route, c) - size(c) / 2
+      if (d < distance) {
+        distance = d
+        car = c
+      }
+    }
+    if (!car || distance < -1e-6) return
+    // At a two-way post only the adjoining approach selects a side.
+    // A train beyond another subdivision or out on the line cannot do so.
+    if (this.signalling.pairs.has(head)) {
+      for (const h of this.signalling.heads)
+        if (h.id !== head.id && !h.routes.length && findDistance(route, h, h.dir) < distance) return
+      for (const s of this.map.signals ?? [])
+        if (findDistance(route, mainPosition(this.map, s), s.end) < distance) return
+    }
+    // Once the leading buffer passes, the next wagon is part of the
+    // same movement, not a second approach to the reserved points.
+    const cut = this.cut(car.id)
+    const away = trackDirection(car, spanAt(route, car)!.dir)
+    if (car.id !== (away === 1 ? cut[0] : cut.at(-1))) return
+    const engine = cut.find((id) => powered(this.unit(id)))
+    if (engine) return { engine, distance }
+  }
+  // A low head protects the track beyond the post. Count every vehicle
+  // there, including the selected engine once its buffers pass the post.
+  private shuntReading(head: LowHead, points: string[]): Aspect {
+    const { stock, locks } = this.s
+    const reading = this.signalling.read(
+      head,
+      head.dir,
+      { stock, points, train: [], openGates: [], protectedRoads: [] },
+      head,
+    )
+    if (!reading.clear) return reading
+    const paired = this.signalling.pairs.has(head)
+    if (!paired && !locks.length) return reading
+    const train = this.approach(head, points)
+    if (paired) {
+      if (!train) return { ...reading, clear: false, reason: 'No train on approach' }
+      // Both ends of an empty subdivision can have trains waiting.
+      // Give one end priority without consulting either cab's reverser.
+      const other = reading.opposing
+      const waiting = other && this.approach(other, points)
+      if (
+        other &&
+        waiting &&
+        (waiting.distance < train.distance || (waiting.distance === train.distance && other.id < head.id))
+      )
+        return { ...reading, clear: false, reason: 'Waiting for ' + other.id }
+    }
+    return this.checkLock(reading, train?.engine)
   }
   // The desk can test a proposed alignment without moving a point or
   // lighting a head. The train still needs a line authority to approach.
   reception(entry: MainSignal, points = this.s.points, dir = this.s.dir) {
     return this.checkLock(
       this.signalling.read(mainPosition(this.map, entry), -entry.end as Side, this.context(dir, points)),
+      this.s.activeEngine,
     )
   }
   holdEntry(id: string) {
@@ -463,7 +521,7 @@ export class Shift {
     const lead = this.unit(dir === 1 ? this.train.at(-1)! : this.train[0])
     const route = this.net.trace(lead, dir, points)
     const result: Indication[] = []
-    const train = this.context(dir, points)
+    const required = this.train.reduce((n, id) => n + size(this.unit(id)), 0)
     const departure = dir === s.dir && this.map.signals?.find((a) => a.id === s.authority)
     const line = s.block ? get(this.map.curves!, s.block) : departure && lineAt(this.map, departure)
     const along: Side = s.block
@@ -494,7 +552,8 @@ export class Shift {
       const distance = findDistance(route, head, head.dir) - size(lead) / 2
       if (!Number.isFinite(distance) || distance < -1e-6 || distance > exit) continue
       result.push({
-        ...this.checkLock(this.signalling.read(head, head.dir, train, head)),
+        ...this.shuntReading(head, points),
+        required,
         id: head.id,
         kind: 'Shunt',
         head,
@@ -504,17 +563,24 @@ export class Shift {
     result.sort((a, b) => a.distance - b.distance)
     return s.shunt && dir === s.dir ? applyShunt(this, result, s.shunt) : result
   }
-  // Only clear heads facing the approaching movement. A red head breaks
-  // the route. The opposite side of a subdivision remains at stop.
+  // The driver sees only signals ahead. The station also needs the
+  // ordinary aspect of every other low head, even beyond a red signal.
   lights(indications = this.indications()) {
     const shunts = new Set<LowHead>()
     const restricted = new Set<LowHead>()
+    const readings = new Map<LowHead, Aspect>()
+    for (const a of indications) if (a.head) readings.set(a.head, a)
+    for (const h of this.signalling.heads) {
+      if (!readings.has(h)) readings.set(h, this.shuntReading(h, this.s.points))
+      if (readings.get(h)!.clear) shunts.add(h)
+    }
     let entry: string | undefined
     let active: Indication | undefined
     for (const a of indications) {
       if (!permits(a)) break
-      if (a.head) (a.callOn ? restricted : shunts).add(a.head)
-      else {
+      if (a.head) {
+        if (a.callOn) restricted.add(a.head)
+      } else {
         active = a
         if (a.clear) entry = a.id
       }
@@ -522,7 +588,8 @@ export class Shift {
     const main = (id: string): Lamp =>
       active?.id !== id ? 'Red' : active.callOn ? 'RedWhite' : active.slow ? 'Yellow' : 'Green'
     const low = (h: LowHead): Lamp => restricted.has(h) ? 'RedWhite' : shunts.has(h) ? 'White' : 'Red'
-    return { entry, shunts, main, low, distant: (id: string) => distantLamp(main(id)) }
+    const reading = (h: LowHead) => readings.get(h)!
+    return { entry, shunts, main, low, reading, distant: (id: string) => distantLamp(main(id)) }
   }
   routeLock(id: string) {
     const lever = this.net.leverId(id)

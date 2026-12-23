@@ -243,12 +243,14 @@ export type Aspect = {
   reason: string
   track: string
   end?: string
+  opposing?: LowHead
   available: number
   extent: number
   blockedPoint?: string
   required: number
   locks: Lock[]
 }
+export const aspectDetail = (a: Aspect) => a.reason || a.track + (a.end ? ' to ' + a.end : '')
 type Train = {
   stock: Unit[]
   train: string[]
@@ -271,7 +273,7 @@ export function occupied(net: Network, route: Route, stop: number, train: Train)
     }
     // A car centred on a bend can occupy a nearby straight and vice versa.
     // The physical trace follows an existing car, ignoring an axle stop.
-    const rail = net.rails.find((t) => t.id === car.rail)
+    const { rail, junctions, points } = net.foulingAt(car.rail)
     if (!rail || car.x - r < rail.start || car.x + r > rail.end) {
       for (const dir of sides) {
         const path = net.trace(car, dir, train.points, true)
@@ -290,7 +292,7 @@ export function occupied(net: Network, route: Route, stop: number, train: Train)
         }
       }
     }
-    for (const j of net.junctions) {
+    for (const j of junctions) {
       if (!(j.arms.some((a) => a.id === car.rail) || j.zones.some((z) => covers(car, z.rail, z.start, z.end))))
         continue
       if (
@@ -299,8 +301,7 @@ export function occupied(net: Network, route: Route, stop: number, train: Train)
       )
         return car.id
     }
-    for (const n of net.nodes) {
-      if (n.stub || n.junction) continue
+    for (const n of points) {
       const bar = n.x + n.dir * yardMark.straight
       const toe = n.dir === 1 ? 0 : n.length
       const curveBar = toe + n.dir * yardMark.curved
@@ -384,10 +385,16 @@ function clearanceBar(n: Network['nodes'][number]) {
 // Approaches, arcs and the opposite ends of long leads are not extra berths.
 export class Signalling {
   readonly heads: LowHead[]
+  readonly pairs = new Map<LowHead, LowHead>()
   readonly distants
   private readonly sections = new Map<string, number[][]>()
   constructor(readonly net: Network) {
     this.heads = lowHeads(net.map)
+    for (const h of this.heads) {
+      if (h.routes.length) continue
+      const other = this.heads.find((o) => o.id === h.id && o.dir === -h.dir)
+      if (other) this.pairs.set(h, other)
+    }
     this.distants = distantHeads(net.map)
   }
   private sectionsOn(t: Rail) {
@@ -411,14 +418,15 @@ export class Signalling {
     const stop = (reason: string): Aspect => ({ ...answer, clear: false, reason })
     let limit = route.distance,
       end: string | undefined
-    const shorten = (position: Position, name: string, facing: Side) => {
+    const shorten = (position: Position, name: string, facing: Side, opposing?: LowHead) => {
       const d = findDistance(route, position, facing)
       if (d <= eps || d > limit + eps || !Number.isFinite(d)) return
       limit = d
       end = name
+      if (shunt && this.pairs.has(shunt)) answer.opposing = opposing
     }
     for (const s of m.signals ?? []) shorten(mainPosition(m, s), s.id, s.end)
-    for (const h of this.heads) if (!h.routes.length) shorten(h, h.id, h.dir)
+    for (const h of this.heads) if (!h.routes.length) shorten(h, h.id, h.dir, this.pairs.get(h))
     if (shunt)
       for (const h of this.heads) {
         if (!h.routes.length || h === shunt || findDistance(route, h, h.dir) > limit) continue

@@ -137,10 +137,12 @@ test('holding an entry survives save and handback to automatic control never cle
   g.request()
   lineArrival(g, 'S2', 'T3')
   assert.equal(g.lights().entry, 'S2')
+  const white = g.lights().shunts
+  assert.ok(white.size > 0)
   assert.match(g.holdEntry('S2'), /at red/)
   assert.equal(g.lights().entry, undefined)
   assert.equal(g.limit().stop, 'Entry S2')
-  assert.equal(g.lights().shunts.size, 0)
+  assert.deepEqual(g.lights().shunts, white, 'an entry hold leaves the local shunting signals alone')
   g = new Shift(g.map, g.task, JSON.stringify(g.s))
   assert.equal(g.indications()[0].reason, 'Held by station master')
   assert.equal(g.lights().entry, undefined)

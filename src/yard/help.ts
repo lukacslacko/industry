@@ -124,7 +124,7 @@ const work = section(
     ['Advance', 'White warns of green. Yellow and white warn of 30 km/h. Yellow alone warns of a stop.'],
     [
       'Shunting',
-      'Upper red stops the train. Lower white clears the next route. Shunt on sight on unsignalled tracks.',
+      'Red means stop. White clears the next section. Signals follow points and occupancy independently of X. Shunt on sight on unsignalled tracks.',
     ],
     [
       'Shift + J',

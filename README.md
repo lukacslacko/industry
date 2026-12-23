@@ -22,7 +22,7 @@ For [coupling after a run-around](design/yards.md#run-around-and-couple), choose
 
 Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists eight yards.
 
-[**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, press **X**, set **P1** to diverge and watch **H-P1** turn white. Back onto B1 and stop before S2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
+[**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, set **P1** to diverge and watch **H-P1** turn white. Press **X**, back onto B1 and stop before S2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
 
 Tracks start with shunting on sight. Select a track and set **Track use → Main / through** to add automatic low signals on approaches. Click along a straight with **Signal** to divide it into sections. At a station boundary, the exit starts red and returns to red as the train enters the line. The entry clears automatically if the selected track is free and the train fits up to the first facing subdivision. [Signal guide](design/yards.md#station-and-shunting-signals)
 

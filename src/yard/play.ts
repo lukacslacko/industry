@@ -7,7 +7,7 @@ import { directionLabel } from '../desk'
 import { viewDot } from '../viewDot'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, permits, type Service, type Instruction, type Indication } from './shift'
-import { aspectName } from './signalling'
+import { aspectDetail, aspectName } from './signalling'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
@@ -355,10 +355,9 @@ export function play(
     }
   }
   function indication(a: Indication, readings: Indication[], lights = g.lights(readings)) {
-    const waiting = readings.find((b) => b.distance < a.distance && !permits(b))
+    const waiting = !a.head && readings.find((b) => b.distance < a.distance && !permits(b))
     const color = a.head ? lights.low(a.head) : lights.main(a.id)
-    const route = a.track + (a.end ? ' to ' + a.end : '')
-    const reason = waiting ? 'Held at ' + waiting.id : a.reason || route
+    const reason = waiting ? 'Held at ' + waiting.id : aspectDetail(a)
     const length = a.head || a.callOn ? '' : format(a.available) + ' usable · ' + format(a.required) + ' train'
     const title = a.kind + ' ' + a.id + ' · ' + aspectName[color] + ' · ' + format(a.distance)
     return { title, reason, length, color }
@@ -1208,6 +1207,12 @@ export function play(
     const a = readings.find(
       (i) => i.kind === head.kind && i.id === head.head && (!i.head || i.head.dir === Number(head.dir)),
     )
+    if (!a && head.kind === 'Shunt') {
+      const h = g.signalling.heads.find((h) => h.id === head.head && h.dir === Number(head.dir))
+      if (!h) return ''
+      const lights = g.lights(readings)
+      return 'Shunt ' + h.id + ' · ' + aspectName[lights.low(h)] + ' · ' + aspectDetail(lights.reading(h))
+    }
     if (!a) return head.kind + ' ' + head.head + ' · Red · No approach in this direction'
     const { title, reason, length } = indication(a, readings)
     const request = a.occupiedBy && !a.callOn && !s.authority ? 'Shift + J to request a shunt' : ''

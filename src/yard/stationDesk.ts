@@ -15,7 +15,7 @@ import {
   type Side,
 } from './layout'
 import { lots } from './lots'
-import { aspectName, mainPosition, receivingEnd, type Aspect, type Lamp } from './signalling'
+import { aspectDetail, aspectName, mainPosition, receivingEnd, type Aspect, type Lamp } from './signalling'
 import { shuntRoute } from './shunting'
 import { receivingRoads, lineArrival } from './reception'
 import { permits, type Shift } from './shift'
@@ -227,8 +227,8 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
     const shunts = heads.length
       ? `<section class="deskLow"><h2>Shunting signals</h2>${heads
           .map((h) => {
-            const reading = readings.find((r) => r.head === h)
-            return `<div class="deskSignal"><b>${esc(h.id)} · ${esc(h.rail)} ${directionArrow(m, h, h.dir)}</b>${light(lights.low(h))}<span>${esc(reading?.reason || '')}</span></div>`
+            const detail = aspectDetail(lights.reading(h))
+            return `<div class="deskSignal"><b>${esc(h.id)} · ${esc(h.rail)} ${directionArrow(m, h, h.dir)}</b>${light(lights.low(h))}<span>${esc(detail)}</span></div>`
           })
           .join('')}</section>`
       : ''

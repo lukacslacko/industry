@@ -18,6 +18,7 @@ import {
   trackDirection,
   type Layout,
   type Position,
+  type Rail,
   type Side,
   type Unit,
   type Switch,
@@ -95,6 +96,7 @@ export class Network {
   readonly levers
   private readonly turnoutArcs: Set<string>
   private readonly doubles = new Map<string, Junction>()
+  private readonly conflicts = new Map<string, { rail?: Rail; junctions: Junction[]; points: Node[] }>()
   constructor(readonly map: Layout) {
     this.junctions = junctions(map)
     for (const j of this.junctions) if (doubleSlip(j)) for (const arm of j.arms) this.doubles.set(arm.id, j)
@@ -122,6 +124,22 @@ export class Network {
   }
   divergence(route: Route, until = Infinity) {
     return route.spans.find((s) => s.offset < until - eps && this.turnoutArcs.has(s.rail))
+  }
+  // Every signal checks the same stock. Only switchwork touching the
+  // vehicle's rail can be fouled by it. Cache geometry, never occupancy.
+  foulingAt(id: string) {
+    let area = this.conflicts.get(id)
+    if (!area) {
+      area = {
+        rail: this.rails.find((t) => t.id === id),
+        junctions: this.junctions.filter(
+          (j) => j.arms.some((a) => a.id === id) || j.zones.some((z) => z.rail.id === id),
+        ),
+        points: this.nodes.filter((n) => !n.stub && !n.junction && (n.rail.id === id || n.id === id)),
+      }
+      this.conflicts.set(id, area)
+    }
+    return area
   }
   leverId(id: string) {
     return this.doubles.get(id)?.arms[0].id ?? id
