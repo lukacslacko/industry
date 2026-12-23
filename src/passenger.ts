@@ -1,4 +1,5 @@
 import { tailboard } from './tailboard'
+import { cabSections, type DrivingEnd } from './cab'
 import { Group, Scene } from 'three'
 import { black, steel, green, red, iron, ivory, glass, child, PI, label, board, v } from './kit'
 import { outerX, platformX } from './gauge'
@@ -10,6 +11,7 @@ import { worker } from './worker'
 // Folding treads fill the step clearance once the train has stopped.
 export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
   const cars: Group[] = []
+  const cabs: DrivingEnd[] = []
   const lamps: { end: number; light: Group }[] = []
   const unit = child(scene)
   const doors: { door: Group; side: number; dir: number; z: number }[] = [],
@@ -34,30 +36,37 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
         bogies.push(axle.finish(false))
       }
     }
+    const {
+      cabs: [cab],
+      band,
+    } = cabSections(m, 8.54, [end])
+    cabs.push(cab)
+    const { shell } = cab
     m.box(blue, 0, 1.33, 0, 2.95, 0.62, 17.12)
-    m.box(ivory, 0, 2.67, 0, 2.96, 2.23, 17.08)
-    m.box(red, 0, 1.76, 0, 2.974, 0.146, 17.13)
-    m.box(windowBand, 0, 2.83, 0, 2.982, 1.09, 17.12)
+    band(ivory, 2.67, 2.96, 2.23, 17.08)
+    band(red, 1.76, 2.974, 0.146, 17.13)
+    band(windowBand, 2.83, 2.982, 1.09, 17.12)
     m.box(steel, 0, 3.87, 0, 2.88, 0.25, 17.13)
     m.box(iron, 0, 4.09, 0, 2.23, 0.21, 5.46)
     for (let j = -6; j <= 6; j++) m.box(steel, 0, 4.2, j * 0.355, 2.29, 0.052, 0.116)
     m.box(black, 0, 2.36, -end * 8.567, 2.324, 2.72, 0.415)
-    m.box(ochre, 0, 2.36, end * 8.572, 2.914, 2.38, 0.123)
-    m.box(windowBand, 0, 2.902, end * 8.655, 2.808, 1.265, 0.083)
+    shell.box(ochre, 0, 2.36, end * 8.572, 2.914, 2.38, 0.123)
+    shell.box(windowBand, 0, 2.902, end * 8.655, 2.808, 1.265, 0.083)
     const coupler = child(m)
     coupler.userData.bufferFace = end * 8.8
     coupler.box(black, 0, 1.01, end * 8.695, 1.011, 0.31, 0.21)
     coupler.finish()
-    label(m, destination, 0, 3.42, end * 8.711, 1.496, 0.256, end > 0 ? 0 : PI, '#142131', '#ffce4f')
+    label(shell, destination, 0, 3.42, end * 8.711, 1.496, 0.256, end > 0 ? 0 : PI, '#142131', '#ffce4f')
     for (const side of [-1, 1]) {
-      m.box(glass, side * 0.668, 2.82, end * 8.71, 1.205, 0.854, 0.04)
+      shell.box(glass, side * 0.668, 2.82, end * 8.71, 1.205, 0.854, 0.04)
       m.cyl(red, side * 1.045, 1.862, end * 8.676, 0.165, 0.099, 'z')
       const head = child(m, side * 1.045, 1.862, end * 8.73)
       head.cyl(ivory, 0, 0, 0, 0.165, 0.027, 'z')
       head.visible = end > 0
       lamps.push({ end, light: head.finish() })
       for (const j of [-7.77, -6.52, -3.22, -1.61, 0, 1.61, 3.22, 6.52, 7.77]) {
-        m.box(
+        const wall = end * j > 6 ? shell : m
+        wall.box(
           j === 1.61 || j === -3.22 ? 0x668395 : glass,
           side * 1.499,
           2.84,
@@ -66,7 +75,7 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
           0.885,
           Math.abs(j) > 4 ? 1.12 : 1.48,
         )
-        m.box(black, side * 1.517, 3.02, j, 0.015, 0.039, Math.abs(j) > 4 ? 1.12 : 1.48)
+        wall.box(black, side * 1.517, 3.02, j, 0.015, 0.039, Math.abs(j) > 4 ? 1.12 : 1.48)
       }
       label(m, '2', side * 1.5, 2.034, -3.53, 0.31, 0.334, (side * PI) / 2, '#145b92')
       for (const z of [-4.91, 4.91]) {
@@ -93,10 +102,11 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
       }
       m.box(black, 0, 5.71, 1.31, 2.1, 0.106, 0.221)
     }
+    shell.finish()
     cars.push(m.finish())
   }
   unit.finish()
-  return { unit, cars, doors, steps, bogies, lamps }
+  return { unit, cars, doors, steps, bogies, lamps, cabs }
 }
 export function passengerService(scene: Scene) {
   const { unit, cars, doors, steps, bogies } = passengerUnit(scene)

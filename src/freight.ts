@@ -5,6 +5,7 @@ import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, 
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
 import { chassis, fitHandbrake, loadingStripe, type Handwheel } from './stock'
 import { worker } from './worker'
+import { cabSections } from './cab'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
 // strip rides the same wire height as the section through the station.
@@ -15,33 +16,39 @@ export function electricLoco() {
   const blue = 0x175b9c,
     dark = 0x163e6a,
     ochre = 0xffbb20
-  m.box(blue, 0, 2.47, 0, 3.02, 2.32, 13.24)
-  m.box(ivory, 0, 2.19, 0, 3.044, 0.199, 13.25)
+  const { cabs, band } = cabSections(m, 6.62, [-1, 1])
+  band(blue, 2.47, 3.02, 2.32, 13.24)
+  band(ivory, 2.19, 3.044, 0.199, 13.25)
   m.box(dark, 0, 1.42, 0, 3.07, 0.26, 13.2)
   m.box(steel, 0, 3.72, 0, 3.08, 0.21, 13.37)
   m.box(iron, 0, 3.883, 0, 2.48, 0.17, 12.54)
   m.box(black, 0, 3.998, 0, 1.85, 0.19, 4.43)
   for (let j = -10; j <= 10; j++) m.box(steel, 0, 4.119, j * 0.208, 1.82, 0.073, 0.065)
   const lamps: T.MeshBasicMaterial[][] = []
-  for (const a of [-1, 1]) {
+  for (const { end: a, shell } of cabs) {
     const z = a * 6.641
-    m.box(ochre, 0, 2.54, z, 2.989, 1.98, 0.087)
-    m.box(dark, 0, 2.969, z + a * 0.058, 2.756, 1.005, 0.092)
+    shell.box(ochre, 0, 2.54, z, 2.989, 1.98, 0.087)
+    shell.box(dark, 0, 2.969, z + a * 0.058, 2.756, 1.005, 0.092)
     m.box(dark, 0, 3.535, z + a * 0.1, 3.07, 0.094, 0.28)
-    label(m, 'V 43', 0, 2.069, z + a * 0.052, 0.939, 0.354, a > 0 ? 0 : PI, '#173a60')
+    label(shell, 'V 43', 0, 2.069, z + a * 0.052, 0.939, 0.354, a > 0 ? 0 : PI, '#173a60')
     const faces = []
     for (const b of [-1, 1]) {
-      m.box(glass, b * 0.671, 2.97, z + a * 0.112, 1.232, 0.809, 0.044)
-      m.line(black, v(b * 0.253, 2.591, z + a * 0.14), v(b * 0.971, 3.095, z + a * 0.14), 0.022)
+      shell.box(glass, b * 0.671, 2.97, z + a * 0.112, 1.232, 0.809, 0.044)
+      shell.line(black, v(b * 0.253, 2.591, z + a * 0.14), v(b * 0.971, 3.095, z + a * 0.14), 0.022)
       const side = b * 1.521
-      m.box(dark, side, 3, a * 5.85, 0.031, 1, 1.22)
-      m.box(glass, b * 1.546, 3, a * 5.85, 0.029, 0.846, 1.075)
-      m.box(dark, side, 2.592, a * 4.592, 0.048, 2.036, 1)
-      m.box(blue, b * 1.555, 2.569, a * 4.592, 0.042, 1.966, 0.872)
-      m.box(glass, b * 1.585, 3, a * 4.592, 0.04, 0.796, 0.66)
-      for (const d of [-0.54, 0.54]) m.cyl(steel, b * 1.59, 1.82, a * 4.592 + d, 0.024, 1.57)
+      shell.box(dark, side, 3, a * 5.85, 0.031, 1, 1.22)
+      shell.box(glass, b * 1.546, 3, a * 5.85, 0.029, 0.846, 1.075)
+      shell.box(dark, side, 2.592, a * 4.592, 0.048, 2.036, 1)
+      shell.box(blue, b * 1.555, 2.569, a * 4.592, 0.042, 1.966, 0.872)
+      shell.box(glass, b * 1.585, 3, a * 4.592, 0.04, 0.796, 0.66)
+      for (const d of [-0.54, 0.54]) {
+        const rail = a * 4.592 + d
+        m.cyl(steel, b * 1.59, 1.82, rail, 0.024, 1.57)
+        for (const y of [1.4, 2.57]) m.cyl(steel, b * 1.55, y, rail, 0.023, 0.11, 'x')
+      }
       for (const h of [0.6, 0.905, 1.21]) m.box(steel, 1.41 * b, h, a * 4.592, 0.249, 0.068, 0.82)
     }
+    shell.finish()
     for (const d of [-1, 1]) {
       m.box(dark, d * 0.894, 1.58, z + a * 0.074, 0.72, 0.36, 0.15)
       m.box(steel, d * 0.894, 1.58, z + a * 0.152, 0.672, 0.333, 0.032)
@@ -90,6 +97,7 @@ export function electricLoco() {
   m.box(black, 0, 4.529, -3.96, 1.94, 0.089, 0.291)
   return {
     m: m.finish(),
+    cabs,
     wheels,
     link: links[0],
     back: m.getObjectByName('Hood coupling')!,

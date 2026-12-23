@@ -2,6 +2,7 @@ import * as T from 'three'
 import { tailboard } from '../tailboard'
 import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
+import { cabInterior, placeCab } from '../cab'
 import { signaller } from '../flagman'
 import { daylight } from '../sky'
 import { engine, boxcar, tanker, fitHandbrake, pressBuffers, type Handwheel } from '../stock'
@@ -13,7 +14,7 @@ import { hatchOffset } from '../sim'
 import { worker } from '../worker'
 import { stepAlong, stepX, dieselBrakeZ } from '../steps'
 import { clamp } from '../track'
-import { child, v, PI, iron, ivory, black } from '../kit'
+import { child, v, PI } from '../kit'
 import { world, size, get, powered, type Unit } from './layout'
 import { pickBuilding } from './buildings'
 import { trainAngle } from './places'
@@ -40,24 +41,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   const loco = diesel ?? electric ?? { m: localTrain!.unit }
   const cab = diesel?.m ?? child(scene)
   const controls = desk(cab, g.solo)
-  if (g.solo) {
-    // Put the working desk behind the leading windscreen at either end.
-    cab.box(iron, 0, 1.81, 2.65, 3, 0.18, 2.95)
-    cab.box(0x244962, 0, 2.25, 1.27, 3, 1.05, 0.15)
-    cab.box(ivory, 0, 4.14, 2.66, 3, 0.17, 2.95)
-    cab.box(iron, 0, 3.38, 1.27, 0.065, 1.42, 0.09)
-    cab.box(black, 0, 3.97, 1.27, 3, 0.1, 0.11)
-    cab.box(0x33536a, 0, 2.94, 4.06, 3, 2.24, 0.15)
-    for (const d of [-1, 1]) {
-      cab.box(0x33536a, d * 1.45, 2.28, 2.61, 0.14, 1.11, 2.82)
-      cab.box(ivory, d * 1.41, 3.42, 1.28, 0.173, 1.29, 0.21)
-      cab.box(black, d * 1.416, 3.42, 1.62, 0.085, 1.29, 0.12)
-      cab.box(iron, d * 1.42, 3.42, 3.93, 0.137, 1.29, 0.24)
-      cab.line(black, v(d * 0.98, 2.78, 1.149), v(d * 1.19, 3.35, 1.149), 0.024)
-      cab.box(black, d * 1.22, 3.32, 1.149, 0.028, 0.79, 0.029)
-    }
-    cab.finish(false)
-  }
+  if (g.solo) cabInterior(cab, !!localTrain)
   const driver = child(cab)
   const figure = worker(driver, 0, -0.84, 0, false)
   const drawWorker = signaller(scene),
@@ -224,13 +208,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         if (!w) look.yaw = s.dir === 1 ? PI : 0
       }
       const lead = bodyPose(g, g.engine, localTrain ? s.dir * 8.8 : 0)
-      cab.rotation.y = lead.yaw + (s.dir === 1 ? PI : 0)
-      cab.position
-        .set(0, -0.57, -((localTrain ? 8.8 : 7.3) + 1.28))
-        .applyAxisAngle(up, cab.rotation.y)
-        .add(v(lead.x, 0, lead.z))
-      cab.visible = style === 1 && !w
-      loco.m.visible = !cab.visible
+      placeCab(cab, electric?.cabs ?? localTrain!.cabs, lead, s.dir, style === 1 && !w)
       electric?.lights(
         s.dir === 1,
         (s.dir === 1 ? g.train.at(-1) : g.train[0]) === g.engine.id,
