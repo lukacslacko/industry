@@ -303,7 +303,7 @@ export function editor() {
   root.id = 'editor'
   root.innerHTML =
     '<div class="yardTop">' +
-    btn('home', '‹ Jobs') +
+    btn('home', 'Jobs') +
     '<span class="brand">' +
     logo +
     'Yard editor</span><input aria-label="Yard name" maxlength="60" data-field="name" id="yardName"><span class="stretch"></span>' +
@@ -2249,7 +2249,7 @@ export function editor() {
         draw()
         return
       case 'home':
-        location.search = ''
+        location.assign('./')
         return
       case 'help':
         editorHelp()

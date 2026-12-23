@@ -4,6 +4,7 @@ import { Raycaster, Vector2 } from 'three'
 import { flagLabel, flagButtons, flagKey, flagFor } from './flags'
 import { Crew, wagonWork } from './crew'
 import rules from '../design/rules.md?raw'
+import { pageLink } from './pageLinks'
 import { illustrateSlips } from './slipGuide'
 import { build } from './scene'
 import { directionLabel } from './desk'
@@ -303,16 +304,7 @@ export function orders() {
     panel.classList.toggle('rules', type === 'rules')
     if (type === 'rules') {
       content.replaceChildren()
-      const link = document.createElement('a')
-      link.href = import.meta.env.DEV
-        ? './docs/yard-rulebook.pdf'
-        : location.pathname.endsWith('/play/') || location.pathname.endsWith('/play/index.html')
-          ? '../yard-rulebook.pdf'
-          : 'https://lukacslacko.github.io/industry/yard-rulebook.pdf'
-      link.target = '_blank'
-      link.rel = 'noopener'
-      link.textContent = 'Illustrated rulebook (PDF)'
-      content.append(link)
+      content.append(pageLink('yard-rulebook.pdf', 'Illustrated rulebook (PDF)'))
       content.insertAdjacentHTML('beforeend', diagram(s))
       for (const line of rules.trim().split(/\n\n+/).slice(1)) {
         const heading = line.startsWith('## ')

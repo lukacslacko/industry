@@ -2,7 +2,7 @@
 
 This proposed first shift is a test of the railway design. The wagon codes, times, dimensions and locations below are fictional game data. The sheet describes work to do. Each movement still needs the appropriate authority.
 
-[Follow frames 1–20](https://lukacslacko.github.io/industry/#storyboards) · [Cab interactions, frames 21–28](driving.md) · [First shift issue](https://github.com/lukacslacko/industry/issues/1)
+[Follow frames 1–20](https://lukacslacko.github.io/industry/gallery.html#storyboards) · [Cab interactions, frames 21–28](driving.md) · [First shift issue](https://github.com/lukacslacko/industry/issues/1)
 
 ## Station copy
 

@@ -1,6 +1,6 @@
 # Industry
 
-[**Play the prototype**](https://lukacslacko.github.io/industry/play/) · [Illustrated rulebook (PDF)](https://lukacslacko.github.io/industry/yard-rulebook.pdf) · [Concept art and storyboards](https://lukacslacko.github.io/industry/) · [Issues](https://github.com/lukacslacko/industry/issues)
+[**Yard editor**](https://lukacslacko.github.io/industry/) · [Numbered jobs](https://lukacslacko.github.io/industry/play/) · [Illustrated rulebook (PDF)](https://lukacslacko.github.io/industry/yard-rulebook.pdf) · [Concept art and storyboards](https://lukacslacko.github.io/industry/gallery.html) · [Issues](https://github.com/lukacslacko/industry/issues)
 
 A 3D browser game about shunting freight wagons between a railway station and nearby factories. The setting draws on the area around Miskolc–Gömöri in northeast Hungary.
 
@@ -112,7 +112,7 @@ Drag the black handle up or tap **W** to release the brake and add power. Drag t
 
 The numbered orders use a fixed layout, animated ladder climbs and a simplified interlocking. Order 08 skips the warehouse turnaround and starts with T21 already on track 3. Order 10 starts separately with T21 loaded on track 4 and uses a timed transfer. Orders 11 and 12 are independent shifts either side of the timber processing and warehouse turnaround. Order 13 starts with an empty hopper on the storage track and uses two timed fills. The office, station expansion and detailed factory processes remain in the [full shift plan](design/shift.md).
 
-[![A red shunter, tank wagon and boxcar in the station, with an industrial branch crossing the road toward a warehouse](docs/images/district.webp)](https://lukacslacko.github.io/industry/)
+[![A red shunter, tank wagon and boxcar in the station, with an industrial branch crossing the road toward a warehouse](docs/images/district.webp)](https://lukacslacko.github.io/industry/gallery.html)
 
 ## Planned full shift
 
@@ -145,7 +145,7 @@ Use Node.js 22.12 or newer and npm. From the repository root run `npm ci`, then 
 
 ## View the concept locally
 
-Open [docs/index.html](docs/index.html) in a browser. The gallery has no build step or external runtime dependencies. GitHub Pages publishes `docs/` from `main`. Full-size PNG files are in [art/](art/).
+Open [docs/gallery.html](docs/gallery.html) in a browser. The gallery has no build step or external runtime dependencies. GitHub Pages publishes `docs/` from `main` and opens the yard editor by default. Full-size PNG files are in [art/](art/).
 
 ## License
 

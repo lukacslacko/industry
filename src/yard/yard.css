@@ -1213,6 +1213,11 @@
 .keyGuide.editGuide {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.editGuide + footer a {
+  color: #126052;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
 .keyGuide h2 {
   font-size: 17px;
   color: #126052;

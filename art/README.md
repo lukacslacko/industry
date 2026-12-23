@@ -1,6 +1,6 @@
 # Art direction and storyboards
 
-[Browser gallery](https://lukacslacko.github.io/industry/) · [Order 07 and layout](../design/shift.md) · [Generation prompts](prompts.json)
+[Browser gallery](https://lukacslacko.github.io/industry/gallery.html) · [Order 07 and layout](../design/shift.md) · [Generation prompts](prompts.json)
 
 These are original concept illustrations made with the built-in image generation tool. They explore the camera, colour, proportions and interaction sequence. The operational references and track diagram take precedence over incidental markings, hardware and rails in the images.
 

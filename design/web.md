@@ -30,7 +30,7 @@ The following sections describe the wider plan.
 
 Use TypeScript, Three.js, WebGL 2 and Vite, following the [Garden Racer toolchain](https://github.com/lukacslacko/gardenracer/blob/main/package.json). Serve static assets from the GitHub Pages project path. A game should need no installed client, local simulation daemon or account.
 
-The current site lives in `docs/` on `main`. The game is deployed under `/industry/play/` beside the gallery. Use a relative build base and test a clean load from that subpath. When a build pipeline is warranted, publish the combined static output as one Pages artifact. Keep browser saves independent of the deployment path and version their schema.
+GitHub Pages publishes `docs/` from `main`. The home page opens the editor at `/industry/play/?yard`. The numbered jobs remain at `/industry/play/` and the gallery lives at `/industry/gallery.html`. Use a relative build base and test a clean load from the project path. When a build pipeline is warranted, publish the combined static output as one Pages artifact. Keep browser saves independent of the deployment path and version their schema.
 
 ## Simulation boundaries
 

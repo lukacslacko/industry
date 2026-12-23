@@ -30,7 +30,7 @@ header { position: sticky; top: 0; z-index: 2; background: var(--paper); border-
 .home { gap: 12px }
 .home img { width: 57px }
 h1 { font-size: 34px; font-weight: 730 }
-.play { background: var(--red); color: white; border-radius: 6px; font-size: 15px; font-weight: 600; padding: 8px 19px }
+.play { background: var(--red); color: white; border-radius: 6px; font-size: 15px; font-weight: 600; padding: 8px 19px; white-space: nowrap }
 .play:hover { background: #872917; color: white }
 nav { align-self: stretch; margin-left: auto; display: flex; gap: clamp(20px, 2.4vw, 42px) }
 nav, .remote, .section-heading a, .original, footer a, .whole { font-size: 15px; font-weight: 550; white-space: nowrap }
@@ -145,7 +145,7 @@ dialog::backdrop { background: #122023 }
   .choices button { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; justify-content: flex-start }
   .chapters span { display: block; margin-bottom: 6px }
 }
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   :root { scroll-padding-top: 106px }
   .wrap { width: 92% }
   .mast { display: grid; grid-template-columns: 1fr auto auto; gap: 0; padding-top: 12px }
@@ -154,6 +154,12 @@ dialog::backdrop { background: #122023 }
   .remote { grid-column: 3; grid-row: 1; border: 0 }
   nav { grid-column: 1/-1; margin: 0; justify-content: space-between }
   nav a { padding-block: 13px 10px }
+}
+@media (max-width: 380px) {
+  .home img { display: none }
+  .play { padding-inline: 10px }
+}
+@media (max-width: 680px) {
   h2 { font-size: 28px }
   main .views { padding-top: 22px }
   .catalog { display: block }

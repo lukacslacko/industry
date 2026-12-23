@@ -1,5 +1,6 @@
 import { flags, flagCode, flagLabel } from '../flags'
 import rules from '../../design/rules.md?raw'
+import { pageLink } from '../pageLinks'
 import { illustrateSlips } from '../slipGuide'
 import { esc } from './drawing'
 import { dialog } from './ui'
@@ -342,6 +343,7 @@ export function editorHelp() {
       ) +
       '</div>',
   )
+  panel.querySelector('footer')!.prepend(pageLink('gallery.html', 'Concept art and storyboards'))
   panel.onkeydown = (e) => {
     if (e.code !== 'KeyH' || e.ctrlKey || e.altKey || e.metaKey) return
     e.stopPropagation()
