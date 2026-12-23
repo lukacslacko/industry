@@ -112,7 +112,7 @@ const work = section(
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
     [
       'Exit · J',
-      'Fit the board with E before or after choosing direction. It must be at the rear when you press J in the cab. Green clears the line up to the next entry.',
+      'Check for red lights or a tail board at the rear. Press J in the cab. Green clears the line up to the next entry.',
     ],
     [
       'Station · Y',
@@ -168,7 +168,11 @@ export function shiftHelp(showRules: boolean, walking: boolean, solo = false) {
               ['J', 'Wait for green. The block releases when the last buffer leaves.'],
               ['Shift + X', 'Change cabs at a braked stop. Travel direction stays set.'],
               ['G', 'Board at either end. Both cabs drive both ways.'],
-              ['R', 'Stop on the centre mark with at least half brake. Allow six seconds.'],
+              [
+                'Platform',
+                'Press Z in the leading cab. Stop when the yellow sleeper end on the right touches the bottom of the windscreen.',
+              ],
+              ['R', 'Cut power and apply at least half brake. Allow six seconds for the doors.'],
             ],
             false,
           )

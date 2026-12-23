@@ -10,6 +10,7 @@ export function beside(p: Pose, x: number, z: number) {
 // the leaning cab figure. A stopped driver can watch either side.
 export const windowX = 1.78,
   windowZ = 3.37
+export const deskEye = { y: 3.49, z: 3.087 }
 
 // Intersect the finite eye-to-flag segment with each oriented body. Keeping
 // the height interval lets the driver see over a low deck or an empty flat.

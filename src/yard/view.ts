@@ -23,7 +23,7 @@ import { Land } from './landform'
 import { farPlane } from './distance'
 import { makeWaypoint } from '../waypoint'
 import { bodyPose, cabBody, assignment, deskX, driverWindow, type Ground } from './ground'
-import { beside, groundGesture, windowZ, windowX } from '../sight'
+import { beside, deskEye, groundGesture, windowZ, windowX } from '../sight'
 import { transferTime, type Shift } from './shift'
 const up = v(0, 1, 0)
 
@@ -229,7 +229,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     figure.rotation.y = lookingBack ? -PI / 2 : PI / 2
     eye += (lean - eye) * (1 - Math.exp(-10 * dt))
     const out = clamp((Math.abs(eye) - 0.77) / 1.24, 0, 1)
-    const driverHead = v(eye, 3.49 - 0.29 * out, 3.087 + out * 0.29)
+    const driverHead = v(eye, deskEye.y - 0.29 * out, deskEye.z + out * 0.29)
       .applyQuaternion(cab.quaternion)
       .add(cab.position)
     let centre = loco.m.position

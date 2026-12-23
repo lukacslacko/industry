@@ -36,6 +36,8 @@ import { signs } from '../steps'
 import { gauge } from '../points'
 import { HATCH_TOLERANCE } from '../sim'
 import { loadingMarks } from '../loading'
+import { paintCentre, paintWidth, sleeperDepth, stopYellow } from '../platformMarks'
+import { platformStops } from './platforms'
 import { shedModel } from '../shed'
 import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
 import { incline, diagonal, turnoutShape } from './layout'
@@ -275,7 +277,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   const ground = terrain(scene, land)
   const stream = new Stream(scene)
   townModels(stream, [...(m.town ?? []), ...extra], m.roads, g.offices)
-  const bends = (m.curves ?? []).map((c) => geometry(m, c))
+  const stops = platformStops(g.net)
   const posts = fencePosts(m)
   for (const f of m.fences ?? []) {
     const box = lineBox(f)
@@ -305,7 +307,9 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   }
   const updates = m.sites.map((s) => factory(scene, s, g))
   updates.push(lineEquipment(scene, g, land, stream))
-  for (const arc of bends) {
+  for (const c of m.curves ?? []) {
+    const arc = geometry(m, c)
+    const seats = stops.track(c.id, 0, arc.length)
     for (let start = 0; start < arc.length; start += 112) {
       const length = Math.min(112, arc.length - start)
       const mid = arc.at(start + length / 2)
@@ -313,7 +317,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
         mid.x,
         mid.z,
         495,
-        (root) => withSeed(start + 351, () => yardBend(root, { length, at: (s, d) => arc.at(start + s, d) })),
+        (root) => withSeed(start + 351, () => yardBend(root, arc, seats, start, start + length)),
         (root) => {
           for (let d = 0; d < length; d += 6) {
             const span = Math.min(6, length - d)
@@ -338,7 +342,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       set(open)
     })
   }
-  const cuts = g.net.junctions.flatMap((j) => slipTrack(scene, g, j, updates))
+  const cuts = g.net.junctions.flatMap((j) => slipTrack(scene, g, j, updates, stops))
   for (const p of m.switches) {
     if (incline(m, p)) continue
     const shape = turnoutShape(m, p)
@@ -357,7 +361,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       base.rotation.y = -angle(q.rail)
       const other = nodes.find((k) => k !== q)!
       base.scale.set(Math.sign(other.rail.y - q.rail.y), 1, q.dir)
-      const toggle = yardJunction(base, shape.arc, q.stub, p.id)
+      const toggle = yardJunction(base, shape.arc, q.stub, p.id, stops.turnout(q, base.scale.x))
       if (toggle) animatePoints(g, p.id, toggle, updates)
       base.finish()
     }
@@ -370,6 +374,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       group.position.set(-o.y, 0, o.x)
     }
     const straight = (a: number, b: number) => {
+      const seats = stops.track(t.id, a, b)
       for (let start = a; start < b; start += 112) {
         const end = Math.min(b, start + 112)
         const mid = plan(t, (start + end) / 2)
@@ -380,7 +385,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
           (root) => {
             root.rotation.copy(group.rotation)
             root.position.copy(group.position)
-            withSeed(start * 871 + 9, () => yardStraight(root, -t.y, start, end))
+            withSeed(start * 871 + 9, () => yardStraight(root, -t.y, start, end, seats))
           },
           (root) => embankment(root, -mid.y, mid.x, group.rotation.y, end - start),
         )
@@ -397,14 +402,14 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       x = Math.max(x, n.end)
     }
     straight(x, t.end)
-    for (const d of [-1, 1]) {
+    for (const d of signs) {
       const at = d === 1 ? t.end : t.start
       if (
         nodes.some((c) => c.stub && c.dir === d && Math.abs(c.x - at) < 1e-6) ||
         m.gates?.some((gate) => gate.rail === t.id && gate.shed === -d)
       )
         continue
-      bufferStop(group, -t.y, at, d)
+      bufferStop(group, -t.y, at, d, stops.buffer(t.id, d))
       if (!m.signals?.some((s) => s.rail === t.id && s.end === d))
         pole(group, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
     }
@@ -445,6 +450,8 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       const x = -r.y
       // Keep the running surfaces exposed with a dark flangeway inside each rail.
       crossing.box(0x535353, x, -0.073, c.x, 5.9, 0.108, 7.7)
+      for (const p of stops.deck(c))
+        crossing.box(stopYellow, x + p.side * paintCentre, -0.005, p.at, paintWidth, 0.006, sleeperDepth)
       for (let i = -3; i <= 3; i++) {
         const z = c.x + i * 1.1
         crossing.box(0x706f69, x, -0.034, z, 2 * (gauge - 0.115), 0.056, 1.085)

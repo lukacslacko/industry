@@ -131,7 +131,9 @@ Drag a selected road to move it or use its gold handles to change its length. Ch
 
 The [sample](../yards/district.json) has two tasks. For freight, set **Start load** to plastic granulate on a hopper and iron sheets on a flatbed. Add **unload** at a cable factory for each wagon. Add **load** there for the flatbed. Each pair of inputs supplies one flatbed of four cable reels. Press **R** at each centre mark with power off and at least 50% brake. Reuse the flatbed without moving between unloading and loading. Return, secure the wagons and detach the engine.
 
-For passenger service, leave a gap between the set and other vehicles. Other trains can use the same yard. Attach platforms to the station tracks. Select the train, **Add call** for each stop and choose the platforms in order. Include the starting platform for boarding there. Leave room for the full 35.2 m train. **R** opens the platform-side doors for a six-second dwell at the marked centre.
+For passenger service, leave a gap between the set and other vehicles. Other trains can use the same yard. Attach platforms to the station tracks. Select the train, **Add call** for each stop and choose the platforms in order. Include the starting platform for boarding there. Leave room for the full 35.2 m train.
+
+Each platform adds yellow stopping marks for both directions in 3D. In the leading cab, press **Z** to face the desk. Stop when the yellow sleeper end outside the right rail touches the bottom of the windscreen. With power off and at least half brake, **R** opens the platform-side doors for six seconds.
 
 ## Build a first yard
 

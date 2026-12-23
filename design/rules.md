@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 53 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 54 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -270,7 +270,15 @@ Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron s
 
 In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse with X. Collect the board from F1 with E. V1 now shows red tail lights. Return to the cab and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
 
-Passenger sets may share a yard with other trains. Keep each set uncoupled. For a passenger service, add platform calls in Tasks. Stop with the centre of the two-car set within 1.25 m of the marked platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
+Passenger sets may share a yard with other trains. Keep each set uncoupled. For a passenger service, add platform calls in Tasks. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
+
+## Stopping at a platform
+
+Use the leading cab in Driver view. Press Z to sit back and face the controls. Look for the yellow end of a sleeper just outside the right rail. Each direction has its own mark on your right, whichever side the doors open on.
+
+Brake early and creep up to the mark. When the near edge of the yellow paint touches the bottom of the windscreen above the gauges, the centre of the set is level with the platform centre. If a level crossing covers the sleeper, look for the stripe on the crossing surface. At a short terminus it can be on the buffer stop.
+
+Stop within 1.25 m of the platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power.
 
 ## Open shifts
 

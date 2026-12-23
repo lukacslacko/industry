@@ -8,6 +8,7 @@ import { angle, ends, plan, world, type Junction, type Switch } from './layout'
 import { noseAt } from './network'
 import { doubleSlip, leverSite } from './ladder'
 import type { Shift } from './shift'
+import type { PlatformStops } from './platforms'
 
 const slipThrow = 0.128
 const tipWidth = 0.145 * headWidth
@@ -343,7 +344,7 @@ function diamondDrive(scene: T.Scene, g: Shift, m: Model, q: Plan, j: Junction, 
   )
 }
 
-export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Updates) {
+export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Updates, stops?: PlatformStops) {
   const cuts: { id: string; start: number; end: number }[] = []
   function trim(id: string, a: number, b: number) {
     if (Math.abs(b - a) > 1e-6) cuts.push({ id, start: Math.min(a, b), end: Math.max(a, b) })
@@ -366,19 +367,24 @@ export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Update
       const a = leverSite(g.map, sw, j)
       if (!a) {
         // A two-arm bend has continuous rails and no moving parts.
-        yardBend(scene, {
-          length: j.length,
-          at: (x, offset) => {
-            const p = world(g.map, { rail: sw.id, x })
-            return { ...p, x: p.x + offset * Math.cos(p.yaw), z: p.z - offset * Math.sin(p.yaw) }
+        yardBend(
+          scene,
+          {
+            length: j.length,
+            at: (x, offset) => {
+              const p = world(g.map, { rail: sw.id, x })
+              return { ...p, x: p.x + offset * Math.cos(p.yaw), z: p.z - offset * Math.sin(p.yaw) }
+            },
           },
-        })
+          stops?.track(sw.id, 0, j.length),
+        )
         continue
       }
       const base = child(scene, a.x, 0, a.z)
       base.rotation.y = a.yaw
       base.scale.set(a.flip, 1, a.dir)
-      const { toggle, straight, extra } = tangentJunction(base, j, sw.id)
+      const toe = g.net.nodes.find((n) => n.id === sw.id && !n.stub)!
+      const { toggle, straight, extra } = tangentJunction(base, j, sw.id, stops?.turnout(toe, a.flip))
       animatePoints(g, sw.id, toggle, updates)
       for (const e of ends(g.map, sw)) {
         const length = e.stub ? -extra : straight

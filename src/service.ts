@@ -9,8 +9,8 @@ export const firstService = 32,
   interval = 60,
   dwell = 9,
   journey = 20
-const station = 19,
-  halfUnit = 17.6
+export const passengerStop = 19
+const halfUnit = 17.6
 export const serviceDuration = journey * 2 + dwell
 export const platform = (number: number): 'two' | 'one' => (number % 2 === 0 ? 'two' : 'one')
 export function passenger(s: Sim) {
@@ -20,7 +20,7 @@ export function passenger(s: Sim) {
   const t = s.serviceTime
   const side = t < journey ? -1 : 1
   const u = clamp((side < 0 ? journey - t : t - journey - dwell) / journey, 0, 1)
-  const z = station + side * sign * 271 * u * u
+  const z = passengerStop + side * sign * 271 * u * u
   return {
     path,
     z,

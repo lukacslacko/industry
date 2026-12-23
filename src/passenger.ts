@@ -2,7 +2,7 @@ import { cabLamps, cabSections, type DrivingEnd } from './cab'
 import { Group, Scene } from 'three'
 import { black, steel, green, red, iron, ivory, glass, child, PI, label, board, v } from './kit'
 import { outerX, platformX } from './gauge'
-import { passenger, journey, dwell } from './service'
+import { passenger, passengerStop, journey, dwell } from './service'
 import { clamp, type Sim } from './sim'
 import { worker } from './worker'
 
@@ -124,7 +124,7 @@ export function passengerService(scene: Scene) {
 }
 
 export function island(scene: Scene) {
-  const m = child(scene, (outerX + platformX) / 2, 0, 19)
+  const m = child(scene, (outerX + platformX) / 2, 0, passengerStop)
   m.box(0xaa9e8c, 0, 0.006, 0, 4.59, 0.69, 71)
   m.box(0xdacbb6, 0, 0.372, 0, 4.67, 0.11, 71)
   for (const side of [-1, 1]) {

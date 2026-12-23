@@ -1,7 +1,19 @@
 import { ballast } from './ballast'
 import { receiveSun } from './shadows'
 import { clearanceMark, longLink, shortLink, throats, radius } from './track'
-import { serviceWait } from './service'
+import { passengerStop, serviceWait } from './service'
+import {
+  markedSleepers,
+  paintCentre,
+  paintWidth,
+  platformMarks,
+  sightHeight,
+  sleeperDepth,
+  sleeperPitch,
+  stopOffset,
+  stopYellow,
+  type StopMark,
+} from './platformMarks'
 import { mainX, outerX, platformX, leverAlong, leverOffset, stepSide } from './gauge'
 import * as T from 'three'
 import {
@@ -59,6 +71,11 @@ export function railSegment(m: Model, a: Point, b: Point, w = headWidth) {
 }
 
 type Profile = ReturnType<typeof tangentCrossing>
+type WayOptions = {
+  sample?: (s: number, offset: number) => { x: number; z: number; yaw: number }
+  profile?: Profile
+  seats?: ReturnType<typeof markedSleepers>
+}
 // Long timbers under the turnout support both routes. The diverging
 // route only receives its own sleepers once the tracks separate.
 function lineOfWay(
@@ -70,8 +87,7 @@ function lineOfWay(
   main = false,
   local?: Turnout | false,
   plain = false,
-  sample?: (s: number, offset: number) => { x: number; z: number; yaw: number },
-  profile?: Profile,
+  { sample, profile, seats }: WayOptions = {},
 ) {
   const branch = fork?.route ?? false
   const atRail = sample ?? ((s: number, side: number) => track(s, branch, side))
@@ -82,8 +98,10 @@ function lineOfWay(
     const m = child(parent)
     const stop = Math.min(end, k + 28)
     for (let i = 0; i < 40; i++) {
-      const s = k + i * 0.7
-      if (s >= stop) break
+      const nominal = k + i * sleeperPitch
+      if (nominal >= stop) break
+      const seat = seats?.(nominal)
+      const s = seat?.at ?? nominal
       const p = atRail(s, offset)
       const paved = Math.abs(p.z - road) < 4.25
       const at = (color: number, x: number, y: number, w: number, h: number, d: number) => {
@@ -94,7 +112,13 @@ function lineOfWay(
       const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined
       const ext = t ? (profile ? profile.branch(s, 0).x : track(s, t.route).x) : 0
       if (plain || !fork || p.z > fork.start + 16.95) {
-        at(choose(sleepers), ext / 2, -0.169, 2.63 + Math.abs(ext), 0.153, 0.239)
+        // Wrap the colour around the end of the timber, beyond the fastenings.
+        const minus = seat?.minus ? paintWidth : 0
+        const plus = seat?.plus ? paintWidth : 0
+        const width = 2.63 + Math.abs(ext) - minus - plus
+        at(choose(sleepers), (ext + minus - plus) / 2, -0.169, width, 0.153, sleeperDepth)
+        if (minus) at(stopYellow, Math.min(0, ext) - paintCentre, -0.169, minus, 0.153, sleeperDepth)
+        if (plus) at(stopYellow, Math.max(0, ext) + paintCentre, -0.169, plus, 0.153, sleeperDepth)
         for (const sign of [-1, 1]) {
           const slide = t && s - t.start < bladeLength
           const x = sign * gauge
@@ -380,30 +404,36 @@ export function tangentJunction(
   parent: T.Object3D,
   arc: { theta: number; radius: number; length: number },
   id: string,
+  marks: StopMark[] = [],
 ) {
   const profile = tangentCrossing(arc)
   const straight = 17
   const branch = Math.max(straight, arc.length)
-  lineOfWay(parent, 0, 0, branch, localPoint, false, localPoint, false, profile.branch, profile)
-  lineOfWay(parent, 0, 0, straight, undefined, false, localPoint, false, undefined, profile)
+  lineOfWay(parent, 0, 0, branch, localPoint, false, localPoint, false, { sample: profile.branch, profile })
+  const seats = markedSleepers(0, straight, marks)
+  lineOfWay(parent, 0, 0, straight, undefined, false, localPoint, false, { profile, seats })
   return { toggle: switchGear(parent, localPoint, { lever: id, profile }), straight, extra: branch - arc.length }
 }
 // The editor mirrors the same two half-curves used by the fixed yard.
 // Suppress the second frog where the branch continues as a stub.
-export function yardJunction(parent: T.Object3D, arc: number, stub: boolean, id: string) {
-  lineOfWay(parent, 0, 0, arc, localPoint, false, localPoint, stub)
+export function yardJunction(parent: T.Object3D, arc: number, stub: boolean, id: string, marks: StopMark[] = []) {
+  const seats = markedSleepers(0, stub ? arc : 17, marks)
+  lineOfWay(parent, 0, 0, arc, localPoint, false, localPoint, stub, { seats: stub ? seats : undefined })
   if (stub) return
-  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint)
+  lineOfWay(parent, 0, 0, 17, undefined, false, localPoint, false, { seats })
   return switchGear(parent, localPoint, { lever: id })
 }
 export function yardBend(
   parent: T.Object3D,
   curve: { length: number; at: (s: number, offset: number) => { x: number; z: number; yaw: number } },
+  seats?: WayOptions['seats'],
+  start = 0,
+  end = curve.length,
 ) {
-  lineOfWay(parent, 0, 0, curve.length, undefined, true, localPoint, true, curve.at)
+  lineOfWay(parent, 0, start, end, undefined, true, localPoint, true, { sample: curve.at, seats })
 }
-export function yardStraight(parent: T.Object3D, x: number, a: number, b: number) {
-  lineOfWay(parent, x, a, b, undefined, true, localPoint, true)
+export function yardStraight(parent: T.Object3D, x: number, a: number, b: number, seats?: WayOptions['seats']) {
+  lineOfWay(parent, x, a, b, undefined, true, localPoint, true, { seats })
 }
 export function shuntHead(
   parent: T.Object3D,
@@ -511,12 +541,15 @@ function stationRoads(scene: T.Scene) {
     [outerX, -273, 304],
     [platformX, -273, 304],
   ]) {
+    const marks = x === outerX || x === platformX ? platformMarks(passengerStop) : []
+    const plain = (a: number, b: number) =>
+      lineOfWay(scene, x, a, b, undefined, x !== 0, false, true, { seats: markedSleepers(a, b, marks) })
     let cursor = from
     for (const [start, end] of gaps.get(x)!.sort((a, b) => a[0] - b[0])) {
-      if (start > cursor) lineOfWay(scene, x, cursor, start, undefined, x !== 0, false, true)
+      if (start > cursor) plain(cursor, start)
       cursor = end
     }
-    lineOfWay(scene, x, cursor, to, undefined, x !== 0, false, true)
+    plain(cursor, to)
   }
   wire.finish()
   return points
@@ -572,7 +605,7 @@ function overhead(m: Model) {
   }
 }
 // Both yards measure track length up to the face of the buffers.
-export function bufferStop(parent: Model, x: number, at: number, dir: number) {
+export function bufferStop(parent: Model, x: number, at: number, dir: number, stopDistance?: number) {
   const m = child(parent, x, 0, at)
   m.name = 'Buffer stop'
   m.scale.z = dir
@@ -594,6 +627,21 @@ export function bufferStop(parent: Model, x: number, at: number, dir: number) {
     m.box(ivory, a, 0.784, z - 0.122, 0.548, 0.418, 0.027)
   }
   m.box(red, 0, 0.784, z, 2.622, 0.419, 0.218)
+  if (stopDistance !== undefined) {
+    const h = sightHeight(stopDistance)
+    if (h < -0.04) {
+      // The footing overlaps the last sleeper. Paint the top of its shoe.
+      const z = stopOffset(-0.04) - stopDistance
+      m.box(iron, -dir * 1.08, -0.105, z, 0.38, 0.116, 0.25)
+      m.box(stopYellow, -dir * 1.08, -0.044, z, 0.37, 0.008, sleeperDepth)
+    } else {
+      // Keep the stripe behind the buffer faces and inside the wiper.
+      const scale = Math.min(1, (2.92 - h) / 1.95)
+      const side = -dir * (0.69 + 0.41 * scale)
+      m.box(iron, side, (h + 0.83) / 2, 0.173, 0.065, Math.abs(0.83 - h) + 0.07, 0.2)
+      m.box(stopYellow, side, h + 0.04 * scale, 0.04, 0.37 * scale, 0.08 * scale, 0.08)
+    }
+  }
   m.finish()
 }
 export function railways(scene: T.Scene) {
