@@ -30,7 +30,7 @@ function section(title: string, rows: Row[], keycaps = true) {
 export const shiftKeys: Record<string, string> = {}
 function key(code: string, action: string, description: string): Row {
   shiftKeys[code] = action
-  const name = { BracketLeft: '[', BracketRight: ']', Escape: 'Esc' }[code] ?? code.replace(/^(Key|Digit)/, '')
+  const name = { BracketLeft: '[', BracketRight: ']', Escape: 'Esc', Period: '.' }[code] ?? code.replace(/^(Key|Digit)/, '')
   return [name, description]
 }
 const drive = section('Driver', [
@@ -44,7 +44,7 @@ const drive = section('Driver', [
   key('KeyX', 'reverse', 'Reverse at a stop'),
   key('KeyR', 'service', 'Transfer cargo or open platform doors'),
   key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
-  key('KeyN', 'nextEngine', 'Change engine after parking at a station'),
+  key('KeyN', 'engines', 'Choose an engine after parking at a station'),
   key('KeyJ', 'request', 'Request departure at the next main signal'),
 ])
 const flag = section('Flagman · on foot or riding', [
@@ -75,6 +75,8 @@ const crew = section('Crew and view', [
   key('KeyV', 'zoom', 'Zoom to flagman or return'),
 ])
 const camera = section('View', [
+  ['← ↑ ↓ →', 'Look around or orbit outside'],
+  key('Period', 'dot', 'Show or hide the centre dot'),
   key('KeyC', 'view', 'Change camera'),
   key('KeyF', 'turn', 'Look the other way'),
   key('KeyA', 'window:-1', 'Lean left in the cab'),
@@ -94,7 +96,7 @@ const panels = section('Panels', [
 const work = section(
   'Working by hand',
   [
-    ['Use E', 'Face the wheel or joint. Check the action below the view.'],
+    ['Use E', 'Check the action below the view. Scroll on foot to choose another fitting in reach.'],
     ['Uncouple', 'Brake the wagons staying behind, then work the joint.'],
     ['Couple', 'Touch at up to 3 km/h. Couple, then release the handbrake.'],
     [
@@ -134,7 +136,7 @@ const mouse = section(
   [
     ['Drag', 'Look around or orbit outside.'],
     ['Station', 'Click the staffed building in External view or the clock on the plan to open the station desk.'],
-    ['Scroll', 'Zoom outside or in flag view.'],
+    ['Scroll', 'Zoom outside or in flag view. On foot, choose a fitting in reach.'],
     ['On foot', 'Mark a wheel, joint or control. Use Q to face it.'],
     ['Aboard', 'Pick a wagon and destination. Use Route to set points and crossings.'],
     ['Sight', 'If the driver brakes, move into view or use U. Signal again.'],

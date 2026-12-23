@@ -253,16 +253,21 @@ export class Shift {
   get solo() {
     return this.engine.kind !== 'diesel'
   }
+  get handoverBlock() {
+    const s = this.s
+    if (this.free) return this.free
+    if (s.block) return 'Clear the line before changing engines.'
+    if (s.crew.driver || s.crew.flagman || s.crew.active !== 'driver')
+      return 'Return both crew to the train and select the driver first.'
+    return ''
+  }
   // Hand over between crews only after the driver has secured the current cut.
   // The other engine's brake must be released deliberately after taking charge.
   takeOver(id: string) {
     const s = this.s,
       u = this.unit(id)
     if (!powered(u) || id === this.engine.id) return 'Select a different engine.'
-    if (this.free) return this.free
-    if (s.block) return 'Clear the line before changing engines.'
-    if (s.crew.driver || s.crew.flagman || s.crew.active !== 'driver')
-      return 'Return both crew to the train and select the driver first.'
+    if (this.handoverBlock) return this.handoverBlock
     if (!s.handbrakes.includes(this.engine.id)) return 'Set the engine handbrake with P first.'
     s.drivers[this.engine.id] = { dir: s.dir, side: s.side }
     s.activeEngine = id
@@ -1049,14 +1054,15 @@ export class Shift {
     // Use the ordinary controller and air brake. Slow is a walking
     // creep for spotting a hatch, with coasting between power pulses.
     if (!s.crew.signal) return
+    const pace = signals[s.crew.signal].speed
+    if (s.crew.signalDir) s.crew.signal = flagFor(pace, s.crew.signalDir, this.toward())
     if (s.crew.signalDir && s.crew.signalDir !== s.dir) {
       s.power = 0
       s.brake = 1
       if (!this.stopped) return
       s.dir = s.crew.signalDir
     }
-    const pace = signals[s.crew.signal].speed,
-      slow = pace === 'slow',
+    const slow = pace === 'slow',
       speed = Math.abs(s.v)
     const target = flagTarget[pace]
     s.brake = speed > target + 0.15 ? Math.min(1, (speed - target) * 0.72) : 0

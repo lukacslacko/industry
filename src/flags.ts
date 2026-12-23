@@ -1,3 +1,5 @@
+import { windowZ } from './sight'
+
 // The same single-flag vocabulary drives both yards, the crew and the controls.
 // Preserve the original 'slow' and 'approach' values for saved shifts.
 export const signals = {
@@ -28,10 +30,11 @@ export function flagDirection(flag: Flag, toward: 1 | -1) {
   if (!signals[flag].away) return toward
   return toward === 1 ? -1 : 1
 }
-// Decide once per command, even when the cab subsequently passes the caller.
+// Measure from the driver's window. The move keeps the direction chosen
+// at the command, but the gesture follows the driver's position.
 export function towardFlag(engine: { x: number; z: number; yaw: number }, flag: { x: number; z: number }) {
   const along = (flag.x - engine.x) * Math.sin(engine.yaw) + (flag.z - engine.z) * Math.cos(engine.yaw)
-  return along >= 0 ? 1 : -1
+  return along >= windowZ ? 1 : -1
 }
 export const flagTarget = { slow: 0.32, normal: 1.65, fast: 4.12, stop: 0 } // m/s
 export function flagPose(flag: Flag, seconds: number) {
@@ -46,6 +49,36 @@ export function flagPose(flag: Flag, seconds: number) {
   if (away) return { x: 0.3 + 0.218 * Math.sin(t), y: centre, tilt: 0.46 }
   const r = high || low ? 0.168 : 0.238
   return { x: 0.38 + r * Math.cos(t), y: centre + r * Math.sin(t), tilt: 0 }
+}
+
+// Blend the wrist and staff before solving the two rigid sleeves. Start
+// each change at the last drawn pose, even midway through another change.
+// Only the figure uses this timing. The driver acts on the command at once.
+export function flagMotion() {
+  const lowered = { x: 0.15, y: -0.625, tilt: 0, forward: 0.14 }
+  let last: Flag | undefined,
+    from = lowered,
+    pose = lowered,
+    start = 0,
+    time = -1
+  return (sign: Flag | undefined, elapsed: number) => {
+    const goal = sign ? { ...flagPose(sign, elapsed), forward: 0.37 } : lowered
+    if (time < 0 || elapsed < time) start = elapsed - 1
+    else if (sign !== last) {
+      from = pose
+      start = elapsed
+    }
+    last = sign
+    time = elapsed
+    const t = (elapsed - start) / (sign === 'stop' ? 0.26 : 0.38)
+    if (t >= 1) pose = goal
+    else {
+      const ease = t * t * (3 - 2 * t)
+      const mix = (key: keyof typeof pose) => from[key] + (goal[key] - from[key]) * ease
+      pose = { x: mix('x'), y: mix('y'), tilt: mix('tilt'), forward: mix('forward') }
+    }
+    return pose
+  }
 }
 
 // Both driving modes use the same two rows, including the keyboard hints.

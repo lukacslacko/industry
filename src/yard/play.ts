@@ -1,7 +1,9 @@
 import { listedTracks } from './numbering'
 import { shiftHelp, shiftKeys } from './help'
 import { stationDesk } from './stationDesk'
+import { chooseEngine } from './engines'
 import { clamp, STEP } from '../track'
+import { viewDot } from '../viewDot'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, type Service, type Instruction, type Indication } from './shift'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
@@ -54,6 +56,7 @@ export function play(
   const s = g.s,
     root = document.createElement('div')
   root.id = 'openShift'
+  const toggleDot = viewDot(root)
   root.innerHTML =
     '<div class="yardTop">' +
     btn('exit', '‹ Editor') +
@@ -93,7 +96,9 @@ export function play(
     '</div></div><div id="actions"></div><div id="plan"><svg id="live" aria-label="Live yard plan" viewBox="' +
     railFrame(map) +
     '"></svg><span id="planNote"></span></div></section>' +
-    '<aside id="crewPanel"><div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="indications"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
+    '<aside id="crewPanel">' +
+    (t.stock.filter(powered).length > 1 ? btn('engines', 'N · Choose engine · ' + esc(g.engine.id), 'pale') : '') +
+    '<div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="indications"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
   document.body.append(root)
   const canvas = by<HTMLCanvasElement>('custom')
   let yard: ReturnType<typeof buildYard>
@@ -179,9 +184,9 @@ export function play(
     },
     { signal },
   )
-  function bindings() {
+  function bindings(options: ReturnType<Ground['choices']>) {
     const hints = ground.walker
-      ? ['WASD Walk', 'Shift Run', 'E Use', 'G Board', 'Q Face']
+      ? ['WASD Walk', 'Shift Run', 'E ' + (options.primary?.label ?? 'Use'), 'G Board', 'Q Face']
       : ground.driver
         ? ['W S Power', '[ ] Brake', 'X Reverse', 'A D Lean', 'Z Desk', 'G Dismount']
         : ['G Dismount']
@@ -189,7 +194,7 @@ export function play(
     else if (!g.solo) hints.push('V Flagman')
     if (map.signals?.length) hints.push('J Departure')
     if (!ground.walker && ground.driver)
-      hints.push('P Handbrake', ...(t.stock.filter(powered).length > 1 ? ['N Engine'] : []))
+      hints.push('P Handbrake', ...(t.stock.filter(powered).length > 1 ? ['N Engines'] : []))
     hints.push('Space Stop', g.engine.kind === 'passenger' ? 'R Doors' : 'R Transfer')
     if (!g.solo) hints.push(ground.driver ? 'T Flagman' : 'T Driver')
     hints.push('I Hide')
@@ -197,8 +202,8 @@ export function play(
       'bindings',
       hints
         .map((h) => {
-          const split = h.lastIndexOf(' ')
-          return '<span><kbd>' + h.slice(0, split) + '</kbd> ' + h.slice(split + 1) + '</span>'
+          const split = h.startsWith('E ') ? 1 : h.lastIndexOf(' ')
+          return '<span><kbd>' + h.slice(0, split) + '</kbd> ' + esc(h.slice(split + 1)) + '</span>'
         })
         .join(''),
     )
@@ -428,7 +433,6 @@ export function play(
     const { primary, board, target } = options,
       w = ground.walker
     root.classList.toggle('onFoot', !!w)
-    root.classList.toggle('aiming', !!options.multiple && !yard.watching && (yard.mode === 1 || yard.mode === 2))
     const toggle = g.solo ? '' : btn('swap', 'T · ' + (ground.driver ? 'Flagman' : 'Driver'), 'swap')
     const who = '<strong>' + ground.role + '</strong>'
     if (w) {
@@ -453,6 +457,9 @@ export function play(
             : target && !board
               ? '<span class="toward">' + esc(target.label) + '</span>'
               : '') +
+          (options.fittings && options.fittings.length > 1
+            ? btn('nextFitting', 'Next fitting', '', 'Choose another fitting in reach · Scroll')
+            : '') +
           (board ? btn('board', 'G · ' + board.label, primary ? '' : 'gold') : '') +
           '</div>' +
           mark,
@@ -808,31 +815,15 @@ export function play(
       '</div>'
     const loose = s.cuts.filter((c) => c !== g.train)
     const canJoin = ground.walker ? ([1, -1] as const) : []
-    const engines = t.stock.filter(powered)
     fill(
       'stock',
-      (engines.length > 1
-        ? '<h3>Engines · N</h3><div class="routes">' +
-          engines
-            .map((u) =>
-              btn(
-                'drive:' + u.id,
-                u.id +
-                  ' · ' +
-                  (u.kind === 'diesel' ? 'Diesel + flagman' : u.kind === 'electric' ? 'Electric' : 'Passenger'),
-                g.engine.id === u.id ? 'lined' : '',
-              ),
-            )
-            .join('') +
-          '</div>'
+      (ground.driver && !ground.walker
+        ? btn(
+            'hand',
+            'P · ' + (s.handbrakes.includes(g.engine.id) ? 'Release' : 'Set') + ' ' + g.engine.id + ' handbrake',
+            s.handbrakes.includes(g.engine.id) ? 'gold' : 'pale',
+          )
         : '') +
-        (ground.driver && !ground.walker
-          ? btn(
-              'hand',
-              'P · ' + (s.handbrakes.includes(g.engine.id) ? 'Release' : 'Set') + ' ' + g.engine.id + ' handbrake',
-              s.handbrakes.includes(g.engine.id) ? 'gold' : 'pale',
-            )
-          : '') +
         (ground.walker
           ? '<h3>Mark a brake or joint</h3>' +
             btn('return', ground.driver ? 'Find cab ladder' : 'Find step', 'pale')
@@ -868,13 +859,8 @@ export function play(
     if (!ground.walker && key === 'primary') return 'Press G to climb down.'
     const before = s.cuts.length
     const walking = !!ground.walker
-    const flag = s.crew.active === 'flagman'
     const result = ground.walker ? ground.use(key) : yard.dismount()
-    if (!s.v || walking !== !!ground.walker) {
-      if (!ground.walker) heldKeys.clear()
-      const view = flag ? 2 : 1
-      if (yard.watching || yard.mode !== view) camera(view)
-    }
+    if (walking !== !!ground.walker) heldKeys.clear()
     if (s.cuts.length !== before) crewForm()
     return result
   }
@@ -887,15 +873,13 @@ export function play(
       case 'station':
         stationDesk(g, save, id)
         return
-      case 'drive':
-      case 'nextEngine': {
-        const engines = t.stock.filter(powered)
-        if (engines.length === 1) {
-          msg = 'Only one engine in this task.'
-          break
-        }
-        const next = id ?? engines[(engines.findIndex((u) => u.id === g.engine.id) + 1) % engines.length].id
-        msg = g.takeOver(next)
+      case 'engines':
+        if (t.stock.filter(powered).length === 1) return show('Only one engine in this task.')
+        heldKeys.clear()
+        chooseEngine(g, (engine) => action('drive:' + engine))
+        return
+      case 'drive': {
+        msg = g.takeOver(id)
         if (!msg) {
           // Rebind the cab, sound source, crew and cameras to the new driver.
           const save = JSON.stringify(s)
@@ -959,6 +943,9 @@ export function play(
       case 'swap':
         camera(ground.driver ? 2 : 1)
         break
+      case 'nextFitting':
+        ground.cycleFitting()
+        break
       case 'use':
       case 'board':
         msg = interact(a === 'board' ? 'board' : 'primary')
@@ -993,6 +980,9 @@ export function play(
                   : 0
               : (yard.mode + 1) % 4,
         )
+        break
+      case 'dot':
+        toggleDot()
         break
       case 'turn':
         yard.flip()
@@ -1224,7 +1214,7 @@ export function play(
         ev.ctrlKey
       )
         return
-      if (ground.walker && /^(Key[WASD]|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(ev.code)) {
+      if (ev.code.startsWith('Arrow') || (ground.walker && /^(Key[WASD]|Shift(Left|Right))$/.test(ev.code))) {
         ev.preventDefault()
         if (!ev.repeat) heldKeys.add(ev.code)
         return
@@ -1268,9 +1258,9 @@ export function play(
     time = now
     if (paused) heldKeys.clear()
     if (!paused) {
+      const axis = (a: string, b: string) => +heldKeys.has(a) - +heldKeys.has(b)
+      yard.steer(axis('ArrowLeft', 'ArrowRight') * dt * 2.2, axis('ArrowUp', 'ArrowDown') * dt * 1.65)
       if (ground.walker) {
-        const axis = (a: string, b: string) => +heldKeys.has(a) - +heldKeys.has(b)
-        ground.steer(axis('ArrowLeft', 'ArrowRight') * dt * 2.2, axis('ArrowUp', 'ArrowDown') * dt * 1.65)
         ground.walk(
           dt,
           axis('KeyW', 'KeyS'),
@@ -1293,7 +1283,7 @@ export function play(
       if (!immersive) {
         if (nextPlan < s.elapsed) plan()
         hud(options)
-      } else if (immersive === 1) bindings()
+      } else if (immersive === 1) bindings(options)
       if (nextSave <= s.elapsed) save()
     }
     sound.pause(paused)

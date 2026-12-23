@@ -45,8 +45,10 @@ export function cabSight(loco: Pose, side: number, flag: Point, onFoot: boolean)
   return { intersects, blocked, eye }
 }
 
-// Keep the clear arm outboard when the flagman turns to signal from the ground.
-export function groundGesture(flag: Point, eye: Point, side: number, heading: number) {
-  const yaw = Math.atan2(flag.x - eye.x, flag.z - eye.z)
+// Face the middle of the cab so the body turns gradually even when
+// the leaning driver passes just a few centimetres from the flag.
+export function groundGesture(flag: Point, engine: Point, side: number, heading: number) {
+  const cab = beside({ ...engine, yaw: heading }, 0, windowZ)
+  const yaw = Math.atan2(flag.x - cab.x, flag.z - cab.z)
   return { yaw, side: Math.cos(yaw - heading) > 0 ? side : -side }
 }

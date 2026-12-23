@@ -649,6 +649,7 @@ export const help =
     ['Change direction at rest', 'X'],
     ['Walk / walk faster', 'W A S D / Shift'],
     ['Look around', 'Drag or arrows'],
+    ['Show or hide the centre dot', '.'],
     ['Step to a side window', 'A / D'],
     ['Lean out', 'Hold or tap twice'],
     ['Return to the desk', 'Z'],

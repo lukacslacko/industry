@@ -84,9 +84,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     zoom = 30,
     pitch = 0.34,
     yaw = g.solo ? 1.09 : -2.33,
-    look = s.dir === 1 ? PI : 0,
     lastDir = s.dir,
-    tilt = -0.21,
     lean = 0.69,
     eye = 0.69,
     driverLean = ground.driver ? 0 : driverWindow(g)
@@ -140,8 +138,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       current = undefined
       lift = 0
       pos.set(w.x, elevation(w), w.z)
-      const cab = local(g.engine, driverWindow(g) * windowX, 3.1, windowZ)
-      const gesture = groundGesture(w, cab, driverWindow(g), loco.m.rotation.y)
+      const gesture = groundGesture(w, loco.m.position, driverWindow(g), loco.m.rotation.y)
       drawWorker({
         pos,
         side: sign ? gesture.side : s.side,
@@ -202,6 +199,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   function view(dt: number, flag: ReturnType<Shift['guidance']>['flag'], aim?: import('./ground').Choice) {
     for (const update of trackers) update(dt)
     const w = ground.walker,
+      look = ground.look,
       d = s.crew.driver
     driver.visible = (watching || style !== 1) && !d
     drawDriver({
@@ -223,7 +221,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       for (const set of parking) set(s.handbrakes.includes(g.engine.id), dt)
       if (lastDir !== s.dir) {
         lastDir = s.dir
-        look = s.dir === 1 ? PI : 0
+        if (!w) look.yaw = s.dir === 1 ? PI : 0
       }
       const lead = bodyPose(g, g.engine, localTrain ? s.dir * 8.8 : 0)
       cab.rotation.y = lead.yaw + (s.dir === 1 ? PI : 0)
@@ -295,15 +293,15 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         .applyQuaternion(cab.quaternion)
         .add(cab.position)
       camera.rotation.set(
-        tilt,
-        g.solo ? cab.rotation.y + look - (s.dir === 1 ? PI : 0) : loco.m.rotation.y + look,
+        look.pitch,
+        g.solo ? cab.rotation.y + look.yaw - (s.dir === 1 ? PI : 0) : loco.m.rotation.y + look.yaw,
         0,
         'YXZ',
       )
     } else {
       centre = pos
       camera.position.copy(pos).setY(1.69 + 0.573 * lift)
-      camera.rotation.set(tilt, vehicles.get(u.id)!.rotation.y + look, 0, 'YXZ')
+      camera.rotation.set(look.pitch, vehicles.get(u.id)!.rotation.y + look.yaw, 0, 'YXZ')
     }
     camera.fov = watching ? (38 * flagZoom) / clamp(camera.aspect, 0.65, 1) : style === 1 || style === 2 ? 68 : 48
     camera.updateProjectionMatrix()
@@ -330,7 +328,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       x: head.x,
       y: head.y,
       z: head.z,
-      yaw: w?.yaw ?? vehicles.get(ground.driver ? g.engine.id : u.id)!.rotation.y + look,
+      yaw: w?.yaw ?? vehicles.get(ground.driver ? g.engine.id : u.id)!.rotation.y + look.yaw,
       cab: !w && ground.driver ? 1 - clamp((Math.abs(eye) - 1.08) / 0.4, 0, 1) : 0,
     }
     const work: WorkSound[] = []
@@ -354,8 +352,18 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     )
   }
   let drag: { x: number; y: number; moved: boolean } | undefined
+  let lastScroll = -Infinity
   let lever: ((l: Lever) => void) | undefined
   let visit: ((station: string) => void) | undefined
+  function steer(horizontal: number, vertical: number) {
+    if (watching || (!horizontal && !vertical)) return
+    if (style === 1 || style === 2) ground.steer(horizontal, vertical)
+    else {
+      yaw += horizontal
+      pitch = clamp(pitch - vertical, 0.095, 1.56)
+      if (style === 0 && ground.walker) ground.walker.yaw = yaw
+    }
+  }
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId)
     drag = { x: e.clientX, y: e.clientY, moved: false }
@@ -366,14 +374,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       dy = e.clientY - drag.y
     if (!drag.moved && Math.hypot(dx, dy) < 3) return
     drag = { x: e.clientX, y: e.clientY, moved: true }
-    if (style === 1 || style === 2) {
-      if (ground.walker) return ground.steer(-dx * 0.005, -dy * 0.005)
-      look -= dx * 0.005
-      tilt = clamp(tilt - dy * 0.005, -1.38, 1.2)
-    } else {
-      yaw -= dx * 0.006
-      pitch = clamp(pitch + dy * 0.006, 0.095, 1.56)
-    }
+    const scale = style === 1 || style === 2 ? 0.005 : 0.006
+    steer(-dx * scale, -dy * scale)
   }
   canvas.onpointerup = (e) => {
     const cabClick = style === 1 && !ground.walker
@@ -405,10 +407,19 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       flagZoom = clamp(flagZoom * Math.exp(e.deltaY * 0.0015), 0.61, 1.92)
       return
     }
+    if (style === 1 || style === 2) {
+      // A single trackpad swipe produces a burst of inertial wheel events.
+      if (ground.walker && e.deltaY) {
+        if (e.timeStamp - lastScroll > 110) ground.cycleFitting(Math.sign(e.deltaY))
+        lastScroll = e.timeStamp
+      }
+      return
+    }
     zoom = clamp(zoom * Math.exp(e.deltaY * 0.0015), 5, 135)
   }
   return {
     view,
+    steer,
     sound,
     setStation(fn: (id: string) => void) {
       visit = fn
@@ -421,8 +432,6 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       watching = false
       if (i === 1 || i === 2) ground.select(i === 1 ? 'driver' : 'flagman')
       style = i
-      look = s.dir > 0 ? PI : 0
-      tilt = -0.18
       if (i === 3) {
         zoom = 13
         pitch = 0.28
@@ -468,21 +477,23 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       // During an automated change of step, take over at the current
       // position, even if the assigned wagon is several cars away.
       const onRoute = walk.length ? (lift && pos.distanceTo(walk[0]) < 1.5 ? walk[0] : pos) : undefined
-      return ground.dismount(Math.abs(lean) > 1 && lean > 0 ? 1 : -1, onRoute)
+      const result = ground.dismount(Math.abs(lean) > 1 && lean > 0 ? 1 : -1, onRoute)
+      if (style === 0 && !watching && ground.walker) ground.walker.yaw = yaw
+      return result
     },
     get walking() {
       return !s.crew.flagman && (!!walk.length || lift < 1)
     },
     window(dir: number) {
       if (style !== 1) return
-      const side = dir * (Math.cos(look) < 0 ? -1 : 1)
+      const side = dir * (Math.cos(ground.look.yaw) < 0 ? -1 : 1)
       lean = dir === 0 || lean * side < -1 ? 0.69 : side * 2.02
       s.crew.window = Math.abs(lean) > 1 ? (lean > 0 ? 1 : -1) : undefined
     },
     flip() {
       if (ground.walker) return ground.steer(PI, 0)
-      look += PI
-      tilt = -0.18
+      ground.look.yaw += PI
+      ground.look.pitch = -0.18
     },
     dispose() {
       resize.disconnect()

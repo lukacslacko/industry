@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 46 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 47 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -62,11 +62,13 @@ Watch for the first flag beside the standing wagon. After coupling, the signalle
 
 T switches between the driver and flagman at any time, including in motion or during a walk. Both keep their positions. The train keeps its power and brake settings until the next command. A and D follow the cab view. Press the opposite key to come back to the desk. Release and press again to cross the cab.
 
+E works the fitting in reach. G boards or climbs down. Both keep your viewing direction. Use Q when you want to face the task. The period key (.) hides or shows the centre dot.
+
 Stop with power off and at least 50% brake to leave the cab, work couplings or operate gates. Press G to board or leave the cab. Either crew member can use Q to face the next task, walk there and press E within reach. Couple before releasing the brake. Secure before detaching. K assigns the indicated wagon work, local lever, return crossing or electric handover to the flagman. T takes over the walk.
 
 Every wagon and locomotive has four corner steps. As flagman, press G to board a clear step or step down. You can do either at up to 3 km/h with room to land. The train keeps rolling. As driver, press U to send the flagman around the stopped train to the opposite step. Leave room beyond the buffers and wait for the walk to finish.
 
-As flagman, signal from a step or on foot with the driver in the cab. Use 1, 2, 3 for slow, normal or fast towards you and 4, 5, 6 for the same speeds away. Space means stop. The driver brakes to a stand before reversing. W and S on a step signal normal or slow in the current direction. F looks between the driver and the track. On foot, WASD walks.
+As flagman, signal from a step or on foot with the driver in the cab. Use 1, 2, 3 for slow, normal or fast towards you and 4, 5, 6 for the same speeds away. As the driver passes you, Toward changes to Away. The train keeps the same direction and requested speed. Space means stop. The driver brakes to a stand before reversing. W and S on a step signal normal or slow in the current direction. F looks between the driver and the track. On foot, WASD walks.
 
 U sends the driver to the other window. Stay in view and within 110 m. A wagon on a curve can hide you even on the same side. If the driver loses sight, the driver brakes and a message identifies the obstruction. Move into view or change windows. When you see In sight, give a fresh signal.
 
@@ -236,7 +238,9 @@ In Station signals, select Shunt from B2 to B1. Press X and set P1 to diverge. W
 
 ## Electric freight and passenger services
 
-The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line, stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk. Use N to cycle engines or select one under Engines. Release its handbrake with P before moving. Only one train moves at a time.
+The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line, stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
+
+Press N or select Choose engine. The shift pauses. You can also set the handbrake here with P. Check the station and track, then click a train or use the arrow keys and Enter. Esc closes the list. Release the new engine’s handbrake with P before moving. Only one train moves at a time.
 
 The electric locomotive and the two-car passenger train have one driver. X changes ends when stopped and braked. Use G to climb down and board. Use E on foot at brakes and couplings. The diesel retains its two-person crew.
 
@@ -254,7 +258,9 @@ Sound follows the crew member you control. The cab muffles sounds. Lean out to h
 
 With a diesel, T switches crew members at any time. Each keeps their own location. At rest, press G to climb down and set full brake. Walk with WASD, hold Shift to run, drag or use arrows to look. The plan shows the active walker in yellow.
 
-On foot, face a fitting and press E for the action shown below the view. To find a handwheel, select its vehicle. Select ↔ between two vehicles to mark their joint. Route buttons mark a lever, gate or cabinet. Use Q to face the mark. Walk there and press Q again to line up the view.
+On foot, press E for the action shown below the view. Look at a fitting to favour it. If several are in reach, scroll in first person or click Next fitting to choose one without turning. E and G keep your viewing direction.
+
+To mark a handwheel, select its vehicle. Select ↔ between two vehicles to mark their joint. Route buttons mark a lever, gate or cabinet. Use Q to face the mark. Walk there and press Q again for a closer look.
 
 The driver uses either cab ladder at rest. The flagman can board or leave a corner step at up to 3 km/h with space to land. Use G to board or climb down. If a fitting is also in reach, E operates it. Stepping on or off while moving leaves the train rolling. Power requires a driver aboard, handbrakes released on the moving vehicles and the other person clear of the line.
 
@@ -274,19 +280,21 @@ Select a vehicle and a loading point or track position, then press K or Send fla
 
 As driver, V centres the view on the flagman. Scroll to zoom. Press V again to return. Circles mean towards the flagman. Sideways sweeps mean away. Low, middle and high gestures call for slow, normal and fast movement. A steady flag overhead means stop. You control power and braking. U sends the rider to the opposite step at rest.
 
-As flagman, give signals from the step or the ground. Leave the driver in the cab. Press 1, 2 or 3 for slow, normal or fast towards you. Press 4, 5 or 6 for slow, normal or fast away. Expect about 1, 6 or 15 km/h. Press Space to stop. The driver chooses direction when you signal and stops before reversing. Passing the flagman does not reverse the move. On a step, W and S request normal or slow in the current direction. On foot, WASD walks.
+As flagman, give signals from the step or the ground. Leave the driver in the cab. Press 1, 2 or 3 for slow, normal or fast towards you. Press 4, 5 or 6 for slow, normal or fast away. Expect about 1, 6 or 15 km/h. Press Space to stop. The driver chooses direction when you signal and stops before reversing. As the driver passes you, Toward changes to Away at the same speed. The train continues in the same direction. On a step, W and S request normal or slow in the current direction. On foot, WASD walks.
 
 U sends the driver to the other window. Upper and lower refer to the sides of the plan. Stay clear of the moving train and within 110 m of the driver. If a wagon, gate or building hides you, the driver brakes and a message tells you why. Move into view or press U. Wait for In sight, then signal again.
 
 For a site or spot, the flagman first calls the nearest obstruction or switch that would send you the wrong way. The distance then runs from the leading buffers to the stopping point. For H4 to G, hold R3, keep P1 straight and stop short of P2 if it is straight. Set P2 diverging towards M. The distance now refers to H4 under the spout. Check route means there is no direct move to the target in this direction. Plan a reversal or choose an intermediate spot.
 
-C changes view. F looks back. A and D lean in the cab. Z centres the view. M toggles the plan. Tab toggles the crew panel. Press I for full screen with only key hints. Press I again to hide the hints and once more to restore the panels. Esc leaves full screen or pauses the normal view. L opens these rules.
+C changes view. Drag or use the arrow keys to look around or orbit outside. Each crew member keeps their own view. F looks back. A and D lean in the cab. Z returns to the desk. The period key (.) hides or shows the centre dot.
+
+M toggles the plan. Tab toggles the crew panel. Press I for full screen with only key hints. Press I again to hide the hints and once more to restore the panels. Esc leaves full screen or pauses the normal view. L opens these rules.
 
 Watch the window beside either yellow wheel. As the handwheel turns, a red and white striped bar rises to fill the window when you apply the brake. It drops out of sight when you release it, leaving the window black. A red P on the live plan marks every vehicle with its handbrake on.
 
-Uncouple by hand. On foot, press E at a yellow wheel to set a handbrake on each group you plan to leave behind. Face the touching buffers and press E to uncouple. The diesel has a yellow handwheel beside each ladder and a wheel you can click in the cab.
+Uncouple by hand. On foot, press E at a yellow wheel to set a handbrake on each group you plan to leave behind. Select the joint at the touching buffers and press E to uncouple. The diesel has a yellow handwheel beside each ladder and a wheel you can click in the cab.
 
-Couple by hand. Bring buffers together at up to 3 km/h. Stop and climb down. Face the joint and press E. Coupling leaves the brakes as you set them. Use E at each applied handwheel on the moving train before driving away.
+Couple by hand. Bring buffers together at up to 3 km/h. Stop and climb down. Press E at the joint. Coupling leaves the brakes as you set them. Use E at each applied handwheel on the moving train before driving away.
 
 Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
 

@@ -152,11 +152,11 @@ export class Player {
       side: this.corner.side,
     }
   }
-  ascendStep(yaw: number) {
-    const spot = this.stepEye()
+  ascendStep() {
+    this.keepView(this.stepCar.rotation.y)
     this.inspect = false
     this.lift = 0
-    this.enqueue(spot, spot.clone().add(v(-Math.sin(yaw), -0.24, -Math.cos(yaw))), 73, 0.49)
+    this.enqueue(this.stepEye(), 73, 0.49)
     this.pos.copy(this.stepPoint())
     this.fov = 67
   }
@@ -223,13 +223,11 @@ export class Player {
     return ease(clamp(t * 6, 0, 1)) * ease(clamp((0.97 - t) * 2.9, 0, 1))
   }
 
-  private path: { end: T.Vector3; rotation: T.Quaternion; fov: number; time: number }[] = []
+  private path: { end: T.Vector3; fov: number; time: number }[] = []
   private stage = 0
   private from = start.clone()
-  private rot = new T.Quaternion()
   private previousFov = 65
   private age = 0
-  private facingRear = false
   constructor(
     readonly camera: T.PerspectiveCamera,
     readonly engine: T.Group,
@@ -275,16 +273,21 @@ export class Player {
     this.yaw = angle.y
     this.pitch = angle.x
   }
-  private enqueue(p: T.Vector3, to: T.Vector3, fov: number, time: number) {
+  // The climb changes eye position only. Express the actual view (including
+  // a window lean) in the frame it will have on the other end of the ladder.
+  private keepView(heading = 0) {
+    const view = new T.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ')
+    this.yaw = view.y - heading
+    this.pitch = view.x
+  }
+  private enqueue(p: T.Vector3, fov: number, time: number) {
     if (!this.busy) {
       this.from.copy(this.camera.position)
-      this.rot.copy(this.camera.quaternion)
-      this.previousFov = this.camera.fov
+      this.previousFov = this.fov
       this.stage = 0
     }
-    this.path.push({ end: p, rotation: facing(p, to), fov, time })
+    this.path.push({ end: p, fov, time })
     this.pos.copy(p)
-    this.look(p, to)
     this.fov = fov
   }
 
@@ -441,27 +444,23 @@ export class Player {
     this.lift = 0
     this.seated = true
     this.outside = false
-    this.fov = 61
     this.headX = deskX
     this.stance = 0
     this.hold = 0
-    this.facingRear = !['request', 'cold', 'shutdown'].includes(s.phase) && direction(s) === 1
-    if (!instant) {
+    if (instant) {
+      const rear = !['request', 'cold', 'shutdown'].includes(s.phase) && direction(s) === 1
+      this.yaw = rear ? PI : 0
+      this.pitch = rear ? -0.084 : -0.243
+      this.fov = 61
+    } else {
+      this.keepView(body.rotation.y)
       this.boarding = true
       this.doorTravel = 0
-      this.enqueue(offset(2.55, eye), offset(1.427, 1.695), 69, 0.45)
-      this.enqueue(offset(2.02, 2.71), offset(1.221, 2.027), 72, 0.54)
-      this.enqueue(offset(1.889, 3.27), offset(0.584, 3.074), 68, 0.24)
-      const p = point(body, deskX, 3.49, 3.087)
-      this.enqueue(
-        p,
-        point(body, deskX, this.facingRear ? 3.335 : 2.905, this.facingRear ? 4.94 : 0.726),
-        61,
-        0.46,
-      )
+      this.enqueue(offset(2.55, eye), 65, 0.45)
+      this.enqueue(offset(2.02, 2.71), 65, 0.54)
+      this.enqueue(offset(1.889, 3.27), 65, 0.24)
+      this.enqueue(point(body, deskX, 3.49, 3.087), 61, 0.46)
     }
-    this.yaw = this.facingRear ? PI : 0
-    this.pitch = this.facingRear ? -0.084 : -0.243
   }
   canLeave(s: Sim) {
     const foot = this.destination('ladder', s)
@@ -479,28 +478,24 @@ export class Player {
     if (!this.seated || this.busy || !this.canLeave(s)) return
     const side = this.side(s),
       body = this.engine
+    this.keepView()
     this.outside = this.points = this.buffers = this.crossing = false
-    this.update(0, s, new Set())
     this.boarding = false
     this.seated = false
     this.doorTravel = 0
     const offset = (x: number, y: number, z = stepZ) => point(body, x * side, y, z)
     if (Math.abs(this.headX) > 1.25 || side * this.headX < 0) {
-      this.enqueue(offset(0.68, 3.27), offset(1.9, 2.8), 64, 0.46)
+      this.enqueue(offset(0.68, 3.27), 64, 0.46)
       this.doorTravel = -0.46
     }
     this.headX = deskX
     this.stance = 0
-    this.enqueue(offset(1.932, 3.18), offset(1.423, 1.423), 69, 0.42)
-    this.enqueue(this.destination('ladder', s), offset(1.407, 1.26), 65, 0.637)
+    this.enqueue(offset(1.932, 3.18), 65, 0.42)
+    this.enqueue(this.destination('ladder', s), 65, 0.637)
   }
   descendStep() {
-    // The flagman starts on the end step. Set one foot down beside the
-    // buffer beam before looking into the joint, without moving the driver.
-    const landing = this.pos.clone()
-    const target = point(this.stepCar, 0, 1.04, (this.corner.end * lengthOf(this.corner.vehicle)) / 2)
-    this.enqueue(landing, target, 67, 0.52)
-    this.look(landing.clone().addScaledVector(worldUp, 0.32), target)
+    this.keepView()
+    this.enqueue(this.pos.clone(), 67, 0.52)
   }
   shift(side: number, full = false) {
     this.outside = this.points = this.buffers = this.crossing = false
@@ -581,13 +576,13 @@ export class Player {
       this.stage += dt
       const t = ease(Math.min(1, this.stage / b.time))
       c.position.lerpVectors(this.from, b.end, t)
-      c.quaternion.slerpQuaternions(this.rot, b.rotation, t)
+      const body = this.seated ? this.engine : this.isFlagman && s.signalling ? this.stepCar : undefined
+      c.rotation.set(this.pitch, this.yaw + (body?.rotation.y ?? 0), 0, 'YXZ')
       fov = this.previousFov * (1 - t) + t * b.fov
       if (t === 1) {
         this.stage = 0
         this.path.shift()
         this.from.copy(b.end)
-        this.rot.copy(b.rotation)
         this.previousFov = b.fov
       }
     } else if (this.isFlagman && s.signalling && !this.outside) {

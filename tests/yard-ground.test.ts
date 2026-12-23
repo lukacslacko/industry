@@ -1,4 +1,5 @@
 import { flagKey } from '../src/flags'
+import { windowZ } from '../src/sight'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -442,6 +443,54 @@ test('gates round-trip without changing the save key on old layouts and require 
   assert.throws(() => readLayout(output(m)))
 })
 
+test('driver and flagman keep independent looks across G, T and saved shifts', () => {
+  const { g, feet } = yard()
+  feet.steer(-1.12, -0.5)
+  const driver = { ...feet.look }
+  feet.select('flagman')
+  feet.steer(0.8, 0.6)
+  const step = { ...feet.look }
+  g.points('P1')
+  const u = g.unit('H4')
+  Object.assign(u, { rail: 'P1', x: curveEnd * 0.36 })
+  g.s.crew.perch = { id: u.id, end: 1 }
+  const yaw = bodyPose(g, u).yaw
+  assert.ok(Math.abs(yaw) > 0.1)
+  assert.match(feet.dismount(), /On foot/)
+  assert.equal(feet.look.yaw, step.yaw + yaw)
+  assert.equal(feet.look.pitch, step.pitch)
+  feet.steer(-2.48, -0.2)
+  const { yaw: facing, pitch } = feet.look
+  assert.match(feet.use('board'), /Aboard/)
+  assert.equal(feet.look.yaw, facing - yaw)
+  assert.equal(feet.look.pitch, pitch)
+  feet.select('driver')
+  assert.deepEqual(feet.look, driver)
+  const again = new Ground(new Shift(g.map, g.task, JSON.stringify(g.s)))
+  assert.deepEqual(again.look, driver)
+  again.select('flagman')
+  assert.deepEqual(again.look, { yaw: facing - yaw, pitch })
+})
+
+test('marking or choosing a fitting and operating it never turns the walker', () => {
+  const { feet } = yard()
+  feet.dismount()
+  const w = feet.walker!
+  Object.assign(w, { x: -2.75, z: 20.5, yaw: Math.PI / 2, pitch: 0.2 })
+  const view = [w.yaw, w.pitch]
+  feet.aim('brake', 'H1')
+  assert.equal(feet.choices().primary?.kind, 'brake')
+  assert.match(feet.use(), /Handbrake applied/)
+  assert.deepEqual([w.yaw, w.pitch], view)
+  feet.cycleFitting()
+  assert.equal(feet.choices().primary?.kind, 'joint')
+  assert.match(feet.use(), /Uncoupled D07/)
+  assert.deepEqual([w.yaw, w.pitch], view)
+  feet.aim('brake', 'H1')
+  feet.face()
+  assert.notDeepEqual([w.yaw, w.pitch], view)
+})
+
 test('looking between a brake wheel, step and buffers selects E without marking or changing roles', () => {
   for (const role of ['driver', 'flagman'] as const) {
     const { g, feet } = yard(role)
@@ -488,6 +537,30 @@ test('three speeds in each direction ignore the reverser and hold the selected c
     assert.equal(g.signal('stop'), '')
     run(g, 600)
     assert.ok(g.stopped)
+  }
+})
+test('a held ground signal changes at the cab window at all three speeds in both directions', () => {
+  for (const dir of signs) {
+    for (const [toward, away] of [['slow', 'awaySlow'], ['approach', 'away'], ['fast', 'awayFast']] as const) {
+      const { g, feet } = yard('flagman')
+      g.road('R3')
+      feet.dismount()
+      const w = feet.walker!
+      w.z = g.engine.x + windowZ + dir * 0.55
+      assert.equal(g.signal(toward), '')
+      assert.equal(g.s.crew.signalDir, dir)
+      for (let n = 0; n < 800 && g.s.crew.signal === toward; n++) g.tick()
+      assert.equal(g.s.crew.signal, away)
+      assert.ok(Math.abs(g.engine.x + windowZ - w.z) < 0.12)
+      const saved = new Shift(g.map, g.task, JSON.stringify(g.s))
+      run(saved, 60)
+      assert.equal(saved.s.crew.signal, away)
+      assert.equal(saved.s.crew.signalDir, dir)
+      assert.ok(saved.s.v * dir > 0)
+      assert.equal(saved.signal('stop'), '')
+      assert.equal(saved.s.brake, 1)
+      assert.equal(saved.s.power, 0)
+    }
   }
 })
 test('on foot the same flag reverses its meaning across the engine, but never changes a pending direction', () => {

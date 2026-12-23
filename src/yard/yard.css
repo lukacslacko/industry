@@ -689,19 +689,6 @@
     right: 6px;
   }
 }
-#openShift.aiming #stage::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #fffdf2;
-  box-shadow: 0 0 0 1px #102221b3;
-  pointer-events: none;
-}
 #readout {
   padding: 10px 14px;
   gap: 14px;
@@ -751,6 +738,10 @@
 }
 #crewPanel {
   display: block;
+}
+#crewPanel [data-act='engines'] {
+  width: 100%;
+  margin-bottom: 8px;
 }
 #live {
   overflow: hidden;
@@ -836,6 +827,62 @@
 .yardDialog {
   width: min(92vw, 555px);
   user-select: text;
+}
+.engineList {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.engineList p {
+  margin: 0 0 6px;
+}
+.engineList .park {
+  background: var(--gold);
+  justify-self: start;
+  margin-bottom: 6px;
+}
+.engineList button[data-engine] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  white-space: normal;
+  text-align: left;
+  border: 1px solid #b9c9b9;
+  background: #fffef7;
+  opacity: 1;
+}
+.engineList button[aria-current] {
+  background: var(--pale);
+}
+.engineList b {
+  color: white;
+  padding: 5px 8px;
+  border-radius: 4px;
+  text-align: center;
+  min-width: 52px;
+  max-width: 30%;
+  overflow-wrap: anywhere;
+}
+.engineList span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.engineList small {
+  display: block;
+  color: #47615d;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.engineList strong {
+  color: var(--sea);
+}
+.engineList button:disabled strong {
+  color: #526561;
+  font-weight: 500;
 }
 .yardDialog .orderPlan {
   display: block;
@@ -1170,8 +1217,7 @@
 #openShift.immersive #crewPanel,
 #openShift.immersive #actions,
 #openShift.immersive #plan,
-#openShift.immersive #stage > :not(#custom):not(#bindings),
-#openShift.immersive #stage::after {
+#openShift.immersive #stage > :not(#custom):not(#bindings) {
   display: none !important;
 }
 #openShift.immersive .workbench {

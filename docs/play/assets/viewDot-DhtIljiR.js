@@ -1,0 +1,1 @@
+function o(t){const e="industry/hide-view-dot";try{t.classList.toggle("hideViewDot",localStorage.getItem(e)==="1")}catch{}return()=>{const i=t.classList.toggle("hideViewDot");try{localStorage.setItem(e,i?"1":"0")}catch{}}}export{o as v};

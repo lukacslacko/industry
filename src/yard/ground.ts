@@ -28,14 +28,16 @@ import type { Flag } from '../sim'
 export type Role = 'driver' | 'flagman'
 type Point = { x: number; z: number }
 type Pose = Point & { yaw: number }
+type Look = { yaw: number; pitch: number }
 type Perch = { id: string; end: Side }
 type Kind = 'board' | 'point' | 'gate' | 'road' | 'cab' | 'step' | 'brake' | 'joint'
 type Aim = { kind: Kind; id: string; end?: Side }
-export type Walker = Pose & { pitch: number; aim?: Aim }
+export type Walker = Point & Look & { aim?: Aim }
 export type CrewState = {
   active: Role
   driver?: Walker
   flagman?: Walker
+  views?: Partial<Record<Role, Look>>
   perch?: Perch
   window?: Side
   signal?: Flag
@@ -224,6 +226,7 @@ export function equipment(g: Shift) {
 export class Ground {
   masts?: Land['masts']
   moving = false
+  private picked?: Aim
   private readonly lots
   private readonly posts
   private readonly limits
@@ -266,9 +269,22 @@ export class Ground {
   get role() {
     return this.driver ? 'Driver' : 'Flagman'
   }
+  // Each person's view follows the vehicle they are riding. Walkers
+  // instead store their yaw in world coordinates, even on a curved track.
+  get look(): Look {
+    if (this.walker) return this.walker
+    const views = (this.crew.views ??= {})
+    return (views[this.crew.active] ??= { yaw: this.g.s.dir === 1 ? Math.PI : 0, pitch: -0.18 })
+  }
+  private heading() {
+    const g = this.g
+    const car = this.driver ? g.engine : g.unit(assignment(g).id)
+    return bodyPose(g, car, car.kind === 'passenger' ? g.s.dir * 8.8 : 0).yaw
+  }
   select(role: Role) {
     if (this.g.solo && role === 'flagman') return
     this.moving = false
+    this.picked = undefined
     if (role === 'driver') {
       delete this.crew.signal
       delete this.crew.signalDir
@@ -301,9 +317,8 @@ export class Ground {
     if (this.walker) return ''
     const { id, end } = assignment(g)
     const u = this.driver ? g.engine : g.unit(id)
-    const p = bodyPose(g, u)
     const x = footX * (this.driver ? side : s.side)
-    const at = this.driver ? this.cabPosition(x) : walking || beside(p, x, end * stepAlong(size(u)))
+    const at = this.driver ? this.cabPosition(x) : walking || beside(bodyPose(g, u), x, end * stepAlong(size(u)))
     if (!this.driver && this.obstacles()(at)) return 'Move the step clear of the obstruction.'
     if (!s.v) g.brake()
     const guidance = g.guidance(),
@@ -317,18 +332,17 @@ export class Ground {
     this.crew[this.crew.active] = {
       x: at.x,
       z: at.z,
-      yaw: p.yaw + (s.dir === 1 ? Math.PI : 0),
-      pitch: -0.14,
+      yaw: this.heading() + this.look.yaw,
+      pitch: this.look.pitch,
       aim,
     }
     return this.role + ' · On foot'
   }
   steer(dx: number, dy: number) {
-    const w = this.walker
-    if (w) {
-      w.yaw += dx
-      w.pitch = clamp(w.pitch + dy, -1.36, 1.24)
-    }
+    if (dx || dy) this.picked = undefined
+    const view = this.look
+    view.yaw += dx
+    view.pitch = clamp(view.pitch + dy, -1.38, 1.24)
   }
   walk(dt: number, forward: number, right: number, fast = false) {
     const w = this.walker
@@ -350,6 +364,7 @@ export class Ground {
       else if (!blocked({ x: w.x, z: w.z + dz })) w.z += dz
     }
     this.moving = distance({ x, z }, w) > 0.001
+    if (this.moving) this.picked = undefined
   }
   private obstacles(w?: Point) {
     const g = this.g
@@ -465,7 +480,9 @@ export class Ground {
       .map((p) => ({ ...p, distance: distance(p, w) }))
       .sort((a, b) => a.distance - b.distance)
     const aim = w.aim ?? this.returnTo()
-    const target = list.find((a) => a.kind === aim.kind && a.id === aim.id && (aim.end === undefined || a.end === aim.end))
+    const matches = (a: Choice, mark?: Aim) =>
+      a.kind === mark?.kind && a.id === mark.id && (mark.end === undefined || a.end === mark.end)
+    const target = list.find((a) => matches(a, aim))
     const nearby = list.filter((p) => p.distance <= (p.kind === 'brake' ? 2.35 : p.kind === 'joint' ? 1.85 : 2.1))
     // A ladder or step always belongs to G. It cannot take priority
     // over a wheel or coupling under the cursor when pressing E.
@@ -485,12 +502,21 @@ export class Ground {
         primary = p
       }
     }
-    return { primary, board, target, multiple: nearby.length > 1 }
+    // At a joint the wheel can be less than a metre from the coupling.
+    // A deliberate choice lasts until the player walks or looks elsewhere.
+    primary = fittings.find((a) => matches(a, this.picked)) ?? primary
+    return { primary, board, target, fittings }
+  }
+  cycleFitting(step = 1) {
+    const { primary, fittings } = this.choices()
+    if (!primary || !fittings || fittings.length < 2) return
+    this.picked = fittings[(fittings.indexOf(primary) + step + fittings.length) % fittings.length]
   }
   face() {
     const w = this.walker,
       t = this.choices().target
     if (!w || !t) return
+    this.picked = t
     // Approach along the clear walking strip. Once within reach, sight
     // the actual joint inside the buffer beam.
     Object.assign(w, lookAt(w, t.distance > 1.85 ? { ...t, sight: undefined } : t))
@@ -500,12 +526,12 @@ export class Ground {
     if (!w) return ''
     if (kind === 'point') id = this.g.net.leverId(id)
     w.aim = { kind, id, end }
-    const t = this.choices().target
+    const { target: t, fittings } = this.choices()
+    this.picked = t && fittings?.includes(t) ? t : undefined
     if (!t) {
       w.aim = this.returnTo()
       return 'No nearby connection.'
     }
-    if (t.distance <= 2.1) this.face()
     return t.label + ' · Q to face'
   }
   use(key: 'primary' | 'board' = 'primary') {
@@ -527,6 +553,9 @@ export class Ground {
         g.s.side = p.side!
       }
       delete this.crew[this.crew.active]
+      this.picked = undefined
+      this.look.yaw = w.yaw - this.heading()
+      this.look.pitch = w.pitch
       this.moving = false
       return this.role + ' · Aboard ' + p.id
     }

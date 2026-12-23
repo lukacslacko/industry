@@ -41,10 +41,12 @@ import { Player } from './player'
 import { diagram } from './diagram'
 import { guide, help, order } from './guidance'
 import { Sound } from './audio'
+import { viewDot } from './viewDot'
 import type { Lever } from './desk'
 
 export function orders() {
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+  const toggleDot = viewDot(el('hud'))
   const fill = (node: HTMLElement, value: string) => {
     if (node.textContent !== value) node.textContent = value
   }
@@ -425,6 +427,7 @@ export function orders() {
       else if (['Escape', 'KeyO', 'KeyH', 'KeyJ', 'KeyL'].includes(code)) closePanel()
       return
     }
+    if (code === 'Period') return toggleDot()
     if (code === 'KeyM') {
       sound.muted = !sound.muted
       if (!sound.muted) sound.start()
@@ -533,7 +536,6 @@ export function orders() {
       if (task && !crew.clearsDeparture(s)) return note('Step down from the departing train first.')
       if (task && person.operate(s)) {
         if (task === 'reopen') note('Road traffic released.')
-        if (s.gateMotion) person.face(task, s)
         sound.tone(184, 0.18)
         sound.tone(77, 0.32)
         save()
@@ -664,7 +666,7 @@ export function orders() {
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
-      !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|Digit[1-6]|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
+      !/^(Key[WASDEGRCOHXFBMJZQVPIYTCLKU]|Digit[1-6]|Period|BracketLeft|BracketRight|Arrow(Up|Down|Left|Right)|ShiftLeft|ShiftRight|Space|Escape)$/.test(
         e.code,
       )
     )

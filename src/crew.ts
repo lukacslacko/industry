@@ -107,7 +107,9 @@ export class Crew {
   }
   checkSignal(s: Sim) {
     if ((!this.manual && !s.signalling) || (s.flagControl ? s.flag === 'stop' : !s.v && !s.power)) return ''
-    return this.sight(s) ? this.signal(s, 'stop') : ''
+    if (this.sight(s)) return this.signal(s, 'stop')
+    if (s.flagControl && s.flagDir) s.flag = flagFor(signals[s.flag].speed, s.flagDir, this.toward())
+    return ''
   }
   moved = false
   manual = false
@@ -120,6 +122,7 @@ export class Crew {
   climb = 0
   facing = 0
   private chosen = false
+  private stepView?: { corner: Corner; yaw: number; pitch: number }
   private crossing?: Corner
   private path: Vector3[] = []
   private walkingTo?: Vector3
@@ -215,7 +218,10 @@ export class Crew {
     const f = this.person
     this.moved = true
     const takingOver = !(this.manual || s.signalling)
-    if (!takingOver) this.windowSide = undefined
+    if (!takingOver) {
+      this.windowSide = undefined
+      this.stepView = this.deployed ? undefined : { corner: f.corner, yaw: f.yaw, pitch: f.pitch }
+    }
     this.auto = false
     this.working = 0
     this.walking = false
@@ -224,8 +230,9 @@ export class Crew {
     s.flagControl = false
     s.flagDir = 0
     if (takingOver && !this.deployed) {
-      f.yaw = this.facing
-      f.pitch = -0.25
+      const saved = this.stepView && sameCorner(this.stepView.corner, f.corner) ? this.stepView : undefined
+      f.yaw = saved?.yaw ?? this.facing
+      f.pitch = saved?.pitch ?? -0.25
       f.outside = false
       s.flag = s.brake || (!s.v && !s.power) ? 'stop' : this.advice(s)
     }
@@ -274,9 +281,9 @@ export class Crew {
     this.chosen = true
     this.deployed = this.manual = false
     this.climb = 1
-    this.watch(s, 1)
-    f.ascendStep(this.facing)
+    f.ascendStep()
     s.signalling = true
+    this.watch(s, 1)
     if (!s.v) {
       s.flagControl = false
       s.flag = 'stop'

@@ -3,7 +3,8 @@ import { child, black, ivory, yellow, iron, v, PI } from './kit'
 import { Sim } from './sim'
 import { worker } from './worker'
 import { Player } from './player'
-import { Crew, riding, flagPose } from './crew'
+import { Crew, riding } from './crew'
+import { flagMotion } from './flags'
 
 import { grabX, grabZ, stepX, stepY } from './steps'
 import { groundGesture, windowX, windowZ } from './sight'
@@ -82,6 +83,8 @@ export function signaller(scene: T.Scene, vest = true) {
   coat.rotation.order = 'YXZ'
   coat.finish()
   m.finish()
+  const motion = flagMotion()
+  let groundHand: number | undefined, previous = -1
   return (poseState: {
     pos: T.Vector3
     visible: boolean
@@ -96,7 +99,15 @@ export function signaller(scene: T.Scene, vest = true) {
     working?: number
     watch?: boolean
   }) => {
-    const { pos, visible, sign, elapsed, side, end, climb, yaw, facing: look, walking, working, watch } = poseState
+    const { pos, visible, sign, elapsed, climb, yaw, facing: look, walking, working, watch } = poseState
+    const pose = motion(sign, elapsed)
+    // Keep hold of the flag as the cab passes. Mirroring the whole figure
+    // here would jump the flag from one hand to the other in one frame.
+    if (climb || !sign || elapsed < previous) groundHand = undefined
+    if (!climb && sign) groundHand ??= poseState.side
+    previous = elapsed
+    const side = groundHand ?? poseState.side
+    const end = climb ? poseState.end : 1
     m.visible = visible
     if (!visible) return
     flag.visible = !!sign
@@ -132,12 +143,11 @@ export function signaller(scene: T.Scene, vest = true) {
       const inside = shoulder(facing * 0.246)
       const bend = (side: number) => v(-0.36, -1, side * facing * 0.8)
       grip(inside, hold, bend(-1))
-      const pose = sign ? flagPose(sign, elapsed) : { x: 0.15, y: -0.625, tilt: 0 }
       const outside = shoulder(-facing * 0.246)
       // Solve the gesture in front of the free shoulder. A positive
       // forward reach keeps the elbow plane stable over a whole circle.
       const free = T.MathUtils.smoothstep(amount, 0, 0.87)
-      const forward = flag.visible ? 0.37 : 0.14
+      const forward = pose.forward
       const height = pose.y
       const wrist = v(0, 1.316 + height, 0)
         .addScaledVector(out, 0.319 + pose.x * 0.49)

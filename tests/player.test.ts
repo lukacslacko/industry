@@ -1,4 +1,5 @@
-import { flags } from '../src/flags'
+import { flagMotion, flags } from '../src/flags'
+import { windowZ } from '../src/sight'
 import { exchangeGap } from '../src/service'
 import { signs, stepAlong, lengthOf, type Corner } from '../src/steps'
 import { mainX } from '../src/gauge'
@@ -161,6 +162,58 @@ function crew(s: Sim) {
   }
   return { p, advance, walk, climbDown, camera }
 }
+test('G keeps the actual world view throughout a cab climb, even when leaving a side window', () => {
+  const s = initial('delivery')
+  const { p, camera, advance } = crew(s)
+  p.engine.rotation.y = -0.43
+  p.pos.copy(p.destination('ladder', s))
+  const checkClimb = (action: () => void) => {
+    advance(1)
+    const start = camera.quaternion.clone()
+    action()
+    assert.ok(p.busy)
+    for (let i = 0; i < 145; i++) {
+      advance(1)
+      assert.ok(camera.quaternion.angleTo(start) < 1e-6)
+    }
+    assert.ok(!p.busy)
+  }
+  p.yaw = 2.45
+  p.pitch = 0.19
+  checkClimb(() => p.board(s))
+  assert.ok(p.seated)
+  p.shift(1, true)
+  p.drag(152, 100)
+  advance(90)
+  checkClimb(() => p.leave(s))
+  assert.ok(!p.seated)
+})
+
+test('G keeps a step view and T remembers the view of a returning flagman', () => {
+  const s: Sim = { ...initial('outbound'), phase: 'draw', s: -46, car: -34, coupled: true, handbrake: false }
+  const { p, camera, advance } = crew(s)
+  const team = new Crew(p, s)
+  team.swap(s)
+  p.wagon.rotation.y = 0.18
+  p.drag(156, 88)
+  advance(1)
+  const view = camera.quaternion.clone()
+  assert.ok(team.stepDown(s))
+  advance(60)
+  assert.ok(view.angleTo(camera.quaternion) < 1e-6)
+  p.drag(-345, -141)
+  advance(1)
+  view.copy(camera.quaternion)
+  assert.ok(team.board(s))
+  advance(60)
+  assert.ok(view.angleTo(camera.quaternion) < 1e-6)
+  team.swap(s)
+  team.update(s, 1)
+  team.swap(s)
+  advance(1)
+  assert.ok(view.angleTo(camera.quaternion) < 1e-6)
+})
+
 test('boarding requires walking, and both cab windows retain a clear view alongside the train', () => {
   for (const job of ['delivery', 'collection'] as const) {
     const s = initial(job)
@@ -1270,6 +1323,45 @@ test('an older save on track 3 still has room to walk to the coupling', () => {
   team.restore({ ...old, pos: [5.45 + 2.48, 1.84, 34], manual: true, tailStep: false })
   assert.ok(f.p.walkable(f.p.pos, s))
   assert.ok(f.p.near('secure', s))
+})
+
+test('the flag moves between gestures, including a stop midway through a change', () => {
+  const pose = flagMotion()
+  const start = pose('slow', 1)
+  assert.deepEqual(pose('awayFast', 1), start)
+  const midway = pose('awayFast', 1.18)
+  assert.ok(midway.tilt > 0 && midway.tilt < 0.46)
+  assert.ok(midway.y > start.y && midway.y < flagPose('awayFast', 1.18).y)
+  assert.deepEqual(pose('stop', 1.18), midway)
+  assert.equal(pose('stop', 1.45).y, flagPose('stop', 0).y)
+  assert.equal(pose('approach', 2).tilt, 0)
+  assert.equal(pose('approach', 3).x, flagPose('approach', 3).x)
+})
+
+test('the driver passes a ground flag at the cab window without reversing or snapping the flag across', () => {
+  const s: Sim = { ...initial(), phase: 'approach', s: 15, car: 46 }
+  const { p } = crew(s)
+  const team = new Crew(p, s)
+  team.swap(s)
+  p.pos.set(2.48, 1.69, p.engine.position.z + windowZ + 0.5)
+  assert.equal(team.signal(s, 'approach'), '')
+  const scene = new Scene(), draw = flagman(scene)
+  const hand = scene.getObjectByName('Flag glove')!
+  const last = new Vector3()
+  for (let i = 0; i < 62; i++) {
+    s.elapsed += STEP
+    p.engine.position.z += 0.026
+    assert.equal(team.checkSignal(s), '')
+    assert.equal(s.flag, i < 19 ? 'approach' : 'away')
+    assert.equal(s.flagDir, 1)
+    draw(s, team, true)
+    const now = hand.getWorldPosition(new Vector3())
+    if (i) assert.ok(now.distanceTo(last) < 0.065)
+    last.copy(now)
+  }
+  assert.equal(team.signal(s, 'stop'), '')
+  assert.equal(s.brake, 1)
+  assert.equal(s.power, 0)
 })
 
 test('the flag elbow follows two ground circles without flipping, on either flank', () => {
