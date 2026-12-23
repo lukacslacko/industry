@@ -74,5 +74,5 @@ export function cabInterior(cab: Model, passenger: boolean) {
     cab.line(black, v(d * 0.98, 2.78, 1.149), v(d * 1.19, 3.35, 1.149), 0.024)
     cab.box(black, d * 1.22, 3.32, 1.149, 0.028, 0.79, 0.029)
   }
-  cab.finish(false)
+  cab.finish('detail')
 }

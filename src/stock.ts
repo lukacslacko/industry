@@ -96,7 +96,7 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
           m.cyl(j % 2 ? iron : 0x5d5550, a * 1.087, 0.788 + j * 0.046, z + sign * 0.41, 0.139, 0.035, 'y', 10)
       }
     }
-    wheels.push({ axle: axle.finish(), offset: z })
+    wheels.push({ axle: axle.finish('detail'), offset: z })
     shadow(m, 0, -0.082, z, 4.7, 2, 0.7)
   }
   for (const a of [-1, 1]) {
@@ -115,7 +115,7 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
       plungers.cyl(0x35343b, x, 1.02, a * (end + 0.572), 0.286, 0.1, 'z', 24)
       plungers.cyl(0x49474b, x, 1.02, a * (end + 0.619), 0.262, 0.022, 'z', 24)
     }
-    plungers.finish()
+    plungers.finish('detail')
     m.box(iron, 0, 0.988, a * (end + 0.063), 0.33, 0.38, 0.13)
     m.cyl(steel, 0, 0.99, a * (end + 0.2), 0.097, 0.22, 'z')
     m.torus(black, 0, 0.988, a * (end + 0.317), 0.094, 0.047, 'x')
@@ -125,7 +125,7 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
     for (let j = 0; j < 5; j++) screw.cyl(steel, 0, -0.234 - j * 0.035, 0, 0.049, 0.012)
     screw.torus(0x524942, 0, -0.505, 0, 0.102, 0.037)
     screw.cyl(0xe8ad3a, 0, -0.311, 0.082, 0.019, 0.252, 'z')
-    screw.finish()
+    screw.finish('detail')
     if (!engine || a === 1) links?.push(screw)
     else screw.name = 'Hood coupling'
     for (let i = 0; i < 8; i++) {
@@ -405,7 +405,7 @@ export function fitHandbrake(m: Model, a: number, handwheels: Handwheel[], z = w
   handwheel.cyl(steel, 0, 0, 0, 0.04, 0.064, 'x')
   handwheel.cyl(black, a * 0.044, 0.192, 0, 0.022, 0.098, 'x')
   m.cyl(iron, a * 1.433, 1.043, z, 0.061, 0.202, 'x')
-  handwheel.finish()
+  handwheel.finish('detail')
   const slide = brakeWindow(m, a, z - Math.sign(z) * 0.625)
   const appliedY = slide.position.y,
     travel = 7.78

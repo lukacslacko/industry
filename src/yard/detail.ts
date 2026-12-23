@@ -22,6 +22,7 @@ function masked(source: T.Material, coverage: { value: number }) {
 }
 
 const active = new WeakMap<T.Object3D, { coverage: { value: number }; restore: () => void }>()
+const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
 
 // Only sections in a transition need a shader variant. Never change the
 // shared kit materials or dispose the textures used by other sections.
@@ -41,21 +42,24 @@ export function cover(root: T.Object3D, fraction: number) {
   }
   const coverage = { value: fraction }
   const variants = new Map<T.Material, T.Material>()
-  const meshes = new Map<T.Mesh, T.Material | T.Material[]>()
+  const meshes = new Map<T.Mesh, { material: T.Material | T.Material[]; customDepthMaterial?: T.Material }>()
   function variant(source: T.Material) {
     if (!variants.has(source)) variants.set(source, masked(source, coverage))
     return variants.get(source)!
   }
   root.traverse((object) => {
     if (!(object instanceof T.Mesh)) return
-    const source = object.material
-    meshes.set(object, source)
-    object.material = Array.isArray(source) ? source.map(variant) : variant(source)
+    const { material, customDepthMaterial } = object
+    meshes.set(object, { material, customDepthMaterial })
+    object.material = Array.isArray(material) ? material.map(variant) : variant(material)
+    // Both models also share the pixels of the shadow map. Otherwise the
+    // complete silhouettes overlap until one model suddenly disappears.
+    if (object.castShadow) object.customDepthMaterial = variant(customDepthMaterial ?? depth)
   })
   active.set(root, {
     coverage,
     restore() {
-      for (const [mesh, source] of meshes) mesh.material = source
+      for (const [mesh, source] of meshes) Object.assign(mesh, source)
       for (const material of variants.values()) material.dispose()
     },
   })

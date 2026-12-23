@@ -614,6 +614,7 @@ export function releaseScene(scene: T.Scene, renderer: T.WebGLRenderer) {
     if (node instanceof T.InstancedMesh) node.dispose()
     if (node instanceof T.Mesh) {
       node.geometry.dispose()
+      node.customDepthMaterial?.dispose()
       for (const mat of [node.material].flat()) {
         mat.map?.dispose()
         if (mat instanceof T.ShaderMaterial)

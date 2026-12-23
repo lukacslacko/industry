@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { receiveSun } from '../shadows'
 import { groundMaterial, meadowTint } from '../meadow'
 import { type Model } from '../kit'
 import { type Land, waterLevel, noise, hash, edgeDistance, smooth, fieldAt, nearby } from './landform'
@@ -111,12 +112,19 @@ export function distantLand(tile: Model, land: Land, x0: number, y0: number) {
   geo.setAttribute('color', colors)
   geo.computeVertexNormals()
   const mesh = new T.Mesh(geo, meadow)
+  // Flat ground has no sun-facing silhouette. Include ridges and banks
+  // so their shade continues onto adjoining tiles and water.
+  const normal = geo.attributes.normal
+  let steep = false
+  for (let i = 0; i < normal.count && !steep; i++) steep = normal.getY(i) < 0.92
+  receiveSun(mesh, steep)
   mesh.renderOrder = -3
   mesh.position.set(-y0, 0, x0)
   mesh.userData.tile = true
   tile.add(mesh)
   if (wet) {
     const pool = new T.Mesh(new T.PlaneGeometry(tileSize, tileSize).rotateX(-Math.PI / 2), water)
+    receiveSun(pool)
     pool.renderOrder = -2
     pool.position.set(-y0, waterLevel + 0.01, x0)
     pool.userData.tile = true

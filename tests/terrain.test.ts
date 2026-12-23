@@ -122,7 +122,12 @@ test('canopy shade meets across tile boundaries and survives changes in model de
     assert.equal(original[i * side + side - 1], east[i * side])
     assert.equal(original[i], north[north.length - side + i])
   }
-  for (const detail of [2, 1, 0]) wood.draw(new Model(), 0, 0, detail)
+  for (const detail of [2, 1, 0]) {
+    const model = new Model()
+    wood.draw(model, 0, 0, detail)
+    assert.ok(model.children.length > 0)
+    assert.ok(model.children.every((tree) => tree.castShadow && tree.receiveShadow))
+  }
   assert.deepEqual(original, wood.shade(0, 0, 2))
   assert.deepEqual(original, new Woodland(new Land(m)).shade(0, 0, 2))
 })
@@ -289,6 +294,7 @@ test('distant ground has a watertight two-metre rim and covers exactly one tile'
   distantLand(model, land, 0, 0)
   const ground = model.children[0]
   assert.ok(ground instanceof Mesh)
+  assert.ok(model.children.every((surface) => surface.receiveShadow))
   const pos = ground.geometry.attributes.position
   const index = ground.geometry.index!
   const rim = new Set<string>()
@@ -359,11 +365,18 @@ test('streamed models share complementary coverage each frame and release both v
   let disposed = 0
   const [near, far] = scene.children.map((model) => {
     const mesh = model.children[0] as InstancedMesh
+    assert.ok(mesh.castShadow && mesh.receiveShadow)
     const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' }
     assert.notEqual(mesh.material, paint)
     mesh.material.addEventListener('dispose', () => disposed++)
     mesh.material.onBeforeCompile(shader)
     assert.match(shader.fragmentShader, /detailCoverage/)
+    const depth = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' }
+    assert.ok(mesh.customDepthMaterial)
+    mesh.customDepthMaterial.onBeforeCompile(depth)
+    mesh.customDepthMaterial.addEventListener('dispose', () => disposed++)
+    assert.equal(depth.uniforms.detailCoverage, shader.uniforms.detailCoverage)
+    assert.match(depth.fragmentShader, /detailCoverage/)
     return shader.uniforms.detailCoverage
   })
   const initial = near.value
@@ -374,10 +387,11 @@ test('streamed models share complementary coverage each frame and release both v
   stream.update(432, 0)
   assert.deepEqual([near.value, far.value], [0.5, -0.5])
   stream.update(482, 0)
-  assert.equal(disposed, 2)
+  assert.equal(disposed, 4)
   assert.deepEqual(visible(), ['far'])
   for (const model of scene.children) {
     assert.equal((model.children[0] as InstancedMesh).material, paint)
+    assert.equal(model.children[0].customDepthMaterial, undefined)
   }
   stream.update(1000, 0)
   assert.deepEqual(visible(), ['far'])

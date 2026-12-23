@@ -75,6 +75,7 @@ export function signaller(scene: T.Scene, vest = true) {
   const flag = child(m)
   flag.cyl(iron, 0, 0.273, 0, 0.02, 0.865)
   const cloth = new T.Mesh(new T.BoxGeometry(0.475, 0.461, 0.03), new T.MeshBasicMaterial({ color: 0xffcd19 }))
+  cloth.castShadow = true
   cloth.position.set(0.238, 0.464, 0)
   flag.add(cloth)
   for (const y of [0.66, 0.268]) flag.box(0x202532, 0.238, y, 0, 0.478, 0.038, 0.041)

@@ -1,6 +1,7 @@
 import { stepSide } from './gauge'
 import { loadingMarks } from './loading'
 import * as T from 'three'
+import { receiveSun } from './shadows'
 import { child, v, PI, Model, yellow, ivory, green, steel, iron, black, red, glass, label, board } from './kit'
 import { Sim, track, PUMP, transferState, clamp, OIL_LOAD, TRANSFER_END } from './sim'
 import { worker, workerBody } from './worker'
@@ -141,6 +142,7 @@ export function liquidDepot(scene: T.Scene) {
       new T.CylinderGeometry(0.084, 0.084, 1, 9),
       new T.MeshLambertMaterial({ color: i % 5 === 0 ? 0xc28c38 : 0x2d3234 }),
     )
+    receiveSun(part, 'detail')
     m.add(part)
     return part
   })

@@ -33,7 +33,7 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
           axle.box(steel, side * 1.181, 0, 0, 0.031, 0.083, 0.329)
         }
         axle.userData.axle = true
-        bogies.push(axle.finish(false))
+        bogies.push(axle.finish('detail'))
       }
     }
     const {

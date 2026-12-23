@@ -1,5 +1,6 @@
 import { groundMaterial, meadowTint } from '../meadow'
 import * as T from 'three'
+import { receiveSun } from '../shadows'
 import { Model, rand, withSeed, choose } from '../kit'
 import { shrubs } from '../planting'
 import { Woodland } from './woodland'
@@ -99,7 +100,8 @@ function surface(tile: Model, land: Land, x0: number, y0: number, woodland: Wood
   const { position, normal, uv } = geo.attributes
   const rows = fields.length ? new T.BufferAttribute(new Float32Array(position.count * 2), 2) : undefined
   const colors = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
-  let wet = false
+  let wet = false,
+    steep = false
   const col = new T.Color()
   for (let j = -1; j <= n + 1; j++)
     for (let i = -1; i <= n + 1; i++) {
@@ -148,6 +150,7 @@ function surface(tile: Model, land: Land, x0: number, y0: number, woodland: Wood
         .normalize()
       normal.setXYZ(index, normalVector.x, normalVector.y, normalVector.z)
       if (normalVector.y < 0.92) {
+        steep = true
         col.fromBufferAttribute(colors, index).lerp(soil, smooth((0.92 - normalVector.y) * 4) * 0.68)
         const x = x0 + (i - n / 2) * step,
           y = y0 + (j - n / 2) * step,
@@ -172,7 +175,7 @@ function surface(tile: Model, land: Land, x0: number, y0: number, woodland: Wood
   const mesh = new T.Mesh(geo, rows ? cultivated : groundMaterial)
   mesh.position.set(-y0, 0, x0)
   mesh.userData.tile = true
-  mesh.receiveShadow = true
+  receiveSun(mesh, steep)
   tile.add(mesh)
   tile.finish()
   if (!wet) return
@@ -195,7 +198,7 @@ function surface(tile: Model, land: Land, x0: number, y0: number, woodland: Wood
   const river = new T.Mesh(pool, (waterMaterial ??= riverSurface()))
   river.position.set(-y0, 0, x0)
   river.userData.tile = true
-  river.receiveShadow = true
+  receiveSun(river)
   tile.add(river)
   bankPlants(tile, land, x0, y0)
 }

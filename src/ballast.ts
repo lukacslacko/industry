@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { receiveSun } from './shadows'
 import { rand, withSeed } from './kit'
 
 // Six sleeper bays. Bake the little shaded facets and the contact shadows
@@ -94,6 +95,6 @@ export function ballast(
   geo.computeVertexNormals()
   const bed = new T.Mesh(geo, (material ??= gravel()))
   bed.userData.tile = true
-  bed.receiveShadow = true
+  receiveSun(bed)
   parent.add(bed)
 }

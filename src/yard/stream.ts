@@ -43,7 +43,7 @@ export class Stream {
           if (!root) {
             root = new Model()
             build(root)
-            this.scene.add(root.finish(!inner))
+            this.scene.add(root.finish())
           }
           this.detail.add(root, s.x, s.z, d, outer, inner)
           return root

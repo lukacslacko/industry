@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { receiveSun } from '../shadows'
 import { hash, noise } from '../noise'
 import { PI, ivory, green, steel, v } from '../kit'
 import type { Land } from './landform'
@@ -46,7 +47,7 @@ function roadSurface(parent: T.Group, start: number, end: number) {
   const { uv, position } = geom.attributes
   for (let i = 0; i < uv.count; i++) uv.setY(i, (position.getZ(i) + (start + end) / 2) / 16)
   const surface = new T.Mesh(geom, (pavement ??= asphalt()))
-  surface.receiveShadow = true
+  receiveSun(surface)
   surface.userData.tile = true
   parent.add(surface)
 }

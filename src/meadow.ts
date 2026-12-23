@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { receiveSun } from './shadows'
 import { hash, noise, smooth } from './noise'
 function grain() {
   const n = 256,
@@ -53,6 +54,6 @@ export function meadowPlane(scene: T.Scene) {
     }
   geo.setAttribute('color', colors)
   const mesh = new T.Mesh(geo, groundMaterial)
-  mesh.receiveShadow = true
+  receiveSun(mesh)
   scene.add(mesh)
 }

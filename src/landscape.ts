@@ -1,5 +1,6 @@
 import { mainX, outerX } from './gauge'
 import * as T from 'three'
+import { receiveSun } from './shadows'
 import { Model, PI, rand, choose, child, v } from './kit'
 import { roadZ, track, J3, I2 } from './sim'
 
@@ -38,7 +39,7 @@ export class Triangles {
       material ?? (lit ? new T.MeshLambertMaterial(opts) : new T.MeshBasicMaterial(opts)),
     )
     mesh.userData.tile = true
-    mesh.receiveShadow = lit
+    if (lit) receiveSun(mesh)
     scene.add(mesh)
   }
 }
@@ -56,7 +57,7 @@ export function landscape(scene: T.Scene) {
     const u = x > -10 && x < 34 ? (x < 5 ? -13 : 41) : Math.cos(a) > 0 && x < -24 ? Math.min(-49, x) : x
     crownTree(ground, u, z, 7 + rand() * 12, j % 4 === 0, -0.27, false, 0.75)
   }
-  ground.finish(false)
+  ground.finish()
   for (let k = -75; k < 155; k += 25) {
     const trees = child(scene)
     for (let i = 0; i < 7; i++) {

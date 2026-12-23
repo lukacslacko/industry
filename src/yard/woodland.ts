@@ -96,11 +96,11 @@ export class Woodland {
         })
       }
     }
-    tile.finish(detail === 2)
+    tile.finish()
   }
 
-  // Bake soft canopy shade into the ground even beyond the sun's shadow
-  // map. Sample neighbouring crowns so adjoining tiles share their edges.
+  // Soft ambient shade beneath the canopy complements direct sunlight.
+  // Sample neighbouring crowns so adjoining tiles share their edges.
   shade(x0: number, y0: number, step: number) {
     const n = size / step
     const amount = new Float32Array((n + 1) ** 2)

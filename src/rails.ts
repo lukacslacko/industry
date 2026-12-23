@@ -1,4 +1,5 @@
 import { ballast } from './ballast'
+import { receiveSun } from './shadows'
 import { clearanceMark, longLink, shortLink, throats, radius } from './track'
 import { serviceWait } from './service'
 import { mainX, outerX, platformX, leverAlong, leverOffset, stepSide } from './gauge'
@@ -154,7 +155,7 @@ function lineOfWay(
         railSegment(m, railPoint(s), railPoint(Math.min(stop, s + 0.5)))
       }
     }
-    m.finish(false)
+    m.finish('detail')
   }
 }
 function crossing(m: Model, t: Turnout, profile?: Profile) {
@@ -349,7 +350,7 @@ export function bladePair(
   // throw changes. Both heel positions stay fixed throughout the throw.
   const n = 32
   const steelwork = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), n * 4)
-  steelwork.receiveShadow = true
+  receiveSun(steelwork, 'detail')
   scene.add(steelwork)
   const transform = new T.Object3D()
   return (progress: number) => {
@@ -517,7 +518,7 @@ function stationRoads(scene: T.Scene) {
     }
     lineOfWay(scene, x, cursor, to, undefined, x !== 0, false, true)
   }
-  wire.finish(false)
+  wire.finish()
   return points
 }
 

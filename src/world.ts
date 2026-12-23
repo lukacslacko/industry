@@ -147,7 +147,7 @@ function housing(scene: T.Scene) {
           block.box(0xdfab6e, k * 3.176, h - 0.676, 6.026, 2.811, 0.87, 0.112)
         }
       }
-    block.finish(false)
+    block.finish()
     const house = child(scene, 43, 0, i * 26 + 5 + (i === 2 ? -3 : 0))
     house.rotation.y = -PI / 2
     house.box(choose([0xffdfac, 0xf1b673, 0xe3d0ae]), 1, 2, 0, 14, 4.28, 7)
@@ -315,7 +315,7 @@ function warehouse(scene: T.Scene) {
   m.finish()
   const plate = child(scene, -20.24, 1.404, z)
   plate.box(steel, 0, 0, 0, 1.723, 0.039, 1.903)
-  plate.finish(false)
+  plate.finish()
   return plate
 }
 export function grounds(scene: T.Scene) {

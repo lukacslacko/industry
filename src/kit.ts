@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { receiveSun } from './shadows'
 
 export const PI = Math.PI,
   V = T.Vector3
@@ -152,14 +153,14 @@ export class Model extends T.Group {
     model.batches.clear()
     if (model.children.length) this.add(model)
   }
-  finish(shadow = true) {
+  // Fine hardware can share its parent's silhouette on the wider maps.
+  finish(shadow: boolean | 'detail' = true) {
     for (const { geom, transforms, colors } of this.batches.values()) {
       const material = surfaceMaterials.get(geom) ?? (geom.attributes.color ? tinted : paint)
       const m = new T.InstancedMesh(geom, material, colors.length)
       m.instanceMatrix.array.set(transforms)
       colors.forEach((c, i) => m.setColorAt(i, temp.setHex(c)))
-      m.castShadow = shadow
-      m.receiveShadow = true
+      receiveSun(m, shadow)
       this.add(m)
     }
     this.batches.clear()
@@ -225,7 +226,7 @@ export function decal(
   a.position.set(x, y, z)
   a.scale.set(w, h, 1)
   a.rotation.y = yaw
-  a.receiveShadow = true
+  receiveSun(a)
   m.add(a)
   return a
 }

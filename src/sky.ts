@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { noise } from './noise'
+import { shadowBlendStart } from './shadows'
 
 // A continuous cylindrical panorama. Sample nested ridges at increasing
 // frequencies, with tones for sunlit meadows, wooded slopes and folds.
@@ -89,19 +90,66 @@ const sunlight = new T.Vector3(-78, 64, -31).normalize()
 const across = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), sunlight).normalize()
 const vertical = new T.Vector3().crossVectors(sunlight, across)
 
+// Restrict the depth passes to shadows the camera can actually see. An
+// off-screen tree can still shade the view, so test the whole sweep from
+// its bounding sphere down the sun ray to below the river bed.
+function shadowBounds(scene: T.Scene, lights: T.DirectionalLight[]) {
+  const view = new T.Frustum()
+  const matrix = new T.Matrix4()
+  const offset = new T.Vector3()
+  scene.onBeforeRender = (_, __, camera) => {
+    view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  }
+  lights.forEach(({ shadow }, i) => {
+    const inner = lights[i - 1]
+    const frustum = shadow.getFrustum()
+    if (inner) {
+      const visible = frustum.intersectsObject.bind(frustum)
+      frustum.intersectsObject = (object) => !object.userData.detailShadow && visible(object)
+    }
+    const intersects = frustum.intersectsSphere.bind(frustum)
+    frustum.intersectsSphere = (sphere) => {
+      if (!intersects(sphere)) return false
+      const { center, radius } = sphere
+      const texel = (2 * shadow.camera.right) / shadow.mapSize.width
+      const margin = radius + 3 * texel
+      const reach = Math.max(0, (center.y + margin + 4) / sunlight.y)
+      if (inner) {
+        // Skip the centre of a wider map. Nothing samples it inside the
+        // preceding map's blend band, even along the cast shadow.
+        const camera = inner.shadow.camera
+        const width = shadowBlendStart * camera.right - margin
+        const depth = shadowBlendStart * (camera.far - camera.near) * 0.5 - margin
+        offset.subVectors(center, inner.target.position)
+        const z = offset.dot(sunlight) + camera.near * 0.5
+        if (
+          Math.abs(offset.dot(across)) < width &&
+          Math.abs(offset.dot(vertical)) < width &&
+          z < depth &&
+          z - reach > -depth
+        ) return false
+      }
+      for (const plane of view.planes) {
+        const d = plane.distanceToPoint(center) + margin
+        if (d < 0 && d < reach * plane.normal.dot(sunlight)) return false
+      }
+      return true
+    }
+  })
+}
+
 // Keep the shadow samples fixed on the subject. A train camera translates
 // continuously with the vehicle. On foot and in the editor, align the
 // projection to whole shadow texels in the light's own image plane.
-export function focusSun(sun: T.DirectionalLight, x: number, z: number, radius: number, elevation: number, riding: boolean) {
+export function focusSun(sun: T.DirectionalLight, x: number, z: number, r: number, elevation: number, riding: boolean) {
   const shadow = sun.shadow
-  const r = Math.max(48, Math.min(150, radius))
   const texel = (2 * r) / shadow.mapSize.width
   const distance = 105 + r
   if (shadow.camera.right !== r) {
     Object.assign(shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 3, far: distance * 2 })
     shadow.camera.updateProjectionMatrix()
-    shadow.normalBias = 0.55 * texel
-    shadow.bias = (-0.38 * texel) / (shadow.camera.far - shadow.camera.near)
+    shadow.normalBias = Math.min(0.3, 0.55 * texel)
+    shadow.bias = -Math.min(0.25, 0.38 * texel) / (shadow.camera.far - shadow.camera.near)
   }
   const centre = sun.target.position.set(x, elevation, z)
   if (!riding) {
@@ -164,14 +212,23 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = f
   const fog = district ? new T.FogExp2(0x7fa5b1, 0.00152) : new T.Fog(0x7fa5b1, 30, 410)
   scene.fog = fog
   scene.add(new T.HemisphereLight(0xcfe3ff, 0xffd0ae, 1.42))
-  const sun = new T.DirectionalLight(0xffe6bd, 4.31)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  scene.add(sun, sun.target)
+  // Only the first light illuminates the scene. The other two supply
+  // progressively wider depth maps for the same sun (see shadows.ts).
+  const [sun, yard, landscape] = [2048, 1536, district ? 2048 : 1024].map((size, i) => {
+    const light = new T.DirectionalLight(0xffe6bd, i === 0 ? 4.31 : 0)
+    light.castShadow = true
+    light.shadow.mapSize.set(size, size)
+    scene.add(light, light.target)
+    return light
+  })
+  shadowBounds(scene, [sun, yard, landscape])
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   return (x: number, z: number, radius = 48, elevation = 0, riding = !district) => {
     if (fog instanceof T.Fog) fog.near = Math.max(30, Math.min(140, radius * 0.66 - 20))
-    focusSun(sun, x, z, radius, elevation, riding)
+    const near = Math.max(48, Math.min(150, radius))
+    focusSun(sun, x, z, near, elevation, riding)
+    focusSun(yard, x, z, district ? 128 + 2 * near : 96 + near, elevation, riding)
+    focusSun(landscape, x, z, district ? 1280 : 480, elevation, false)
   }
 }
