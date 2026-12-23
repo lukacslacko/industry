@@ -11,7 +11,7 @@ import { daylight } from '../sky'
 import { scenery } from './scenery'
 import { rollingStock, releaseScene } from './view'
 import { btn, option } from './ui'
-import { twoFingers } from './gesture'
+import { keyboardPan, twoFingers } from './gesture'
 import { farPlane } from './distance'
 
 const maxRange = 640
@@ -58,11 +58,11 @@ export function previewYard(
     '<span class="stretch"></span>' +
     btn('reset', 'Reset view') +
     btn('hide', 'Hide controls', '', 'Hide or show controls (H)') +
-    '</header><canvas aria-label="Drag to orbit, Shift-drag to pan and scroll to zoom"></canvas>' +
+    '</header><canvas aria-label="Drag to orbit, pan with WASD or Shift-drag and scroll to zoom"></canvas>' +
     '<footer>' +
     (touch
       ? 'Drag to orbit · Use two fingers to pan and zoom'
-      : 'Drag to orbit · Shift-drag to pan · Scroll to zoom') +
+      : 'Drag to orbit · WASD or Shift-drag to pan · Scroll to zoom') +
     ('edit' in actions && map.town?.length ? ' · ' + (touch ? 'Tap' : 'Click') + ' a town piece to edit' : '') +
     (touch ? '' : ' · Esc to return') +
     '</footer>'
@@ -213,7 +213,15 @@ export function previewYard(
     if (action === 'reset') jump()
     if (action === 'hide') toggle()
   }
+  const keys = keyboardPan(() => panel.open, (dx, dy) => {
+    pan(-dx, -dy)
+    invalidate()
+  })
   panel.onkeydown = (e) => {
+    if (keys.keydown(e)) {
+      e.stopPropagation()
+      return
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return
     e.stopPropagation()
     if (e.code === 'KeyH' && !e.repeat) toggle()
@@ -229,6 +237,7 @@ export function previewYard(
     }
   }
   panel.onclose = () => {
+    keys.stop()
     resize.disconnect()
     cancelAnimationFrame(frame)
     releaseScene(scene, renderer)

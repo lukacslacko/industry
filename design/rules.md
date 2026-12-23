@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 45 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 46 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -125,6 +125,8 @@ Reversing leaves the rider on the same side. Sweep this outline along the line b
 Choose Editor or press J and choose Yard editor. H lists the editor controls. Sajó opens the three original tasks. Gömöri opens a shed and grain elevator on opposite sides of a 90° turn. Sajó valley opens two linked stations with freight and passenger tasks. Ladder yard opens a four-track transfer with D07 and V43. New starts an empty network. Keep a copy with Save JSON before replacing a yard. Undo works until you leave the editor. Open JSON loads a whole layout with all its task definitions. A shift in progress saves separately in this browser.
 
 In Network, place a station and click its name or tracks to edit that station. The 162 m starter track has no main signals. Network takes you back to the map. Drag a station name there to move it. Settings opens its name, location and Save station JSON. Older single yards open as one station. Vehicles start in the station you are editing. Their destinations can be anywhere on the network.
+
+Use WASD to pan the plan with any tool active, even while drawing or dragging a piece. W moves the view up, A left, S down and D right. Hold two keys to move diagonally. In 3D preview, WASD pans relative to the camera.
 
 Snap starts on. Click Snap to alternate between the 3 m grid and free placement. Track takes two clicks. Draw a horizontal or vertical straight. An unlinked signal follows its track end when you extend the track, including around a bend. Joining two ends inside a station removes the boundary signals between them. Select a track to see which way its distances increase and how much space is clear between the buffers, fouling bars, road crossings and gates. Side choices follow the direction of increasing distance.
 

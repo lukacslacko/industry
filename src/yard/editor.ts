@@ -17,7 +17,7 @@ import type { previewYard } from './preview'
 import './yard.css'
 import { findPlace, places, type Match } from './find'
 import { partView } from './places'
-import { twoFingers } from './gesture'
+import { editingField, keyboardPan, twoFingers } from './gesture'
 import { lots, officeKinds, type TownPiece, type OfficeKind, type Building } from './lots'
 import { isOffice, staffOffice, stationOffices, type Office } from './offices'
 import { parkAt, populate, lotIssue, neighbourhoods, stationBuilding, townProblems, type Frontage } from './town'
@@ -180,7 +180,7 @@ const help: Record<Tool, string> = {
   woods: 'Click two opposite corners of the wood.',
   hill: 'Click two opposite corners. Leave room beside the railway.',
   field: 'Click opposite corners. Choose the crop and row direction after placing the field.',
-  select: 'Click to edit. Drag a red track end to resize it. Drag empty space to pan.',
+  select: 'Click to edit. Drag a red track end to resize it. Pan with WASD or drag empty space.',
   track: 'Drag or click both ends. Start at a track end to extend it.',
   turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
@@ -1620,15 +1620,15 @@ export function editor() {
     view()
     svg.classList.toggle('resizeTracks', tool === 'select' && railPlan())
     by('hint').textContent = firstSignal
-      ? 'Choose the second track end. Esc cancels.'
+      ? 'Choose the second track end. WASD pans the map. Esc cancels.'
       : terrain() && tool === 'select'
-        ? 'Select an area, then drag it or its gold handles. Drag empty space to pan.'
+        ? 'Select an area, then drag it or its gold handles. Pan with WASD or drag empty space.'
         : network() && tool === 'select'
-          ? 'Drag a station name to move it. Select a station to edit its yard.'
+          ? 'Select a station to edit its yard. Drag its name to move it. WASD pans the map.'
           : start?.tip
-            ? 'Pick the new track end. Esc cancels.'
+            ? 'Pick the new track end. WASD pans the map. Esc cancels.'
             : start
-              ? 'Pick the second end. Esc cancels.'
+              ? 'Pick the second end. WASD pans the map. Esc cancels.'
               : tool === 'select' && m.tracks.some((t) => t.id === part)
                 ? 'Drag a gold + to resize. Select a free end section and press Delete to remove it.'
                 : help[tool]
@@ -2546,13 +2546,23 @@ export function editor() {
     const action = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
     if (action) act(action)
   }
+  const activePlan = () => !root.hidden && !document.querySelector('dialog[open]')
+  const mapPan = keyboardPan(activePlan, (dx, dy) => {
+    if (!svg.clientWidth) return
+    const k = svg.viewBox.baseVal.width / svg.clientWidth
+    focus.x += dx * k
+    focus.y += dy * k
+    // Keep a mouse drag relative to its original point as the view moves.
+    if (down) {
+      down.cx += dx * k
+      down.cy += dy * k
+      down.drag = true
+    }
+    view()
+    if (cursor) movePointer(cursor)
+  })
   window.addEventListener('keydown', (e) => {
-    if (
-      root.hidden ||
-      document.querySelector('dialog[open]') ||
-      /INPUT|SELECT/.test((e.target as Element)?.tagName)
-    )
-      return
+    if (!activePlan() || editingField(e.target) || mapPan.keydown(e)) return
     if (e.code === 'KeyH' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) act('help')
     if (e.code === 'Escape') {
       cancelDrag()
@@ -2607,7 +2617,9 @@ export function editor() {
       if (selected) act('removeUnit')
     }
   })
-  const point = (ev: Pick<MouseEvent, 'clientX' | 'clientY'>) => {
+  type Cursor = Pick<MouseEvent, 'clientX' | 'clientY'>
+  let cursor: Cursor | undefined
+  const point = (ev: Cursor) => {
     const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
@@ -3348,7 +3360,7 @@ export function editor() {
         at: Point
       }
     | undefined
-  const drop = (ev: PointerEvent, mv: Move, commit = false) => {
+  const drop = (ev: Cursor, mv: Move, commit = false) => {
     const p = point(ev),
       c = mv.piece,
       isCar = 'loaded' in c
@@ -3406,6 +3418,7 @@ export function editor() {
     }
   }
   svg.onpointerdown = (e) => {
+    cursor = e
     const el = e.target as Element,
       p = point(e)
     const run = el.closest<SVGElement>('[data-run]')?.dataset
@@ -3494,6 +3507,10 @@ export function editor() {
     svg.setPointerCapture(e.pointerId)
   }
   svg.onpointermove = (e) => {
+    cursor = e
+    movePointer(e)
+  }
+  function movePointer(e: Cursor) {
     if (down) {
       const dx = e.clientX - down.x,
         dy = e.clientY - down.y
@@ -3623,6 +3640,7 @@ export function editor() {
     down = undefined
   }
   const cancelDrag = () => {
+    cursor = undefined
     if (down?.lot) clearance = undefined
     if (down?.drawing) start = undefined
     if (down?.tip) by('coords').textContent = ''
@@ -3631,9 +3649,10 @@ export function editor() {
   }
   svg.onpointercancel = cancelDrag
   svg.onpointerleave = () => {
+    cursor = undefined
     by('ghost').replaceChildren()
   }
-  function zoomAt(from: Pick<MouseEvent, 'clientX' | 'clientY'>, to: typeof from, factor: number) {
+  function zoomAt(from: Cursor, to: Cursor, factor: number) {
     const before = point(from)
     zoomBy(factor)
     const after = point(to)

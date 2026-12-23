@@ -33,7 +33,7 @@ Choose **Manual IDs** to freeze the current numbers. Typing a new T number also 
 
 ## Move around the plan
 
-Each station remembers its zoom and position while you edit. Drag empty space to pan. Scroll or press **+** and **−** to zoom. **F** fits the current plan. On a touch screen, pan or pinch with two fingers in the plan or 3D preview. Swipe the toolbar to reach more tools.
+Each station remembers its zoom and position while you edit. Pan with **WASD** or drag empty space. You can hold **WASD** while drawing a track or dragging a piece. The first point stays fixed as the map moves under the pointer. Scroll or press **+** and **−** to zoom. **F** fits the current plan. On a touch screen, pan or pinch with two fingers in the plan or 3D preview. Swipe the toolbar to reach more tools.
 
 Press **/** or choose **Find** to search the whole network by name, ID or type. Choose a result to open it at the right station. Selecting a vehicle also opens its task. Enter X and Y in metres to go directly to a location. **Hide scenery** in Layout or Tasks hides town pieces and landscape features on the plan. Tracks, roads, crossings and working sites stay visible.
 
@@ -97,7 +97,7 @@ Press **V** or choose **3D preview** at any stage, even before placing a train. 
 
 Choose a diagonal to see the whole ladder or a switch for a close-up. A double slip has one lever and one view. The menu lists each line by its ID and both stations.
 
-Drag to orbit, Shift-drag or use the arrow keys to pan and scroll to zoom. **H** hides or shows the controls. Click a placed town piece to edit it in the plan. Press **Esc** or **V** to return without selecting anything.
+Drag to orbit and scroll to zoom. Pan with **WASD**, the arrow keys or Shift-drag. **H** hides or shows the controls. Click a placed town piece to edit it in the plan. Press **Esc** or **V** to return without selecting anything.
 
 ## Streets and buildings
 
