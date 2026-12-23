@@ -290,11 +290,19 @@ export class Shift {
     return ''
   }
   get tail() {
-    return { car: this.s.dir === 1 ? this.train[0] : this.train.at(-1)!, end: -this.s.dir as Side }
+    return this.trainEnd(-this.s.dir as Side)
+  }
+  get head() {
+    return this.trainEnd(this.s.dir)
+  }
+  private trainEnd(end: Side) {
+    return { car: end === 1 ? this.train.at(-1)! : this.train[0], end }
+  }
+  boardAt({ car, end }: { car: string; end: Side }) {
+    return this.s.boards.find((b) => b.car === car && b.end === end)
   }
   get marked() {
-    const a = this.tail
-    return this.s.boards.some((b) => a.car === b.car && a.end === b.end)
+    return !!this.boardAt(this.tail) && !this.boardAt(this.head)
   }
   get fittedBoard() {
     return this.s.boards.find((b) => b.engine === this.engine.id)
@@ -308,14 +316,21 @@ export class Shift {
     if (s.block) return 'Clear the line before changing the tail board.'
     const role = s.crew.active
     if (!s.crew[role]) return 'Climb down to handle the tail board.'
-    const board = s.boards.find((b) => b.car === car && b.end === end)
+    const board = this.boardAt({ car, end })
     const fitted = this.fittedBoard
     const carrier = this.boardCarrier
     if (fitted && board !== fitted) return 'Pick up the tail board on ' + fitted.car + ' first.'
     if (carrier && carrier !== role)
       return (carrier === 'driver' ? 'The driver' : 'The flagman') + ' is carrying the tail board.'
     if (board && carrier) return 'Fit the board you are carrying first.'
-    if (!board && (car !== this.tail.car || end !== this.tail.end)) return 'Mark the rear of the active train.'
+    // Fit to a physical socket, even on wagons waiting for their engine.
+    // The reverser determines which end must be marked only at departure.
+    if (!board) {
+      const cut = this.cut(car)
+      if (car !== (end === 1 ? cut.at(-1) : cut[0])) return 'Choose a free buffer beam.'
+      const other = s.boards.find((b) => cut.includes(b.car))
+      if (other) return 'Pick up the tail board on ' + other.car + ' first.'
+    }
     delete s.authority
     if (board) {
       s.boards.splice(s.boards.indexOf(board), 1)
@@ -324,7 +339,8 @@ export class Shift {
     }
     delete s.boardCarriers[this.engine.id]
     s.boards.push({ car, end, engine: this.engine.id })
-    return car + ' · Tail board fitted'
+    const head = this.head
+    return car + ' · Tail board fitted' + (head.car === car && head.end === end ? ' · X to reverse' : '')
   }
   // A station-gap authority covers the entire line in one direction. Once
   // entered, both departures stay red until the last buffer leaves the line.
@@ -527,7 +543,15 @@ export class Shift {
     const a = this.nextSignal()
     if (this.s.crew.driver) return 'Board the cab to request departure.'
     if (this.s.block) return 'Clear the whole train from ' + this.s.block + ' first.'
-    if (!a?.line) return a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
+    const front = this.boardAt(this.head)
+    if (!a?.line) {
+      const reason = a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
+      return reason + (front ? ' Tail board at the front. X to reverse.' : '')
+    }
+    if (front) {
+      if (this.boardAt(this.tail)) return 'Remove the front tail board on ' + front.car + ' before departure.'
+      return 'The tail board on ' + front.car + ' is at the front. Press X to reverse or move the board to the rear.'
+    }
     if (!this.marked) return 'Walk to the rear of ' + this.tail.car + ' and fit the tail board with E.'
     const busy = lineOccupant(this.map, a.line, this.s.stock, this.net, this.s.points)
     if (busy) return a.line.id + ' occupied by ' + busy.id + '.'

@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { child, iron, ivory, black, PI } from './kit'
+import { tailSocket } from './steps'
 
 // Removable enamel plate on an outboard buffer-beam socket. Keep the handle
 // and bracket in the model so that an empty socket can be found on foot.
 export function tailboard(parent: T.Object3D, half: number, end: number, height = 1.89) {
-  const post = child(parent, end * (half === 8.8 ? 0.61 : 1.17), 0, end * (half - (half === 8.8 ? 0.036 : 0.19)))
+  const { x, z } = tailSocket(half, end)
+  const post = child(parent, x, 0, z)
   post.rotation.y = end === 1 ? 0 : PI
   post.box(iron, 0, 1.29, -0.18, 0.092, 0.1, 0.4)
   post.box(black, 0, 1.35, 0, 0.123, 0.19, 0.09)

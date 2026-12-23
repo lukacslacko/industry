@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 48 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 49 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -200,9 +200,11 @@ New station straights start bare. Interstation lines start wired. Blue dashes on
 
 On a diagonal, Auto adds wire when both track sections that turn onto it are wired. Choose Wired or Bare to override Auto for one section. The short curves follow the pieces they join. An electric freight can arrive on the wired side of a shunting track and leave the other side bare for a diesel. If wire ends at a switch, the train can stop clear on the approach side. The same occupancy checks apply up to the next signal or end of the receiving track. The V43 must start under wire and will stop short of its end. The diesel and passenger set can use either type.
 
-The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and direction, fit the tail board and press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
+The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and check that the tail board is at the rear for the chosen direction. Press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 
-Mark the last vehicle before every station departure, including a light engine or passenger set. At a stop, cut power and apply at least half brake. Climb down with G, walk to the rear buffer beam and press E to fit the board. Look for a white plate with two red triangles. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
+Mark the last vehicle before every station departure, including a light engine or passenger set. Stop, cut power and apply at least half brake. Climb down with G. You can fit the board at either free end, even before coupling the locomotive or choosing direction with X. On foot, Find front and Find rear mark the ends for the current direction.
+
+Aim at the socket above the buffer and press E or click Fit tail board within reach. If E shows a handbrake, use the separate board button or scroll to the socket. Look for a white plate with two red triangles. If the board is at the front, use X to depart the other way or move the board. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
 
 The board stays on its vehicle after reversing or changing the consist, even if the vehicle is detached. Walk back to the board and press E to pick it up. Carry it to the new rear buffer beam and press E to fit it. Pick up a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
 

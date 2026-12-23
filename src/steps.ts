@@ -12,6 +12,11 @@ export const stepWarning = 'Slow to ' + stepSpeed + ' km/h or less to use the st
 export const lengthOf = (vehicle: Vehicle) =>
   vehicle === 'engine' ? ENGINE : vehicle === 'electric' ? ELECTRIC : WAGON
 export const stepAlong = (length: number) => length / 2 - 0.995
+// The socket on a passenger set is inboard of the tail lights.
+export const tailSocket = (half: number, end: number) => ({
+  x: end * (half === 8.8 ? 0.61 : 1.17),
+  z: end * (half - (half === 8.8 ? 0.036 : 0.19)),
+})
 export const wagonBrakeZ = -4.69,
   dieselBrakeZ = 2.3
 export const stepX = 1.862,

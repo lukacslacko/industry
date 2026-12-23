@@ -64,7 +64,7 @@ const foot = section('On foot', [
   key('KeyQ', 'face', 'Face the marked target'),
   key('KeyE', 'use', 'Use a switch, cabinet or gate'),
   ['E', 'Apply or release a handbrake'],
-  ['E', 'Pick up or fit the tail board at the buffer beam'],
+  ['E', 'Fit or collect the tail board at either free end'],
   ['E', 'Couple or uncouple at buffers'],
   ['G', 'Board at a ladder or step'],
 ])
@@ -110,7 +110,7 @@ const work = section(
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
     [
       'Exit · J',
-      'Fit the tail board on foot with E. Request the empty line from the cab. Green clears the line up to the next entry.',
+      'Fit the board with E before or after choosing direction. It must be at the rear when you press J in the cab. Green clears the line up to the next entry.',
     ],
     [
       'Station · Y',

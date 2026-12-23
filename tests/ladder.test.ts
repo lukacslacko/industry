@@ -8,6 +8,7 @@ import {
   connectCurve,
   geometry,
   plan,
+  size,
   world,
   ends,
   siding,
@@ -24,7 +25,8 @@ import {
 } from '../src/yard/ladder'
 import { Shift } from '../src/yard/shift'
 import { follow, Network } from '../src/yard/network'
-import { equipment, Ground } from '../src/yard/ground'
+import { bodyPose, equipment, Ground } from '../src/yard/ground'
+import { footX, tailSocket, wagonBrakeZ } from '../src/steps'
 import { groupYard, copyStation } from '../src/yard/district'
 const example = (name = 'ladder') => readLayout(readFileSync('yards/' + name + '.json', 'utf8'))
 const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
@@ -36,6 +38,84 @@ function atBuffer(feet: Ground, { car, end }: Shift['tail']) {
   assert.equal(feet.choices().primary?.kind, 'board')
   assert.equal(feet.choices().primary?.end, end)
 }
+
+test('fit the board over the wagon buffer while the electric still faces the shunting direction', () => {
+  const m = example('district')
+  const g = new Shift(m, m.tasks[0])
+  g.reverse()
+  assert.equal(g.head.car, 'F1')
+  const feet = new Ground(g)
+  feet.dismount()
+  const wagon = g.unit('F1')
+  const pose = bodyPose(g, wagon)
+  const socket = tailSocket(size(wagon) / 2, -1)
+  const w = feet.walker!
+  Object.assign(w, beside(pose, -footX, socket.z))
+  const aim = (x: number, y: number, z: number) => {
+    const p = beside(pose, x, z)
+    w.yaw = Math.atan2(w.x - p.x, w.z - p.z)
+    w.pitch = Math.atan2(y - 1.69, Math.hypot(w.x - p.x, w.z - p.z))
+  }
+  aim(socket.x, 1.35, socket.z)
+  assert.equal(feet.choices().primary?.kind, 'board')
+  assert.ok(feet.choices().fittings!.some((p) => p.kind === 'brake'))
+  assert.match(feet.use(), /fitted.*X/)
+  assert.deepEqual(g.s.handbrakes, [])
+  assert.equal(g.s.dir, -1)
+  assert.equal(g.marked, false)
+  aim(-1.55, 1.04, wagonBrakeZ)
+  assert.equal(feet.choices().primary?.kind, 'brake')
+  assert.match(feet.use('plate'), /picked up/)
+  assert.match(feet.use('plate'), /fitted/)
+  assert.deepEqual(g.s.handbrakes, [])
+  delete g.s.crew.driver
+  const saved = resume(g)
+  assert.match(saved.request(), /No main signal.*front.*X/)
+  assert.equal(saved.s.authority, undefined)
+  saved.reverse()
+  assert.equal(saved.marked, true)
+  assert.match(saved.request(), /Clear/)
+  assert.deepEqual(saved.s.boards, [{ car: 'F1', end: -1, engine: g.engine.id }])
+})
+test('mark a detached group before coupling it, but never fit a board between coupled wagons', () => {
+  const m = example('district')
+  const g = new Shift(m, m.tasks[0])
+  g.handbrake('H1')
+  assert.match(g.split(2), /Uncoupled/)
+  const feet = new Ground(g)
+  feet.dismount()
+  assert.match(g.workTailBoard('H1', -1), /free buffer/)
+  assert.match(g.workTailBoard('F1', 1), /free buffer/)
+  feet.aim('board', 'F1', 1)
+  assert.notEqual(feet.choices().target?.kind, 'board')
+  atBuffer(feet, { car: 'F1', end: -1 })
+  assert.match(feet.use(), /fitted/)
+  assert.equal(g.marked, false)
+  assert.match(g.join(-1), /Coupled/)
+  assert.equal(g.marked, true)
+  assert.deepEqual(g.boardAt(g.tail), { car: 'F1', end: -1, engine: g.engine.id })
+})
+test('both sockets of a single passenger set can be used before changing ends', () => {
+  const m = example('district')
+  for (const dir of [-1, 1] as const) {
+    const g = new Shift(m, m.tasks[1])
+    if (dir < 0) g.reverse()
+    const feet = new Ground(g)
+    feet.dismount()
+    atBuffer(feet, g.head)
+    assert.match(feet.use(), /fitted/)
+    assert.equal(g.marked, false)
+    assert.equal(g.s.dir, dir)
+    const saved = resume(g)
+    delete saved.s.crew.driver
+    assert.match(saved.request(), /front.*X/)
+    assert.ok(!saved.s.authority)
+    assert.equal(g.reverse(), '')
+    assert.equal(g.marked, true)
+    atBuffer(feet, g.tail)
+    assert.match(feet.use(), /picked up/)
+  }
+})
 
 test('departure board belongs to the actual rear in either direction and travels in the save', () => {
   const m = example('district')

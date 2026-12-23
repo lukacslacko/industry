@@ -7,7 +7,7 @@ import { beside, cabSight } from '../sight'
 export { beside } from '../sight'
 import { clamp, stepZ } from '../track'
 import { leverAlong, leverOffset } from '../gauge'
-import { canStep, stepWarning, dieselBrakeZ, footX, signs, stepAlong, stepX, wagonBrakeZ } from '../steps'
+import { canStep, stepWarning, dieselBrakeZ, footX, signs, stepAlong, stepX, tailSocket, wagonBrakeZ } from '../steps'
 import {
   get,
   oriented,
@@ -43,7 +43,7 @@ export type CrewState = {
   signal?: Flag
   signalDir?: Side
 }
-type Place = Aim & Point & { label: string; side?: Side; end?: Side; sight?: Point }
+type Place = Aim & Point & { label: string; side?: Side; end?: Side; sight?: Point & { height?: number } }
 export type Choice = Place & { distance: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -52,15 +52,7 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 function lookAt(w: Walker, p: Place) {
   const t = p.sight ?? p
   const height =
-    p.kind === 'board'
-      ? 1.86
-      : p.kind === 'step'
-        ? 0.57
-        : p.kind === 'point'
-          ? 0.9
-          : p.kind === 'road'
-            ? 1.24
-            : 1.04
+    p.sight?.height ?? (p.kind === 'step' ? 0.57 : p.kind === 'point' ? 0.9 : p.kind === 'road' ? 1.24 : 1.04)
   return {
     yaw: Math.atan2(w.x - t.x, w.z - t.z),
     pitch: Math.atan2(height - 1.69, distance(w, t)),
@@ -403,7 +395,6 @@ export class Ground {
   private places(): Place[] {
     const g = this.g,
       s = g.s,
-      tail = g.tail,
       places = equipment(g)
     for (const cut of s.cuts) {
       const contact = (dir: Side) => {
@@ -430,12 +421,11 @@ export class Ground {
                 ...beside(p, side * stepX, end * stepAlong(size(u))),
               })
           for (const end of signs) {
-            if (!g.map.signals?.length) break
-            const fitted = s.boards.some((b) => b.car === id && b.end === end)
-            if (!fitted && (tail.car !== id || tail.end !== end)) continue
+            if (end === -1 ? i !== 0 : i !== cut.length - 1) continue
+            const fitted = g.boardAt({ car: id, end })
             const passenger = u.kind === 'passenger'
             const body = passenger ? bodyPose(g, u, end * 8.8) : p
-            const z = end * ((passenger ? 8.8 : size(u) / 2) - 0.19)
+            const { x, z } = tailSocket(passenger ? 8.8 : size(u) / 2, end)
             places.push({
               kind: 'board',
               id,
@@ -443,7 +433,7 @@ export class Ground {
               side,
               label: (fitted ? 'Pick up' : 'Fit') + ' tail board · ' + id,
               ...beside(body, side * 1.83, z),
-              sight: beside(body, end * (passenger ? 0.61 : 1.17), z),
+              sight: { ...beside(body, x, z), height: fitted ? 1.89 : 1.35 },
             })
           }
           if (u.kind !== 'passenger')
@@ -491,7 +481,12 @@ export class Ground {
     const fittings = nearby.filter((p) => !boarding(p))
     // Prefer the fitting under the centre of the view. If looking away,
     // fall back to the closest fitting. A marked joint wins a close tie.
-    let primary = fittings.find((p) => p === target) ?? fittings.at(0),
+    // Prefer a wheel or coupling over an empty socket when looking away.
+    // In a shunting-only yard, offer the socket without taking over E.
+    let primary =
+        fittings.find((p) => p === target) ??
+        fittings.find((p) => p.kind !== 'board') ??
+        (this.g.map.signals?.length ? fittings.at(0) : undefined),
       best = 0.67
     for (const p of fittings) {
       const { yaw, pitch } = lookAt(w, p)
@@ -505,12 +500,15 @@ export class Ground {
     // At a joint the wheel can be less than a metre from the coupling.
     // A deliberate choice lasts until the player walks or looks elsewhere.
     primary = fittings.find((a) => matches(a, this.picked)) ?? primary
-    return { primary, board, target, fittings }
+    const plate = primary?.kind === 'board' ? primary : fittings.find((p) => p.kind === 'board')
+    return { primary, board, plate, target, fittings }
   }
   cycleFitting(step = 1) {
     const { primary, fittings } = this.choices()
-    if (!primary || !fittings || fittings.length < 2) return
-    this.picked = fittings[(fittings.indexOf(primary) + step + fittings.length) % fittings.length]
+    if (!fittings?.length) return
+    this.picked = primary
+      ? fittings[(fittings.indexOf(primary) + step + fittings.length) % fittings.length]
+      : fittings[0]
   }
   face() {
     const w = this.walker,
@@ -534,7 +532,7 @@ export class Ground {
     }
     return t.label + ' · Q to face'
   }
-  use(key: 'primary' | 'board' = 'primary') {
+  use(key: 'primary' | 'board' | 'plate' = 'primary') {
     const w = this.walker,
       g = this.g
     if (!w) return ''
