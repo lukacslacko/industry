@@ -1285,8 +1285,12 @@ export class Shift {
       // Supervise the approach as well as the turnout. Follow a braking
       // curve to the permitted speed by the time the front buffer arrives.
       const remaining = Math.max(0, restriction.distance - speed * STEP)
-      const decel = 0.9 / (1 + 0.28 * n)
       const cap = restriction.kmh / 3.6
+      // If the station master changes the route inside the normal
+      // braking distance, spread the extra braking over the remaining
+      // approach instead of jumping to the new speed in a single tick.
+      const late = restriction.distance > 0 ? (v * v - cap * cap) / (2 * restriction.distance) : 0
+      const decel = Math.max(0.9 / (1 + 0.28 * n), late)
       speed = Math.min(speed, Math.sqrt(cap * cap + 2 * decel * remaining))
     }
     const travel = speed * STEP

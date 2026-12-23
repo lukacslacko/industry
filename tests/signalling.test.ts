@@ -249,6 +249,85 @@ test('one shunt request lights only the facing head up to the nearest buffers an
   }
 })
 
+test('a diverging turnout limits unsignalled moves in either direction until the last buffer passes', () => {
+  for (const dir of [1, -1] as Side[]) {
+    const m = local()
+    m.tracks.push({ id: 'B', start: 210, end: 440, y: 9 })
+    m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 165, span: 45 })
+    if (dir < 0) Object.assign(m.tasks[0].stock[0], { rail: 'B', x: 345 })
+    const g = drive(m)
+    if (dir < 0) g.reverse()
+    if (dir > 0) assert.equal(g.speedLimit(), undefined, 'straight road')
+    else assert.equal(g.limit().stop, 'P', 'the trailing approach ends at the closed blades')
+    g.points('P')
+    assert.deepEqual(g.indications(), [])
+    const turn = g.net.trace(g.engine, dir, g.s.points).spans.find((s) => s.rail === 'P')!
+    const from = turn.offset - size(g.engine) / 2
+    const until = turn.offset + turn.length + size(g.engine) / 2
+    assert.deepEqual(g.speedLimit(), { kmh: 30, at: 'P', distance: from })
+    g.throttle(5)
+    let before = 0, during = 0
+    for (let n = 0; n < 8000 && Math.abs(g.s.travel) < until + 50; n++) {
+      g.tick()
+      const speed = Math.abs(g.s.v) * 3.6
+      const d = Math.abs(g.s.travel)
+      if (d < from) before = Math.max(before, speed)
+      else if (d < until) {
+        assert.ok(speed <= 30 + 1e-6)
+        assert.equal(g.speedLimit()?.distance, 0)
+        during++
+      }
+    }
+    assert.ok(before > 35 && during > 300)
+    assert.ok(Math.abs(g.s.v) * 3.6 > 35)
+    assert.equal(g.speedLimit(), undefined)
+    assert.equal(g.s.penalty, 0)
+  }
+})
+
+test('a late change from a straight to a diverging road brakes over the remaining approach', () => {
+  const m = local()
+  m.tracks.push({ id: 'B', start: 210, end: 440, y: 9 })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 165, span: 45 })
+  const g = drive(m)
+  g.throttle(5)
+  for (let n = 0; n < 1800 && g.engine.x < 130; n++) g.tick()
+  const before = g.s.v
+  assert.ok(before * 3.6 > 45)
+  assert.match(g.points('P'), /Diverging/)
+  g.tick()
+  assert.ok(g.s.v < before && g.s.v > before - 0.1)
+  for (let n = 0; n < 600 && g.speedLimit()?.distance; n++) g.tick()
+  assert.equal(g.speedLimit()?.distance, 0)
+  assert.ok(Math.abs(g.s.v * 3.6 - 30) < 1e-6)
+})
+
+test('full power cannot exceed 10 on a restricted approach and reversing keeps the passed route locked', () => {
+  const m = local()
+  m.tracks.push({ id: 'B', start: 135, end: 340, y: 9, through: true })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+  stock(m, 'B', 201)
+  const g = drive(m)
+  g.points('P')
+  assert.match(g.requestShunt(), /permitted to W/)
+  assert.equal(g.throttle(5), '')
+  for (let n = 0; n < 2200 && !g.s.shunt?.used; n++) {
+    g.tick()
+    assert.ok(g.s.v * 3.6 <= 10 + 1e-6)
+  }
+  assert.equal(g.s.shunt?.used, true)
+  assert.ok(Math.abs(g.s.v * 3.6 - 10) < 1e-6)
+  g.brake()
+  for (let n = 0; n < 600 && !g.stopped; n++) g.tick()
+  assert.equal(g.reverse(), '')
+  assert.equal(g.s.shunt, undefined)
+  assert.match(g.points('P'), /locked/)
+  g.throttle(2)
+  for (let n = 0; n < 1200 && g.s.locks.length; n++) g.tick()
+  assert.equal(g.s.locks.length, 0)
+  assert.match(g.points('P'), /Straight/)
+})
+
 test('a restricted move reserves the open gate and the held road, and stops at bare wire', () => {
   const m = local()
   m.tracks[0].wired = true
