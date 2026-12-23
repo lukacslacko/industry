@@ -1,6 +1,6 @@
 import { listedTracks } from './numbering'
 import { shiftHelp, shiftKeys } from './help'
-import { stationDesk } from './stationDesk'
+import { requestDeparture, stationDesk } from './stationDesk'
 import { chooseEngine } from './engines'
 import { clamp, STEP } from '../track'
 import { directionLabel } from '../desk'
@@ -79,7 +79,7 @@ export function play(
     '<div class="workbench"><section id="driving"><div id="stage"><canvas aria-label="Open shift. Drag to look around." id="custom"></canvas><div id="bindings" hidden></div><div id="cameraButtons">' +
     cameras.map((a, i) => btn('cam:' + i, a)).join('') +
     btn('zoom', 'Flagman zoom · V', '', 'Watch the flagman (V)') +
-    '</div><div id="status" role="status" hidden></div><div id="operation"></div>' +
+    '</div><div id="status" role="status" aria-atomic="true" hidden></div><div id="operation"></div>' +
     '<div id="flagControls"><div class="signalLine"><strong id="visibility"></strong>' +
     btn('side', 'U · Other window', '', 'Driver to other window') +
     '<span id="signalSpeed"></span></div><div class="flagKeys">' +
@@ -125,9 +125,10 @@ export function play(
     control('cam:2').hidden = true
     control('cam:3').hidden = g.engine.kind === 'passenger'
   }
+  const status = by('status')
   const show = (msg: string) => {
     if (!msg) return
-    const status = by('status')
+    status.className = ''
     status.hidden = false
     status.textContent = msg
     until = performance.now() + 2800
@@ -928,6 +929,7 @@ export function play(
     let msg = ''
     switch (a) {
       case 'station':
+        status.hidden = true
         stationDesk(g, save, id)
         return
       case 'engines':
@@ -961,7 +963,8 @@ export function play(
         break
       }
       case 'request':
-        msg = g.request()
+        requestDeparture(g, status)
+        until = performance.now() + 6500
         break
       case 'shunt':
         msg = g.requestShunt()
@@ -1138,6 +1141,7 @@ export function play(
         break
       case 'reverse':
         msg = ground.driver ? g.reverse() : 'Signal toward with 1–3 or away with 4–6.'
+        if (!msg && status.classList.contains('departureReply')) status.hidden = true
         break
       case 'cab':
         msg = ground.changeCab()
@@ -1357,7 +1361,8 @@ export function play(
         show(g.message)
         g.message = ''
       }
-      if (now > until) by('status').hidden = true
+      if (!status.hidden && (now > until || (status.classList.contains('cleared') && !s.authority)))
+        status.hidden = true
       if (!immersive) {
         if (nextPlan < s.elapsed) plan()
         hud(options)

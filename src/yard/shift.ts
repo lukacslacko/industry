@@ -28,6 +28,7 @@ import {
   lineAt,
   samePort,
   fromPort,
+  directionArrow,
   trackDirection,
   stationOf,
   type MainSignal,
@@ -655,6 +656,18 @@ export class Shift {
     const link = this.net.trace(tail, dir, points, true).spans.find((s) => s.rail === block && s.dir === along)
     return link ? link.offset + link.length + overhang : 0
   }
+  private missingExit() {
+    const { dir, points } = this.s
+    const route = this.net.trace(this.unit(this.head.car), dir, points)
+    if (route.axleStop) {
+      const id = route.stop
+      const setting = this.net.isDiverging(points, id) ? 'straight' : 'diverging'
+      return this.pointIssue(id) || 'Set ' + id + ' ' + setting + ' at the station desk (Y).'
+    }
+    const behind = this.nextSignal(-dir as Side)
+    if (behind?.line) return behind.signal.id + ' OUT is behind you. Stop and press X to reverse.'
+    return 'Check the direction (X) and switch settings (Y).'
+  }
   request() {
     if (this.s.shunt) return 'Finish or cancel the shunt before requesting departure.'
     const a = this.nextSignal()
@@ -663,13 +676,22 @@ export class Shift {
     const front = this.boardAt(this.head)
     if (!a?.line) {
       const reason = a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
-      return reason + (front ? ' Tail board at the front. X to reverse.' : '')
+      if (front) return reason + ' Tail board at the front. X to reverse.'
+      return a ? reason : reason + ' ' + this.missingExit()
     }
     if (front) {
       if (this.boardAt(this.tail)) return 'Remove the front tail board on ' + front.car + ' before departure.'
       return 'The tail board on ' + front.car + ' is at the front. Press X to reverse or move the board to the rear.'
     }
-    if (!this.marked) return 'Walk to the rear of ' + this.tail.car + ' and fit the tail board with E.'
+    if (!this.marked) {
+      const { car, end } = this.tail
+      const rear = car + ' (' + directionArrow(this.map, this.unit(car), end) + ')'
+      const fitted = this.fittedBoard
+      if (fitted) return 'Move the tail board from ' + fitted.car + ' to the rear of ' + rear + '.'
+      const need = 'Fit a tail board to the rear of ' + rear + '. '
+      const walk = this.s.crew[this.s.crew.active] ? '' : 'Climb down (G). '
+      return need + (this.free || walk + 'Choose Find rear and press E at the socket.')
+    }
     const busy = lineOccupant(this.map, a.line, this.s.stock, this.net, this.s.points)
     if (busy) return a.line.id + ' occupied by ' + busy.id + '.'
     if (this.engine.kind === 'electric') {
@@ -679,7 +701,8 @@ export class Shift {
       if (off && line && off.offset < line.offset + line.length - 1e-6) return 'Wire ends · ' + off.label
     }
     this.s.authority = a.signal.id
-    return a.signal.id + ' · Clear to ' + a.destination
+    const to = a.destination ? ' to ' + a.destination : ''
+    return 'Clear' + to + ' on ' + a.line.id + '. The exit returns to red as you enter the line.'
   }
   private occupies(line: Curve) {
     return !!lineOccupant(

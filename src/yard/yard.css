@@ -1291,7 +1291,7 @@
 #openShift.immersive #crewPanel,
 #openShift.immersive #actions,
 #openShift.immersive #plan,
-#openShift.immersive #stage > :not(#custom):not(#bindings) {
+#openShift.immersive #stage > :not(#custom):not(#bindings):not(.departureReply) {
   display: none !important;
 }
 #openShift.immersive .workbench {
@@ -2008,6 +2008,43 @@ dialog.yardPreview[open] {
   font-weight: 600;
   flex: 1;
 }
+#openShift #status.departureReply,
+.stationDesk footer .departureReply {
+  --aspect: #ffab96;
+  background: #102a2cf5;
+  color: #fffdf5;
+  border-left: 4px solid var(--aspect);
+  border-radius: 7px;
+  padding: 10px 15px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#openShift #status.departureReply {
+  top: clamp(58px, 16%, 130px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  max-width: min(94%, 480px);
+}
+#openShift #status.departureReply.cleared,
+.stationDesk footer .departureReply.cleared {
+  --aspect: #89efbb;
+}
+.departureReply strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--aspect);
+}
+@media (max-width: 640px), (max-height: 520px) {
+  #openShift #status.departureReply,
+  .stationDesk footer .departureReply {
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+}
 .deskTools,
 .deskHeading,
 .deskSignal {
@@ -2254,6 +2291,9 @@ dialog.yardPreview[open] {
   }
 }
 @media (max-height: 520px) {
+  #openShift #status.departureReply {
+    top: 8px;
+  }
   .deskMap svg {
     height: 122px;
   }
@@ -2263,7 +2303,7 @@ dialog.yardPreview[open] {
   .deskTools {
     margin: 6px 0;
   }
-  .stationDesk footer {
+  .stationDesk footer:not(:has(.departureReply)) {
     position: static;
   }
 }

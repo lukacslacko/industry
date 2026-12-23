@@ -27,6 +27,36 @@ const drive = (m: Layout) => {
 const stock = (m: Layout, rail: string, x: number) =>
   m.tasks[0].stock.push({ id: 'W', kind: 'box', loaded: false, rail, x })
 const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
+test('a passenger departure reports the trailing switch, then the correct tail socket, then the line', () => {
+  const m = stations()
+  m.tasks[0].stock = [{ id: 'M1', kind: 'passenger', rail: 'B2', x: 650, loaded: false }]
+  assert.deepEqual(problems(m, m.tasks[0]), [])
+  const g = new Shift(m, m.tasks[0])
+  const exit = get(m.signals!, 'S2')
+  g.reverse()
+  const points = [...g.s.points]
+  assert.match(g.request(), /Set P1 diverging/)
+  assert.deepEqual(g.s.points, points)
+  assert.equal(g.s.authority, undefined)
+  g.points('P1')
+  assert.match(g.request(), /tail board.*M1 \(→\).*Find rear.*E/)
+  assert.equal(g.clearSignal(exit), false)
+  g.s.boards = [{ ...g.tail, engine: g.engine.id }]
+  assert.match(g.request(), /Clear to Gömöri on L1/)
+  assert.equal(g.clearSignal(exit), true)
+})
+test('departure advice distinguishes an exit behind, a trailing switch and locked points', () => {
+  const m = stations()
+  m.tasks[0].stock = [{ id: 'M1', kind: 'passenger', rail: 'B1', x: 650, loaded: false }]
+  const g = new Shift(m, m.tasks[0])
+  assert.match(g.request(), /S2 OUT is behind.*X/)
+  g.reverse()
+  g.points('P1')
+  assert.match(g.request(), /Set P1 straight/)
+  g.s.stock.push({ id: 'W', kind: 'box', rail: 'B1', x: 540, loaded: false })
+  assert.match(g.request(), /W axles must clear P1/)
+  assert.equal(g.s.authority, undefined)
+})
 test('departure requests require a free line, including overhanging buffers, and reverse cancels', () => {
   const m = stations()
   stock(m, 'B2', 650)

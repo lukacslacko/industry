@@ -29,6 +29,20 @@ function otherEnd(g: Shift, signal: MainSignal) {
 }
 const light = (lamp: Lamp) => `<span class="deskAspect ${lamp.toLowerCase()}">${aspectName[lamp]}</span>`
 
+// Show the aspect of the train's own exit, even when the desk is displaying
+// the receiving station. A misaligned route may have no reachable exit.
+export function requestDeparture(g: Shift, status: HTMLElement) {
+  const message = g.request()
+  const exit = !g.s.block && g.nextSignal()?.signal
+  const clear = exit && g.clearSignal(exit)
+  const title = document.createElement('strong')
+  title.textContent = exit ? exit.id + ' OUT · ' + (clear ? 'Green' : 'Red') : 'Departure blocked'
+  status.className = clear ? 'departureReply cleared' : 'departureReply'
+  status.replaceChildren(title, message)
+  status.hidden = false
+  return clear
+}
+
 function incomingPath(g: Shift, s: MainSignal, a: Aspect, lamp: Lamp) {
   const path = g.net.trace(mainPosition(g.map, s), -s.end as Side, g.s.points)
   let d = ''
@@ -65,7 +79,12 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
   const body = d.querySelector<HTMLElement>('.deskBody')!
   const status = document.createElement('span')
   status.setAttribute('role', 'status')
+  status.setAttribute('aria-atomic', 'true')
   d.querySelector('footer')!.prepend(status)
+  function report(message: string) {
+    status.className = ''
+    status.textContent = message
+  }
   let frame: number[] = []
   let box: number[] = []
   const updateBox = () => body.querySelector('svg')!.setAttribute('viewBox', box.join(' '))
@@ -181,7 +200,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
             const action = primary
               ? btn(
                   clear ? 'cancelExit' : 'request',
-                  clear ? 'Cancel departure' : 'Request departure',
+                  clear ? 'Cancel departure' : 'J · Request departure',
                   clear ? 'pale' : 'gold',
                 )
               : ''
@@ -284,7 +303,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
         result = g.cancelDeparture()
         break
       case 'request': {
-        result = g.request()
+        if (!requestDeparture(g, status)) break
         const incoming = arrival()
         if (incoming) {
           entryId = incoming.id
@@ -296,8 +315,8 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
       default:
         return
     }
-    status.textContent = result
-    if (result) save()
+    if (cmd !== 'request') report(result)
+    if (result || cmd === 'request') save()
     draw(reset)
     const control = body.querySelector<HTMLButtonElement>('[data-act="' + action + '"]')
     if (!reset && control && !control.disabled) control.focus({ preventScroll: true })
@@ -305,7 +324,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
   }
   body.onchange = (e) => {
     const node = e.target as HTMLSelectElement
-    status.textContent = ''
+    report('')
     if (node.dataset.field === 'deskStation') {
       owner = node.value
       entryId = ''
@@ -355,7 +374,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
       if (h.kind === 'Entry') act('entry:' + h.head)
       else if (h.kind === 'Exit' && g.nextSignal()?.signal.id === h.head && !s.block && !s.authority)
         act('request')
-      else status.textContent = h.head + ' · ' + aspectName[h.aspect as Lamp]
+      else report(h.head + ' · ' + aspectName[h.aspect as Lamp])
       return
     }
     const id = node.closest<SVGElement>('[data-piece]')?.dataset.piece
@@ -365,10 +384,10 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
   }
   d.onkeydown = (e) => {
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLSelectElement) return
-    if (e.code === 'KeyJ' && e.shiftKey) {
+    if (e.code === 'KeyJ') {
       e.preventDefault()
       e.stopPropagation()
-      act('shunt')
+      act(e.shiftKey ? 'shunt' : 'request')
     } else if (e.code === 'KeyY') {
       e.preventDefault()
       e.stopPropagation()
