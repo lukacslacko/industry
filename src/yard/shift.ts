@@ -1096,7 +1096,8 @@ export class Shift {
   }
   private compress(dt: number) {
     const { at, travel } = this.s.buffer!
-    const offset = settleBuffers(this.s, dt)
+    this.s.v = settleBuffers(this.s, dt)
+    const offset = this.s.buffer?.offset ?? 0
     this.roll(offset, at)
     this.s.travel = travel + offset
   }

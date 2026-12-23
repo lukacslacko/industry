@@ -546,6 +546,13 @@
   width: max-content;
   max-width: 90%;
 }
+#openShift.watchFlag #status {
+  top: 15px;
+  left: auto;
+  right: 15px;
+  max-width: min(32%, 320px);
+  transform: none;
+}
 #operation {
   top: 70px;
   left: 15px;
@@ -638,6 +645,12 @@
   container-type: inline-size;
 }
 @container (max-width: 778px) {
+  #openShift.watchFlag #status {
+    top: 64px;
+    right: 8px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
   #openShift.signalling #footPad span {
     display: none;
   }
@@ -654,7 +667,7 @@
     font-size: 12px;
   }
 }
-@container (max-width: 555px) {
+@container (max-width: 620px) {
   #cameraButtons {
     max-width: calc(100% - 12px);
     flex-wrap: wrap;
@@ -981,6 +994,12 @@
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 54%) minmax(0, 46%);
   }
+  #openShift.signalling:not(.noCrew, .immersive) .workbench {
+    grid-template-rows: minmax(0, 1fr) clamp(96px, 20vh, 185px);
+  }
+  #openShift.signalling #plan {
+    height: clamp(74px, 12vh, 125px);
+  }
   #openShift.noCrew .workbench {
     grid-template-rows: 1fr;
   }
@@ -1115,6 +1134,30 @@
   }
 }
 
+/* Keep the flag and the centre dot in the visible part of a narrow view. */
+@media (max-width: 690px), (max-width: 925px) and (min-height: 600px) {
+  #openShift.signalling:not(.immersive) #stage {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  #openShift.signalling:not(.immersive) #stage::after,
+  #openShift.signalling:not(.immersive) #custom,
+  #openShift.signalling:not(.immersive) #footPad {
+    grid-area: 1 / 1 / 2 / 2;
+  }
+  #openShift.signalling:not(.immersive) #footPad {
+    bottom: 4px;
+    right: 4px;
+  }
+  #openShift.signalling:not(.immersive) #flagControls {
+    position: static;
+    grid-area: 2 / 1;
+    justify-self: center;
+    width: min(100%, 520px);
+    max-width: 100%;
+    border-radius: 0;
+  }
+}
 #actions button.gold {
   padding: 8px 11px;
 }

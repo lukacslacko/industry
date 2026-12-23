@@ -672,10 +672,10 @@ export function giveFlag(s: Sim, flag: Flag, fromGround = false, toward: 1 | -1 
 }
 
 export const freightLinked = (s: Sim) => s.electricCoupled
-// Once the buffers meet the shunt waits indefinitely. Only the two
+// Once the buffers settle the shunt waits indefinitely. Only the two
 // work actions at the near end can release the electric locomotive.
 export function handover(s: Sim) {
-  if (!electricMove(s) || s.phase === 'runround' || s.timer < 19 || s.exchangeDone) return null
+  if (!electricMove(s) || s.phase === 'runround' || s.timer < 19 || s.buffer || s.exchangeDone) return null
   if (s.phase === 'arrival') return s.handbrake ? 'split' : 'secure'
   return s.electricCoupled ? 'release' : 'couple'
 }
@@ -691,19 +691,30 @@ function exchange(s: Sim) {
   const arriving = s.phase === 'arrival',
     far = farCoupling(s)
   const stop = far ? s.tail + exchangeGap : (arriving ? RECEIVING : s.car) - exchangeGap
+  const creep = arriving ? 0 : far ? -0.5 : 0.5
+  // On pickup only, the electric rolls into the standing wagons.
+  // Keep the diesel's own speed, position and controls independent.
+  if (s.buffer || (creep && !s.exchangeDone && s.timer >= 19 && s.timer < 19 + STEP)) {
+    s.buffer ??= { ...bufferStroke(creep, 1), at: stop }
+    settleBuffers(s, s.timer - 19)
+    s.electric = stop + (s.buffer?.offset ?? 0)
+    s.timer = 19
+    return
+  }
   if (handover(s)) s.timer = 19
   if (far && s.exchangeDone && s.timer > 23 && s.electric < roadZ && !railGreen(s, true)) s.timer = 23
   if (s.timer < 19) {
     const from = arriving ? southEntry : far ? turnback : northEntry
-    // Cruise, then ease down to buffer contact. The return from the
-    // reversing point comes to a stand before the ground crew can act.
+    // Ease down from cruise. The last term keeps the same position
+    // and speed at the start of braking and reaches creep at contact.
     const t = s.timer / 19,
       u = far ? t * t * (3 - 2 * t) : t < 0.75 ? t / 0.875 : 1 - (1 - t) ** 2 / 0.4375
     if ((arriving || far) && s.electric < 92 && s.electric > 84 && !railGreen(s, true)) {
       s.timer -= STEP
       return
     }
-    s.electric = from + (stop - from) * u
+    const braking = Math.max(0, 4 * t - 3)
+    s.electric = from + (stop - from) * u + creep * (s.timer - 19) * braking ** 2
   } else if (s.timer <= 23) s.electric = stop
   else if (arriving && s.job === 'roundtrip') {
     const u = clamp((s.timer - 23) / 16, 0, 1)
@@ -847,7 +858,9 @@ export function tick(s: Sim) {
   if (inbound(s) && !s.paired && !s.heldRoad) s.millTime = Math.min(15, s.millTime + STEP)
   if (s.gateMotion) moveGate(s)
   if (s.buffer) {
-    s.s = s.buffer.at + settleBuffers(s, STEP)
+    const { at } = s.buffer
+    s.v = settleBuffers(s, STEP)
+    s.s = at + (s.buffer?.offset ?? 0)
     followDiesel(s)
     return
   }
@@ -955,7 +968,8 @@ export function tick(s: Sim) {
     s.s = clamp(s.s, lo, hi)
     if (coupling && s.v > 0) {
       s.buffer = { ...bufferStroke(s.v, s.coupled ? 1.36 : 1), at: s.s }
-      s.s += settleBuffers(s, clamp((nextS - s.s) / s.v, 0, STEP))
+      s.v = settleBuffers(s, clamp((nextS - s.s) / s.v, 0, STEP))
+      s.s += s.buffer?.offset ?? 0
       s.flag = 'stop'
       s.flagDir = 0
     } else s.v = 0

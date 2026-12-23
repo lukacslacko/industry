@@ -17,10 +17,10 @@ export function bufferStroke(speed: number, mass: number): BufferStroke {
   return { speed, peakTime, age: 0, offset: 0 }
 }
 
-// Return the signed offset from first touch, including the fractional
-// tick after first touch. Compute from elapsed time so a save during the
+// Return the signed speed, including the fractional tick after first
+// touch. Compute from elapsed time so a save during the
 // stroke settles at exactly the same joint without another impact.
-export function settleBuffers(s: { buffer: BufferStroke | null; v: number }, dt: number) {
+export function settleBuffers(s: { buffer: BufferStroke | null }, dt: number) {
   const b = s.buffer!
   const { speed, peakTime } = b
   b.age += dt
@@ -28,20 +28,17 @@ export function settleBuffers(s: { buffer: BufferStroke | null; v: number }, dt:
     const t = b.age / peakTime
     const decay = speed * Math.exp(-t)
     b.offset = decay * b.age
-    s.v = decay * (1 - t)
-  } else {
-    // The automatic brake takes hold as the spring unloads. Ease back
-    // to the joint with zero final velocity and no second bounce.
-    const peak = (speed * peakTime) / Math.E
-    const release = Math.max(peakTime * 2.8, Math.abs(peak) * 5)
-    const t = (b.age - peakTime) / release
-    if (t >= 1) {
-      s.buffer = null
-      s.v = 0
-      return 0
-    }
-    b.offset = peak * (1 + 3 * t) * (1 - t) ** 3
-    s.v = ((-12 * peak) / release) * t * (1 - t) ** 2
+    return decay * (1 - t)
   }
-  return b.offset
+  // The automatic brake takes hold as the spring unloads. Ease back
+  // to the joint with zero final velocity and no second bounce.
+  const peak = (speed * peakTime) / Math.E
+  const release = Math.max(peakTime * 2.8, Math.abs(peak) * 5)
+  const t = (b.age - peakTime) / release
+  if (t >= 1) {
+    s.buffer = null
+    return 0
+  }
+  b.offset = peak * (1 + 3 * t) * (1 - t) ** 3
+  return ((-12 * peak) / release) * t * (1 - t) ** 2
 }

@@ -11,12 +11,14 @@ import {
   atTanker,
   contact,
   groundAction,
+  handover,
   initial,
   restoreSim,
   setPower,
   stopped,
   tick,
 } from '../src/sim'
+import { exchangeGap } from '../src/service'
 import { blank, size, type Side, type Unit, type Vehicle } from '../src/yard/layout'
 import { Shift } from '../src/yard/shift'
 import { rollingStock } from '../src/yard/view'
@@ -116,6 +118,48 @@ test('hard contact is scored once at approach speed, including after a mid-strok
   assert.equal(saved.s.penalty, penalty)
   assert.equal(g.s.penalty, penalty)
   assert.match(saved.join(), /Coupled/)
+})
+
+test('electric pickups compress the near or far buffers before releasing the crew to work', () => {
+  for (const job of ['outbound', 'grain', 'roundtrip'] as const) {
+    const far = job === 'roundtrip'
+    const s = initial(job)
+    const car = 26,
+      tail = car + WAGON
+    const stop = far ? tail + exchangeGap : car - exchangeGap
+    const dir = far ? -1 : 1
+    Object.assign(s, {
+      phase: 'departure',
+      returning: far,
+      timer: 18.8,
+      electric: stop - dir * 0.1,
+      car,
+      tail,
+      electricCoupled: false,
+      handbrake: true,
+    })
+    const diesel = s.s
+    for (let i = 0; i < 20 && !s.buffer; i++) tick(s)
+    assert.ok(s.buffer && s.buffer.speed === dir * 0.5)
+    const save = restoreSim(job, JSON.parse(JSON.stringify(s)))
+    let peak = 0
+    for (let i = 0; i < 90; i++) {
+      if (s.buffer) {
+        assert.equal(handover(s), null)
+        assert.equal(groundAction(s), false)
+      }
+      tick(s)
+      tick(save)
+      near(s.electric, save.electric)
+      near(s.electric, stop + (s.buffer?.offset ?? 0))
+      peak = Math.max(peak, dir * (s.electric - stop))
+      assert.deepEqual([s.s, s.v, s.car, s.tail], [diesel, 0, car, tail])
+    }
+    assert.ok(peak > 0.05 && peak < 0.06)
+    assert.equal(handover(s), 'couple')
+    assert.ok(groundAction(s))
+    assert.equal(handover(s), 'release')
+  }
 })
 
 test('numbered orders decelerate at the engine or wagon end, then allow hand coupling', () => {

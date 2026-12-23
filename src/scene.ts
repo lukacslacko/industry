@@ -84,9 +84,10 @@ export function build(canvas: HTMLCanvasElement) {
     const active = grainJob(s) ? hopper : oilJob(s) ? tank : car
     const parked = oilJob(s) ? car : tank
     const stroke = s.buffer?.offset ?? 0
-    pressBuffers(loco.m, s.coupled ? 0 : stroke)
-    pressBuffers(active.m, s.coupled ? stroke : -stroke)
-    pressBuffers(freight(s) ? flat.m : parked.m, s.coupled ? -stroke : 0)
+    const moving = electricMove(s) ? electric : s.coupled ? active : loco
+    const standing = farCoupling(s) || s.coupled ? (freight(s) ? flat : parked) : active
+    for (const body of [loco, electric, active, flat, parked])
+      pressBuffers(body.m, body === moving ? stroke : body === standing ? -stroke : 0)
     const path = carRoute(s)
     place(active.m, s.car, path, 3.75)
     hopper.m.visible = grainJob(s)
