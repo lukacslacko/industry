@@ -26,18 +26,18 @@ export function cabSections(body: Model, nose: number, ends: number[]) {
 export function placeCab(
   cab: Model,
   cabs: DrivingEnd[],
-  lead: { x: number; z: number; yaw: number },
-  direction: number,
+  body: { x: number; z: number; yaw: number },
+  cabEnd: number,
   inside: boolean,
 ) {
   cab.visible = inside
   for (const { end, nose, shell } of cabs) {
-    shell.visible = !inside || end !== direction
+    shell.visible = !inside || end !== cabEnd
     // The sound listener follows the driver's position in outside views too.
-    if (end !== direction) continue
-    cab.rotation.y = lead.yaw + (direction === 1 ? PI : 0)
-    const offset = direction * (nose + windscreen)
-    cab.position.set(lead.x + Math.sin(lead.yaw) * offset, -0.57, lead.z + Math.cos(lead.yaw) * offset)
+    if (end !== cabEnd) continue
+    cab.rotation.y = body.yaw + (end === 1 ? PI : 0)
+    const offset = end * (nose + windscreen)
+    cab.position.set(body.x + Math.sin(body.yaw) * offset, -0.57, body.z + Math.cos(body.yaw) * offset)
   }
 }
 

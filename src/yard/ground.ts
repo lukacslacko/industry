@@ -26,6 +26,7 @@ import type { Shift } from './shift'
 import type { Flag } from '../sim'
 
 export type Role = 'driver' | 'flagman'
+export const deskX = 0.69
 type Point = { x: number; z: number }
 type Pose = Point & { yaw: number }
 type Look = { yaw: number; pitch: number }
@@ -67,6 +68,10 @@ export function bodyPose(g: Shift, u: Unit, d = 0) {
   const a = at(-base),
     b = at(base)
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z) }
+}
+// On curves each half of a passenger set has its own heading.
+export function cabBody(g: Shift, end = g.s.cabEnd) {
+  return bodyPose(g, g.engine, g.engine.kind === 'passenger' ? end * 8.8 : 0)
 }
 function inside(p: Point, body: Pose, len: number) {
   const dx = p.x - body.x,
@@ -267,12 +272,37 @@ export class Ground {
   get look(): Look {
     if (this.walker) return this.walker
     const views = (this.crew.views ??= {})
-    return (views[this.crew.active] ??= { yaw: this.g.s.dir === 1 ? Math.PI : 0, pitch: -0.18 })
+    const facing = this.g.solo ? this.g.s.cabEnd : this.g.s.dir
+    return (views[this.crew.active] ??= { yaw: facing === 1 ? Math.PI : 0, pitch: -0.18 })
   }
   private heading() {
     const g = this.g
-    const car = this.driver ? g.engine : g.unit(assignment(g).id)
-    return bodyPose(g, car, car.kind === 'passenger' ? g.s.dir * 8.8 : 0).yaw
+    return this.driver ? cabBody(g).yaw : bodyPose(g, g.unit(assignment(g).id)).yaw
+  }
+  changeCab() {
+    const g = this.g
+    if (!g.solo) return 'This engine has one cab.'
+    if (this.walker) return 'Board at either cab ladder first.'
+    if (g.free) return g.free
+    g.s.cabEnd = g.s.cabEnd === 1 ? -1 : 1
+    this.faceDesk()
+    return ''
+  }
+  private faceDesk() {
+    delete this.crew.window
+    this.look.yaw = this.g.s.cabEnd === 1 ? Math.PI : 0
+    this.look.pitch = -0.18
+  }
+  // Window sides stay in vehicle coordinates for the flagman and ladders.
+  // Both desks face local -Z, with the driving seat on their right.
+  get seatX() {
+    return this.crew.window ? -this.g.s.cabEnd * this.crew.window * 2.02 : deskX
+  }
+  lean(dir: number) {
+    if (!this.driver || this.walker) return
+    if (!dir) return this.faceDesk()
+    const side = dir * (Math.cos(this.look.yaw) < 0 ? -1 : 1)
+    this.crew.window = this.crew.window === -side ? undefined : (side as Side)
   }
   select(role: Role) {
     if (this.g.solo && role === 'flagman') return
@@ -293,17 +323,15 @@ export class Ground {
   private canUseStep(id: string) {
     return !this.g.train.includes(id) || canStep(this.g.s.v)
   }
-  private cabPosition(side: number) {
-    const g = this.g,
-      d = g.s.dir
-    const passenger = g.engine.kind === 'passenger'
-    const p = bodyPose(g, g.engine, passenger ? d * 8.8 : 0)
-    return beside(p, side, passenger ? d * 4.91 : g.solo ? d * 4.7 : stepZ)
+  private cabPosition(side: number, end = this.g.s.cabEnd) {
+    const g = this.g
+    const door = g.engine.kind === 'passenger' ? end * 4.91 : g.solo ? end * 4.592 : stepZ
+    return beside(cabBody(g, end), side, door)
   }
   get canDismount() {
     return this.driver ? !this.g.s.v : this.canUseStep(assignment(this.g).id)
   }
-  dismount(side: Side = -1, walking?: Point) {
+  dismount(side: Side = this.crew.window ?? -1, walking?: Point) {
     const g = this.g,
       s = g.s
     if (!this.canDismount) return this.driver ? 'Stop before climbing down.' : stepWarning
@@ -429,7 +457,8 @@ export class Ground {
         }
         for (const side of signs) {
           if (this.driver && u === g.engine)
-            places.push({ kind: 'cab', id, side, label: 'Board cab', ...this.cabPosition(side * 1.62) })
+            for (const end of g.solo ? signs : [s.cabEnd])
+              places.push({ kind: 'cab', id, side, end, label: 'Board cab', ...this.cabPosition(side * 1.62, end) })
           if (!this.driver)
             for (const end of signs)
               places.push({
@@ -554,6 +583,9 @@ export class Ground {
       if (p.kind === 'step') {
         this.crew.perch = { id: p.id, end: p.end! }
         g.s.side = p.side!
+      } else {
+        g.s.cabEnd = p.end!
+        delete this.crew.window
       }
       delete this.crew[this.crew.active]
       this.picked = undefined

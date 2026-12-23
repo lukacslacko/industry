@@ -6,6 +6,7 @@ import { Crew, wagonWork } from './crew'
 import rules from '../design/rules.md?raw'
 import { illustrateSlips } from './slipGuide'
 import { build } from './scene'
+import { directionLabel } from './desk'
 import {
   oilJob,
   grainJob,
@@ -864,7 +865,7 @@ export function orders() {
         el('sight'),
         (blocked || 'In sight') +
           ' · ' +
-          (s.dir > 0 ? 'REV ' : 'FWD ') +
+          directionLabel(s) + ' ' +
           (Math.abs(s.v) * 3.6).toFixed(1) +
           ' km/h',
       )
@@ -931,7 +932,7 @@ export function orders() {
       fill(el('speed'), (Math.abs(s.v) * 3.6).toFixed(1))
       fill(el('limit'), 'Guide ' + Number(speedLimit(s).toFixed(1)) + ' km/h')
       el('speed').classList.toggle('above', Math.abs(s.v) * 3.6 > speedLimit(s) + 0.05)
-      fill(el('direction'), s.parked ? 'PARK' : s.dir === 1 ? 'REV' : 'FWD')
+      fill(el('direction'), s.parked ? 'PARK' : directionLabel(s))
       el('power').style.width = s.power * 20 + '%'
       el('brake').style.width = Math.round(100 * s.pressure) + '%'
       const lookingAtDriver =

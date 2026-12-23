@@ -30,6 +30,13 @@ export type Lever =
   | 'Diesel'
 const face = 0x246052,
   top = 0x367768
+
+// The single diesel desk faces the vehicle's -Z end. Dual-cab stock
+// carries the occupied end separately from the travel direction.
+type Reverser = { dir: number; cabEnd?: number }
+const forward = (s: Reverser) => s.dir === (s.cabEnd ?? -1)
+export const directionLabel = (s: Reverser) => (forward(s) ? '↑ FWD' : '↓ REV')
+
 function dial(m: Model, x: number, y: number, r: number, speed = false, electric = false) {
   const map = surface(384, 384, (c) => {
     c.translate(192, 192)
@@ -169,13 +176,22 @@ export function desk(engine: Model, electric = false) {
   brake.cyl(iron, 0, 0.16, 0, 0.023, 0.019)
   brake.finish(false)
   hit(m, 'Brake', -0.455, 0.11, 0.082, 0.382, 0.212, 0.351)
-  m.box(steel, -0.032, 0.038, 0.152, 0.258, 0.029, 0.146)
-  m.box(black, -0.032, 0.055, 0.152, 0.21, 0.008, 0.039)
-  const direction = child(m, -0.032, 0.056, 0.152)
-  direction.cyl(steelLight, 0, 0.063, 0, 0.013, 0.118)
-  direction.stone(steelLight, 0, 0.13, 0, 0.031, 0.031, 0.031, 1)
+  m.box(steel, -0.032, 0.038, 0.072, 0.19, 0.032, 0.302)
+  m.box(black, -0.004, 0.055, 0.072, 0.041, 0.008, 0.24)
+  const marks = ['F', 'R'].map((letter, i) => {
+    const tag = (bg: string, fg: string) => {
+      const mark = label(m, letter, -0.085, 0.055, i ? 0.168 : -0.024, 0.065, 0.074, 0, bg, fg)
+      mark.rotation.x = -PI / 2
+      return mark
+    }
+    return { selected: tag('#ffcb42', '#13262d'), idle: tag('#13262d', '#fff4dd') }
+  })
+  const direction = child(m, -0.004, 0.056, 0.072)
+  direction.name = 'Reverser handle'
+  direction.cyl(steelLight, 0, 0.065, 0, 0.014, 0.13)
+  direction.stone(steelLight, 0, 0.14, 0, 0.038, 0.038, 0.038, 1)
   direction.finish(false)
-  hit(m, 'Reverser', -0.023, 0.117, 0.163, 0.273, 0.174, 0.156)
+  hit(m, 'Reverser', -0.027, 0.112, 0.072, 0.23, 0.18, 0.313)
   m.box(0x8b5426, 0.635, 0.036, 0.003, 0.191, 0.017, 0.296)
   m.box(ivory, 0.636, 0.048, 0.003, 0.185, 0.005, 0.278)
   const diagram = surface(256, 256, (c) => {
@@ -228,7 +244,7 @@ export function desk(engine: Model, electric = false) {
       s: Pick<
         Sim,
         'parked' | 'battery' | 'starter' | 'running' | 'power' | 'brake' | 'dir' | 'v' | 'air' | 'pressure'
-      > & { job?: string },
+      > & { job?: string; cabEnd?: number },
     ) {
       wheel.rotation.z += Math.max(-0.45, Math.min(0.45, (s.parked ? 7.8 : 0) - wheel.rotation.z))
       lens.material.color.setHex(s.parked ? 0xe82416 : 0x421913)
@@ -239,7 +255,12 @@ export function desk(engine: Model, electric = false) {
       bounce.intensity = s.battery ? 1.43 : 0
       power.rotation.x = 0.81 - s.power * 0.28
       brake.rotation.y = (s.brake - 0.6) * 1.42
-      direction.position.x = -0.032 - 0.081 * s.dir
+      const ahead = forward(s)
+      direction.rotation.x = ahead ? -0.754 : 0.754
+      for (const [i, mark] of marks.entries()) {
+        mark.selected.visible = ahead === (i === 0)
+        mark.idle.visible = !mark.selected.visible
+      }
       speed.rotation.z = (0.5 - Math.abs(s.v) * (electric ? 0.045 : 0.18)) * 1.52 * PI
       air.rotation.z = (0.5 - Math.max(0, 5 * s.air - 1.5 * s.pressure) / 8) * 1.52 * PI
       cylinder.rotation.z = (0.5 - 0.48 * s.pressure) * 1.52 * PI

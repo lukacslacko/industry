@@ -3,7 +3,12 @@
 const noop = () => {}
 const ctx = {
   fillRect: noop,
+  strokeRect: noop,
   fillText: noop,
+  translate: noop,
+  arc: noop,
+  roundRect: noop,
+  fill: noop,
   beginPath: noop,
   lineTo: noop,
   moveTo: noop,

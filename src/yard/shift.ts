@@ -80,7 +80,7 @@ type State = {
   openGates: string[]
   handbrakes: string[]
   activeEngine: string
-  drivers: Record<string, { dir: Side; side: Side }>
+  drivers: Record<string, { dir: Side; side: Side; cabEnd: Side }>
   boards: { car: string; end: Side; engine?: string }[]
   boardCarriers: Partial<Record<string, Role>>
   crew: CrewState
@@ -89,6 +89,8 @@ type State = {
   brake: number
   pressure: number
   dir: Side
+  // Vehicle end faced by the occupied desk, independent of travel.
+  cabEnd: Side
   v: number
   buffer: (BufferStroke & { other: string; otherEnd: Side; at: Position[]; travel: number }) | null
   penalty: number
@@ -125,7 +127,8 @@ function initial(t: Task): State {
   }
   // The editor previews the initial scene before a driver is placed.
   // Play still requires a powered vehicle in the task checks.
-  const engine = t.stock.find(powered)?.id ?? ''
+  const first = t.stock.find(powered)
+  const engine = first?.id ?? ''
   const train = cuts.find((c) => c.includes(engine)) ?? []
   const next = t.goals.find((g) => g.work.length && train.includes(g.car))
   return {
@@ -147,6 +150,7 @@ function initial(t: Task): State {
     brake: 1,
     pressure: 1,
     dir: 1,
+    cabEnd: first?.kind === 'diesel' ? -1 : 1,
     v: 0,
     buffer: null,
     penalty: 0,
@@ -210,6 +214,8 @@ export class Shift {
       const legacyBoards = !this.s.boardCarriers
       this.s.boardCarriers = Object.assign(Object.create(null), this.s.boardCarriers)
       if (!powered(this.engine)) throw Error('Missing engine.')
+      // Earlier shifts always put the driver at the leading end.
+      state.cabEnd = this.solo ? (state.cabEnd ?? state.dir) : -1
       if (this.s.authority && !this.marked) delete this.s.authority
       if (
         this.s.stock.length !== task.stock.length ||
@@ -283,12 +289,13 @@ export class Shift {
     if (!powered(u) || id === this.engine.id) return 'Select a different engine.'
     if (this.handoverBlock) return this.handoverBlock
     if (!s.handbrakes.includes(this.engine.id)) return 'Set the engine handbrake with P first.'
-    s.drivers[this.engine.id] = { dir: s.dir, side: s.side }
+    s.drivers[this.engine.id] = { dir: s.dir, side: s.side, cabEnd: s.cabEnd }
     s.activeEngine = id
     // A handover does not move the train that passed a white signal.
     // Its approach remains reserved until that train clears it.
     s.locks = s.locks.filter((l) => l.shunt)
     s.dir = s.drivers[id]?.dir ?? 1
+    s.cabEnd = this.solo ? (s.drivers[id]?.cabEnd ?? s.dir) : -1
     s.side = s.drivers[id]?.side ?? -1
     s.crew = { active: 'driver' }
     s.pressure = s.brake = 1

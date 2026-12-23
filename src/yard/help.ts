@@ -27,7 +27,7 @@ function section(title: string, rows: Row[], keycaps = true) {
 
 // Register every one-shot action beside the key shown in Help. Movement
 // and free look use held keys, handled separately by the animation loop.
-export const shiftKeys: Record<string, string> = {}
+export const shiftKeys: Record<string, string> = { 'Shift+KeyJ': 'shunt', 'Shift+KeyX': 'cab' }
 function key(code: string, action: string, description: string): Row {
   shiftKeys[code] = action
   const name = { BracketLeft: '[', BracketRight: ']', Escape: 'Esc', Period: '.' }[code] ?? code.replace(/^(Key|Digit)/, '')
@@ -41,7 +41,7 @@ const drive = section('Driver', [
   key('BracketRight', 'more', 'Increase brake by 20%'),
   key('Space', 'stop', 'Cut power and brake fully'),
   key('KeyB', 'horn', 'Sound the horn'),
-  key('KeyX', 'reverse', 'Reverse at a stop'),
+  key('KeyX', 'reverse', 'Reverse at a braked stop. ↑ FWD goes toward the windscreen. ↓ REV backs up.'),
   key('KeyR', 'service', 'Transfer cargo or open platform doors'),
   key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
   key('KeyN', 'engines', 'Choose an engine after parking at a station'),
@@ -82,7 +82,7 @@ const camera = section('View', [
   key('KeyF', 'turn', 'Look the other way'),
   key('KeyA', 'window:-1', 'Lean left in the cab'),
   key('KeyD', 'window:1', 'Lean right in the cab'),
-  key('KeyZ', 'window:0', 'Return to the desk'),
+  key('KeyZ', 'window:0', 'Sit back and face the controls'),
 ])
 const panels = section('Panels', [
   key('KeyO', 'order', 'View order and progress'),
@@ -165,7 +165,8 @@ export function shiftHelp(showRules: boolean, walking: boolean, solo = false) {
             'One driver',
             [
               ['J', 'Wait for green. The block releases when the last buffer leaves.'],
-              ['X', 'Change ends when stopped.'],
+              ['Shift + X', 'Change cabs at a braked stop. Travel direction stays set.'],
+              ['G', 'Board at either end. Both cabs drive both ways.'],
               ['R', 'Stop on the centre mark with at least half brake. Allow six seconds.'],
             ],
             false,

@@ -22,7 +22,7 @@ import { scenery } from './scenery'
 import { Land } from './landform'
 import { farPlane } from './distance'
 import { makeWaypoint } from '../waypoint'
-import { bodyPose, assignment, driverWindow, type Ground } from './ground'
+import { bodyPose, cabBody, assignment, deskX, driverWindow, type Ground } from './ground'
 import { beside, groundGesture, windowZ, windowX } from '../sight'
 import { transferTime, type Shift } from './shift'
 const up = v(0, 1, 0)
@@ -68,9 +68,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     zoom = 30,
     pitch = 0.34,
     yaw = g.solo ? 1.09 : -2.33,
-    lastDir = s.dir,
-    lean = 0.69,
-    eye = 0.69,
+    eye = ground.seatX,
     driverLean = ground.driver ? 0 : driverWindow(g)
   const pos = v(0, 0, 0)
   type Corner = { car: Unit; end: 1 | -1; side: 1 | -1 }
@@ -197,18 +195,17 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       climb: 0,
       facing: 0,
     })
-    const targetLean = ground.driver ? Math.sign(lean) * +(Math.abs(lean) > 1) : driverWindow(g)
+    const lean = ground.seatX
+    const targetLean = ground.driver ? -s.cabEnd * (s.crew.window ?? 0) : driverWindow(g)
     driverLean += clamp(targetLean - driverLean, -dt * 3.5, dt * 3.5)
-    driver.position.set(driverLean * (windowX - 0.56), 2.62, windowZ)
+    driver.position.set(deskX * (1 - Math.abs(driverLean)) + driverLean * (windowX - 0.56), 2.62, windowZ)
     driver.rotation.z = -driverLean * 0.884
+    let driverYaw = loco.m.rotation.y + look.yaw
     if (g.solo) {
       for (const set of parking) set(s.handbrakes.includes(g.engine.id), dt)
-      if (lastDir !== s.dir) {
-        lastDir = s.dir
-        if (!w) look.yaw = s.dir === 1 ? PI : 0
-      }
-      const lead = bodyPose(g, g.engine, localTrain ? s.dir * 8.8 : 0)
-      placeCab(cab, electric?.cabs ?? localTrain!.cabs, lead, s.dir, style === 1 && !w)
+      const body = cabBody(g)
+      driverYaw = body.yaw + look.yaw
+      placeCab(cab, electric?.cabs ?? localTrain!.cabs, body, s.cabEnd, style === 1 && !w)
       electric?.lights(
         s.dir === 1,
         (s.dir === 1 ? g.train.at(-1) : g.train[0]) === g.engine.id,
@@ -233,7 +230,13 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
         : g.engine
       : rider(dt, flag)
     const toFlag = pos.clone().sub(loco.m.position).applyAxisAngle(up, -loco.m.rotation.y)
-    figure.rotation.y = (ground.driver ? s.dir > 0 : toFlag.z > windowZ) ? -PI / 2 : PI / 2
+    const lookingBack = ground.driver ? Math.cos(driverYaw - cab.rotation.y) < 0 : toFlag.z > windowZ
+    figure.rotation.y = lookingBack ? -PI / 2 : PI / 2
+    eye += (lean - eye) * (1 - Math.exp(-10 * dt))
+    const out = clamp((Math.abs(eye) - 0.77) / 1.24, 0, 1)
+    const driverHead = v(eye, 3.49 - 0.29 * out, 3.087 + out * 0.29)
+      .applyQuaternion(cab.quaternion)
+      .add(cab.position)
     let centre = loco.m.position
     if (watching) {
       // Sight along the outside of the wagon so intervening cars on a curve
@@ -264,18 +267,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       centre = camera.position.set(w.x, elevation(w) + 1.69, w.z)
       camera.rotation.set(w.pitch, w.yaw, 0, 'YXZ')
     } else if (style === 1) {
-      eye += (lean - eye) * (1 - Math.exp(-10 * dt))
-      const out = clamp((Math.abs(eye) - 0.77) / 1.24, 0, 1)
-      camera.position
-        .set(g.solo ? -eye * s.dir : eye, 3.49 - 0.29 * out, 3.087 + out * 0.29)
-        .applyQuaternion(cab.quaternion)
-        .add(cab.position)
-      camera.rotation.set(
-        look.pitch,
-        g.solo ? cab.rotation.y + look.yaw - (s.dir === 1 ? PI : 0) : loco.m.rotation.y + look.yaw,
-        0,
-        'YXZ',
-      )
+      camera.position.copy(driverHead)
+      camera.rotation.set(look.pitch, driverYaw, 0, 'YXZ')
     } else {
       centre = pos
       camera.position.copy(pos).setY(1.69 + 0.573 * lift)
@@ -297,17 +290,13 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const head = w
       ? v(w.x, 1.69, w.z)
       : ground.driver
-        ? g.solo
-          ? v(-eye * s.dir, 3.49, 3.087)
-              .applyQuaternion(cab.quaternion)
-              .add(cab.position)
-          : local(g.engine, eye, 3.49, 3.087)
+        ? driverHead
         : pos.clone().setY(1.69 + 0.573 * lift)
     const ear = {
       x: head.x,
       y: head.y,
       z: head.z,
-      yaw: w?.yaw ?? vehicles.get(ground.driver ? g.engine.id : u.id)!.rotation.y + look.yaw,
+      yaw: w?.yaw ?? (ground.driver ? driverYaw : vehicles.get(u.id)!.rotation.y + look.yaw),
       cab: !w && ground.driver ? 1 - clamp((Math.abs(eye) - 1.08) / 0.4, 0, 1) : 0,
     }
     const work: WorkSound[] = []
@@ -456,7 +445,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       // During an automated change of step, take over at the current
       // position, even if the assigned wagon is several cars away.
       const onRoute = walk.length ? (lift && pos.distanceTo(walk[0]) < 1.5 ? walk[0] : pos) : undefined
-      const result = ground.dismount(Math.abs(lean) > 1 && lean > 0 ? 1 : -1, onRoute)
+      const result = ground.dismount(undefined, onRoute)
       if (style === 0 && !watching && ground.walker) ground.walker.yaw = yaw
       return result
     },
@@ -464,10 +453,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       return !s.crew.flagman && (!!walk.length || lift < 1)
     },
     window(dir: number) {
-      if (style !== 1) return
-      const side = dir * (Math.cos(ground.look.yaw) < 0 ? -1 : 1)
-      lean = dir === 0 || lean * side < -1 ? 0.69 : side * 2.02
-      s.crew.window = Math.abs(lean) > 1 ? (lean > 0 ? 1 : -1) : undefined
+      if (style === 1) ground.lean(dir)
     },
     flip() {
       if (ground.walker) return ground.steer(PI, 0)

@@ -3,6 +3,7 @@ import { shiftHelp, shiftKeys } from './help'
 import { stationDesk } from './stationDesk'
 import { chooseEngine } from './engines'
 import { clamp, STEP } from '../track'
+import { directionLabel } from '../desk'
 import { viewDot } from '../viewDot'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, permits, type Service, type Instruction, type Indication } from './shift'
@@ -84,7 +85,7 @@ export function play(
     '<span id="signalSpeed"></span></div><div class="flagKeys">' +
     flagButtons('yard') +
     '</div></div><div id="readout"></div><div id="throttle">' +
-    btn('reverse', 'X · →') +
+    btn('reverse', 'X · ' + directionLabel(s), '', 'Change direction relative to the cab (X)') +
     btn('down', '−', 'mini', 'Reduce power') +
     btn('up', '+', 'mini', 'Increase power') +
     btn('less', '[', 'mini', 'Reduce brake') +
@@ -193,6 +194,7 @@ export function play(
         : ['G Dismount']
     if (!ground.driver) hints.push('1–3 Toward', '4–6 Away', 'U Window')
     else if (!g.solo) hints.push('V Flagman')
+    else if (!ground.walker) hints.push('Shift+X Cab')
     if (map.signals?.length) hints.push('J Departure')
     if (!ground.walker && ground.driver)
       hints.push('P Handbrake', ...(t.stock.filter(powered).length > 1 ? ['N Engines'] : []))
@@ -523,6 +525,7 @@ export function play(
         who +
           toggle +
           (ground.canDismount ? btn('board', 'G · Climb down') : '') +
+          (g.solo && !s.v ? btn('cab', 'Shift+X · Other cab', '', 'Change cabs and keep the selected direction') : '') +
           '<span class="stretch"></span>' +
           quick,
       )
@@ -714,8 +717,7 @@ export function play(
         s.pressure * 100 +
         '%"></em></i></div>',
     )
-    for (const b of root.querySelectorAll('[data-act="reverse"]'))
-      b.textContent = 'X · ' + (s.dir === 1 ? 'REV ' : 'FWD ') + directionArrow(map, g.engine, s.dir)
+    control('reverse').textContent = 'X · ' + directionLabel(s)
     control('stop').textContent = 'Brake ' + Math.round(s.brake * 100) + '%'
     const next = map.signals?.length ? g.nextSignal() : undefined
     const block = s.block
@@ -1138,6 +1140,9 @@ export function play(
       case 'reverse':
         msg = ground.driver ? g.reverse() : 'Signal toward with 1–3 or away with 4–6.'
         break
+      case 'cab':
+        msg = ground.changeCab()
+        break
       case 'finish':
         if (!g.complete) break
         s.finished = true
@@ -1291,9 +1296,10 @@ export function play(
         screen(0)
         return
       }
-      if (shiftKeys[ev.code]) {
+      const command = (ev.shiftKey && shiftKeys['Shift+' + ev.code]) || shiftKeys[ev.code]
+      if (command) {
         ev.preventDefault()
-        if (!ev.repeat) action(ev.shiftKey && ev.code === 'KeyJ' ? 'shunt' : shiftKeys[ev.code])
+        if (!ev.repeat) action(command)
       }
     },
     { signal },

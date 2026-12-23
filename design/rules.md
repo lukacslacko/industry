@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 50 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 51 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -34,7 +34,9 @@ W marks the warehouse door, L the oil pump, F the timber crane and M the grain s
 
 The 15 board gives the yard speed in km/h. Guide shows a suggested speed for the move. You control the throttle and brakes. A change in the guide speed does not slow the train.
 
-Use W and S to change power. Notch 1 gives a crawl. With power at zero and the brakes released, the train coasts. At 10 km/h it loses about 1 km/h in ten seconds on level track. Drag the red lever or use [ and ] to change braking by 20 percentage points. Space requests full brake. W releases the service brake and adds power. The percentage shows the handle setting. The red bar and cab needle show actual cylinder pressure. With the diesel alone, full application takes about 1.4 seconds and release takes 1.9. With two wagons allow 2.2 and 3.1 seconds. Brake early and watch the gauge. Use X to reverse at rest.
+Use W and S to change power. Notch 1 gives a crawl. With power at zero and the brakes released the train coasts. At 10 km/h it loses about 1 km/h in ten seconds on level track. Drag the red lever or use [ and ] to change braking by 20 percentage points. Space requests full brake. W releases the service brake and adds power. The percentage shows the handle setting. The red bar and cab needle show actual cylinder pressure. With the diesel alone, full application takes about 1.4 seconds and release takes 1.9. With two wagons allow 2.2 and 3.1 seconds. Brake early and watch the gauge.
+
+At a braked stop press X or click the silver reverser. The handle points toward the windscreen for forward (F) and toward the seat for reverse (R). The selected letter has a yellow background.
 
 Each job starts at 100. Passing a red movement signal costs 30 points. Entering an unprotected crossing costs 40. Hitting the shut works gate costs 50. The leading buffers count, even at a crawl. After an emergency stop press X, ease back clear with W, brake and correct the route.
 
@@ -246,7 +248,7 @@ In Station signals, select Shunt from B2 to B1. Press X and set P1 to diverge. W
 
 ## Shunting onto wagons
 
-After running around, face the wagons with X. Stop with power off and at least half brake. Set the points toward the wagons. From the cab press Shift + J or choose Request shunt at the station desk with Y. At an entry, Shunt to followed by a wagon number sets the indicated route and requests permission together.
+After running around, stop with power off and at least half brake. Use X to select travel toward the wagons. Set the points toward them. From the cab press Shift + J or choose Request shunt at the station desk with Y. At an entry, Shunt to followed by a wagon number sets the indicated route and requests permission together.
 
 Red and white together on an entry or low signal permit one shunt to the named wagon. Move on sight at up to 10 km/h. One request covers the heads protecting those same buffers. They return to red as you pass. Stop at any red shown alone. A shunt never clears an exit or authorizes another departure.
 
@@ -260,7 +262,7 @@ The first engine placed starts active. Each diesel has a flagman. Press T to cha
 
 Press N or select Choose engine. The shift pauses. You can also set the handbrake here with P. Check the station and track, then click a train or use the arrow keys and Enter. Esc closes the list. Release the new engine’s handbrake with P before moving. Only one train moves at a time.
 
-The electric locomotive and the two-car passenger train have one driver. X changes ends when stopped and braked. Use G to climb down and board. Use E on foot at brakes and couplings. The diesel retains its two-person crew.
+The V43 and the two-car passenger train each have one driver and two cabs. Use G at either end to board. Both cabs drive both ways. At a braked stop, X reverses travel while you stay at the same desk. Shift + X moves you to the other cab and keeps the selected travel direction. The lamps follow travel. Use G to climb down and E on foot at brakes and couplings. The diesel has one cab and a two-person crew.
 
 Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron sheets per batch. At each wagon centre mark, stop with power off and at least 50% brake. Press R to unload. Either input can arrive first. When both are in stock, align an empty flatbed and press R for four cable reels. The same flatbed can unload iron and take the reels.
 
@@ -270,7 +272,9 @@ Passenger sets may share a yard with other trains. Keep each set uncoupled. For 
 
 ## Open shifts
 
-Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before changing direction with X, working couplings, using handbrakes or operating gates. The arrow beside X follows the train’s direction of travel on the plan.
+Press H for the key list. O shows the order. Each wagon has its own list of operations. Work different wagons in any sequence. Use W and S for power, [ and ] for 20% brake steps and Space for full brake. At zero power with the brakes released the train coasts. Stop with power off and at least 50% brake before reversing with X, changing cabs, working couplings, using handbrakes or operating gates.
+
+The silver reverser and the arrow beside X show travel relative to your desk. ↑ FWD moves toward the windscreen. ↓ REV backs up. Looking back with F leaves the reverser set. Changing cabs swaps the indication because the desks face opposite ways.
 
 Sound follows the crew member you control. The cab muffles sounds. Lean out to hear more, or press T to listen from the other crew position. The air hiss tracks pressure changes and each axle sounds as it crosses a turnout frog. Use B for the horn in an open shift.
 
@@ -304,7 +308,7 @@ U sends the driver to the other window. Upper and lower refer to the sides of th
 
 For a site or spot, the flagman first calls the nearest obstruction or switch that would send you the wrong way. The distance then runs from the leading buffers to the stopping point. For H4 to G, hold R3, keep P1 straight and stop short of P2 if it is straight. Set P2 diverging towards M. The distance now refers to H4 under the spout. Check route means there is no direct move to the target in this direction. Plan a reversal or choose an intermediate spot.
 
-C changes view. Drag or use the arrow keys to look around or orbit outside. Each crew member keeps their own view. F looks back. A and D lean in the cab. Z returns to the desk. The period key (.) hides or shows the centre dot.
+C changes view. Drag or use the arrow keys to look around or orbit outside. Each crew member keeps their own view. F looks back. A and D lean in the cab. Z returns you to the seat facing the controls. The period key (.) hides or shows the centre dot.
 
 M toggles the plan. Tab toggles the crew panel. Press I for full screen with only key hints. Press I again to hide the hints and once more to restore the panels. Esc leaves full screen or pauses the normal view. L opens these rules.
 
