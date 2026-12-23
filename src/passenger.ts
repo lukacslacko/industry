@@ -44,7 +44,10 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
     m.box(black, 0, 2.36, -end * 8.567, 2.324, 2.72, 0.415)
     m.box(ochre, 0, 2.36, end * 8.572, 2.914, 2.38, 0.123)
     m.box(windowBand, 0, 2.902, end * 8.655, 2.808, 1.265, 0.083)
-    m.box(black, 0, 1.01, end * 8.688, 1.011, 0.31, 0.21)
+    const coupler = child(m)
+    coupler.userData.bufferFace = end * 8.8
+    coupler.box(black, 0, 1.01, end * 8.695, 1.011, 0.31, 0.21)
+    coupler.finish()
     label(m, destination, 0, 3.42, end * 8.711, 1.496, 0.256, end > 0 ? 0 : PI, '#142131', '#ffce4f')
     for (const side of [-1, 1]) {
       m.box(glass, side * 0.668, 2.82, end * 8.71, 1.205, 0.854, 0.04)

@@ -1,6 +1,7 @@
 import { Vector3, type Object3D } from 'three'
 import { clamp } from './track'
 import { sample, sampleRate, type Voice } from './samples'
+import type { BufferStroke } from './buffers'
 
 type Place = { x: number; y: number; z: number }
 export type Ear = Place & { yaw: number; cab: number }
@@ -11,6 +12,7 @@ type Drive = {
   v: number
   power: number
   pressure: number
+  buffer?: BufferStroke | null
   air?: number
 }
 type Layer = { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode }
@@ -67,6 +69,8 @@ export class Sound {
   private loops = new Map<Voice, Layer>()
   private buffers = new Map<Voice, AudioBuffer>()
   private wheels: Wheel[] = []
+  private faces: Object3D[] = []
+  private lastBuffer?: BufferStroke | null
   private frogs: Frog[] = []
   private ear?: Ear
   private lastPressure?: number
@@ -82,6 +86,7 @@ export class Sound {
   ) {
     scene.traverse((o) => {
       if (o.userData.axle) this.wheels.push({ axle: o })
+      if (o.userData.bufferFace) this.faces.push(o)
       const f = o.userData.frog
       if (f) {
         const p = o.localToWorld(new Vector3(f.x, 0.06, f.z))
@@ -91,6 +96,7 @@ export class Sound {
   }
   reset() {
     this.lastPressure = undefined
+    this.lastBuffer = undefined
     for (const w of this.wheels) w.last = undefined
   }
   get muted() {
@@ -176,7 +182,7 @@ export class Sound {
     this.position(l, at, volume, fade)
     l.source.playbackRate.setTargetAtTime(rate, this.audio!.currentTime, inertia)
   }
-  private strike(name: 'horn' | 'joint', at: Place, volume: number, rate: number, delay = 0) {
+  private strike(name: 'horn' | 'joint' | 'buffer', at: Place, volume: number, rate: number, delay = 0) {
     if (!this.audio || !this.ear || this.muted || this.paused || document.hidden) return
     const l = this.layer(name)
     this.position(l, at, volume, 0.001)
@@ -195,6 +201,17 @@ export class Sound {
     const now = this.audio.currentTime
     const dt = clamp(now - this.lastTime, 0.001, 0.16)
     this.lastTime = now
+    // Both faces share one impact. Spatialise it at the actual joint,
+    // even when a long cut is being pushed. Don't replay it on resume.
+    if (s.buffer && this.lastBuffer === null) {
+      const face = this.faces.find((part) => part.position.z && part.parent?.visible)
+      if (face) {
+        const at = new Vector3(0, 1.02, face.userData.bufferFace).applyMatrix4(face.matrixWorld)
+        const level = Math.min(1, Math.sqrt(Math.abs(s.buffer.speed)) * 0.72)
+        this.strike('buffer', at, level, 0.89 + 0.12 * level)
+        this.lastBuffer = s.buffer
+      }
+    } else this.lastBuffer = s.buffer ?? null
     this.continuous.clear()
     const air = new Vector3(0, 1.14, 2.4).applyMatrix4(this.loco.matrixWorld)
     const { rate, diesel, knock, fan, starter } = engineNote(s)

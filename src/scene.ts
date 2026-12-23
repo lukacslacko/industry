@@ -14,7 +14,7 @@ import { lighting, landscape } from './landscape'
 import { railways } from './rails'
 import { street } from './street'
 import { grounds } from './world'
-import { engine, boxcar, tanker, place, roll } from './stock'
+import { engine, boxcar, tanker, place, roll, pressBuffers } from './stock'
 import { grainElevator, grainHopper } from './grain'
 import { timberYard, timberWagon, electricLoco } from './freight'
 import {
@@ -83,6 +83,10 @@ export function build(canvas: HTMLCanvasElement) {
     place(loco.m, s.s, branch, 2.93)
     const active = grainJob(s) ? hopper : oilJob(s) ? tank : car
     const parked = oilJob(s) ? car : tank
+    const stroke = s.buffer?.offset ?? 0
+    pressBuffers(loco.m, s.coupled ? 0 : stroke)
+    pressBuffers(active.m, s.coupled ? stroke : -stroke)
+    pressBuffers(freight(s) ? flat.m : parked.m, s.coupled ? -stroke : 0)
     const path = carRoute(s)
     place(active.m, s.car, path, 3.75)
     hopper.m.visible = grainJob(s)

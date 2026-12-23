@@ -1,4 +1,5 @@
 import { signals, flagTarget, flagDirection, type Flag } from './flags'
+import { bufferStroke, settleBuffers, type BufferStroke } from './buffers'
 import {
   railGreen,
   stationTick,
@@ -126,6 +127,7 @@ export function initial(job: Job = 'delivery') {
     exchangeDone: false,
     electricCoupled: incoming,
     impacts: 0,
+    buffer: null as (BufferStroke & { at: number }) | null,
     worst: 0,
     penalty: 0,
     v: 0,
@@ -256,7 +258,8 @@ export const carRoute = (s: Sim): Route =>
       : route(s)
 export const tailRoute = (s: Sim): Route => (s.paired ? carRoute(s) : true)
 export const assembling = (s: Sim) => s.phase === 'assemble' || (s.phase === 'fetch' && !s.paired)
-export const atMate = (s: Sim) => (s.phase === 'fetch' ? Math.abs(s.car + WAGON - s.tail) < 0.0001 : atTanker(s))
+const wagonEnd = (s: Sim) => s.car + WAGON - (s.coupled ? (s.buffer?.offset ?? 0) : 0)
+export const atMate = (s: Sim) => (s.phase === 'fetch' ? Math.abs(wagonEnd(s) - s.tail) < 0.0001 : atTanker(s))
 export const atMill = (s: Sim) => Math.abs(s.tail - MILL) <= MILL_TOLERANCE
 export const millWork = (s: Sim) => s.phase === 'mill' && atMill(s)
 // Leave enough room for the longer electric to couple behind T3.
@@ -264,11 +267,12 @@ export const atStow = (s: Sim) =>
   turnaround(s)
     ? s.car - WAGON / 2 >= T3 && s.tail + WAGON / 2 + ELECTRIC + throughOffset <= roadZ - 5.75
     : ends(s).low - (ELECTRIC - ENGINE) >= T3 && ends(s).high <= roadZ - 5.5 - throughOffset
-export const stopped = (s: Sim) => s.v === 0 && (s.brake >= 0.5 || s.parked) && !s.power
-export const contact = (s: Sim) => Math.abs(s.s + LINK - s.car) < 0.0001
-export const atTanker = (s: Sim) => Math.abs(s.car + WAGON - TANKER) < 0.0001
+export const stopped = (s: Sim) => !s.buffer && s.v === 0 && (s.brake >= 0.5 || s.parked) && !s.power
+export const contact = (s: Sim) => Math.abs(s.s + LINK - s.car - (s.coupled ? 0 : (s.buffer?.offset ?? 0))) < 0.0001
+export const atTanker = (s: Sim) => Math.abs(wagonEnd(s) - TANKER) < 0.0001
 export const aligned = (s: Sim) => Math.abs(s.car - DOCK) <= TOLERANCE
 export const canMove = (s: Sim) =>
+  !s.buffer &&
   !s.gateMotion &&
   (s.phase !== 'request' || servicing(s)) &&
   (!servicing(s) || s.shedDoors === 1) &&
@@ -467,7 +471,7 @@ export function setPower(s: Sim, value: number) {
   return true
 }
 export function setBrake(s: Sim, value = 1) {
-  s.brake = s.overrun?.direction === s.dir ? 1 : clamp(value, 0, 1)
+  s.brake = s.buffer || s.overrun?.direction === s.dir ? 1 : clamp(value, 0, 1)
   if (s.brake) s.power = 0
 }
 
@@ -809,6 +813,11 @@ function infringement(s: Sim, next: number) {
   return null
 }
 
+function followDiesel(s: Sim) {
+  if (s.coupled) s.car = s.s + LINK
+  if (s.paired) s.tail = s.car + WAGON
+}
+
 export function tick(s: Sim) {
   if (s.phase !== 'done' && (s.phase !== 'request' || servicing(s))) s.elapsed += STEP
   s.timer += STEP
@@ -837,6 +846,11 @@ export function tick(s: Sim) {
   }
   if (inbound(s) && !s.paired && !s.heldRoad) s.millTime = Math.min(15, s.millTime + STEP)
   if (s.gateMotion) moveGate(s)
+  if (s.buffer) {
+    s.s = s.buffer.at + settleBuffers(s, STEP)
+    followDiesel(s)
+    return
+  }
 
   const pickup = collecting(s)
   if (s.phase === 'throw' && s.timer >= 1.6) s.phase = grainJob(s) ? 'hatch' : 'pump'
@@ -930,15 +944,25 @@ export function tick(s: Sim) {
       s.v = 0
     }
   } else if (s.s < lo - 1e-8 || s.s > hi + 1e-8) {
-    const coupling = s.dir === 1 && (s.phase === 'approach' || assembling(s) || s.phase === 'withdraw')
+    const coupling =
+      s.dir === 1 &&
+      (s.phase === 'approach' ||
+        assembling(s) ||
+        s.phase === 'withdraw' ||
+        (s.phase === 'request' && servicing(s)) ||
+        (s.phase === 'spot' && inbound(s) && !s.paired))
     impact(s, s.v, coupling)
     s.s = clamp(s.s, lo, hi)
-    s.v = 0
+    if (coupling && s.v > 0) {
+      s.buffer = { ...bufferStroke(s.v, s.coupled ? 1.36 : 1), at: s.s }
+      s.s += settleBuffers(s, clamp((nextS - s.s) / s.v, 0, STEP))
+      s.flag = 'stop'
+      s.flagDir = 0
+    } else s.v = 0
     setBrake(s)
   }
   if (s.overrun && (s.s - s.overrun.limit) * s.overrun.direction < -1e-7) s.overrun = null
-  if (s.coupled) s.car = s.s + LINK
-  if (s.paired) s.tail = s.car + WAGON
+  followDiesel(s)
   if (
     (s.signalling || s.flagControl) &&
     (s.overrun ||

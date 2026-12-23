@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 47 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 48 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -38,7 +38,9 @@ Use W and S to change power. Notch 1 gives a crawl. With power at zero and the b
 
 Each job starts at 100. Passing a red movement signal costs 30 points. Entering an unprotected crossing costs 40. Hitting the shut works gate costs 50. The leading buffers count, even at a crawl. After an emergency stop press X, ease back clear with W, brake and correct the route.
 
-Buffer contact or a forced stop above 3 km/h also costs two points for each excess km/h, with the total rounded up. Speed alone costs nothing. Press O at the end for incidents and score.
+Approach at up to 3 km/h. The brakes apply at first contact. The buffers compress and ease back. Wait for the train to settle before coupling or reversing.
+
+First contact or a forced stop above 3 km/h costs two points for each excess km/h, with the total rounded up. Speed alone costs nothing. Press O at the end for incidents and score.
 
 ## Road crossing and works gate
 
@@ -294,9 +296,9 @@ Watch the window beside either yellow wheel. As the handwheel turns, a red and w
 
 Uncouple by hand. On foot, press E at a yellow wheel to set a handbrake on each group you plan to leave behind. Select the joint at the touching buffers and press E to uncouple. The diesel has a yellow handwheel beside each ladder and a wheel you can click in the cab.
 
-Couple by hand. Bring buffers together at up to 3 km/h. Stop and climb down. Press E at the joint. Coupling leaves the brakes as you set them. Use E at each applied handwheel on the moving train before driving away.
+Couple by hand. Bring buffers together at up to 3 km/h. The brakes apply as the buffers compress. Wait for the train to settle, climb down and press E at the joint. Coupling leaves the handbrakes as you set them. Use E at each applied handwheel on the moving train before driving away.
 
-Hard contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
+Speed at first contact costs two points per started km/h above 3. Hitting a track limit costs 30 points and entering an unprotected crossing costs 40.
 
 Each loading point has marks on both sides. Line up the white stripe on the wagon with the white line between the yellow limits. The warehouse, crane, cable factory and oil depot accept the wagon centre within 1.25 m. Stop, cut power, apply at least 50% brake and let pressure build. Press R from either role, on foot or aboard. Each transfer takes six seconds.
 

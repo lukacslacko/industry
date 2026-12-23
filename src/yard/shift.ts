@@ -10,6 +10,7 @@ import {
 } from './signalling'
 import { advanceRoad, roadOccupied, type Motorist } from './crossings'
 import { clamp, STEP, effort, rollingResistance } from '../track'
+import { bufferStroke, settleBuffers, type BufferStroke } from '../buffers'
 import { stoppingDistance, hatchOffset, HATCH_TOLERANCE, type Flag } from '../sim'
 import { flagDirection, flagFor, flagTarget, signals, towardFlag } from '../flags'
 import { bodyPose, crewInPath, driverSight, driverWindow, flagPosition, type CrewState, type Role } from './ground'
@@ -80,6 +81,7 @@ type State = {
   pressure: number
   dir: Side
   v: number
+  buffer: (BufferStroke & { other: string; otherEnd: Side; at: Position[]; travel: number }) | null
   penalty: number
   travel: number
   history: Service[]
@@ -136,6 +138,7 @@ function initial(t: Task): State {
     pressure: 1,
     dir: 1,
     v: 0,
+    buffer: null,
     penalty: 0,
     travel: 0,
     history: [],
@@ -166,6 +169,7 @@ export class Shift {
     this.signalling = new Signalling(this.net)
     this.s = saved ? JSON.parse(saved) : initial(task)
     const state = this.s
+    state.buffer ??= null
     state.locks ??= []
     if (state.entryHolds)
       state.entryHolds = [
@@ -546,9 +550,10 @@ export class Shift {
     )
   }
   get stopped() {
-    return !this.s.v && !this.s.power && this.s.pressure >= 0.49 && this.s.brake >= 0.5
+    return !this.s.buffer && !this.s.v && !this.s.power && this.s.pressure >= 0.49 && this.s.brake >= 0.5
   }
   get free() {
+    if (this.s.buffer) return 'Wait for the buffers to settle.'
     if (!this.stopped) return 'Stop with power off and at least 50% brake.'
     return this.s.service ? 'Wait for the crew to finish.' : ''
   }
@@ -727,9 +732,7 @@ export class Shift {
       return 'Keep passenger sets separate from other vehicles.'
     if (engines.length > 1) return 'Keep the two engines in separate consists.'
     const near = dir === 1 ? train.at(-1)! : train[0]
-    const touched = this.unit(contact)
-    const approach = spanAt(this.net.trace(lead, dir, s.points), touched)!
-    const far = -trackDirection(touched, approach.dir) as Side
+    const far = this.facingEnd(lead, dir, contact)
     if (other.some((id) => powered(this.unit(id)))) return this.join(far, other)
     if (s.boards.some((b) => (b.car === near && b.end === dir) || (b.car === contact && b.end === far)))
       return 'Remove the tail board at this joint first.'
@@ -994,6 +997,7 @@ export class Shift {
     }
   }
   throttle(by: number) {
+    if (this.s.buffer) return 'Wait for the buffers to settle.'
     if (this.s.service) return 'Wait for the crew to finish.'
     if (by > 0) {
       if (this.s.crew.driver) return 'Board at the cab ladder first.'
@@ -1006,7 +1010,7 @@ export class Shift {
     return ''
   }
   brake(n = 1) {
-    this.s.brake = clamp(n, 0, 1)
+    this.s.brake = this.s.buffer ? 1 : clamp(n, 0, 1)
     this.s.power = 0
     if (this.s.crew.signal) this.s.crew.signal = 'stop'
     delete this.s.crew.signalDir
@@ -1075,15 +1079,31 @@ export class Shift {
     this.s.dir = this.s.dir === 1 ? -1 : 1
     return ''
   }
-  private move(d: number, readings = this.indications()) {
+  private facingEnd(lead: Unit, dir: Side, contact: string) {
+    const touched = this.unit(contact)
+    const approach = spanAt(this.net.trace(lead, dir, this.s.points), touched)!
+    return -trackDirection(touched, approach.dir) as Side
+  }
+  private roll(d: number, at?: Position[]) {
     const s = this.s
-    this.moveLocks(d, readings)
-    for (const id of this.train) {
+    for (const [i, id] of this.train.entries()) {
       const car = this.unit(id)
-      const next = this.net.offset(car, d, s.points)
+      const start = at?.[i] ?? car
+      const next = d ? this.net.offset(start, d, s.points) : start
       if (!next.reversed) delete car.reversed
       Object.assign(car, next)
     }
+  }
+  private compress(dt: number) {
+    const { at, travel } = this.s.buffer!
+    const offset = settleBuffers(this.s, dt)
+    this.roll(offset, at)
+    this.s.travel = travel + offset
+  }
+  private move(d: number, readings = this.indications()) {
+    const s = this.s
+    this.moveLocks(d, readings)
+    this.roll(d)
     s.travel += d
     if (s.block) {
       if (!this.occupies(get(this.map.curves!, s.block))) {
@@ -1110,6 +1130,12 @@ export class Shift {
     const n = this.train.length - 1
     const rate = STEP / (s.pressure < s.brake ? 1.35 + 0.43 * n : 1.9 + 0.58 * n)
     s.pressure += clamp(s.brake - s.pressure, -rate, rate)
+    if (s.buffer) {
+      // Take up the stroke without advancing the leading buffer past
+      // the standing cut or releasing its route locks.
+      this.compress(STEP)
+      return
+    }
     if (s.service) {
       s.service.time += STEP
       if (s.service.time >= transferTime) {
@@ -1176,7 +1202,19 @@ export class Shift {
           : 30
       s.penalty += points
       this.message = limit.stop + (points ? ' · −' + points + ' points' : ' · Buffers together')
-      s.v = 0
+      if (limit.contact) {
+        s.buffer = {
+          ...bufferStroke(s.v, 1 + 0.36 * n),
+          other: limit.contact,
+          otherEnd: this.facingEnd(limit.lead, s.dir, limit.contact),
+          at: this.train.map((id) => {
+            const { rail, x, reversed } = this.unit(id)
+            return reversed ? { rail, x, reversed } : { rail, x }
+          }),
+          travel: s.travel,
+        }
+        this.compress((travel - d) / speed)
+      } else s.v = 0
       this.brake()
     }
   }

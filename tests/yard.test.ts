@@ -257,6 +257,8 @@ function drive(g: Shift, to: string, rail: string, x: number) {
     g.s.v = g.s.dir * Math.min(delta < 0.2 ? 0.45 : 3, delta * 60)
     g.tick()
   }
+  for (let i = 0; i < 180 && g.s.buffer; i++) g.tick()
+  assert.ok(!g.s.buffer)
   g.s.v = 0
   assert.equal(p.rail, rail)
   assert.ok(Math.abs(p.x - x) < 0.015, to + ' reached ' + p.x + ' instead of ' + x)

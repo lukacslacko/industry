@@ -4,7 +4,7 @@ import { Sound, type WorkSound } from '../audio'
 import { desk, type Lever } from '../desk'
 import { signaller } from '../flagman'
 import { daylight } from '../sky'
-import { engine, boxcar, tanker, fitHandbrake, type Handwheel } from '../stock'
+import { engine, boxcar, tanker, fitHandbrake, pressBuffers, type Handwheel } from '../stock'
 import { passengerUnit } from '../passenger'
 import { flatCargo } from './cable'
 import { electricLoco, timberWagon } from '../freight'
@@ -347,7 +347,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       }
     }
     sound.update(
-      { electricDrive: g.solo, running: true, starter: 0, power: s.power, v: s.v, pressure: s.pressure },
+      { electricDrive: g.solo, running: true, starter: 0, power: s.power, v: s.v, pressure: s.pressure, buffer: s.buffer },
       ear,
       work,
     )
@@ -517,6 +517,11 @@ export function rollingStock(scene: T.Scene, g: Shift) {
     electric.m.finish()
   }
   const vehicles = new Map<string, T.Group>()
+  function stroke(u: Unit) {
+    if (!s.buffer) return 0
+    if (s.buffer.other === u.id) return s.buffer.otherEnd * Math.abs(s.buffer.offset)
+    return u.id === (s.dir === 1 ? g.train.at(-1) : g.train[0]) ? s.buffer.offset : 0
+  }
   function markers(u: Unit, parents: T.Group[], half: number) {
     const boards = [-1, 1].map((d, i) => tailboard(parents[i] ?? parents[0], half, d))
     return () => {
@@ -539,6 +544,7 @@ export function rollingStock(scene: T.Scene, g: Shift) {
         unit.position.set(centre.x, 0, centre.z)
         unit.rotation.y = centre.yaw
         for (const [i, car] of cars.entries()) {
+          pressBuffers(car, stroke(u))
           const offset = i === 0 ? -8.8 : 8.8
           const p = bodyPose(g, u, offset)
           car.position.set(p.x - centre.x, 0, p.z - centre.z).applyAxisAngle(up, -centre.yaw)
@@ -590,6 +596,7 @@ export function rollingStock(scene: T.Scene, g: Shift) {
     const link = powered(u) ? m.getObjectByName('Hood coupling')! : obj.link
     let first = true
     return (dt: number) => {
+      pressBuffers(m, stroke(u))
       const at = (offset: number) => world(g.map, g.net.offset(u, offset, s.points))
       const { x, z, yaw } = bodyPose(g, u)
       m.position.set(x, 0, z)

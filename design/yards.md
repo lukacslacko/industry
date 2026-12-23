@@ -190,7 +190,7 @@ One solution, using the centres on the plan, is as follows.
 1. **Hold R3**. Leave P1 and P2 straight. Select H3 and click A near 218 m, or set **Spot on A** to 218 and **Send flagman**. Use W for power and brake with Space. Keep speed down for the last few metres. Climb down and press E at the H3 wheel, then E between H2 and H3. Leave H3 and H4 on A.
 2. Pull back until H2 clears P2. Set P2 towards M. Fill both hatches of H2 at G, then both hatches of H1. Both cars can stay coupled.
 3. Clear P1 with the last buffers. Restore P2 and set P1 towards B. Put H2 near 244 m on B. Set the H1 brake and detach the diesel. Pull back clear of P1 and straighten it. Keep R3 held for moves over the crossing.
-4. Approach H3 at up to 3 km/h. Stop at contact. On foot, press E at the joint, then E at the H3 wheel to release its brake. Work H4 and H3 at G. Bring them onto B, couple to the waiting pair and release the H1 brake. Set the H3 brake, detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
+4. Approach H3 at up to 3 km/h. Wait for the buffers to settle. On foot, press E at the joint, then E at the H3 wheel to release its brake. Work H4 and H3 at G. Bring them onto B, couple to the waiting pair and release the H1 brake. Set the H3 brake, detach the diesel and reopen R3. Press O to review the order and finish with the crew panel.
 
 This solution is exercised in the [simulation tests](../tests/yard.test.ts). The other two tasks are **Warehouse delivery** and **Timber and oil exchange**. For controls see [Open shifts](rules.md#open-shifts).
 

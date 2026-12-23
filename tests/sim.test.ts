@@ -633,6 +633,8 @@ test('speed advice never governs traction, with a persistent deduction only for 
   const save = JSON.parse(JSON.stringify(fast))
   for (const s of [fast, save]) {
     until(s, () => contact(s))
+    assert.ok(s.buffer && s.v > 0 && !stopped(s))
+    until(s, () => stopped(s), 2)
     assert.ok(stopped(s) && s.worst > 10 && s.penalty === Math.ceil(2 * (s.worst - 3)))
     assert.equal(s.impacts, 1)
     const penalty = s.penalty

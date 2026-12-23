@@ -15,6 +15,7 @@ export type Voice =
   | 'timber'
   | 'warehouse'
   | 'joint'
+  | 'buffer'
   | 'horn'
 export const sampleRate = 24000
 const tau = Math.PI * 2
@@ -23,7 +24,7 @@ const bank = new Map<Voice, Float32Array>()
 export function sample(name: Voice) {
   const cached = bank.get(name)
   if (cached) return cached
-  const loop = name !== 'joint' && name !== 'horn'
+  const loop = name !== 'joint' && name !== 'horn' && name !== 'buffer'
   const a = new Float32Array(sampleRate * (loop ? 3 : name === 'horn' ? 0.86 : 0.4))
   let seed = 7312 + name.charCodeAt(1)
   function noise() {
@@ -132,6 +133,13 @@ export function sample(name: Voice) {
           0.08 * sin(357 * t + 0.11 * sin(6 * t)) +
           0.42 * rumble +
           0.07 * hiss
+        break
+      case 'buffer':
+        // The metal faces click first, then the beam and body resonate.
+        v =
+          (0.85 * hiss + 0.3 * sin(1123 * t)) * Math.exp(-t * 86) +
+          (0.46 * sin(355 * t) + 0.19 * sin(683 * t)) * Math.exp(-t * 24) +
+          (0.82 * sin(83 * t) + 0.56 * sin(127 * t) + 0.81 * bass) * Math.exp(-t * 14)
         break
       case 'joint':
         for (const delay of [0, 0.025]) {

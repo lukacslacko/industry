@@ -55,6 +55,15 @@ export const windowMat = new T.MeshPhongMaterial({
   depthWrite: false,
 })
 
+// The signed stroke selects the vehicle end. Both buffer faces move
+// together, with the opposite end and the bolted sleeves left in place.
+export function pressBuffers(body: T.Object3D, stroke: number) {
+  for (const part of body.children) {
+    const end = part.userData.bufferFace
+    if (end) part.position.z = stroke * end > 0 ? -stroke / 2 : 0
+  }
+}
+
 export function chassis(m: Model, length: number, engine = false, links?: Model[]) {
   runningSteps(m, length)
   const end = length / 2 - 0.63
@@ -94,16 +103,19 @@ export function chassis(m: Model, length: number, engine = false, links?: Model[
     m.box(frame, a * 1.32, 1.2, 0, 0.12, 0.23, end * 2)
     m.box(engine ? 0x9a281d : iron, 0, 0.91, a * (end - 0.087), 2.8, 0.73, 0.17)
     if (engine) decal(m, stripes, 0, 0.914, a * (end + 0.003), 2.8, 0.715, a > 0 ? 0 : PI, true)
+    const plungers = child(m)
+    plungers.userData.bufferFace = (a * length) / 2
     for (const side of [-1, 1]) {
       const x = side * 0.88
       m.box(black, x, 1.02, a * (end + 0.05), 0.42, 0.41, 0.11)
       for (const dx of [-0.155, 0.155])
         for (const y of [0.875, 1.165]) m.cyl(steel, x + dx, y, a * (end + 0.119), 0.026, 0.032, 'z', 6)
       m.cyl(iron, x, 1.02, a * (end + 0.205), 0.17, 0.26, 'z', 16)
-      m.cyl(steel, x, 1.02, a * (end + 0.425), 0.127, 0.24, 'z', 16)
-      m.cyl(0x35343b, x, 1.02, a * (end + 0.58), 0.286, 0.1, 'z', 24)
-      m.cyl(0x49474b, x, 1.02, a * (end + 0.62), 0.262, 0.022, 'z', 24)
+      plungers.cyl(steel, x, 1.02, a * (end + 0.425), 0.127, 0.24, 'z', 16)
+      plungers.cyl(0x35343b, x, 1.02, a * (end + 0.572), 0.286, 0.1, 'z', 24)
+      plungers.cyl(0x49474b, x, 1.02, a * (end + 0.619), 0.262, 0.022, 'z', 24)
     }
+    plungers.finish()
     m.box(iron, 0, 0.988, a * (end + 0.063), 0.33, 0.38, 0.13)
     m.cyl(steel, 0, 0.99, a * (end + 0.2), 0.097, 0.22, 'z')
     m.torus(black, 0, 0.988, a * (end + 0.317), 0.094, 0.047, 'x')

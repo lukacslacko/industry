@@ -72,12 +72,13 @@ test('diesel cranks, idles, loads up, coasts and spins down. Air and industry so
     'timber',
     'warehouse',
     'joint',
+    'buffer',
     'horn',
   ]
   for (const name of voices) {
     const pcm = sample(name)
     assert.ok(pcm.every((x) => Number.isFinite(x) && Math.abs(x) <= 1) && pcm.some((x) => Math.abs(x) > 0.7), name)
-    if (name !== 'joint' && name !== 'horn') near(pcm[0], pcm.at(-1)!)
+    if (name !== 'joint' && name !== 'horn' && name !== 'buffer') near(pcm[0], pcm.at(-1)!)
     assert.equal(sample(name), pcm)
   }
   assert.notDeepEqual(sample('fill').slice(0, 50), sample('vent').slice(0, 50))

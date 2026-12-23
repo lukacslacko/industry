@@ -155,6 +155,7 @@ export function guide(s: Sim, p: Player, crew?: Crew, driverReady = true): Guide
       p.isFlagman ? (s.signalling ? 'Boarding step' : 'Stepping down') : p.seated ? 'Boarding' : 'Climbing down',
     )
   if (crew?.changingSide) return action('', 'Walking around the train')
+  if (s.buffer) return action('', 'Wait for the buffers to settle')
   if (s.gateMotion) {
     const opening = s.gateMotion > 0
     objective = (opening ? 'Opening ' : 'Closing ') + (shed ? 'shed doors' : 'works gate')

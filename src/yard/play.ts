@@ -485,9 +485,11 @@ export function play(
                         : ' · Open gate'),
                   'gold',
                 )
-              : !s.v && limit.contact && limit.distance <= 0.02
-                ? 'Climb down to couple ' + limit.contact
-                : ''
+              : s.buffer
+                ? 'Wait for the buffers to settle'
+                : g.stopped && limit.contact && limit.distance <= 0.02
+                  ? 'Climb down to couple ' + limit.contact
+                  : ''
       fill(
         'actions',
         who +
