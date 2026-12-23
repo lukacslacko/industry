@@ -10,6 +10,7 @@ import {
   diagonalSections,
   ends,
   get,
+  geometry,
   joins,
   lineAt,
   nextName,
@@ -32,6 +33,22 @@ import { findDistance, type Network, type Route } from './network'
 
 const eps = 1e-6
 export const signalStandOff = 1
+export const turnoutSpeed = 30
+export const shuntSpeed = 10
+export const aspectName = {
+  Red: 'Red',
+  Green: 'Green',
+  White: 'White',
+  Yellow: 'Yellow · 30 km/h',
+  RedWhite: 'Red + white · Shunt at 10 km/h',
+  ExpectClear: 'White · Expect green',
+  ExpectSlow: 'Yellow + white · Expect 30 km/h',
+  ExpectStop: 'Yellow · Expect stop',
+}
+export type Lamp = keyof typeof aspectName
+export function distantLamp(entry: Lamp): Lamp {
+  return entry === 'Green' ? 'ExpectClear' : entry === 'Yellow' ? 'ExpectSlow' : 'ExpectStop'
+}
 const sides = [1, -1] as const
 export type LowHead = Position & {
   id: string
@@ -60,6 +77,20 @@ export function mainHeads(m: Layout) {
       return { signal: s, entry, ...signalPost(m, mainPosition(m, s), dir) }
     }),
   )
+}
+// Measure back from the actual receiving end along the line. Leave the
+// two advance posts on their own halves even on short or reversing links.
+export function distantHeads(m: Layout) {
+  return (m.curves ?? [])
+    .filter((line) => line.line)
+    .flatMap((line) => {
+      const length = geometry(m, line).length
+      const advance = Math.min(450, length * 0.45)
+      return sides.flatMap((dir) => {
+        const s = receivingEnd(m, line, dir)
+        return s ? [{ rail: line.id, x: dir === 1 ? length - advance : advance, id: s.id, dir, advance }] : []
+      })
+    })
 }
 
 export function shuntingSignal(m: Layout, position: Position, facing: ShuntSignal['facing'] = 0) {
@@ -207,6 +238,8 @@ export function lineOccupant(m: Layout, line: Curve, stock: Unit[], net?: Networ
 type Lock = { id: string; until: number }
 export type Aspect = {
   clear: boolean
+  slow?: boolean
+  occupiedBy?: string
   reason: string
   track: string
   end?: string
@@ -224,11 +257,18 @@ type Train = {
   protectedRoads: string[]
   electricLead?: number
 }
-function occupied(net: Network, route: Route, stop: number, train: Train) {
+export function occupied(net: Network, route: Route, stop: number, train: Train) {
+  let nearest: { id: string; distance: number } | undefined
   for (const car of train.stock) {
     if (train.train.includes(car.id)) continue
     const r = size(car) / 2
-    if (intersects(route, stop, car.rail, car.x - r, car.x + r)) return car.id
+    // Stock order need not match the approach, especially after a
+    // run-around. Name the first buffer face along the selected road.
+    if (intersects(route, stop, car.rail, car.x - r, car.x + r)) {
+      const distance = findDistance(route, car) - r
+      if (!nearest || distance < nearest.distance) nearest = { id: car.id, distance }
+      continue
+    }
     // A car centred on a bend can occupy a nearby straight and vice versa.
     // The physical trace follows an existing car, ignoring an axle stop.
     const rail = net.rails.find((t) => t.id === car.rail)
@@ -271,8 +311,9 @@ function occupied(net: Network, route: Route, stop: number, train: Train) {
         return car.id
     }
   }
+  return nearest?.id
 }
-function locksOn(net: Network, route: Route, stop: number) {
+export function locksOn(net: Network, route: Route, stop: number) {
   const locks = new Map<string, number>()
   for (const n of net.nodes) {
     const id = net.leverId(n.id)
@@ -343,9 +384,11 @@ function clearanceBar(n: Network['nodes'][number]) {
 // Approaches, arcs and the opposite ends of long leads are not extra berths.
 export class Signalling {
   readonly heads: LowHead[]
+  readonly distants
   private readonly sections = new Map<string, number[][]>()
   constructor(readonly net: Network) {
     this.heads = lowHeads(net.map)
+    this.distants = distantHeads(net.map)
   }
   private sectionsOn(t: Rail) {
     if (!this.sections.has(t.id)) this.sections.set(t.id, parkingSections(this.net.map, t))
@@ -481,7 +524,7 @@ export class Signalling {
       return { ...stop('Set ' + route.stop + ' for the route'), blockedPoint: route.stop }
     if (!shunt && !span) return stop('No receiving track')
     const blocker = occupied(net, route, limit, train)
-    if (blocker) return stop(answer.track + ' occupied or fouled by ' + blocker)
+    if (blocker) return { ...stop(answer.track + ' occupied or fouled by ' + blocker), occupiedBy: blocker }
     if (!shunt && answer.available + eps < required) return stop(answer.track + ' too short')
     if (!shunt) {
       // Pushed wagons can run past a wire end. The V43 itself needs
@@ -498,6 +541,7 @@ export class Signalling {
           return stop('Open gate ' + gate.id)
     }
     answer.locks = locksOn(net, route, limit)
+    if (!shunt && net.divergence(route, limit)) answer.slow = true
     return answer
   }
 }

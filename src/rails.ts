@@ -440,8 +440,8 @@ export function shuntHead(
   }
   const stop = lens(1.08),
     proceed = lens(0.743)
-  return (go: boolean) => {
-    stop.setHex(go ? 0x451819 : 0xff2012)
+  return (go: boolean, restricted = false) => {
+    stop.setHex(go && !restricted ? 0x451819 : 0xff2012)
     proceed.setHex(go ? 0xfffce1 : 0x20282c)
   }
 }

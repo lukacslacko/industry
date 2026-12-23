@@ -36,13 +36,58 @@ function bridge(m: Model, land: Land, a: Frame, b: Frame, pier: boolean, plain: 
   }
 }
 
+function lens(post: Model, name: string, y: number, x = 0, scale = 1) {
+  post.cyl(black, x, y, 0.181, 0.32 * scale, 0.153, 'z', 20)
+  post.box(black, x, y + 0.282 * scale, 0.35, 0.64 * scale, 0.06, 0.47 * scale, -0.12)
+  const lamp = new T.Mesh(new T.CircleGeometry(0.237 * scale, 20), new T.MeshBasicMaterial())
+  lamp.name = name
+  lamp.position.set(x, y, 0.265)
+  post.add(lamp)
+  return lamp.material.color
+}
+
 export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stream) {
   const m = g.map
   const water = m.terrain?.some((a) => a.kind === 'river' || a.kind === 'lake')
   const shunts = g.signalling.heads.map((h) => {
     const p = signalPost(m, h, h.dir)
     const set = shuntHead(scene, p.x, p.z, p.yaw, h.id, true)
-    return (lit: ReturnType<Shift['lights']>) => set(lit.shunts.has(h))
+    return (lit: ReturnType<Shift['lights']>) => {
+      const aspect = lit.low(h)
+      set(aspect !== 'Red', aspect === 'RedWhite')
+    }
+  })
+  const distants = g.signalling.distants.map((h) => {
+    const { x, z, yaw } = signalPost(m, h, h.dir)
+    const post = child(scene, x, 0, z)
+    post.rotation.y = yaw
+    post.name = 'Distant ' + h.id
+    // The bridge deck is narrower than the normal lineside offset.
+    // Carry a post over water on a bracket outside the walkway.
+    if (land.banks.distance(z, -x) < 3.5) {
+      post.box(steel, -0.5, -0.253, 0, 1.99, 0.13, 1.28)
+      for (const side of [-0.48, 0.48]) {
+        post.box(0x28505b, -0.62, -0.37, side, 2.15, 0.14, 0.13)
+        post.line(iron, v(-1.28, -0.76, side), v(0.26, -0.4, side), 0.076)
+      }
+    }
+    post.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
+    post.cyl(iron, 0, 1.8, 0, 0.115, 3.32)
+    // A striped yellow mast and a chevron distinguish the warning from
+    // a main signal. It has no stop lamp and never limits movement.
+    for (let i = 0; i < 5; i++) post.cyl(i % 2 ? black : 0xffc53b, 0, 0.66 + i * 0.4, 0, 0.123, 0.398)
+    post.box(black, 0, 3.97, 0, 0.88, 1.64, 0.27)
+    post.box(black, 0, 2.85, 0, 0.95, 0.57, 0.26)
+    for (const side of [-1, 1]) post.box(0xffcc3b, side * 0.19, 2.85, 0.15, 0.49, 0.12, 0.06, 0, 0, side * 0.62)
+    label(post, h.id + ' ADV', 0, 2.26, 0.16, 1.26, 0.39, 0, '#ffdc65', '#182632')
+    const yellow = lens(post, 'Yellow', 3.61)
+    const white = lens(post, 'White', 4.32)
+    post.finish()
+    return (lit: ReturnType<Shift['lights']>) => {
+      const aspect = lit.distant(h.id)
+      yellow.setHex(aspect === 'ExpectClear' ? 0x342c14 : 0xffcf13)
+      white.setHex(aspect === 'ExpectStop' ? 0x20282c : 0xf3ffff)
+    }
   })
   const signals = mainHeads(m).map(({ signal: s, entry, x, z, yaw }) => {
     const post = child(scene, x, 0, z)
@@ -51,27 +96,24 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
     post.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
     post.cyl(iron, 0, 1.98, 0, 0.115, 3.54)
     for (let i = 0; i < 6; i++) post.cyl(i % 2 ? ivory : 0xb62b24, 0, 0.74 + i * 0.42, 0, 0.123, 0.418)
-    post.box(black, 0, 4.22, 0, 0.82, 1.73, 0.27)
-    post.box(iron, 0, 4.22, 0, 0.92, 1.53, 0.24)
+    post.box(black, 0, entry ? 4.58 : 4.22, 0, 0.82, entry ? 2.44 : 1.73, 0.27)
+    post.box(iron, 0, entry ? 4.58 : 4.22, 0, 0.92, entry ? 2.24 : 1.53, 0.24)
     label(post, s.id + (entry ? ' IN' : ''), 0, 2.77, 0.16, entry ? 1.13 : 0.82, 0.39, 0, '#fffae7', '#182632')
     post.box(black, 0, 3.18, 0.12, 0.72, 0.36, 0.09)
     post.box(ivory, 0.02, 3.18, 0.175, 0.51, 0.052, 0.02)
     for (const a of [-1, 1]) post.box(ivory, -0.17, 3.18 + a * 0.063, 0.178, 0.214, 0.053, 0.024, 0, 0, a * 0.72)
-    const lamps = [3.88, 4.59].map((y) => {
-      post.cyl(black, 0, y, 0.181, 0.32, 0.153, 'z', 20)
-      post.box(black, 0, y + 0.282, 0.35, 0.64, 0.06, 0.47, -0.12)
-      const light = new T.MeshBasicMaterial()
-      const lens = new T.Mesh(new T.CircleGeometry(0.237, 20), light)
-      lens.name = y < 4 ? 'Red' : 'Green'
-      lens.position.set(0, y, 0.265)
-      post.add(lens)
-      return light.color
-    })
+    const red = lens(post, 'Red', 3.88)
+    const green = lens(post, 'Green', entry ? 5.3 : 4.59)
+    const yellow = entry && lens(post, 'Yellow', 4.59)
+    if (entry) post.box(black, 0.69, 3.88, 0, 0.64, 0.68, 0.26)
+    const white = entry && lens(post, 'White', 3.88, 0.7, 0.8)
     post.finish()
     return (lit: ReturnType<Shift['lights']>) => {
-      const clear = entry ? lit.entry === s.id : g.clearSignal(s)
-      lamps[0].setHex(clear ? 0x461e1c : 0xff2c17)
-      lamps[1].setHex(clear ? 0x1aff93 : 0x15312e)
+      const aspect = entry ? lit.main(s.id) : g.clearSignal(s) ? 'Green' : 'Red'
+      red.setHex(aspect === 'Red' || aspect === 'RedWhite' ? 0xff2c17 : 0x461e1c)
+      green.setHex(aspect === 'Green' ? 0x1aff93 : 0x15312e)
+      if (yellow) yellow.setHex(aspect === 'Yellow' ? 0xffcf13 : 0x342c14)
+      if (white) white.setHex(aspect === 'RedWhite' ? 0xf3ffff : 0x20282c)
     }
   })
   catenary(g, land, stream)
@@ -100,6 +142,7 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
     if (!signals.length && !shunts.length) return
     const lit = g.lights()
     for (const update of signals) update(lit)
+    for (const update of distants) update(lit)
     for (const update of shunts) update(lit)
   }
 }

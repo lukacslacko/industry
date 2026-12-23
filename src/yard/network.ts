@@ -93,6 +93,7 @@ export class Network {
   readonly nodes
   readonly links
   readonly levers
+  private readonly turnoutArcs: Set<string>
   private readonly doubles = new Map<string, Junction>()
   constructor(readonly map: Layout) {
     this.junctions = junctions(map)
@@ -115,6 +116,12 @@ export class Network {
       .filter((p) => ends(map, p).every((e) => e.stub))
       .map((p) => p.id)
     this.levers = map.switches.filter((p) => !this.links.includes(p.id) && this.leverId(p.id) === p.id)
+    // Both arms of a double slip turn. A plain bend between two track
+    // ends has no blades, even when drawn with the diagonal tool.
+    this.turnoutArcs = new Set(map.switches.filter((p) => !this.links.includes(p.id)).map((p) => p.id))
+  }
+  divergence(route: Route, until = Infinity) {
+    return route.spans.find((s) => s.offset < until - eps && this.turnoutArcs.has(s.rail))
   }
   leverId(id: string) {
     return this.doubles.get(id)?.arms[0].id ?? id

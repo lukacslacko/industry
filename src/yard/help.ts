@@ -46,6 +46,7 @@ const drive = section('Driver', [
   key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
   key('KeyN', 'engines', 'Choose an engine after parking at a station'),
   key('KeyJ', 'request', 'Request departure at the next main signal'),
+  ['Shift + J', 'Request a shunt to wagons on an occupied track'],
 ])
 const flag = section('Flagman · on foot or riding', [
   ...flags
@@ -118,11 +119,16 @@ const work = section(
     ],
     [
       'Entry',
-      'Through and shunting tracks can both receive trains. The whole train must fit before the next signal or clearance bar. The V43 also needs wire to the stopping place.',
+      'Red means stop. Green clears a straight entry. Yellow limits speed to 30 km/h through diverging points. The whole train must fit and the V43 needs wire.',
     ],
+    ['Advance', 'White warns of green. Yellow and white warn of 30 km/h. Yellow alone warns of a stop.'],
     [
       'Shunting',
       'Upper red stops the train. Lower white clears the next route. Shunt on sight on unsignalled tracks.',
+    ],
+    [
+      'Shift + J',
+      'Stop, brake and set the route to the wagons. Request shunt in Y or press Shift + J. Red and white together permit 10 km/h to the wagons. Couple at up to 3 km/h.',
     ],
     [
       'Crossing',

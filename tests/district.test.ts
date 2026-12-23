@@ -237,6 +237,83 @@ function drive(g: Shift, id: string, p: Position, maxNotch = 4) {
   assert.fail('missed destination')
 }
 
+test('run around through A2 and call the electric back off the line onto the same wagons on A1', () => {
+  const m = district()
+  m.sites = []
+  m.terrain = []
+  m.tracks[0].start = -210
+  for (const track of m.tracks) track.through = true
+  m.tracks.push({ id: 'A2', station: 'ST1', start: -90, end: 90, y: 9, through: true, wired: true })
+  m.switches.push(
+    { id: 'P1', from: 'A1', to: 'A2', dir: 1, at: -135, span: 45 },
+    { id: 'P2', from: 'A1', to: 'A2', dir: -1, at: 135, span: 45 },
+  )
+  m.tasks = [
+    {
+      name: 'Run around',
+      goals: [],
+      stock: [
+        { id: 'V43', rail: 'B1', x: 624, kind: 'electric', loaded: false },
+        { id: 'B17', rail: 'B1', x: 637.5, kind: 'box', loaded: true },
+        { id: 'F1', rail: 'B1', x: 649.9, kind: 'flat', loaded: true },
+      ],
+    },
+  ]
+  assert.deepEqual(problems(m, m.tasks[0]), [])
+  let g = new Shift(m, m.tasks[0])
+  const board = (action: 'fitted' | 'picked up') => {
+    g.s.crew.driver = { x: 0, z: 0, yaw: 0, pitch: 0 }
+    const b = action === 'fitted' ? g.tail : g.fittedBoard!
+    assert.match(g.workTailBoard(b.car, b.end), new RegExp(action))
+    delete g.s.crew.driver
+  }
+  g.reverse()
+  board('fitted')
+  assert.match(g.request(), /Clear/)
+  drive(g, 'V43', { rail: 'A1', x: -25 })
+  board('picked up')
+  assert.match(g.handbrake('F1'), /applied/)
+  assert.match(g.split(1), /Uncoupled/)
+  drive(g, 'V43', { rail: 'A1', x: -169 })
+  g.reverse()
+  assert.equal(g.throwPoints(['P1', 'P2']), '')
+  board('fitted')
+  assert.match(g.request(), /Clear/)
+  drive(g, 'V43', { rail: 'L1', x: 28 })
+  g.reverse()
+  assert.equal(g.throwPoints(['P1', 'P2']), '')
+  assert.equal(g.limit().stop, 'Entry S1')
+  assert.equal(g.lights().main('S1'), 'Red')
+  assert.equal(g.indications()[0].occupiedBy, 'F1')
+  assert.match(g.requestShunt(), /permitted to F1/)
+  g = resume(g)
+  assert.equal(g.lights().entry, undefined, 'normal reception is still blocked')
+  assert.equal(g.lights().main('S1'), 'RedWhite')
+  assert.equal(g.lights().distant('S1'), 'ExpectStop')
+  assert.equal(g.lights().low(g.indications()[1].head!), 'RedWhite')
+  assert.equal(g.s.block, 'L1')
+  assert.match(g.points('P2'), /locked/)
+  drive(g, 'V43', { rail: 'A1', x: 18 })
+  assert.equal(g.s.block, undefined)
+  assert.equal(g.lights().main('S1'), 'Red')
+  assert.equal(g.s.shunt?.used, true)
+  assert.match(g.cancelShunt(), /reverse/)
+  board('picked up')
+  assert.equal(g.throttle(1), '')
+  wait(g, 26)
+  assert.equal(g.s.shunt, undefined)
+  assert.match(g.join(), /Coupled F1/)
+  assert.deepEqual(g.train, ['B17', 'F1', 'V43'])
+  assert.deepEqual(g.s.locks, [])
+  g.reverse()
+  board('fitted')
+  assert.match(g.handbrake('F1'), /released/)
+  assert.match(g.request(), /Clear to Sajó Works/)
+  drive(g, 'V43', { rail: 'B1', x: 610 })
+  assert.equal(g.s.penalty, 0)
+  assert.equal(g.s.block, undefined)
+})
+
 test('a passenger can follow the longer return line, call again at West and take the angled third exit', () => {
   const m = readLayout(readFileSync('yards/junction.json', 'utf8'))
   for (const t of m.tasks) assert.deepEqual(problems(m, t), [])
@@ -490,12 +567,28 @@ test('receive an electric freight on the wired side of a shunting track and prot
   assert.equal(blocked.lights().entry, undefined)
 })
 
-test('receive freight and passengers, then shunt the bare fourth road without a board or signal penalty', () => {
+test('work every Freight reception task, including a restricted shunt and return to West Mill', () => {
   const m = readLayout(readFileSync('yards/freight.json', 'utf8'))
   for (const [i, t] of m.tasks.entries()) {
     assert.deepEqual(problems(m, t), [])
     const g = new Shift(m, t)
-    if (i === 2) {
+    if (t.name === 'Shunt to B17') {
+      assert.equal(g.limit().stop, 'Shunt H-P1')
+      assert.match(g.requestShunt(), /permitted to B17/)
+      drive(g, 'V43', { rail: 'T1', x: 52 }, 5)
+      assert.equal(g.s.shunt?.used, true)
+      assert.equal(g.throttle(1), '')
+      wait(g, 24)
+      assert.match(g.join(), /Coupled B17/)
+      assert.equal(g.s.shunt, undefined)
+      assert.match(g.handbrake('B17'), /released/)
+      assert.equal(g.reverse(), '')
+      markForDeparture(g)
+      assert.match(g.request(), /Clear to West Mill/)
+      drive(g, 'V43', { rail: 'A1', x: -520 }, 4)
+      assert.match(g.handbrake('B17'), /applied/)
+      assert.match(g.split(1), /Uncoupled/)
+    } else if (i === 2) {
       assert.equal(g.marked, false)
       g.reverse()
       g.points('P6')

@@ -6,6 +6,7 @@ import { get, parkingSections, size } from '../src/yard/layout'
 import { lineArrival, receivingRoads } from '../src/yard/reception'
 import { Shift } from '../src/yard/shift'
 import { setTrackWire } from '../src/yard/trackWires'
+import { diagram } from '../src/yard/drawing'
 
 const yard = (name = 'freight') => readLayout(readFileSync('yards/' + name + '.json', 'utf8'))
 function shift(m = yard(), i = 0) {
@@ -54,6 +55,82 @@ test('station previews respect the actual cut, occupancy and individual wires wi
   assert.equal(g.indications()[0].track, 'T2')
   assert.equal(g.lights().entry, 'S2')
 })
+test('a distant mirrors the actual entry, never cuts a section or independently stops the train', () => {
+  const g = shift()
+  board(g)
+  g.request()
+  const [approach] = g.indications()
+  assert.ok(approach.advance! > 0 && approach.advance! < approach.distance)
+  assert.equal(g.signalling.distants.length, 2)
+  assert.equal(g.lights().main('S2'), 'Red')
+  assert.equal(g.lights().distant('S2'), 'ExpectStop')
+  assert.equal(g.limit().stop, 'Entry S2')
+  assert.ok(Math.abs(g.limit().distance + 1 - approach.distance) < 1e-6)
+  Object.assign(g.unit('M1'), { rail: 'T4', x: 144 })
+  assert.equal(g.lights().main('S2'), 'Green')
+  assert.equal(g.lights().distant('S2'), 'ExpectClear')
+  assert.equal(g.lights().distant('S1'), 'ExpectStop')
+  assert.equal(g.speedLimit(), undefined)
+  lineArrival(g, 'S2', 'T3')
+  assert.equal(g.lights().main('S2'), 'Yellow')
+  assert.equal(g.lights().distant('S2'), 'ExpectSlow')
+  const plan = diagram(g.map, g.task, '', '', g)
+  assert.match(plan, /data-head="S2" data-kind="Distant"[^>]+data-aspect="ExpectSlow"/)
+  assert.match(plan, /data-head="S2" data-kind="Entry"[^>]+data-aspect="Yellow"/)
+  g.holdEntry('S2')
+  assert.equal(g.lights().distant('S2'), 'ExpectStop')
+  assert.equal(g.speedLimit(), undefined, 'the red head intervenes before the switch')
+  g.holdEntry('S2')
+  assert.equal(g.lights().distant('S2'), 'ExpectSlow')
+})
+
+test('a slow entry brakes to 30 at the first buffer and releases only after the rear clears the ladder', () => {
+  let g = shift()
+  board(g)
+  g.request()
+  lineArrival(g, 'S2', 'T3')
+  const entry = g.indications()[0]
+  assert.deepEqual(g.speedLimit(), { kmh: 30, at: 'S2 IN', distance: entry.distance })
+  g.throttle(5)
+  let approach = 0,
+    under = 0,
+    reloaded = false
+  for (let i = 0; i < 6000; i++) {
+    g.tick()
+    const speed = g.s.v * 3.6
+    if (g.s.travel < entry.distance) {
+      approach = Math.max(approach, speed)
+      continue
+    }
+    const last = g.unit('F1')
+    if (last.rail !== 'T3' || !g.net.parked(last)) {
+      assert.ok(speed <= 30 + 1e-6, 'over 30 while entering the station')
+      assert.equal(g.speedLimit()?.distance, 0)
+      if (g.engine.rail === 'T3') under++
+    }
+    if (!reloaded && g.engine.rail === 'T1') {
+      g = new Shift(g.map, g.task, JSON.stringify(g.s))
+      reloaded = true
+    }
+    if (g.engine.rail === 'T3' && g.engine.x > 145) break
+  }
+  assert.ok(approach > 36 && reloaded && under > 100)
+  assert.equal(g.speedLimit(), undefined)
+  assert.ok(g.s.v * 3.6 > 32)
+  assert.equal(g.s.penalty, 0)
+})
+
+test('a straight route stays green past unused points and a remote divergence beyond the berth', () => {
+  const g = shift(yard('junction'))
+  const left = get(g.map.signals!, 'S1')
+  assert.equal(g.reception(left).slow, undefined)
+  assert.match(g.points('P6'), /Diverging/)
+  assert.equal(g.reception(left).slow, undefined)
+  const fixed = g.net.trace({ rail: 'T4', x: 90 }, 1, g.s.points)
+  assert.ok(fixed.spans.some((s) => s.rail === 'C1'))
+  assert.equal(g.net.divergence(fixed), undefined)
+})
+
 test('holding an entry survives save and handback to automatic control never clears an occupied road', () => {
   let g = shift()
   board(g)

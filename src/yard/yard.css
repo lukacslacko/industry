@@ -206,6 +206,24 @@
   background: #fff;
   color: #253740;
 }
+.signalStatus.Yellow {
+  border-color: #b07603;
+  background: #fff0ba;
+  color: #553b0d;
+}
+.signalStatus.RedWhite {
+  border-color: #bc412f;
+  background: white;
+  color: #273f46;
+}
+.signalStatus .advance {
+  border-top: 1px solid #17353235;
+  margin-top: 4px;
+  padding-top: 4px;
+}
+#indications button {
+  margin-top: 7px;
+}
 #team .reading {
   color: #144e49;
   gap: 4px;
@@ -718,6 +736,12 @@
 }
 .speed span {
   font-size: 13px;
+}
+.speed .speedSign {
+  display: block;
+  margin-top: 2px;
+  color: #ffda7c;
+  letter-spacing: normal;
 }
 #readout small {
   font-size: 10px;
@@ -2121,6 +2145,11 @@ dialog.yardPreview[open] {
 .stationDesk .deskRows button[aria-pressed='true']:disabled {
   border-color: #bb6851;
 }
+.stationDesk .deskRows button.restricted:disabled {
+  background: white;
+  color: #233e42;
+  border-left: 4px solid #bc412f;
+}
 .deskSignal {
   min-height: 32px;
   flex-wrap: wrap;
@@ -2163,6 +2192,21 @@ dialog.yardPreview[open] {
 }
 .deskAspect.white::before {
   background: white;
+}
+.deskAspect.yellow::before,
+.deskAspect.expectstop::before {
+  background: #ffd12f;
+}
+.deskAspect.expectclear::before {
+  background: white;
+}
+.deskAspect.redwhite::before,
+.deskAspect.expectslow::before {
+  box-shadow: 14px 0 0 -2px white, 14px 0 #182c2d;
+  margin-right: 14px;
+}
+.deskAspect.expectslow::before {
+  background: #ffd12f;
 }
 @media (max-width: 740px) {
   .yardDialog.stationDesk {

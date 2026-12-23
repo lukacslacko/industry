@@ -1,5 +1,5 @@
 import { crossingUnits } from './crossings'
-import { lowHeads, mainPosition } from './signalling'
+import { aspectName, lowHeads, mainPosition, type Lamp } from './signalling'
 import { planPaint } from './symbols'
 import { stationOffices, type Office } from './offices'
 import { lots, lotBox, parked, type TownPiece } from './lots'
@@ -725,8 +725,8 @@ export function diagram(
     id: string,
     at: Position,
     dir: Side,
-    kind: 'Exit' | 'Entry' | 'Shunt',
-    clear: boolean,
+    kind: 'Exit' | 'Entry' | 'Shunt' | 'Distant',
+    lamp: Lamp,
     piece = id,
     protects = '',
   ) {
@@ -734,25 +734,35 @@ export function diagram(
     const tilt = (-p.yaw * 180) / Math.PI + (dir === 1 ? 0 : 180)
     const flip = Math.cos((tilt * Math.PI) / 180) < -0.01
     const low = kind === 'Shunt'
-    const text = esc(id) + (low ? '' : kind === 'Entry' ? ' IN' : ' OUT')
+    const distant = kind === 'Distant'
+    const text = esc(id) + (low ? '' : distant ? ' ADV' : kind === 'Entry' ? ' IN' : ' OUT')
     const width = Math.max(5.2, text.length * 1.51 + 1)
-    const ink = piece === chosen ? '#ae5318' : low ? '#364451' : '#124e51'
-    const color = g ? (clear ? (low ? '#fffef2' : '#26f391') : '#ff4331') : low ? '#e7edf5' : '#ffd78b'
+    const ink = piece === chosen ? '#ae5318' : low ? '#364451' : distant ? '#5a481a' : '#124e51'
+    const clear = lamp === 'Green' || lamp === 'Yellow' || lamp === 'White'
+    const pair = lamp === 'RedWhite' || lamp === 'ExpectSlow'
+    const colors = {
+      Red: '#ff4331',
+      Green: '#26f391',
+      Yellow: '#ffd22d',
+      White: '#fffef2',
+      RedWhite: '#ff4331',
+      ExpectStop: '#ffd22d',
+      ExpectSlow: '#ffd22d',
+      ExpectClear: '#fffef2',
+    }
+    const color = g ? colors[lamp] : low ? '#e7edf5' : '#ffd78b'
     const title =
-      kind +
-      ' ' +
-      id +
-      (protects ? ' · Protects ' + protects : '') +
-      (g ? (clear ? (low ? ' · White' : ' · Green') : ' · Red') : '')
+      kind + ' ' + id + (protects ? ' · Protects ' + protects : '') + (g ? ' · ' + aspectName[lamp] : '')
     return group(
       piece,
-      `<g data-head="${esc(id)}" data-kind="${kind}" data-dir="${dir}" data-clear="${clear}"
+      `<g data-head="${esc(id)}" data-kind="${kind}" data-dir="${dir}" data-clear="${clear}" data-aspect="${lamp}"
       transform="translate(${p.x} ${p.y}) rotate(${tilt})">
       <title>${esc(title)}</title>
       <path d="M0 1.15V4.4" stroke="${ink}" stroke-width=".58"/>
       <g transform="translate(0 4.5)">
         <path d="M${-width - 2} -2.13 H1.35 L3.7 0 1.35 2.13 H${-width - 2}Z" fill="${ink}" stroke="#fff5db" stroke-width=".28"/>
-        <circle r="1.27" stroke="#17282a" stroke-width=".28" fill="${color}"/>
+        <circle cy="${pair ? -0.96 : 0}" r="${pair ? 0.96 : 1.27}" stroke="#17282a" stroke-width=".28" fill="${color}"/>
+        ${pair ? '<circle cy=".96" r=".96" stroke="#17282a" stroke-width=".28" fill="#fffef2"/>' : ''}
         <text transform="translate(${-width / 2 - 1.7} 0) rotate(${flip ? 180 : 0})" y=".34em" font-size="2.53" fill="white">${text}</text>
       </g></g>`,
     )
@@ -762,15 +772,18 @@ export function diagram(
       if (local && !local.has(h.rail)) continue
       const targets = [...new Set(h.routes.map((r) => r.target))]
       const select = targets.includes(chosen) ? chosen : targets[0]
-      badges += face(h.id, h, h.dir, 'Shunt', !!lights?.shunts.has(h), select, targets.join(' / '))
+      badges += face(h.id, h, h.dir, 'Shunt', lights?.low(h) ?? 'Red', select, targets.join(' / '))
     }
+  if (g && lights && !network)
+    for (const h of g.signalling.distants)
+      if (!local || local.has(h.rail)) badges += face(h.id, h, h.dir, 'Distant', lights.distant(h.id), h.rail)
   for (const s of m.signals ?? []) {
     const p = port(m, s),
       linked = lineAt(district, s)
     if (!network) {
       const position = mainPosition(m, s)
-      badges += face(s.id, position, s.end, 'Exit', !!g?.clearSignal(s))
-      if (linked) badges += face(s.id, position, -s.end as Side, 'Entry', lights?.entry === s.id)
+      badges += face(s.id, position, s.end, 'Exit', g?.clearSignal(s) ? 'Green' : 'Red')
+      if (linked) badges += face(s.id, position, -s.end as Side, 'Entry', lights?.main(s.id) ?? 'Red')
       continue
     }
     if (linking && !linked) continue

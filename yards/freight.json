@@ -190,6 +190,18 @@
           "loaded": false
         }
       ]
+    },
+    {
+      "name": "Shunt to B17",
+      "stock": [
+        { "id": "V43", "kind": "electric", "rail": "T1", "x": -111, "loaded": false },
+        { "id": "B17", "kind": "box", "rail": "T1", "x": 70, "loaded": true },
+        { "id": "F1", "kind": "flat", "rail": "T1", "x": 82.4, "loaded": true }
+      ],
+      "goals": [
+        { "car": "B17", "rail": "A1", "group": "Freight", "work": [] },
+        { "car": "F1", "rail": "A1", "group": "Freight", "work": [] }
+      ]
     }
   ],
   "stations": [

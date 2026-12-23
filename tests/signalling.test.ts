@@ -220,6 +220,98 @@ test('ordinary yard tracks are on sight until subdivided, and a pair never clear
     assert.equal(start().limit().contact, 'W')
   }
 })
+test('one shunt request lights only the facing head up to the nearest buffers and can be withdrawn', () => {
+  for (const dir of [1, -1] as Side[]) {
+    const m = local(dir)
+    m.shunts = [95, 225].map((x, i) => ({ id: 'H' + i, rail: 'A', x, facing: 0 }))
+    stock(m, 'A', 160)
+    let g = drive(m)
+    if (dir < 0) g.reverse()
+    const [red, beyond] = g.indications()
+    assert.equal(g.lights().low(red.head!), 'Red')
+    assert.match(g.requestShunt(), /permitted to W/)
+    assert.equal(g.limit().contact, 'W')
+    assert.equal(g.lights().low(red.head!), 'RedWhite')
+    assert.equal(g.lights().low(beyond.head!), 'Red')
+    assert.ok(g.signalling.heads.filter((h) => h.dir === -dir).every((h) => g.lights().low(h) === 'Red'))
+    assert.match(g.request(), /cancel the shunt/)
+    g = resume(g)
+    assert.equal(g.indications()[0].callOn, 'W')
+    assert.match(g.cancelShunt(), /cancelled/)
+    assert.match(g.limit().stop, /Shunt H/)
+    assert.equal(g.throttle(2), '')
+    assert.match(g.requestShunt(), /Stop/)
+    g.brake()
+    assert.match(g.requestShunt(), /permitted/)
+    assert.equal(g.reverse(), '')
+    assert.equal(g.s.shunt, undefined)
+    assert.ok(g.signalling.heads.every((h) => g.lights().low(h) === 'Red'))
+  }
+})
+
+test('a restricted move reserves the open gate and the held road, and stops at bare wire', () => {
+  const m = local()
+  m.tracks[0].wired = true
+  m.tasks[0].stock[0].kind = 'electric'
+  m.shunts = [{ id: 'H', rail: 'A', x: 65, facing: 1 }]
+  m.gates = [{ id: 'G', rail: 'A', x: 155 }]
+  m.roads = [{ id: 'R', x: 110, y: -70, x2: 110, y2: 70 }]
+  stock(m, 'A', 255)
+  const g = drive(m)
+  assert.match(g.requestShunt(), /Road R/)
+  g.road('R')
+  assert.match(g.requestShunt(), /Gate G/)
+  g.gate('G')
+  assert.match(g.requestShunt(), /permitted/)
+  assert.match(g.road('R'), /reserved/)
+  assert.match(g.gate('G'), /reserved/)
+  g.cancelShunt()
+  assert.match(g.road('R'), /open/)
+  assert.match(g.gate('G'), /closed/)
+  m.tracks.push({ id: 'B', start: 135, end: 340, y: 9 })
+  m.switches.push({ id: 'P', from: 'A', to: 'B', dir: 1, at: 90, span: 45 })
+  m.gates = []
+  m.roads = []
+  m.tasks[0].stock[1].rail = 'B'
+  const h = drive(m)
+  h.points('P')
+  assert.match(h.requestShunt(), /Wire ends/)
+  assert.equal(h.s.shunt, undefined)
+  assert.equal(h.lights().low(h.indications()[0].head!), 'Red')
+})
+
+test('a fouled road, another train’s lock and a station hold can never be called past', () => {
+  const m = stations()
+  stock(m, 'B1', 665)
+  m.tasks[0].stock.push({ id: 'F', kind: 'flat', rail: 'B2', x: 644, loaded: false })
+  const g = drive(m)
+  g.request()
+  assert.match(g.requestShunt(), /Cancel departure/)
+  g.throttle(3)
+  for (let i = 0; i < 5000 && !g.s.block; i++) g.tick()
+  assert.equal(g.s.block, 'L1')
+  g.brake()
+  for (let i = 0; i < 2000 && !g.stopped; i++) g.tick()
+  g.holdEntry('S2')
+  assert.match(g.requestShunt(), /Held by station master/)
+  g.holdEntry('S2')
+  const lock = { id: 'P1', engine: 'E', dir: 1 as const, by: 'Shunt H', shunt: true, progress: 5, release: 50 }
+  g.s.locks.push(lock)
+  assert.match(g.requestShunt(), /reserved for E/)
+  g.s.locks = []
+  const f = g.unit('F')
+  Object.assign(f, { rail: 'P1', x: 10 })
+  assert.match(g.requestShunt(), /foul|No clear path/)
+  assert.equal(g.s.shunt, undefined)
+  Object.assign(f, { rail: 'B2', x: 644 })
+  assert.match(g.requestShunt(), /permitted to W/)
+  g.holdEntry('S2')
+  assert.equal(g.s.shunt, undefined)
+  assert.equal(g.limit().stop, 'Entry S2')
+  g.holdEntry('S2')
+  assert.equal(g.lights().main('S2'), 'Red')
+})
+
 test('a facing switch protects the through road, with an on-sight route past it', () => {
   const m = local()
   m.tracks.push({ id: 'B', start: 135, end: 340, y: 9, through: true })

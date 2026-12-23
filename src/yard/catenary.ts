@@ -149,6 +149,7 @@ export function catenary(g: Shift, land: Land, stream: Stream) {
   const posts = [
     ...equipment(g),
     ...mainHeads(g.map),
+    ...g.signalling.distants.map((h) => signalPost(g.map, h, h.dir)),
     ...g.signalling.heads.map((h) => signalPost(g.map, h, h.dir)),
   ]
   const frames = supportPlan(

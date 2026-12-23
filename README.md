@@ -8,7 +8,9 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
-[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train) and select **T3** at East Yard.
+[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train) and select **T3** at East Yard. Yellow and white at S2 ADV warn of a yellow entry at 30 km/h.
+
+For [coupling after a run-around](design/yards.md#run-around-and-couple), choose **Shunt to B17** in the same yard. Stop and brake, then press **Shift + J** or choose **Request shunt** in **Y**. Red and white together permit 10 km/h to the wagons. Close up at 3 km/h or less.
 
 [Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction) to try a four-track ladder and a station with three exits. In the location menu, choose **Diagonal · X1** for the ladder or **Double slip · P2 · T2** for the blades and lever. Choose **Open in editor** and click **Junction** to edit the [ladder on page 25](docs/yard-rulebook.pdf#page=25). For the [passenger run](design/yards.md#drive-the-circuit), choose **West to Lakeside via the loop** under **Active task**.
 

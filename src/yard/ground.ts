@@ -238,7 +238,8 @@ export class Ground {
           if (outer(unit, c, -side)) this.posts.push({ ...road, radius: 0.49 })
         }
     for (const p of mainHeads(g.map)) this.posts.push({ ...p, radius: 0.46 })
-    for (const h of g.signalling.heads) this.posts.push({ ...signalPost(g.map, h, h.dir), radius: 0.46 })
+    for (const h of [...g.signalling.heads, ...g.signalling.distants])
+      this.posts.push({ ...signalPost(g.map, h, h.dir), radius: 0.46 })
     const pts = g.map.tracks.flatMap((t) => [plan(t, t.start), plan(t, t.end)])
     pts.push(...g.offices.map((o) => o.lot))
     const xs = pts.map((p) => -p.y)

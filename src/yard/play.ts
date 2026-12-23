@@ -5,7 +5,8 @@ import { chooseEngine } from './engines'
 import { clamp, STEP } from '../track'
 import { viewDot } from '../viewDot'
 import { Ground, driverSight, driverWindow } from './ground'
-import { Shift, transferTime, type Service, type Instruction, type Indication } from './shift'
+import { Shift, transferTime, permits, type Service, type Instruction, type Indication } from './shift'
+import { aspectName } from './signalling'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
@@ -351,36 +352,64 @@ export function play(
       node.dataset.mark = html
     }
   }
-  function indication(a: Indication, readings: Indication[]) {
-    const waiting = readings.find((b) => b.distance < a.distance && !b.clear)
-    const color = !a.clear || waiting ? 'Red' : a.head ? 'White' : 'Green'
+  function indication(a: Indication, readings: Indication[], lights = g.lights(readings)) {
+    const waiting = readings.find((b) => b.distance < a.distance && !permits(b))
+    const color = a.head ? lights.low(a.head) : lights.main(a.id)
     const route = a.track + (a.end ? ' to ' + a.end : '')
     const reason = waiting ? 'Held at ' + waiting.id : a.reason || route
-    const length = a.head ? '' : format(a.available) + ' usable · ' + format(a.required) + ' train'
-    const title = a.kind + ' ' + a.id + ' · ' + color + ' · ' + format(a.distance)
+    const length = a.head || a.callOn ? '' : format(a.available) + ' usable · ' + format(a.required) + ' train'
+    const title = a.kind + ' ' + a.id + ' · ' + aspectName[color] + ' · ' + format(a.distance)
     return { title, reason, length, color }
   }
-  function signalsAhead() {
-    const readings = g.indications()
+  function signalsAhead(readings: Indication[]) {
+    const lights = g.lights(readings)
     const entry = readings.find((a) => !a.head)
     const shunt = readings.find((a) => a.head)
-    return readings
-      .filter((a) => a === entry || a === shunt)
-      .map((a) => {
-        const { title, reason, length, color } = indication(a, readings)
-        return (
-          '<div class="signalStatus ' +
-          color +
-          '"><strong>' +
-          esc(title) +
-          '</strong><div>' +
-          esc(reason) +
-          '</div>' +
-          (length ? '<div>' + esc(length) + '</div>' : '') +
-          '</div>'
-        )
-      })
-      .join('')
+    const stop = readings.find((a) => !permits(a))
+    const request =
+      stop?.occupiedBy && !s.authority && !s.crew.driver && !s.shunt
+        ? btn('shunt', 'Shift + J · Request shunt', 'gold')
+        : ''
+    const restricted = readings.filter((a) => a.callOn)
+    const call = s.shunt
+      ? '<div class="signalStatus RedWhite"><strong>Shunt to ' +
+        esc(s.shunt.target) +
+        ' · 10 km/h</strong>' +
+        restricted
+          .map(
+            (a) =>
+              '<div>' + esc(a.id) + (a.head ? '' : ' IN') + ' · Red + white · ' + format(a.distance) + '</div>',
+          )
+          .join('') +
+        '<div>Couple at up to 3 km/h</div>' +
+        (s.shunt.used ? '' : btn('cancelShunt', 'Cancel shunt', 'pale')) +
+        '</div>'
+      : request
+    return (
+      call +
+      readings
+        .filter((a) => !a.callOn && (a === entry || a === shunt || a === stop))
+        .map((a) => {
+          const { title, reason, length, color } = indication(a, readings, lights)
+          const advance =
+            a.advance && a.distance >= a.advance
+              ? 'ADV · ' + aspectName[lights.distant(a.id)] + ' · ' + format(a.distance - a.advance)
+              : ''
+          return (
+            '<div class="signalStatus ' +
+            color +
+            '"><strong>' +
+            esc(title) +
+            '</strong><div>' +
+            esc(reason) +
+            '</div>' +
+            (length ? '<div>' + esc(length) + '</div>' : '') +
+            (advance ? '<div class="advance">' + esc(advance) + '</div>' : '') +
+            '</div>'
+          )
+        })
+        .join('')
+    )
   }
   function crewForm(car = s.command.car, target = s.command.target + ':' + s.command.id) {
     if (g.solo) return
@@ -658,11 +687,24 @@ export function play(
             esc(reason) +
             '</div>',
     )
+    const readings = g.indications()
+    const speed = g.speedLimit(readings, limit.distance)
+    const speedSign =
+      speed && speed.distance < 500
+        ? '<span class="speedSign" title="' +
+          esc(speed.at) +
+          '">' +
+          speed.kmh +
+          (speed.distance > 0 ? ' in ' + format(speed.distance) : ' km/h limit') +
+          '</span>'
+        : ''
     fill(
       'readout',
       '<div class="speed">' +
         (Math.abs(s.v) * 3.6).toFixed(1) +
-        ' <span>km/h</span></div><div><small>Power ' +
+        ' <span>km/h</span>' +
+        speedSign +
+        '</div><div><small>Power ' +
         s.power +
         '</small><i><em style="width:' +
         s.power * 20 +
@@ -691,7 +733,7 @@ export function play(
         '</h3><div class="departure">' +
         esc(block) +
         '</div>' +
-        (!s.block && next?.line && !g.clearSignal(next.signal) && !ground.walker
+        (!s.block && !s.shunt && next?.line && !g.clearSignal(next.signal) && !ground.walker
           ? btn('request', 'J · Request departure', 'gold')
           : '')
       : ''
@@ -716,7 +758,7 @@ export function play(
             })
             .join('')
     fill('dispatch', boardPanel(!!next?.line) + departure)
-    fill('indications', signalsAhead())
+    fill('indications', signalsAhead(readings))
     fill(
       'controls',
       bins +
@@ -847,13 +889,15 @@ export function play(
     const walking = ground.walker
     if (!fitted && !carrier && !departing && !(walking && map.signals?.length)) return ''
     let text = ''
-    if (front)
-      text = 'Tail board at front · ' + esc(front.car) + (rear ? ' · Remove before departure' : ' · X to reverse')
-    else if (rear) text = 'Tail board fitted · ' + esc(rear.car)
+    if (front) {
+      const advice = s.shunt ? 'Remove before coupling' : rear ? 'Remove before departure' : 'X to reverse'
+      text = 'Tail board at front · ' + esc(front.car) + ' · ' + advice
+    } else if (rear) text = 'Tail board fitted · ' + esc(rear.car)
     else if (fitted) text = 'Tail board on ' + esc(fitted.car) + ' · Detached'
     else if (carrier) text = (carrier === 'driver' ? 'Driver' : 'Flagman') + ' carrying tail board'
     if (walking) {
-      if (fitted) return '<div>' + text + '</div>' + btn('findBoard', 'Find tail board · ' + esc(fitted.car), 'pale')
+      if (fitted)
+        return '<div>' + text + '</div>' + btn('findBoard', 'Find tail board · ' + esc(fitted.car), 'pale')
       const beam = (key: string, label: string, end: Shift['tail']) =>
         btn(key, label + ' · ' + esc(end.car) + ' ' + directionArrow(map, g.unit(end.car), end.end), 'pale')
       return (
@@ -917,6 +961,12 @@ export function play(
       }
       case 'request':
         msg = g.request()
+        break
+      case 'shunt':
+        msg = g.requestShunt()
+        break
+      case 'cancelShunt':
+        msg = g.cancelShunt()
         break
       case 'exit':
         leave()
@@ -1138,6 +1188,8 @@ export function play(
   const planSvg = root.querySelector<SVGSVGElement>('#live')!
   function signalNote(head: DOMStringMap) {
     const readings = g.indications()
+    if (head.kind === 'Distant' && head.head)
+      return head.head + ' ADV · ' + aspectName[g.lights(readings).distant(head.head)]
     if (head.kind === 'Exit') {
       const next = g.nextSignal()
       return !next || head.head !== next.signal.id
@@ -1153,7 +1205,8 @@ export function play(
     )
     if (!a) return head.kind + ' ' + head.head + ' · Red · No approach in this direction'
     const { title, reason, length } = indication(a, readings)
-    return [title, reason, length].filter(Boolean).join(' · ')
+    const request = a.occupiedBy && !a.callOn && !s.authority ? 'Shift + J to request a shunt' : ''
+    return [title, reason, length, request].filter(Boolean).join(' · ')
   }
   function spot(ev: MouseEvent) {
     const id = (ev.target as Element).closest<SVGElement>('[data-piece]')?.dataset.piece
@@ -1240,7 +1293,7 @@ export function play(
       }
       if (shiftKeys[ev.code]) {
         ev.preventDefault()
-        if (!ev.repeat) action(shiftKeys[ev.code])
+        if (!ev.repeat) action(ev.shiftKey && ev.code === 'KeyJ' ? 'shunt' : shiftKeys[ev.code])
       }
     },
     { signal },

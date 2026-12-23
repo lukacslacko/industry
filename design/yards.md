@@ -62,20 +62,30 @@ Drag an automatic building to fix its position, or choose **Fix position and edi
 
 1. At West Mill, press **G**, walk to the back of F1 and press **E** to fit the tail board. Board the cab and request departure with **J**.
 2. Press **Y**, click a station clock on the live plan or click the staffed building in **External** view. The desk pauses the shift. Select **East Yard** and the incoming line from **West Mill**. The first train already occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
-3. Choose **T3** in the list or on the plan. P1 and P4 diverge. P2 stays straight. Check for green at **S2 IN**. **Hold at red** keeps the entry closed until you choose **Release hold**. Only automatic checks can clear it.
+3. Choose **T3** in the list or on the plan. P1 and P4 diverge. P2 stays straight. Check for yellow and white at **S2 ADV** and yellow at **S2 IN**. Enter at up to 30 km/h. **Hold at red** keeps the entry closed until you choose **Release hold**.
 4. Choose **Back to train**. Drive onto T3 and stop with F1 clear of the last points. Secure B17 with its handbrake. Uncouple V43 from B17. Leave the freight wagons together.
 
 You can work individual points on the desk or at the track. Choosing a route changes only the required levers. If any are locked, none move. The list shows the length available to the first facing stop signal or the far clearance bar. An electric locomotive needs wire all the way to a place where the whole train can stand clear. **Request departure** at the origin works like **J**. You can cancel unused clearance at a braked stop.
 
-The other tasks serve East2, shunt a diesel from T4 to T3 on sight and deliver a wagon to Goods. The diesel can use the bare section of X1. Only departures onto the line need a tail board.
+The other tasks serve East2, shunt a diesel from T4 to T3 on sight, deliver a wagon to Goods and practise shunting onto wagons. The diesel can use the bare section of X1. Only departures onto the line need a tail board.
+
+## Run around and couple
+
+Leave the secured wagons on T1. Run the engine around on T2, clearing both switches. If you have to pass an exit, fit the tail board and request departure with **J** as usual. Stop, press **X** and set the points for T1. The occupied road holds the entry or low signal at red.
+
+With the driver aboard, power off and at least half brake, press **Shift + J** or choose **Request shunt** in **Y**. A **Shunt to** button beside a different occupied receiving track can set the points and request the move together. Check the named wagon. Red and white together permit a single approach at up to 10 km/h, including a return from the line. A red light alone still means stop. **Cancel shunt** withdraws an unused request. Reversing ends the move.
+
+To try just the final move, run **Shunt to B17** in **Freight reception**. Keep P1 straight. Request the shunt and close up at up to 3 km/h. Let the buffers settle, climb down, remove any board at the joint and couple. Release B17's handbrake. Fit the board to F1 and change direction. Request departure to West Mill. Secure both wagons together on A1 and uncouple V43.
 
 ## Station and shunting signals
 
 A connected boundary has an **OUT** head for departures and an **IN** head on the other side for arrivals. The exit clears on request when the line is empty. The leading buffer returns it to red. The entry checks the route set by the points and the space available for the approaching train, up to the first facing shunting signal. A wagon fouling the route at a junction also holds the entry red. The side panel shows the reason, usable length and train length. Select a signal on the live plan to check it.
 
+Each linked entry gets an **ADV** repeater up to 450 m back along the line. White predicts green, yellow and white predict yellow, and yellow alone warns of a stop. The repeater gives no movement authority. Green at **IN** clears a straight route. Yellow clears a diverging route at 30 km/h from the signal until the last buffer clears the diverging points. All turns through switches and double slips have the same speed limit in either direction.
+
 Ordinary tracks allow shunting on sight. Choose **Track use → Main / through** to protect approaches from connected tracks. A blue edge marks the through track. Automatic heads move with their junctions. On a ladder, one head before the first points protects the selected route through the slips. Hover over the signal to see which tracks it protects. **Add through track** on a switch extends the physical rail. **Track use** decides how it is signalled.
 
-To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Keep both posts clear of buildings and platforms. Stop at upper red. Lower white clears the next section. Passing white locks the route until the last buffer clears the points or the whole train backs behind the signal. Changing engines leaves that route reserved for the original train. Check gates and road crossings separately.
+To subdivide a plain track, click it with **Signal**. The two heads govern opposite directions. Select a head to change direction or remove the pair. Drag the head to move it. Keep both posts clear of buildings and platforms. Stop at upper red alone. Lower white alone clears the next section. Passing white locks the route until the last buffer clears the points or the whole train backs behind the signal. Changing engines leaves that route reserved for the original train. Check gates and road crossings separately.
 
 [**Preview Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) or open the [yard file](../yards/signals.json). Choose **Open in editor** and a task.
 

@@ -15,9 +15,10 @@ import {
   type Side,
 } from './layout'
 import { lots } from './lots'
-import { mainPosition, receivingEnd, type Aspect } from './signalling'
+import { aspectName, mainPosition, receivingEnd, type Aspect, type Lamp } from './signalling'
+import { shuntRoute } from './shunting'
 import { receivingRoads, lineArrival } from './reception'
-import type { Shift } from './shift'
+import { permits, type Shift } from './shift'
 
 function otherEnd(g: Shift, signal: MainSignal) {
   const line = lineAt(g.map, signal)
@@ -26,10 +27,9 @@ function otherEnd(g: Shift, signal: MainSignal) {
   const end = forward ? toPort(line) : fromPort(line)
   return { line, station: stationOf(g.map, end.rail), entry: receivingEnd(g.map, line, forward ? 1 : -1) }
 }
-const light = (lit: boolean, low = false) =>
-  `<span class="deskAspect ${lit ? (low ? 'white' : 'green') : 'red'}">${lit ? (low ? 'White' : 'Green') : 'Red'}</span>`
+const light = (lamp: Lamp) => `<span class="deskAspect ${lamp.toLowerCase()}">${aspectName[lamp]}</span>`
 
-function incomingPath(g: Shift, s: MainSignal, a: Aspect, green: boolean) {
+function incomingPath(g: Shift, s: MainSignal, a: Aspect, lamp: Lamp) {
   const path = g.net.trace(mainPosition(g.map, s), -s.end as Side, g.s.points)
   let d = ''
   for (const span of path.spans) {
@@ -41,7 +41,9 @@ function incomingPath(g: Shift, s: MainSignal, a: Aspect, green: boolean) {
       d += (i ? 'L' : 'M') + p.x + ' ' + p.y
     }
   }
-  return `<path d="${d}" fill="none" stroke="${green ? '#10ce86' : '#ffa91a'}" stroke-linecap="round" stroke-width="2.15" opacity=".8" pointer-events="none"/>`
+  const color =
+    lamp === 'Green' ? '#10ce86' : lamp === 'RedWhite' ? '#fff' : lamp === 'Yellow' ? '#ffdb22' : '#ffa91a'
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-linecap="round" stroke-width="2.15" opacity=".8" pointer-events="none"/>`
 }
 
 // The shift pauses like the order dialog. Refresh from the actual point
@@ -88,8 +90,8 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
     const expected = active?.id ?? (next && !s.block ? otherEnd(g, next.signal)?.entry?.id : undefined)
     const entry = ends.find((h) => h.id === entryId) ?? ends.find((h) => h.id === expected) ?? ends[0]
     entryId = entry?.id ?? ''
-    const aspect = entry && g.reception(entry)
-    const green = !!entry && lights.entry === entry.id
+    const aspect = entry && (active?.id === entry.id ? active : g.reception(entry))
+    const lamp = lights.main(entryId)
     const held = s.entryHolds?.includes(entryId)
     const lined = entry ? receivingRoads(g, entry) : []
     const levers = g.net.levers.filter((p) => local.switches.includes(p))
@@ -122,9 +124,9 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
     }
     const roads = local.roads.filter((r) => g.net.roads.some((c) => c.roads.includes(r.id)))
     const drawing = diagram({ ...local, roads, terrain: [], town: [] }, g.task, '', g.engine.id, g, false, m)
-    const path = entry && aspect ? incomingPath(g, entry, aspect, green) : ''
+    const path = entry && aspect ? incomingPath(g, entry, aspect, lamp) : ''
     const map = `<div class="deskMap"><svg aria-label="Station plan" viewBox="${box.join(' ')}">${drawing}${path}</svg><div>${btn('out', '−', '', 'Zoom out') + btn('fit', 'Fit') + btn('in', '+', '', 'Zoom in')}</div></div>`
-    const wait = readings.find((r) => !r.clear && r.distance < (active?.distance ?? 0))
+    const wait = readings.find((r) => !permits(r) && r.distance < (active?.distance ?? 0))
     const detail = held
       ? 'Held by station master'
       : active?.id !== entryId
@@ -132,22 +134,41 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
         : wait
           ? 'Waiting at ' + wait.id
           : aspect?.reason || 'Clear for ' + g.engine.id
+    const description =
+      aspect && lamp === 'RedWhite'
+        ? aspect.track + ' · ' + format(aspect.extent) + ' to ' + aspect.end
+        : detail +
+          (aspect && !detail.startsWith(aspect.track + ' ') ? ' · ' + aspect.track : '') +
+          (aspect?.end ? ' to ' + aspect.end : '')
     const reception =
       entry && aspect
-        ? `<section class="deskReceive"><div class="deskHeading"><h2>${esc(entry.id)} IN ${light(green)}</h2>
+        ? `<section class="deskReceive"><div class="deskHeading"><h2>${esc(entry.id)} IN ${light(lamp)}</h2>
       ${btn('hold', held ? 'Release hold' : 'Hold at red', 'pale')}</div>
-      <p>${esc(detail)}${detail.startsWith(aspect.track + ' ') ? '' : ' · ' + esc(aspect.track)}${aspect.end ? ' to ' + esc(aspect.end) : ''}</p>
+      <p>${esc(description)}</p>
+      <p>${esc(entry.id)} ADV ${light(lights.distant(entry.id))}</p>
       <div class="deskRows">${lined
         .map(({ track, aspect: a, changes, issue }) => {
           const current = !changes.length
-          const caption =
-            issue || [format(a.available) + ' usable', a.end ? 'to ' + a.end : ''].filter(Boolean).join(' ')
+          const proposal =
+            !current && a.occupiedBy && s.block && active?.id === entryId ? shuntRoute(g, changes) : undefined
+          const target =
+            proposal && typeof proposal !== 'string' && g.unit(proposal.target).rail === track.id
+              ? proposal.target
+              : undefined
+          const restricted = current && lamp === 'RedWhite'
+          const caption = restricted
+            ? detail
+            : issue ||
+              [format(a.available) + ' usable', a.end ? 'to ' + a.end : '', a.slow ? '· 30 km/h' : '']
+                .filter(Boolean)
+                .join(' ')
           const controls = changes
             .map((id) => id + (s.points.includes(id) ? ' straight' : ' diverging'))
             .join(', ')
-          return `<button data-act="route:${track.id}" aria-pressed="${current}" title="${esc(issue || controls || 'Points set')}" ${issue ? 'disabled' : ''}>
+          const action = target ? 'shuntRoute:' : 'route:'
+          return `<button data-act="${action}${track.id}" aria-pressed="${current}" class="${restricted ? 'restricted' : ''}" title="${esc(issue && !target ? caption : controls || 'Points set')}" ${issue && !target ? 'disabled' : ''}>
           <b>${esc(track.id)}</b><span>${track.through ? 'Through' : 'Shunting'} · ${track.wireBreaks?.length ? 'Part wired' : track.wired ? 'Wired' : 'Bare'}<small>${esc(caption)}</small></span>
-          <strong>${current ? 'Lined' : issue ? 'Blocked' : 'Set route'}</strong></button>`
+          <strong>${target ? 'Shunt to ' + esc(target) : restricted ? 'Shunting' : current ? 'Lined' : issue ? 'Blocked' : 'Set route'}</strong></button>`
         })
         .join('')}</div></section>`
         : ''
@@ -155,7 +176,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
       ? `<section class="deskDepart"><h2>Departure</h2>${signals
           .map((h) => {
             const destination = otherEnd(g, h)
-            const primary = next?.signal === h && !s.block && !!destination
+            const primary = next?.signal === h && !s.block && !s.shunt && !!destination
             const clear = g.clearSignal(h)
             const action = primary
               ? btn(
@@ -174,7 +195,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
                     'Open the receiving station',
                   )
                 : 'No line'
-            return `<div class="deskSignal"><b>${esc(h.id)} OUT</b>${light(clear)}<span>${remote}</span>${action}</div>`
+            return `<div class="deskSignal"><b>${esc(h.id)} OUT</b>${light(clear ? 'Green' : 'Red')}<span>${remote}</span>${action}</div>`
           })
           .join('')}</section>`
       : ''
@@ -190,19 +211,31 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
      })
      .join('')}</div></section>`
       : ''
-    const heads = g.signalling.heads.filter((h) => local.tracks.some((t) => t.id === h.rail))
+    const heads = g.signalling.heads.filter((h) =>
+      [...local.tracks, ...(local.diagonals ?? [])].some((t) => t.id === h.rail),
+    )
+    const red = readings.find((r) => !permits(r))
+    const here = (id: string) => local.tracks.some((t) => t.id === id)
+    const call =
+      s.shunt && here(g.unit(s.shunt.target).rail)
+        ? `<section class="deskShunt"><h2>Shunt to ${esc(s.shunt.target)}</h2>
+           <p>10 km/h · Couple at up to 3 km/h</p>${s.shunt.used ? '' : btn('cancelShunt', 'Cancel shunt', 'pale')}</section>`
+        : red?.occupiedBy && !s.authority && (red.head ? heads.includes(red.head) : red.id === entryId)
+          ? `<section class="deskShunt"><h2>${esc(red.id)} · Shunting</h2><p>${esc(red.reason)}</p>
+             ${btn('shunt', 'Request shunt', 'gold')}</section>`
+          : ''
     const shunts = heads.length
       ? `<section class="deskLow"><h2>Shunting signals</h2>${heads
           .map((h) => {
             const reading = readings.find((r) => r.head === h)
-            return `<div class="deskSignal"><b>${esc(h.id)} · ${esc(h.rail)} ${directionArrow(m, h, h.dir)}</b>${light(lights.shunts.has(h), true)}<span>${esc(reading?.reason || '')}</span></div>`
+            return `<div class="deskSignal"><b>${esc(h.id)} · ${esc(h.rail)} ${directionArrow(m, h, h.dir)}</b>${light(lights.low(h))}<span>${esc(reading?.reason || '')}</span></div>`
           })
           .join('')}</section>`
       : ''
     const plain =
       !reception && !departures && !points && !shunts ? '<p>No switches or signals at this station.</p>' : ''
     const scroll = d.scrollTop
-    body.innerHTML = `<div class="deskTools">${title}${line}<b>${esc(g.engine.id)} · ${format(consist)}</b></div>${map}<div class="deskPanels">${reception}<div>${departures}${points}${shunts}${plain}</div></div>`
+    body.innerHTML = `<div class="deskTools">${title}${line}<b>${esc(g.engine.id)} · ${format(consist)}</b></div>${map}<div class="deskPanels">${reception}<div>${call}${departures}${points}${shunts}${plain}</div></div>`
     d.scrollTop = reset ? 0 : scroll
   }
   function act(action: string) {
@@ -233,6 +266,17 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
       case 'route':
         result = lineArrival(g, entryId, id)
         break
+      case 'shuntRoute': {
+        const route = receivingRoads(g, get(m.signals!, entryId)).find((r) => r.track.id === id)
+        if (route) result = g.requestShunt(route.changes)
+        break
+      }
+      case 'shunt':
+        result = g.requestShunt()
+        break
+      case 'cancelShunt':
+        result = g.cancelShunt()
+        break
       case 'hold':
         result = g.holdEntry(entryId)
         break
@@ -257,6 +301,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
     draw(reset)
     const control = body.querySelector<HTMLButtonElement>('[data-act="' + action + '"]')
     if (!reset && control && !control.disabled) control.focus({ preventScroll: true })
+    else d.focus({ preventScroll: true })
   }
   body.onchange = (e) => {
     const node = e.target as HTMLSelectElement
@@ -310,9 +355,7 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
       if (h.kind === 'Entry') act('entry:' + h.head)
       else if (h.kind === 'Exit' && g.nextSignal()?.signal.id === h.head && !s.block && !s.authority)
         act('request')
-      else
-        status.textContent =
-          h.head + ' · ' + (h.clear === 'true' ? (h.kind === 'Shunt' ? 'White' : 'Green') : 'Red')
+      else status.textContent = h.head + ' · ' + aspectName[h.aspect as Lamp]
       return
     }
     const id = node.closest<SVGElement>('[data-piece]')?.dataset.piece
@@ -321,7 +364,12 @@ export function stationDesk(g: Shift, save: () => void, stationId?: string) {
     else if (entryId && body.querySelector('[data-act="route:' + id + '"]')) act('route:' + id)
   }
   d.onkeydown = (e) => {
-    if (e.code === 'KeyY' && !e.repeat && !(e.target instanceof HTMLSelectElement)) {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLSelectElement) return
+    if (e.code === 'KeyJ' && e.shiftKey) {
+      e.preventDefault()
+      e.stopPropagation()
+      act('shunt')
+    } else if (e.code === 'KeyY') {
       e.preventDefault()
       e.stopPropagation()
       d.close()
