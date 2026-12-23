@@ -16,6 +16,7 @@ import {
   shedFront,
   gatePost,
   footprint,
+  hasTailLights,
   size,
   world,
   type Position,
@@ -450,7 +451,7 @@ export class Ground {
             kind: 'board',
             id,
             end,
-            label: (fitted ? 'Pick up' : 'Fit') + ' tail board · ' + id,
+            label: (fitted ? 'Pick up' : hasTailLights(u) ? 'Fit optional' : 'Fit') + ' tail board · ' + id,
             ...(distance(w, a) <= distance(w, b) ? a : b),
             sight: { ...beside(body, x, z), height: fitted ? 1.89 : 1.35 },
           })

@@ -50,7 +50,6 @@ export function build(canvas: HTMLCanvasElement) {
   const flat = timberWagon(),
     electric = electricLoco()
   const markers = [car.m, flat.m, hopper.m].map((body) => [-1, 1].map((d) => tailboard(body, WAGON / 2, d)))
-  const lightEngine = [-1, 1].map((d) => tailboard(electric.m, 14.6 / 2, d))
   const timber = timberYard(scene, flat)
   scene.add(flat.m, electric.m)
   const worker = flagman(scene)
@@ -105,12 +104,12 @@ export function build(canvas: HTMLCanvasElement) {
     for (const [i, boards] of markers.entries())
       for (const [j, plate] of boards.entries())
         plate.visible = linked && j === rear && i === (grainJob(s) ? 2 : rear)
-    for (const [i, plate] of lightEngine.entries()) plate.visible = !linked && i === (electricForward(s) ? 0 : 1)
     if (electric.m.visible) {
       const path = electricPath(s)
       place(electric.m, s.electric, path, 4.04)
       roll(electric, s.electric, path)
-      electric.lights(electricForward(s), true, !linked)
+      // Once coupled, light the free cab even while the crew releases the brake.
+      electric.lights(linked ? farCoupling(s) : electricForward(s), true, !linked)
       electric.link.rotation.x = freightLinked(s) && !farCoupling(s) ? -Math.PI / 2 : 0
       electric.back.position.x = freightLinked(s) && farCoupling(s) ? 0.14 : 0
       flat.back.rotation.x = freightLinked(s) && farCoupling(s) ? -Math.PI / 2 : 0

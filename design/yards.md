@@ -18,7 +18,7 @@
 
 [Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction), choose **Open in editor** and select **West to Lakeside via the loop** under **Active task**. See [the circuit and ladder on page 25](../docs/yard-rulebook.pdf#page=25). Start the task. M1 is at West facing Junction. Keep the same direction throughout. At each call, stop on the platform's centre mark, brake and press **R**. Wait for boarding to finish.
 
-1. Make the first call at **W**. Fit the tail board and return to the cab. Leave all points straight. In **Route**, hold **R1** for both tracks. Press **J** to request **S4**. Check the entry at **S1** and the crossing lights. Open the road again after the rear clears it.
+1. Make the first call at **W**. Red tail lights come on automatically. Leave all points straight. In **Route**, hold **R1** for both tracks. Press **J** to request **S4**. Check the entry at **S1** and the crossing lights. Open the road again after the rear clears it.
 2. Call at **J**. Request **S2** to East and call at **E**. Request **S5** for the return line. It runs around the south side of Junction and re-enters West at **S3**.
 3. Call at **W** again. Set only **P1** to diverge and hold **R1**. Request **S4**. Take the diagonal across the ladder. Reopen **R1** once clear.
 4. Follow the bend to the north. Stop short of **S9** unless it has cleared. Once the train is clear of the line from West, request **S9** for Lakeside. Call at **Lake** to finish.
@@ -48,7 +48,9 @@ Press **/** or choose **Find** to search the whole network by name, ID or type. 
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill**, **Lake** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
 6. Place locomotives in separate consists. Select a straight and set **Wires** for each section or the **Whole track**. A straight without switches has one **Overhead wires** setting. New station tracks start bare and interstation lines start wired. Select a diagonal and set **Wires** and **Track use** separately between each pair of rows. The diesel has a flagman. The electric engine and two-car passenger set have one driver.
 
-At a braked stop, climb down with **G**. Fit the tail board at either free end, even before coupling the locomotive. Use **Find front** or **Find rear** to mark an end. Aim at the socket above the buffer and press **E** or click **Fit tail board**. If the board is at the front, press **X** to change direction or pick it up with **E** and carry it to the other end. With the board at the rear, press **J** from the cab to request departure. In the yard, shunting needs no board. Both exits stay red until the last buffer leaves the line. See the [operating rules](rules.md#stations-and-main-signals).
+With the driver aboard, press **J** to request departure. A popup confirms clearance or gives the reason for a refusal. Check the last vehicle in the selected direction. Passenger sets and electric locomotives show two red tail lights automatically when they are last. This also covers a V43 pushing wagons. **X** swaps the lights. **Shift + X** only changes cabs.
+
+If a wagon or diesel is last, stop with power off and at least half brake. Climb down with **G**. Choose **Find rear**, aim at the socket above the buffer and press **E** or click **Fit tail board**. You can fit a board before coupling. A board at the front blocks departure. Use **X** to travel the other way or pick it up with **E**. Refit it if the new rear has no red lights. Shunting within the yard needs no board. See the [operating rules](rules.md#stations-and-main-signals).
 
 ## Station buildings
 
@@ -67,11 +69,11 @@ Drag an automatic building to fix its position, or choose **Fix position and edi
 
 You can work individual points on the desk or at the track. Choosing a route changes only the required levers. If any are locked, none move. The list shows the length available to the first facing stop signal or the far clearance bar. An electric locomotive needs wire all the way to a place where the whole train can stand clear. **Request departure** at the origin works like **J**. You can cancel unused clearance at a braked stop.
 
-The other tasks serve East2, shunt a diesel from T4 to T3 on sight, deliver a wagon to Goods and practise shunting onto wagons. The diesel can use the bare section of X1. Only departures onto the line need a tail board.
+The other tasks serve East2, shunt a diesel from T4 to T3 on sight, deliver a wagon to Goods and practise shunting onto wagons. The diesel can use the bare section of X1. You only need to mark the rear for a departure onto the line.
 
 ## Run around and couple
 
-Leave the secured wagons on T1. Run the engine around on T2, clearing both switches. If you have to pass an exit, fit the tail board and request departure with **J** as usual. Stop, press **X** and set the points for T1. The occupied road holds the entry or low signal at red.
+Leave the secured wagons on T1. Run the engine around on T2, clearing both switches. If you have to pass an exit, request departure with **J**. A lone V43 already shows red tail lights. A diesel needs a board. Stop, press **X** and set the points for T1. The occupied road holds the entry or low signal at red.
 
 With the driver aboard, power off and at least half brake, press **Shift + J** or choose **Request shunt** in **Y**. A **Shunt to** button beside a different occupied receiving track can set the points and request the move together. Check the named wagon. Red and white together permit a single approach at up to 10 km/h, including a return from the line. A red light alone still means stop. **Cancel shunt** withdraws an unused request. Reversing ends the move.
 

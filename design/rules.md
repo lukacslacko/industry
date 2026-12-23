@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 52 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 53 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -182,7 +182,7 @@ The last axle must clear the junction before you change P3. Park beyond the whit
 
 Open Branch and loop in Examples. Click Junction to edit its three exits. Select the diagonal X1. At T3, Add through track gives P4 a fourth arm. P4 now works a double slip. Undo restores the original switch.
 
-Choose West to Lakeside via the loop. Call at W with R. Fit the tail board and return to the cab. Leave all points straight. Hold R1, check the crossing lights and request S4 with J. Reopen R1 once clear. Call at J, request S2 and call at E. Keep going forward. Request S5 for the return line and call at W again.
+Choose West to Lakeside via the loop. Call at W with R. The passenger set shows red tail lights automatically. Leave all points straight. Hold R1, check the crossing lights and request S4 with J. Reopen R1 once clear. Call at J, request S2 and call at E. Keep going forward. Request S5 for the return line and call at W again.
 
 Before leaving West a second time, set only P1 diverging. Hold R1 and request S4. Reopen R1 after clearing the crossing. Request S9 once clear of L1. Follow the branch to Lakeside and call at Lake.
 
@@ -202,15 +202,15 @@ New station straights start bare. Interstation lines start wired. Blue dashes on
 
 On a diagonal, Auto adds wire when both track sections that turn onto it are wired. Choose Wired or Bare to override Auto for one section. The short curves follow the pieces they join. An electric freight can arrive on the wired side of a shunting track and leave the other side bare for a diesel. If wire ends at a switch, the train can stop clear on the approach side. The same occupancy checks apply up to the next signal or end of the receiving track. The V43 must start under wire and will stop short of its end. The diesel and passenger set can use either type.
 
-The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and check that the tail board is at the rear for the chosen direction. Press J from the cab. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
+The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and check the last vehicle for red tail lights or a tail board. With the driver aboard, press J in the cab or at the station desk. A message confirms clearance or explains what to fix. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 
-Mark the last vehicle before every station departure, including a light engine or passenger set. Stop, cut power and apply at least half brake. Climb down with G. You can fit the board at either free end, even before coupling the locomotive or choosing direction with X. On foot, Find front and Find rear mark the ends for the current direction.
+The passenger set and V43 have five lamps at each end. The high lamp and the two outer lamps show white at the front. The inner pair show red at the rear. X swaps the lights with the direction of travel. Shift + X changes cabs and leaves the lights alone. Lamps facing a coupled vehicle stay dark.
 
-Aim at the socket above the buffer and press E or click Fit tail board within reach. If E shows a handbrake, use the separate board button or scroll to the socket. Look for a white plate with two red triangles. If the board is at the front, use X to depart the other way or move the board. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
+Red tail lights alone mark the rear for departure. A passenger set, a V43 running alone or a V43 pushing wagons needs no board. If a wagon or diesel is last, fit a tail board to its free end. Stop, cut power and apply at least half brake. Climb down with G. You can fit the board before coupling or choosing direction. Find front and Find rear mark the ends for the current direction.
 
-The board stays on its vehicle after reversing or changing the consist, even if the vehicle is detached. Walk back to the board and press E to pick it up. Carry it to the new rear buffer beam and press E to fit it. Pick up a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
+Aim at the socket above the buffer and press E or click Fit tail board within reach. If E shows a handbrake, use the separate board button or scroll to the socket. Look for a white plate with two red triangles. Shunting within the station needs no board. The crews in numbered orders handle their own boards.
 
-On the V43 the high lamp and the two outer lamps show white at a leading cab. The inner pair show red at an exposed trailing cab. Red lamps alone do not replace the board.
+The board stays on its vehicle after reversing or uncoupling. A board at the front blocks departure even with red lights at the rear. Use X to depart the other way or press E at the board to collect it. Refit it only if the new rear needs one. Remove a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
 
 The first buffer entering the line puts the exit back to red. Both exits stay red until the last buffer leaves the line. An advance signal does not divide the line. Clear the section before uncoupling or requesting another departure.
 
@@ -268,7 +268,7 @@ The V43 and the two-car passenger train each have one driver and two cabs. Use G
 
 Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron sheets per batch. At each wagon centre mark, stop with power off and at least 50% brake. Press R to unload. Either input can arrive first. When both are in stock, align an empty flatbed and press R for four cable reels. The same flatbed can unload iron and take the reels.
 
-In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse, move the board to V1 on foot with E and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
+In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse with X. Collect the board from F1 with E. V1 now shows red tail lights. Return to the cab and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
 
 Passenger sets may share a yard with other trains. Keep each set uncoupled. For a passenger service, add platform calls in Tasks. Stop with the centre of the two-car set within 1.25 m of the marked platform centre. Cut power and apply at least 50% brake. Press R for a six-second stop. Only the platform-side doors and steps open. Wait for them to close before applying power. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
 

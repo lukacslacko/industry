@@ -5,7 +5,7 @@ import { child, Model, v, steel, green, black, glass, ivory, red, yellow, iron, 
 import { ELECTRIC, WAGON, MILL, clamp, track, Sim } from './sim'
 import { chassis, fitHandbrake, loadingStripe, type Handwheel } from './stock'
 import { worker } from './worker'
-import { cabSections } from './cab'
+import { cabLamps, cabSections } from './cab'
 
 // Two driving ends, roof resistors and a diamond pantograph. The contact
 // strip rides the same wire height as the section through the station.
@@ -24,14 +24,13 @@ export function electricLoco() {
   m.box(iron, 0, 3.883, 0, 2.48, 0.17, 12.54)
   m.box(black, 0, 3.998, 0, 1.85, 0.19, 4.43)
   for (let j = -10; j <= 10; j++) m.box(steel, 0, 4.119, j * 0.208, 1.82, 0.073, 0.065)
-  const lamps: T.MeshBasicMaterial[][] = []
+  const lamps = cabLamps()
   for (const { end: a, shell } of cabs) {
     const z = a * 6.641
     shell.box(ochre, 0, 2.54, z, 2.989, 1.98, 0.087)
     shell.box(dark, 0, 2.969, z + a * 0.058, 2.756, 1.005, 0.092)
     m.box(dark, 0, 3.535, z + a * 0.1, 3.07, 0.094, 0.28)
     label(shell, 'V 43', 0, 2.069, z + a * 0.052, 0.939, 0.354, a > 0 ? 0 : PI, '#173a60')
-    const faces = []
     for (const b of [-1, 1]) {
       shell.box(glass, b * 0.671, 2.97, z + a * 0.112, 1.232, 0.809, 0.044)
       shell.line(black, v(b * 0.253, 2.591, z + a * 0.14), v(b * 0.971, 3.095, z + a * 0.14), 0.022)
@@ -49,28 +48,7 @@ export function electricLoco() {
       for (const h of [0.6, 0.905, 1.21]) m.box(steel, 1.41 * b, h, a * 4.592, 0.249, 0.068, 0.82)
     }
     shell.finish()
-    for (const d of [-1, 1]) {
-      m.box(dark, d * 0.894, 1.58, z + a * 0.074, 0.72, 0.36, 0.15)
-      m.box(steel, d * 0.894, 1.58, z + a * 0.152, 0.672, 0.333, 0.032)
-    }
-    for (const [x, y, diameter] of [
-      [-1.04, 1.58, 0.298],
-      [1.04, 1.58, 0.298],
-      [0, 3.8, 0.38],
-      [-0.747, 1.58, 0.219],
-      [0.747, 1.58, 0.219],
-    ]) {
-      const r = diameter / 2
-      m.cyl(iron, x, y, z + a * 0.113, r, 0.236, 'z', 20)
-      m.cyl(steel, x, y, z + a * 0.236, r * 0.93, 0.039, 'z', 20)
-      const light = new T.MeshBasicMaterial()
-      const lens = new T.Mesh(new T.CircleGeometry(r * 0.78, 20), light)
-      lens.position.set(x, y, z + a * 0.26)
-      lens.rotation.y = a > 0 ? 0 : PI
-      m.add(lens)
-      faces.push(light)
-    }
-    lamps.push(faces)
+    lamps.fit(m, a, 6.641, 1.58, dark)
     for (let j = -3; j <= 3; j++) {
       m.box(iron, 1.527 * a, 3, j * 1.095, 0.042, 0.946, 0.945)
       for (let i = 0; i < 7; i++) m.box(steel, 1.564 * a, 2.613 + i * 0.123, j * 1.095, 0.051, 0.053, 0.9)
@@ -101,21 +79,7 @@ export function electricLoco() {
     wheels,
     link: links[0],
     back: m.getObjectByName('Hood coupling')!,
-    lights(positive: boolean, front = true, rear = true) {
-      lamps.forEach((arr, i) =>
-        arr.forEach((mat, j) =>
-          mat.color.setHex(
-            j < 3
-              ? (i === 1) === positive && front
-                ? 0xfff5b7
-                : 0x626267
-              : (i === 1) !== positive && rear
-                ? 0xff2112
-                : 0x651819,
-          ),
-        ),
-      )
-    },
+    lights: lamps.lights,
   }
 }
 

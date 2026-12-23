@@ -206,11 +206,6 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       const body = cabBody(g)
       driverYaw = body.yaw + look.yaw
       placeCab(cab, electric?.cabs ?? localTrain!.cabs, body, s.cabEnd, style === 1 && !w)
-      electric?.lights(
-        s.dir === 1,
-        (s.dir === 1 ? g.train.at(-1) : g.train[0]) === g.engine.id,
-        g.tail.car === g.engine.id,
-      )
     }
     for (const [i, pane] of (diesel?.panes ?? []).entries())
       pane.position.y = 3.201 - clamp((i ? 1 : -1) * driverLean * 1.8, 0, 1) * 1.15
@@ -481,6 +476,7 @@ export function rollingStock(scene: T.Scene, g: Shift) {
     electric.m.finish()
   }
   const vehicles = new Map<string, T.Group>()
+  const cabLights = (electric ?? localTrain)?.lights
   function stroke(u: Unit) {
     if (!s.buffer) return 0
     if (s.buffer.other === u.id) return s.buffer.otherEnd * Math.abs(s.buffer.offset)
@@ -489,6 +485,8 @@ export function rollingStock(scene: T.Scene, g: Shift) {
   function markers(u: Unit, parents: T.Group[], half: number) {
     const boards = [-1, 1].map((d, i) => tailboard(parents[i] ?? parents[0], half, d))
     return () => {
+      // The preview and the playable yard both use the actual free ends.
+      if (u === active) cabLights?.(s.dir === 1, g.head.car === u.id, g.tail.car === u.id)
       for (const [i, b] of boards.entries())
         b.visible = s.boards.some((a) => a.car === u.id && a.end === (i ? 1 : -1))
     }
@@ -520,7 +518,6 @@ export function rollingStock(scene: T.Scene, g: Shift) {
             wheel.rotation.set(u === active ? s.travel / 0.442 : 0, at.yaw - p.yaw, 0, 'YXZ')
           }
         }
-        for (const lamp of train.lamps) lamp.light.visible = u === active && lamp.end === s.dir
         const call = s.service?.car === u.id ? s.service : undefined
         const platform = call ? (u.reversed ? 1 : -1) * get(g.map.sites, call.site).side : 0
         const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0

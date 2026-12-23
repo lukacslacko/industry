@@ -117,12 +117,14 @@ test('mark a detached group before coupling it, but never fit a board between co
   assert.notEqual(feet.choices().target?.kind, 'board')
   atBuffer(feet, { car: 'F1', end: -1 })
   assert.match(feet.use(), /fitted/)
-  assert.equal(g.marked, false)
+  assert.ok(g.marked && g.redTailLights)
+  assert.equal(g.boardAt(g.tail), undefined)
   assert.match(g.join(-1), /Coupled/)
+  assert.equal(g.redTailLights, false)
   assert.equal(g.marked, true)
   assert.deepEqual(g.boardAt(g.tail), { car: 'F1', end: -1, engine: g.engine.id })
 })
-test('both sockets of a single passenger set can be used before changing ends', () => {
+test('a manually fitted passenger board still has to come off the front even with red lights at the rear', () => {
   const m = example('district')
   for (const dir of [-1, 1] as const) {
     const g = new Shift(m, m.tasks[1])
@@ -135,12 +137,13 @@ test('both sockets of a single passenger set can be used before changing ends', 
     assert.equal(g.s.dir, dir)
     const saved = resume(g)
     delete saved.s.crew.driver
-    assert.match(saved.request(), /front.*X/)
+    assert.match(saved.request(), dir > 0 ? /front.*Red lights/ : /front.*X/)
     assert.ok(!saved.s.authority)
     assert.equal(g.reverse(), '')
     assert.equal(g.marked, true)
     atBuffer(feet, g.tail)
     assert.match(feet.use(), /picked up/)
+    assert.ok(g.marked)
   }
 })
 
@@ -148,7 +151,10 @@ test('departure board belongs to the actual rear in either direction and travels
   const m = example('district')
   for (const t of m.tasks) {
     let g = new Shift(m, t)
-    assert.match(g.request(), /tail board/)
+    if (g.engine.kind === 'passenger') {
+      assert.match(g.request(), /Clear/)
+      g.cancelDeparture()
+    } else assert.match(g.request(), /tail board/)
     assert.ok(!g.s.authority)
     const initial = g.tail
     const feet = new Ground(g)
@@ -157,7 +163,7 @@ test('departure board belongs to the actual rear in either direction and travels
     feet.aim('board', initial.car, initial.end)
     assert.ok(feet.choices().target!.distance > 2.1)
     feet.use()
-    assert.ok(!g.marked)
+    assert.equal(g.marked, g.engine.kind === 'passenger')
     atBuffer(feet, initial)
     assert.match(feet.use(), /fitted/)
     assert.match(g.request(), /Board the cab/)

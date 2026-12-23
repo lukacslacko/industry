@@ -46,7 +46,7 @@ const drive = section('Driver', [
   key('KeyR', 'service', 'Transfer cargo or open platform doors'),
   key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
   key('KeyN', 'engines', 'Choose an engine after parking at a station'),
-  key('KeyJ', 'request', 'Request departure at the next main signal'),
+  key('KeyJ', 'request', 'Request departure. The last vehicle needs red tail lights or a tail board.'),
   ['Shift + J', 'Request a shunt to wagons on an occupied track'],
 ])
 const flag = section('Flagman · on foot or riding', [

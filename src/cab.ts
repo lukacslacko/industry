@@ -1,3 +1,4 @@
+import { CircleGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { black, child, iron, ivory, Model, panel, PI, red, steel, v } from './kit'
 import { windowMat } from './stock'
 
@@ -6,6 +7,41 @@ import { windowMat } from './stock'
 const windscreen = 1.28
 const partition = 4.06
 export type DrivingEnd = { end: number; nose: number; shell: Model }
+
+// Each end has an upper headlamp and two paired housings. Keep the lenses
+// on the car body, so the two ends of an articulated set follow their own cars.
+export function cabLamps() {
+  const ends: { end: number; white: MeshBasicMaterial; red: MeshBasicMaterial }[] = []
+  function fit(body: Model, end: number, nose: number, height: number, trim: number) {
+    const white = new MeshBasicMaterial({ color: 0x626267 })
+    const red = new MeshBasicMaterial({ color: 0x651819 })
+    ends.push({ end, white, red })
+    function lens(x: number, y: number, r: number, material: MeshBasicMaterial) {
+      body.cyl(iron, x, y, end * (nose + 0.113), r, 0.236, 'z', 20)
+      body.cyl(steel, x, y, end * (nose + 0.236), r * 0.93, 0.039, 'z', 20)
+      const face = new Mesh(new CircleGeometry(r * 0.78, 20), material)
+      face.name = material === white ? 'Headlamp' : 'Tail lamp'
+      face.position.set(x, y, end * (nose + 0.26))
+      face.rotation.y = end > 0 ? 0 : PI
+      body.add(face)
+    }
+    lens(0, 3.8, 0.19, white)
+    for (const side of [-1, 1]) {
+      body.box(trim, side * 0.894, height, end * (nose + 0.074), 0.72, 0.36, 0.15)
+      body.box(steel, side * 0.894, height, end * (nose + 0.152), 0.672, 0.333, 0.032)
+      lens(side * 1.04, height, 0.149, white)
+      lens(side * 0.747, height, 0.1095, red)
+    }
+  }
+  function lights(positive: boolean, front = true, rear = true) {
+    for (const { end, white, red } of ends) {
+      const leading = (end === 1) === positive
+      white.color.setHex(leading && front ? 0xfff5b7 : 0x626267)
+      red.color.setHex(!leading && rear ? 0xff2112 : 0x651819)
+    }
+  }
+  return { fit, lights }
+}
 
 // Only the opaque cab boxes and window decals give way to the interior.
 // Leave the roof, steps, running gear and the body behind the partition

@@ -25,6 +25,7 @@ import {
   actions,
   serves,
   powered,
+  hasTailLights,
   lineAt,
   samePort,
   fromPort,
@@ -320,8 +321,13 @@ export class Shift {
   boardAt({ car, end }: { car: string; end: Side }) {
     return this.s.boards.find((b) => b.car === car && b.end === end)
   }
+  // Only the exposed last vehicle can mark the train. An electric pushing
+  // wagons shows red, but the same engine pulling them cannot mark their rear.
+  get redTailLights() {
+    return hasTailLights(this.unit(this.tail.car))
+  }
   get marked() {
-    return !!this.boardAt(this.tail) && !this.boardAt(this.head)
+    return !this.boardAt(this.head) && (this.redTailLights || !!this.boardAt(this.tail))
   }
   get fittedBoard() {
     return this.s.boards.find((b) => b.engine === this.engine.id)
@@ -680,6 +686,8 @@ export class Shift {
       return a ? reason : reason + ' ' + this.missingExit()
     }
     if (front) {
+      if (this.redTailLights)
+        return 'Remove the front tail board on ' + front.car + '. Red lights already mark the rear.'
       if (this.boardAt(this.tail)) return 'Remove the front tail board on ' + front.car + ' before departure.'
       return 'The tail board on ' + front.car + ' is at the front. Press X to reverse or move the board to the rear.'
     }

@@ -1,5 +1,4 @@
-import { tailboard } from './tailboard'
-import { cabSections, type DrivingEnd } from './cab'
+import { cabLamps, cabSections, type DrivingEnd } from './cab'
 import { Group, Scene } from 'three'
 import { black, steel, green, red, iron, ivory, glass, child, PI, label, board, v } from './kit'
 import { outerX, platformX } from './gauge'
@@ -12,7 +11,7 @@ import { worker } from './worker'
 export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
   const cars: Group[] = []
   const cabs: DrivingEnd[] = []
-  const lamps: { end: number; light: Group }[] = []
+  const lamps = cabLamps()
   const unit = child(scene)
   const doors: { door: Group; side: number; dir: number; z: number }[] = [],
     steps: { tread: Group; side: number }[] = [],
@@ -57,13 +56,9 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
     coupler.box(black, 0, 1.01, end * 8.695, 1.011, 0.31, 0.21)
     coupler.finish()
     label(shell, destination, 0, 3.42, end * 8.711, 1.496, 0.256, end > 0 ? 0 : PI, '#142131', '#ffce4f')
+    lamps.fit(m, end, 8.52, 1.862, windowBand)
     for (const side of [-1, 1]) {
       shell.box(glass, side * 0.668, 2.82, end * 8.71, 1.205, 0.854, 0.04)
-      m.cyl(red, side * 1.045, 1.862, end * 8.676, 0.165, 0.099, 'z')
-      const head = child(m, side * 1.045, 1.862, end * 8.73)
-      head.cyl(ivory, 0, 0, 0, 0.165, 0.027, 'z')
-      head.visible = end > 0
-      lamps.push({ end, light: head.finish() })
       for (const j of [-7.77, -6.52, -3.22, -1.61, 0, 1.61, 3.22, 6.52, 7.77]) {
         const wall = end * j > 6 ? shell : m
         wall.box(
@@ -106,11 +101,12 @@ export function passengerUnit(scene: Scene, destination = 'GÖMÖRI') {
     cars.push(m.finish())
   }
   unit.finish()
-  return { unit, cars, doors, steps, bogies, lamps, cabs }
+  return { unit, cars, doors, steps, bogies, lights: lamps.lights, cabs }
 }
 export function passengerService(scene: Scene) {
-  const { unit, cars, doors, steps, bogies } = passengerUnit(scene)
-  tailboard(cars[0], 8.8, -1)
+  const { unit, doors, steps, bogies, lights } = passengerUnit(scene)
+  // The whole set turns to face the direction of each scheduled trip.
+  lights(true)
   return (s: Sim) => {
     const trip = passenger(s)
     unit.visible = !!trip

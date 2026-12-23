@@ -201,6 +201,7 @@ export type Layout = {
 }
 export type Point = { x: number; y: number }
 export const powered = (u: Pick<Unit, 'kind'>) => ['diesel', 'electric', 'passenger'].includes(u.kind)
+export const hasTailLights = (u: Pick<Unit, 'kind'>) => u.kind === 'electric' || u.kind === 'passenger'
 export const size = (u: Pick<Unit, 'kind'>) =>
   u.kind === 'diesel' ? ENGINE : u.kind === 'electric' ? ELECTRIC : u.kind === 'passenger' ? 35.2 : WAGON
 export function get<T extends { id: string }>(list: T[], id: string) {

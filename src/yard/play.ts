@@ -892,9 +892,14 @@ export function play(
     if (!fitted && !carrier && !departing && !(walking && map.signals?.length)) return ''
     let text = ''
     if (front) {
-      const advice = s.shunt ? 'Remove before coupling' : rear ? 'Remove before departure' : 'X to reverse'
+      const advice = s.shunt
+        ? 'Remove before coupling'
+        : rear || g.redTailLights
+          ? 'Remove before departure'
+          : 'X to reverse'
       text = 'Tail board at front · ' + esc(front.car) + ' · ' + advice
     } else if (rear) text = 'Tail board fitted · ' + esc(rear.car)
+    else if (g.redTailLights) text = 'Red tail lights · ' + esc(g.tail.car)
     else if (fitted) text = 'Tail board on ' + esc(fitted.car) + ' · Detached'
     else if (carrier) text = (carrier === 'driver' ? 'Driver' : 'Flagman') + ' carrying tail board'
     if (walking) {

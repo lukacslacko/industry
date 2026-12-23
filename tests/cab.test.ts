@@ -2,7 +2,7 @@ import './meshCanvas'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Mesh, Raycaster, Scene } from 'three'
+import { Mesh, MeshBasicMaterial, Raycaster, Scene } from 'three'
 import { cabInterior, placeCab } from '../src/cab'
 import { desk, directionLabel } from '../src/desk'
 import { child, v } from '../src/kit'
@@ -21,7 +21,66 @@ function bend(kind: 'electric' | 'passenger') {
   return new Shift(m, task)
 }
 
+function checkLamps(scene: Scene, end: number, white: boolean, red: boolean) {
+  const heads: Mesh[] = []
+  const tails: Mesh[] = []
+  scene.traverseVisible((part) => {
+    if (!(part instanceof Mesh) || Math.sign(part.position.z) !== end) return
+    if (part.name === 'Headlamp') heads.push(part)
+    if (part.name === 'Tail lamp') tails.push(part)
+  })
+  const colour = (lens: Mesh) => (lens.material as MeshBasicMaterial).color.getHex()
+  assert.equal(heads.length, 3)
+  assert.equal(tails.length, 2)
+  assert.equal(heads.filter((l) => l.position.x === 0 && l.position.y > 3).length, 1)
+  assert.ok(heads.every((l) => colour(l) === (white ? 0xfff5b7 : 0x626267)))
+  assert.ok(tails.every((l) => colour(l) === (red ? 0xff2112 : 0x651819)))
+  assert.ok(tails.every((l) => Math.abs(l.position.x) < 1))
+}
+
+test('a pushing V43 marks the rear, with no white lights shining into the coupled wagon', () => {
+  const m = readLayout(readFileSync('yards/district.json', 'utf8'))
+  const task = m.tasks[0]
+  task.goals = []
+  task.stock = [
+    { id: 'V43', rail: 'A1', x: 70, kind: 'electric', loaded: false },
+    { id: 'B1', rail: 'A1', x: 83.5, kind: 'box', loaded: false },
+  ]
+  const g = new Shift(m, task)
+  const scene = new Scene()
+  const { trackers } = rollingStock(scene, g)
+  for (const update of trackers) update(0)
+  assert.equal(g.tail.car, 'V43')
+  assert.match(g.request(), /Clear to Sajó Works/)
+  checkLamps(scene, -1, false, true)
+  checkLamps(scene, 1, false, false)
+  g.reverse()
+  for (const update of trackers) update(0)
+  assert.equal(g.tail.car, 'B1')
+  assert.equal(g.marked, false)
+  assert.equal(g.s.authority, undefined)
+  checkLamps(scene, -1, true, false)
+  checkLamps(scene, 1, false, false)
+})
+
 for (const kind of ['electric', 'passenger'] as const) {
+  test(kind + ' shows three whites ahead and two reds behind regardless of the occupied cab', () => {
+    const g = bend(kind)
+    const scene = new Scene()
+    const { trackers } = rollingStock(scene, g)
+    for (const dir of [1, -1] as const) {
+      if (g.s.dir !== dir) g.reverse()
+      for (const cab of signs) {
+        g.s.cabEnd = cab
+        for (const update of trackers) update(0)
+        assert.ok(g.redTailLights && g.marked)
+        assert.deepEqual(g.s.boards, [])
+        checkLamps(scene, dir, true, false)
+        checkLamps(scene, -dir, false, true)
+      }
+    }
+  })
+
   test(kind + ' cab stays open to the front and keeps the body in sight from either window', () => {
     const g = bend(kind)
     const ground = new Ground(g)

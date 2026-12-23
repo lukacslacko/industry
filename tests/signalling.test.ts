@@ -27,7 +27,7 @@ const drive = (m: Layout) => {
 const stock = (m: Layout, rail: string, x: number) =>
   m.tasks[0].stock.push({ id: 'W', kind: 'box', loaded: false, rail, x })
 const resume = (g: Shift) => new Shift(g.map, g.task, JSON.stringify(g.s))
-test('a passenger departure reports the trailing switch, then the correct tail socket, then the line', () => {
+test('a passenger departure needs the trailing switch lined but no board on its lit rear', () => {
   const m = stations()
   m.tasks[0].stock = [{ id: 'M1', kind: 'passenger', rail: 'B2', x: 650, loaded: false }]
   assert.deepEqual(problems(m, m.tasks[0]), [])
@@ -39,11 +39,21 @@ test('a passenger departure reports the trailing switch, then the correct tail s
   assert.deepEqual(g.s.points, points)
   assert.equal(g.s.authority, undefined)
   g.points('P1')
-  assert.match(g.request(), /tail board.*M1 \(→\).*Find rear.*E/)
   assert.equal(g.clearSignal(exit), false)
-  g.s.boards = [{ ...g.tail, engine: g.engine.id }]
   assert.match(g.request(), /Clear to Gömöri on L1/)
   assert.equal(g.clearSignal(exit), true)
+  assert.deepEqual(g.s.boards, [])
+  assert.equal(resume(g).clearSignal(exit), true)
+})
+test('a lone diesel still needs the indicated tail socket before it can depart', () => {
+  const m = stations()
+  m.tasks[0].stock = [{ id: 'D1', kind: 'diesel', rail: 'B1', x: 650, loaded: false }]
+  const g = new Shift(m, m.tasks[0])
+  g.reverse()
+  assert.match(g.request(), /tail board.*D1 \(→\).*Find rear.*E/)
+  assert.equal(g.s.authority, undefined)
+  g.s.boards = [{ ...g.tail, engine: g.engine.id }]
+  assert.match(g.request(), /Clear to Gömöri on L1/)
 })
 test('departure advice distinguishes an exit behind, a trailing switch and locked points', () => {
   const m = stations()

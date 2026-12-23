@@ -14,7 +14,7 @@ export const lengthOf = (vehicle: Vehicle) =>
 export const stepAlong = (length: number) => length / 2 - 0.995
 // The socket on a passenger set is inboard of the tail lights.
 export const tailSocket = (half: number, end: number) => ({
-  x: end * (half === 8.8 ? 0.61 : 1.17),
+  x: end * (half === 8.8 ? 0.39 : 1.17),
   z: end * (half - (half === 8.8 ? 0.036 : 0.19)),
 })
 export const wagonBrakeZ = -4.69,
