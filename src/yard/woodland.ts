@@ -1,5 +1,5 @@
 import { type Model, rand, withSeed } from '../kit'
-import { tree, shrubs, distantTree } from '../planting'
+import { tree, shrubs } from '../planting'
 import { hash, noise, edgeDistance, fieldAt, nearby, type Land } from './landform'
 import { tileSize as size } from './distance'
 
@@ -92,8 +92,7 @@ export class Woodland {
           )
       } else {
         withSeed(seed * 4294967296, () => {
-          if (detail < 2) distantTree(tile, -y, x, h, poplar, base, detail === 0)
-          else tree(tile, -y, x, h, poplar, base, close)
+          tree(tile, -y, x, h, poplar, base, detail === 0 ? 'far' : detail === 1 ? 'canopy' : close)
         })
       }
     }

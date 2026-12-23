@@ -27,6 +27,7 @@ import { lineEquipment } from './line'
 import { Land } from './landform'
 import { terrain } from './terrain'
 import { Stream } from './stream'
+import { cover } from './detail'
 import { stationOf } from './layout'
 import { worker } from '../worker'
 import { streets } from './roads'
@@ -480,7 +481,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       const along = g.s.traffic[i].at
       const x = lane.unit.along ? -lane.offset : -along,
         z = lane.unit.along ? along : lane.offset
-      body.visible = Math.hypot(x - camera.x, z - camera.z) < 490
+      cover(body, 1 - T.MathUtils.smoothstep(Math.hypot(x - camera.x, z - camera.z), 405, 490))
       body.position.set(x, lane.unit.along ? -0.074 : -0.083, z)
     }
   })

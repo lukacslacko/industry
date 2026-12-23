@@ -85,6 +85,34 @@ function clouds() {
 }
 let cover: T.DataTexture | undefined
 let painting: T.DataTexture | undefined
+const sunlight = new T.Vector3(-78, 64, -31).normalize()
+const across = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), sunlight).normalize()
+const vertical = new T.Vector3().crossVectors(sunlight, across)
+
+// Keep the shadow samples fixed on the subject. A train camera translates
+// continuously with the vehicle. On foot and in the editor, align the
+// projection to whole shadow texels in the light's own image plane.
+export function focusSun(sun: T.DirectionalLight, x: number, z: number, radius: number, elevation: number, riding: boolean) {
+  const shadow = sun.shadow
+  const r = Math.max(48, Math.min(150, radius))
+  const texel = (2 * r) / shadow.mapSize.width
+  const distance = 105 + r
+  if (shadow.camera.right !== r) {
+    Object.assign(shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 3, far: distance * 2 })
+    shadow.camera.updateProjectionMatrix()
+    shadow.normalBias = 0.55 * texel
+    shadow.bias = (-0.38 * texel) / (shadow.camera.far - shadow.camera.near)
+  }
+  const centre = sun.target.position.set(x, elevation, z)
+  if (!riding) {
+    for (const axis of [across, vertical]) {
+      const offset = centre.dot(axis)
+      centre.addScaledVector(axis, Math.round(offset / texel) * texel - offset)
+    }
+  }
+  sun.position.copy(centre).addScaledVector(sunlight, distance)
+}
+
 export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = false) {
   const sky = new T.Mesh(
     new T.SphereGeometry(1, 48, 32),
@@ -139,25 +167,11 @@ export function daylight(scene: T.Scene, renderer: T.WebGLRenderer, district = f
   const sun = new T.DirectionalLight(0xffe6bd, 4.31)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 3, far: 240 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00009
-  sun.shadow.normalBias = 0.018
   scene.add(sun, sun.target)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
-  return (x: number, z: number, radius = 48, elevation = 0) => {
+  return (x: number, z: number, radius = 48, elevation = 0, riding = !district) => {
     if (fog instanceof T.Fog) fog.near = Math.max(30, Math.min(140, radius * 0.66 - 20))
-    const r = Math.max(48, Math.min(150, Math.ceil(radius / 12) * 12))
-    if (sun.shadow.camera.right !== r) {
-      Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 4 * r + 180 })
-      sun.shadow.camera.updateProjectionMatrix()
-    }
-    const ax = Math.round(x * 2) / 2,
-      az = Math.round(z * 2) / 2
-    const scale = 1 + r / 130
-    const ay = Math.round(elevation * 2) / 2
-    sun.position.set(ax - 78 * scale, ay + 64 * scale, az - 31 * scale)
-    sun.target.position.set(ax, ay, az)
+    focusSun(sun, x, z, radius, elevation, riding)
   }
 }

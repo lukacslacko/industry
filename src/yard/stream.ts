@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { Model } from '../kit'
+import { cover, Detail, inRange, type Band } from './detail'
 
 // Paged sections retain the shared kit geometry and materials. Only the
 // instance buffers and unique terrain meshes belong to a section.
 export function release(section: T.Object3D) {
+  cover(section, 0)
   section.removeFromParent()
   section.traverse((node) => {
     if (node instanceof T.InstancedMesh) node.dispose()
@@ -15,37 +17,41 @@ type Build = (m: Model) => void
 type Section = {
   x: number
   z: number
-  radius: number
+  range: Band
   build: Build
   distant?: Build
-  active?: Build
   root?: Model
+  far?: Model
 }
+const horizon: Band = [940, 1100]
 export class Stream {
   private sections: Section[] = []
-  private lastX = Infinity
-  private lastZ = Infinity
+  private detail = new Detail()
   constructor(private scene: T.Scene) {}
   add(x: number, z: number, radius: number, build: Build, distant?: Build) {
-    this.sections.push({ x, z, radius, build, distant })
+    this.sections.push({ x, z, range: [radius, radius + 64], build, distant })
   }
   update(x: number, z: number) {
-    if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 < 64) return
-    this.lastX = x
-    this.lastZ = z
-    for (const s of this.sections) {
-      const d = (s.x - x) ** 2 + (s.z - z) ** 2
-      const near = s.radius + (s.active === s.build ? 64 : 0)
-      const build = d < near ** 2 ? s.build : d < 1100 ** 2 ? s.distant : undefined
-      if (s.active === build) continue
-      if (s.root) release(s.root)
-      s.active = build
-      s.root = undefined
-      if (build) {
-        s.root = new Model()
-        build(s.root)
-        this.scene.add(s.root.finish(build === s.build))
+    if (this.detail.scan(x, z)) {
+      for (const s of this.sections) {
+        const d = Math.hypot(s.x - x, s.z - z)
+        const layer = (root: Model | undefined, build: Build, outer: Band, inner?: Band) => {
+          if (!inRange(d, !!root, outer, inner)) {
+            if (root) release(root)
+            return
+          }
+          if (!root) {
+            root = new Model()
+            build(root)
+            this.scene.add(root.finish(!inner))
+          }
+          this.detail.add(root, s.x, s.z, d, outer, inner)
+          return root
+        }
+        s.root = layer(s.root, s.build, s.range)
+        if (s.distant) s.far = layer(s.far, s.distant, horizon, s.range)
       }
     }
+    this.detail.update(x, z)
   }
 }

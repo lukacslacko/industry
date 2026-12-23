@@ -30,32 +30,6 @@ const foliage = [
 ]
 const palette = () => foliage[Math.floor(rand() * foliage.length)]
 
-// The same palette and proportions as the foreground models. Above the
-// tree line, a single crown is enough to preserve the distant silhouette.
-export function distantTree(
-  m: Model,
-  x: number,
-  z: number,
-  h: number,
-  poplar: boolean,
-  base: number,
-  far: boolean,
-) {
-  const p = palette(),
-    a = rand() * 2 * PI
-  const w = h * (poplar ? 0.116 : 0.413)
-  const crown = h * (poplar ? 0.45 : 0.35)
-  const y = base + h * (poplar ? 0.55 : 0.6)
-  if (far) {
-    m.part(leaf, p[1], x, y, z, w, crown * 1.18, w, 0, a)
-    return
-  }
-  m.part(leaf, p[0], x, y - crown * 0.34, z, w, crown * 0.87, w, 0, a)
-  m.part(leaf, p[1], x + w * 0.4, y, z - w * 0.13, w * 0.78, crown * 0.86, w * 0.81, 0, a + 1)
-  m.part(leaf, p[2], x - w * 0.22, y + crown * 0.45, z, w * 0.66, crown * 0.69, w * 0.7, 0, a + 2)
-  if (!poplar) m.box(0x58432f, x, base + h * 0.16, z, 0.41, h * 0.46, 0.43)
-}
-
 export function tree(
   m: Model,
   x: number,
@@ -63,16 +37,23 @@ export function tree(
   h: number,
   poplar = false,
   base = 0,
-  detailed = false,
+  detail: boolean | 'canopy' | 'far' = false,
   spread = 1,
 ) {
   const w = h * spread * (poplar ? 0.093 : 0.28),
     p = palette()
   const phase = rand() * PI * 2
+  if (detail === 'far') {
+    const r = w * (poplar ? 1.25 : 1.48)
+    m.part(leaf, p[1], x, base + h * (poplar ? 0.55 : 0.6), z, r, h * (poplar ? 0.51 : 0.42), r, 0, phase)
+    return
+  }
+  const detailed = detail === true
+  const canopy = detail === 'canopy'
   const root = base + h * (poplar ? 0.24 : 0.42)
   const n = poplar ? 9 : 7
   m.box(0x58432f, x, base + h * 0.21, z, 0.21 + h * 0.014, h * 0.59, 0.19 + h * 0.015)
-  m.part(round, p[0], x, base + h * 0.54, z, w * 0.94, h * (poplar ? 0.41 : 0.29), w, 0, phase)
+  m.part(canopy ? leaf : round, p[0], x, base + h * 0.54, z, w * 0.94, h * (poplar ? 0.41 : 0.29), w, 0, phase)
   for (let j = 0; j < n; j++) {
     const t = j / (n - 1),
       a = phase + j * 2.4
@@ -82,8 +63,12 @@ export function tree(
       q = z + d * Math.cos(a)
     const y = root + h * t * (poplar ? 0.705 : 0.39) + rand() * h * 0.04
     const height = poplar ? 0.192 * h * (1 - 0.57 * t) : radius * (0.86 + 0.44 * rand())
+    // Omit alternate clusters only after sampling their dimensions, so
+    // the surviving branches match the close tree in position and colour.
+    if (canopy && j % 2) continue
     const shade = t < 0.29 ? 0 : t < 0.64 ? 1 : 2
     m.part(detailed ? round : leaf, p[shade], u, y, q, radius, height, radius, 0.14, a, -0.14)
+    if (canopy) continue
     if (detailed && j < 3 && !poplar) m.line(0x58432f, v(x, root - h * 0.18, z), v(u, y, q), h * 0.014, h * 0.016)
     if (detailed || j % 2 === 0) {
       const b = a + 1.23

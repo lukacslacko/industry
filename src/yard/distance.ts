@@ -55,7 +55,31 @@ function grid() {
 }
 
 const template = grid()
+// Blend the last hills into the painted skyline by actual distance.
+// Adjacent tiles share the same opacity along their edges. The closest
+// corner is already invisible when a 96 m tile is unloaded at 1240 m.
+const meadow = groundMaterial.clone()
 const water = new T.MeshLambertMaterial({ color: 0x306884 })
+for (const material of [meadow, water]) {
+  material.transparent = true
+  material.onBeforeCompile = (shader) => {
+    const varying = 'varying vec2 viewGround;\n'
+    shader.vertexShader =
+      varying +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+      viewGround = (modelMatrix * vec4(transformed, 1.)).xz - cameraPosition.xz;`,
+      )
+    shader.fragmentShader =
+      varying +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `diffuseColor.a *= 1. - smoothstep(930., 1160., length(viewGround));
+      #include <opaque_fragment>`,
+      )
+  }
+}
 const forest = new T.Color(0x466730)
 const crops = [0xa6ae51, 0xb7af5f, 0x829e44, 0xb69760, 0x98b148].map((c) => new T.Color(c))
 
@@ -86,12 +110,14 @@ export function distantLand(tile: Model, land: Land, x0: number, y0: number) {
   }
   geo.setAttribute('color', colors)
   geo.computeVertexNormals()
-  const mesh = new T.Mesh(geo, groundMaterial)
+  const mesh = new T.Mesh(geo, meadow)
+  mesh.renderOrder = -3
   mesh.position.set(-y0, 0, x0)
   mesh.userData.tile = true
   tile.add(mesh)
   if (wet) {
     const pool = new T.Mesh(new T.PlaneGeometry(tileSize, tileSize).rotateX(-Math.PI / 2), water)
+    pool.renderOrder = -2
     pool.position.set(-y0, waterLevel + 0.01, x0)
     pool.userData.tile = true
     tile.add(pool)

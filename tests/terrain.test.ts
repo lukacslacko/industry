@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Scene, InstancedMesh, Mesh } from 'three'
-import { Model } from '../src/kit'
+import { Box3, DirectionalLight, Scene, InstancedMesh, Mesh, Vector3 } from 'three'
+import { Model, paint, withSeed } from '../src/kit'
+import { tree } from '../src/planting'
+import { focusSun } from '../src/sky'
 import { distantLand, tileSize } from '../src/yard/distance'
 import { blank, geometry, problems, type Landscape } from '../src/yard/layout'
 import { readLayout, output } from '../src/yard/files'
@@ -80,6 +82,28 @@ test('a field can cross a ridge without putting raised rows on the rocky slope',
     furrows(model, land, 20, 20, 18, land.fields)
     assert.equal(land.arable(20, 20, land.height(20, 20)), height === 8)
     assert.equal(model.children.length > 0, height === 8)
+  }
+})
+
+test('distant branches keep their transforms and colours when approaching the same tree', () => {
+  for (const poplar of [true, false]) {
+    function parts(detail: true | 'canopy') {
+      const m = new Model()
+      withSeed(731, () => tree(m, 1, 2, 10, poplar, 0, detail))
+      const result = new Set<string>()
+      for (const mesh of m.finish().children as InstancedMesh[]) {
+        for (let i = 0; i < mesh.count; i++) {
+          const transform = mesh.instanceMatrix.array.slice(i * 16, i * 16 + 16)
+          const colour = mesh.instanceColor!.array.slice(i * 3, i * 3 + 3)
+          result.add(transform.join(',') + '/' + colour.join(','))
+        }
+      }
+      return result
+    }
+    const near = parts(true)
+    const canopy = parts('canopy')
+    assert.ok(canopy.size >= 6 && near.size > canopy.size)
+    for (const part of canopy) assert.ok(near.has(part))
   }
 })
 
@@ -290,19 +314,75 @@ test('distant ground has a watertight two-metre rim and covers exactly one tile'
   assert.equal(area, tileSize ** 2)
 })
 
-test('streamed models change detail at a distance and release both versions', () => {
+test('shadow texels stay fixed on moving stock and on scenery while panning', () => {
+  const sun = new DirectionalLight()
+  sun.shadow.mapSize.set(2048, 2048)
+  function sample(z: number, riding: boolean) {
+    focusSun(sun, 32, z, 48, 0, riding)
+    sun.updateMatrixWorld()
+    sun.target.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    return new Vector3(31, 3.2, (riding ? z : 0) + 2.7).applyMatrix4(sun.shadow.matrix).multiplyScalar(2048)
+  }
+  for (const riding of [true, false]) {
+    const start = sample(0, riding)
+    for (let i = 1; i < 150; i++) {
+      const diff = sample(i * 0.013, riding).sub(start)
+      for (const d of [diff.x, diff.y]) assert.ok(Math.abs(d - (riding ? 0 : Math.round(d))) < 1e-8)
+    }
+  }
+  focusSun(sun, 5000, 1000, 95.95, 4, false)
+  const before = sun.shadow.camera.right
+  focusSun(sun, 5000, 1000, 96.05, 4, false)
+  assert.ok(Math.abs(before - sun.shadow.camera.right) < 0.11)
+})
+
+test('streamed models share complementary coverage each frame and release both versions', () => {
   const scene = new Scene(),
     stream = new Stream(scene)
   const log: string[] = []
   const record = (name: string) => (m: Model) => {
     log.push(name)
+    m.name = name
     m.box(0, 0, 0, 0, 1, 1, 1)
   }
   stream.add(0, 0, 400, record('full'), record('far'))
-  for (const x of [900, 600, 375, 418, 482, 1000, 1230]) {
+  const visible = () => scene.children.filter((model) => model.visible).map((model) => model.name)
+  for (const x of [900, 600]) {
     stream.update(x, 0)
-    assert.equal(scene.children.length, x < 1100 ? 1 : 0)
+    assert.deepEqual(visible(), ['far'])
   }
+  stream.update(375, 0)
+  assert.deepEqual(visible(), ['full'])
+  stream.update(418, 0)
+  assert.deepEqual(visible(), ['full', 'far'])
+  let disposed = 0
+  const [near, far] = scene.children.map((model) => {
+    const mesh = model.children[0] as InstancedMesh
+    const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' }
+    assert.notEqual(mesh.material, paint)
+    mesh.material.addEventListener('dispose', () => disposed++)
+    mesh.material.onBeforeCompile(shader)
+    assert.match(shader.fragmentShader, /detailCoverage/)
+    return shader.uniforms.detailCoverage
+  })
+  const initial = near.value
+  assert.ok(initial < 1 && initial > 0)
+  stream.update(419, 0)
+  assert.ok(near.value < initial)
+  assert.ok(Math.abs(near.value - far.value - 1) < 1e-6)
+  stream.update(432, 0)
+  assert.deepEqual([near.value, far.value], [0.5, -0.5])
+  stream.update(482, 0)
+  assert.equal(disposed, 2)
+  assert.deepEqual(visible(), ['far'])
+  for (const model of scene.children) {
+    assert.equal((model.children[0] as InstancedMesh).material, paint)
+  }
+  stream.update(1000, 0)
+  assert.deepEqual(visible(), ['far'])
+  stream.update(1230, 0)
+  assert.equal(scene.children.length, 0)
   assert.deepEqual(log, ['far', 'full', 'far'])
 })
 

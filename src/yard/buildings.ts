@@ -4,7 +4,7 @@ import { pane } from '../glazing'
 import { worker } from '../worker'
 import type { Office } from './offices'
 import { label, Model, PI, ivory, black, iron, steel, glass, green, v, choose, withSeed, rand } from '../kit'
-import { distantTree, shrubs, tree } from '../planting'
+import { shrubs, tree } from '../planting'
 import { vehicle } from '../street'
 import { hip, tiledHip } from '../roofs'
 import { chimneyHeights, lotBox, lots, parked, tankHeights, type TownPiece } from './lots'
@@ -200,7 +200,7 @@ function home(m: Model, p: TownPiece, far: boolean, name?: string) {
   m.box(station ? 0xf0b64f : plaster[k], x, h / 2, 0, w, h, l)
   if (far) {
     m.part(hip, tiles[k], x, h, 0, w / 2 + 0.39, station ? 2.45 : 1.98, l / 2 + 0.38)
-    if (!station) distantTree(m, -5.08, -4.75, 7.3 + k * 0.68, true, -0.16, true)
+    if (!station) tree(m, -5.08, -4.75, 7.3 + k * 0.68, true, -0.16, 'far')
     return
   }
   m.box(plinth, x, 0.17, 0, w + 0.21, 0.69, l + 0.21)
@@ -592,14 +592,14 @@ export function buildingModel(p: TownPiece, far = false, name?: string) {
       default:
         if (!far) garden(m, p)
         else if (p.building === 'tree' || p.building === 'poplar' || p.building === 'park')
-          distantTree(
+          tree(
             m,
             0,
             0,
             (p.building === 'poplar' ? 13 : 7) + p.variant * 0.74,
             p.building === 'poplar',
             -0.16,
-            true,
+            'far',
           )
     }
   })
@@ -611,7 +611,7 @@ export function buildingModel(p: TownPiece, far = false, name?: string) {
 // Town geometry is batched in blocks. Resolve the visible surface back to
 // its parcel in both editor previews and the outside driving camera.
 export function pickBuilding(scene: Scene, ray: Raycaster) {
-  const hit = ray.intersectObjects(scene.children.filter((o) => o.userData.parcels))[0]
+  const hit = ray.intersectObjects(scene.children.filter((o) => o.visible && o.userData.parcels))[0]
   if (!hit) return
   let root: Object3D = hit.object
   while (!root.userData.parcels && root.parent) root = root.parent

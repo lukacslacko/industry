@@ -7,6 +7,7 @@ import { Triangles, grass } from '../landscape'
 import { hash, smooth, noise, Land, edgeDistance, fieldAt, nearby, waterLevel } from './landform'
 import { cultivated, furrows, markRows, tintCrop } from './crops'
 import { release } from './stream'
+import { Detail, inRange, type Band } from './detail'
 import { tileSize as size, distantLand } from './distance'
 
 const cool = new T.Color(0x51752d)
@@ -294,16 +295,19 @@ export function terrain(scene: T.Scene, land: Land) {
   const grove = stand(2),
     canopy = stand(1),
     treeline = stand(0)
-  let lastX = Infinity,
-    lastY = Infinity
+  const detail = new Detail()
+  const grassRange: Band = [88, 132]
+  const groveRange: Band = [142, 210]
+  const canopyRange: Band = [350, 466]
+  const treelineRange: Band = [815, 990]
+  const groundRange: Band = [365, 461]
+  const horizon: Band = [1230, 1240]
   return (wx: number, wz: number) => {
     const x = wz,
       y = -wx
-    if ((lastX - x) ** 2 + (lastY - y) ** 2 < 100) return
-    lastX = x
-    lastY = y
+    if (!detail.scan(x, y)) return detail.update(x, y)
     const needed = new Set<string>()
-    type Load = (name: string, range: number, build: typeof surface) => boolean
+    type Load = (name: string, build: typeof surface, outer: Band, inner?: Band) => void
     const ring = (step: number, count: number, visit: (load: Load) => void) => {
       const cx = Math.round(x / step),
         cy = Math.round(y / step)
@@ -311,28 +315,35 @@ export function terrain(scene: T.Scene, land: Land) {
         for (let j = cy - count; j <= cy + count; j++) {
           const d = Math.hypot(i * step - x, j * step - y)
           const key = i + ',' + j
-          visit((name, range, build) => {
+          visit((name, build, outer, inner) => {
             const id = name + key
-            if (d > range + (tiles.has(id) ? step * 0.36 : 0)) return false
+            if (!inRange(d, tiles.has(id), outer, inner)) return
             needed.add(id)
-            if (tiles.has(id)) return true
-            const tile = new Model()
-            withSeed(hash(i + 15, j + 9) * 4294967296, () => build(tile, land, i * step, j * step, woodland))
-            tiles.set(id, tile)
-            scene.add(tile)
-            return true
+            let tile = tiles.get(id)
+            if (!tile) {
+              const next = new Model()
+              withSeed(hash(i + 15, j + 9) * 4294967296, () => build(next, land, i * step, j * step, woodland))
+              tiles.set(id, next)
+              scene.add(next)
+              tile = next
+            }
+            detail.add(tile, i * step, j * step, d, outer, inner)
           })
         }
     }
     ring(size, 14, (load) => {
-      if (!load('ground', 439, surface)) load('far', 1240, distantLand)
-      if (!load('grove', 198, grove) && !load('canopy', 445, canopy)) load('treeline', 980, treeline)
+      load('ground', surface, groundRange)
+      load('far', distantLand, horizon, groundRange)
+      load('grove', grove, groveRange)
+      load('canopy', canopy, canopyRange, groveRange)
+      load('treeline', treeline, treelineRange, canopyRange)
     })
-    ring(vergeSize, 3, (load) => load('grass', 122, verge))
+    ring(vergeSize, 3, (load) => load('grass', verge, grassRange))
     for (const [id, tile] of tiles)
       if (!needed.has(id)) {
         release(tile)
         tiles.delete(id)
       }
+    detail.update(x, y)
   }
 }

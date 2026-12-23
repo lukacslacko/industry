@@ -313,7 +313,8 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       aim?.kind === 'gate' ? 2.04 : aim?.kind === 'road' || aim?.kind === 'point' ? 1.62 : 1.32,
     )
     decor(camera.position)
-    illuminate(centre.x, centre.z, camera.position.distanceTo(centre) * 0.88, elevation(centre))
+    const riding = watching ? !s.crew.flagman : !w || style === 3
+    illuminate(centre.x, centre.z, camera.position.distanceTo(centre) * 0.88, elevation(centre), riding)
     renderer.render(scene, camera)
     const head = w
       ? v(w.x, 1.69, w.z)
