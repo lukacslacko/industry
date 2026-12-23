@@ -392,7 +392,7 @@ export class Ground {
         return Math.abs(q.y - a.t.y) < 3.55 && Math.abs(q.x - a.x) < 0.34
       })
   }
-  private places(): Place[] {
+  private places(w: Walker): Place[] {
     const g = this.g,
       s = g.s,
       places = equipment(g)
@@ -407,6 +407,25 @@ export class Ground {
         const u = g.unit(id),
           p = bodyPose(g, u)
         const next = cut[i + 1] ?? front
+        // One socket, reachable from either walkway or directly behind
+        // the buffers. Only the walking waypoint depends on our side.
+        for (const end of signs) {
+          if (end === -1 ? i !== 0 : i !== cut.length - 1) continue
+          const fitted = g.boardAt({ car: id, end })
+          const passenger = u.kind === 'passenger'
+          const body = passenger ? bodyPose(g, u, end * 8.8) : p
+          const { x, z } = tailSocket(passenger ? 8.8 : size(u) / 2, end)
+          const a = beside(body, -1.83, z)
+          const b = beside(body, 1.83, z)
+          places.push({
+            kind: 'board',
+            id,
+            end,
+            label: (fitted ? 'Pick up' : 'Fit') + ' tail board · ' + id,
+            ...(distance(w, a) <= distance(w, b) ? a : b),
+            sight: { ...beside(body, x, z), height: fitted ? 1.89 : 1.35 },
+          })
+        }
         for (const side of signs) {
           if (this.driver && u === g.engine)
             places.push({ kind: 'cab', id, side, label: 'Board cab', ...this.cabPosition(side * 1.62) })
@@ -420,22 +439,6 @@ export class Ground {
                 label: 'Board ' + id,
                 ...beside(p, side * stepX, end * stepAlong(size(u))),
               })
-          for (const end of signs) {
-            if (end === -1 ? i !== 0 : i !== cut.length - 1) continue
-            const fitted = g.boardAt({ car: id, end })
-            const passenger = u.kind === 'passenger'
-            const body = passenger ? bodyPose(g, u, end * 8.8) : p
-            const { x, z } = tailSocket(passenger ? 8.8 : size(u) / 2, end)
-            places.push({
-              kind: 'board',
-              id,
-              end,
-              side,
-              label: (fitted ? 'Pick up' : 'Fit') + ' tail board · ' + id,
-              ...beside(body, side * 1.83, z),
-              sight: { ...beside(body, x, z), height: fitted ? 1.89 : 1.35 },
-            })
-          }
           if (u.kind !== 'passenger')
             places.push({
               kind: 'brake',
@@ -466,8 +469,11 @@ export class Ground {
   choices() {
     const w = this.walker
     if (!w) return {}
-    const list: Choice[] = this.places()
-      .map((p) => ({ ...p, distance: distance(p, w) }))
+    const list: Choice[] = this.places(w)
+      .map((p) => {
+        const d = distance(p, w)
+        return { ...p, distance: p.kind === 'board' && p.sight ? Math.min(d, distance(p.sight, w)) : d }
+      })
       .sort((a, b) => a.distance - b.distance)
     const aim = w.aim ?? this.returnTo()
     const matches = (a: Choice, mark?: Aim) =>
@@ -479,15 +485,13 @@ export class Ground {
     const boarding = (p: Choice) => p.kind === 'step' || p.kind === 'cab'
     const board = nearby.find(boarding)
     const fittings = nearby.filter((p) => !boarding(p))
-    // Prefer the fitting under the centre of the view. If looking away,
-    // fall back to the closest fitting. A marked joint wins a close tie.
-    // Prefer a wheel or coupling over an empty socket when looking away.
-    // In a shunting-only yard, offer the socket without taking over E.
+    // Favour the fitting under the dot. When looking away, keep E on
+    // the marked task or a wheel or joint before offering a board.
     let primary =
-        fittings.find((p) => p === target) ??
-        fittings.find((p) => p.kind !== 'board') ??
-        (this.g.map.signals?.length ? fittings.at(0) : undefined),
-      best = 0.67
+      fittings.find((p) => p === target) ??
+      fittings.find((p) => p.kind !== 'board') ??
+      (this.g.map.signals?.length ? fittings.at(0) : undefined)
+    let best = 0.67
     for (const p of fittings) {
       const { yaw, pitch } = lookAt(w, p)
       const dot = Math.cos(w.yaw - yaw) * Math.cos(w.pitch) * Math.cos(pitch) + Math.sin(w.pitch) * Math.sin(pitch)
@@ -511,13 +515,13 @@ export class Ground {
       : fittings[0]
   }
   face() {
-    const w = this.walker,
-      t = this.choices().target
+    const w = this.walker
+    const { target: t, fittings } = this.choices()
     if (!w || !t) return
     this.picked = t
     // Approach along the clear walking strip. Once within reach, sight
     // the actual joint inside the buffer beam.
-    Object.assign(w, lookAt(w, t.distance > 1.85 ? { ...t, sight: undefined } : t))
+    Object.assign(w, lookAt(w, t.distance > 1.85 && !fittings?.includes(t) ? { ...t, sight: undefined } : t))
   }
   aim(kind: Kind, id: string, end?: Side) {
     const w = this.walker

@@ -546,7 +546,8 @@
   width: max-content;
   max-width: 90%;
 }
-#openShift.watchFlag #status {
+#openShift.watchFlag #status,
+#openShift.onFoot #status {
   top: 15px;
   left: auto;
   right: 15px;
@@ -645,7 +646,8 @@
   container-type: inline-size;
 }
 @container (max-width: 778px) {
-  #openShift.watchFlag #status {
+  #openShift.watchFlag #status,
+  #openShift.onFoot #status {
     top: 64px;
     right: 8px;
     padding: 6px 8px;

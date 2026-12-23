@@ -77,6 +77,33 @@ test('fit the board over the wagon buffer while the electric still faces the shu
   assert.match(saved.request(), /Clear/)
   assert.deepEqual(saved.s.boards, [{ car: 'F1', end: -1, engine: g.engine.id }])
 })
+test('a single tail board is in reach from behind the buffer beam as well as either side', () => {
+  const m = example('district')
+  const g = new Shift(m, m.tasks[0])
+  const feet = new Ground(g)
+  feet.dismount()
+  const wagon = g.unit('F1')
+  const after = (metres: number) => {
+    Object.assign(feet.walker!, beside(bodyPose(g, wagon), 0, -size(wagon) / 2 - metres))
+    feet.aim('board', wagon.id, -1)
+    feet.face()
+  }
+  after(2.5)
+  assert.equal(feet.choices().plate, undefined)
+  assert.match(feet.use('plate'), /Move closer/)
+  after(1.1)
+  assert.equal(feet.choices().primary?.kind, 'board')
+  assert.match(feet.use(), /fitted/)
+  after(0.5)
+  assert.equal(feet.choices().fittings!.filter((p) => p.kind === 'board').length, 1)
+  assert.match(feet.use(), /picked up/)
+  for (const side of [-1, 1]) {
+    Object.assign(feet.walker!, beside(bodyPose(g, wagon), side * footX, -size(wagon) / 2))
+    assert.match(feet.use('plate'), /fitted/)
+    assert.match(feet.use('plate'), /picked up/)
+  }
+})
+
 test('mark a detached group before coupling it, but never fit a board between coupled wagons', () => {
   const m = example('district')
   const g = new Shift(m, m.tasks[0])
