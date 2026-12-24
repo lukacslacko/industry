@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 54 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 55 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -162,6 +162,8 @@ Older layouts keep their routes. A diamond crosses two tracks without a curved c
 
 Road takes two clicks. Where a straight road crosses parallel tracks, the plan shows one control for the whole crossing. Joined road segments on the same straight share it. Leave the space between the outer stop lines free of parked vehicles. Gate adds a separate manual gate across a clear straight. Gates start closed.
 
+Switches and level crossings default to Remote. To require a crew member on foot, select the diagonal or switch and choose Local only for the lever under Switch control. Set each lever separately. Both curves of a double slip share the setting. Select a road and use Crossing control to change the whole crossing.
+
 Choose Industry or Platform and click the track at the loading point. Use Select to drag a site, gate or vehicle. Place engines in separate consists or run a passenger set alone. Touching buffers start coupled. Choose Start load when placing a wagon. In Tasks, select it to change its load, work or destination. A shared group ID requires exactly those wagons in one cut, in any order. With no goals, shunt freely.
 
 ## Operating a double slip
@@ -224,15 +226,15 @@ Check Entry in the side panel for the track, usable length and train length. If 
 
 ## Station master in open shifts
 
-Every station has a staffed hut, station building or signal tower. In External view, click that building to open its desk. You can also press Y or click the clock on the plan. The shift pauses while the desk is open. Choose the station and incoming line. The desk checks routes for the active train. Read IN for permission and ADV for the warning on the approach.
+Press Y to open the station desk and pause the shift. You can also click the plan clock or the staffed building in External view. The station names at the top lead to neighbouring desks. Press Y or click × to return. Esc also closes the desk where the browser allows it. Some browsers reserve Esc for leaving full screen.
 
-Select a receiving track to set its points together. Both through tracks and shunting tracks can receive trains. If a route is blocked, check the reason beside the track. A V43 needs continuous wire to the line exit and enough wire to stand clear at the destination. Between opposing ladders, leave the points beyond the far clearance bar free.
+The map shortens tracks and shows the connections at each switch. Drag or use WASD to pan. Scroll or pinch to zoom. Fit shows the whole station. Gold dots mark your train and blue dots mark other stock. Click a square to change the points. Follow the bright line through the square. Mint shows straight and gold shows diverging. A lock means an axle or a reserved route prevents a change.
 
-You can also work each lever separately. An axle or a locked route prevents a change. Hold at red keeps an entry closed. Release hold restores automatic operation. A hold stays in force until released, including after saving. The low signals follow the route automatically.
+Click a crossing to hold or release road traffic. Red stops trains. Amber means traffic is clearing. Wait for green before moving onto the crossing. A hand symbol marks a local switch or crossing. Climb down with G, select the hand to mark the control and press Q to face it. Walk to the lever or either outside cabinet and press E.
 
-From the departure station, Request departure makes the same check as J. The driver must be aboard and the last vehicle marked. At a braked stop, Cancel departure withdraws unused clearance. Once the train enters the line, clear the line with the last buffer.
+Click IN to hold an entry at red. Click again to restore automatic entry. A hold persists after saving. Low signals follow the route automatically. To request departure, press J or click the OUT signal ahead. The driver must be aboard and the last vehicle marked. Click a green OUT at a braked stop to cancel unused clearance.
 
-In Freight reception, choose Receive V43 on T3. Fit the board to F1 at West Mill and return to the cab. Request S1 with J. Press Y to open East Yard. M1 occupies T1. T4 has no wire. Choose T3. S2 ADV shows yellow and white. S2 IN turns yellow for 30 km/h. P1 and P4 diverge. P2 stays straight. Stop clear on T3, secure B17 and uncouple V43. Keep the two wagons together. Local shunting needs no tail board.
+Both through tracks and shunting tracks can receive trains. A V43 needs wire all the way to a clear stopping place. In Freight reception, choose Receive V43 on T3. Fit the board to F1 at West Mill and return to the cab. Request S1 with J. Press Y to open East Yard. M1 occupies T1. T4 has no wire. Click P1 and P4 to diverge. Leave P2 straight. S2 ADV shows yellow and white. S2 IN turns yellow for 30 km/h. Stop clear on T3, secure B17 and uncouple V43. Keep the two wagons together. Local shunting needs no tail board.
 
 ## Shunting signals in open shifts
 
@@ -250,11 +252,11 @@ In Station signals, select Shunt from B2 to B1. Set P1 to diverge. H-P1 turns wh
 
 ## Shunting onto wagons
 
-After running around, stop with power off and at least half brake. Use X to select travel toward the wagons. Set the points toward them. From the cab press Shift + J or choose Request shunt at the station desk with Y. At an entry, Shunt to followed by a wagon number sets the indicated route and requests permission together.
+After running around, stop with power off and at least half brake. Use X to select travel toward the wagons. Set the points toward them. Press Shift + J in the cab or at the station desk. Check the wagon number in the reply.
 
 Red and white together on an entry or low signal permit one shunt to the named wagon. Move on sight at up to 10 km/h. One request covers the heads protecting those same buffers. They return to red as you pass. Stop at any red shown alone. A shunt never clears an exit or authorizes another departure.
 
-Keep the route clear to the nearest wagons. The train must fit off the line. A station hold, a fouling vehicle, an incompatible train, a locked switch or a break in required wire blocks permission. Hold road traffic and open gates first. The route stays reserved for the move. Cancel shunt at a braked stop before passing the first red and white signal. Reversing ends permission. Clear the points or back behind the signal to release any remaining locks.
+Keep the route clear to the nearest wagons. The train must fit off the line. A station hold, a fouling vehicle, an incompatible train, a locked switch or a break in required wire blocks permission. Hold road traffic and open gates first. The route stays reserved for the move. To cancel before passing the first red and white signal, stop, brake and click that signal on the desk. Reversing ends permission. Clear the points or back behind the signal to release any remaining locks.
 
 In Freight reception, choose Shunt to B17. Leave P1 straight. Request the shunt at H-P1. Approach B17 at up to 3 km/h for contact. When the buffers settle, climb down and couple. Remove any tail board at the joint first. Release B17's handbrake. Fit the board on F1, return to the cab and reverse. Request departure with J and take both wagons to A1 at West Mill.
 
@@ -298,7 +300,7 @@ The driver uses either cab ladder at rest. The flagman can board or leave a corn
 
 In Four hoppers, stop road traffic at R3 before moving. Press T to take the flagman, G to climb down and Q to face the yellow R3 cabinet. Walk past H4 and press E at the cabinet. The red-edged crosses face the road. Their two red lamps flash alternately when the road is held. Check for the lower green light above the small white X facing the train. The upper red light means stop.
 
-Use E at either outside cabinet even while rolling. A hold stops traffic at both ends. Vehicles already past a stop line continue beyond the last rail. Wait for green on the rail repeaters. Reopen the road only after every buffer on every track has cleared it. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, you can also operate points, gates and crossings from the panel or plan.
+Use E at either outside cabinet even while rolling. A hold stops traffic at both ends. Vehicles already past a stop line continue beyond the last rail. Wait for green on the rail repeaters. Reopen the road only after every buffer on every track has cleared it. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, the panel and plan can operate gates and any points or crossings set to Remote.
 
 Read the lantern along the rails. A vertical bar and white on top of the weight mean straight. For diverging, the lantern turns 90 degrees to show a horizontal bar. The weight leans towards the branch with red on top. The painted halves are fixed to the lever. The plan shows the curve in green.
 

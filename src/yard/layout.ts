@@ -82,6 +82,8 @@ export function localLine(r: Rail, l: Road) {
 export type Position = { rail: string; x: number; reversed?: true }
 export const trackDirection = (p: Position, dir: Side): Side => (p.reversed ? (-dir as Side) : dir)
 export type Switch = {
+  // Absent on older layouts. Only false requires a crew member at the lever.
+  remote?: boolean
   wired?: boolean
   through?: boolean
   span?: number
@@ -124,7 +126,7 @@ export const lineAt = (m: Layout, s: Port) =>
   m.curves?.find((c) => c.line && (samePort(fromPort(c), s) || samePort(toPort(c), s)))
 export const stationOf = (m: Layout, rail: string) =>
   m.stations?.find((st) => st.id === runningRails(m).find((t) => t.id === rail)?.station)
-export type Road = { station?: string; id: string; x: number; y: number; x2: number; y2: number }
+export type Road = { station?: string; id: string; x: number; y: number; x2: number; y2: number; remote?: boolean }
 export const sites = {
   grain: 'Grain elevator',
   cable: 'Cable factory',

@@ -5,7 +5,7 @@ import { Scene, Vector3 } from 'three'
 import { blank, problems, type Layout } from '../src/yard/layout'
 import { crossingUnits, advanceRoad, roadOccupied } from '../src/yard/crossings'
 import { Shift } from '../src/yard/shift'
-import { equipment } from '../src/yard/ground'
+import { equipment, Ground } from '../src/yard/ground'
 import { townProblems } from '../src/yard/town'
 import { scenery } from '../src/yard/scenery'
 import { diagram } from '../src/yard/drawing'
@@ -65,6 +65,33 @@ test('one continuous road has two outer lights, two cabinets, one plan control a
     assert.match(g.road('R'), /Clear the whole crossing/)
     g.engine.x = 60
     assert.match(g.road('S'), /Road open/)
+  }
+})
+test('a local cabinet protects every joined road segment and either outside post can operate it', () => {
+  for (const vertical of [false, true]) {
+    const m = parallel(vertical, true)
+    m.roads[1].remote = false
+    const g = start(m)
+    assert.equal(g.net.roads[0].remote, false)
+    assert.match(g.road('S'), /R · Local only/)
+    assert.match(g.road('R'), /outside cabinet/)
+    assert.deepEqual(g.s.closed, [])
+    const feet = new Ground(g)
+    feet.dismount()
+    const cabinets = equipment(g).filter((p) => p.kind === 'road')
+    assert.equal(cabinets.length, 2)
+    for (const post of cabinets) {
+      Object.assign(feet.walker!, { x: post.x, z: post.z + 1 })
+      feet.aim('road', 'R')
+      assert.match(feet.use(), /R · Road held/)
+      assert.match(g.road('S'), /Local only/)
+      assert.equal(g.roadClear('R'), true)
+      const before = g.engine.x
+      g.engine.x = 0
+      assert.match(feet.use(), /Clear the whole crossing first/)
+      g.engine.x = before
+      assert.match(feet.use(), /R · Road open/)
+    }
   }
 })
 test('motorists committed from either side clear before rail green, including after reload', () => {

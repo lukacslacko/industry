@@ -40,6 +40,8 @@ export function addSlip(m: Layout, h: Rail, d: Diagonal, dir: Side) {
   if (m.switches.some((p) => p.from === h.id && p.to === d.id && p.dir === dir))
     throw Error('This connection already exists.')
   const p: Switch = { id: nextName(allParts(m), 'P'), from: h.id, to: d.id, dir, at: x - dir * toe }
+  // Extending a local turnout to a double slip retains its one hand lever.
+  if (m.switches.some((a) => a.from === h.id && a.to === d.id && a.remote === false)) p.remote = false
   m.switches.push(p)
   return p
 }
@@ -197,6 +199,7 @@ export function splitTurnout(m: Layout, p: Switch) {
   ;(m.diagonals ??= []).push(d)
   m.switches.splice(m.switches.indexOf(p), 1, first)
   const last = addSlip(m, t, d, -p.dir as Side)
+  if (p.remote === false) first.remote = last.remote = false
   last.wired = p.wired
   moveWireBreak(h, first.at, intersection(h, d).x)
   moveWireBreak(t, last.at, intersection(t, d).x)
@@ -215,6 +218,7 @@ export function compactTurnout(m: Layout, d: Diagonal) {
   if (a.dir === b.dir || ![spacing, 18].includes(gap) || span < switchSpan(gap, false) - 1e-6 || span > 120) return
   if (arms.some((p) => !ends(m, p).some((e) => e.rail === d && e.stub))) return
   const p: Switch = { id: a.id, from: a.from, to: b.from, at: a.at, dir: a.dir }
+  if (arms.some((a) => a.remote === false)) p.remote = false
   if (Math.abs(span - switchSpan(gap, false)) > 1e-6) p.span = Number(span.toFixed(8))
   const powered = arms.every((p) => wired(m, p.id)) && wired(m, d.id)
   if (d.through || d.sections?.some((s) => s.through)) p.through = true

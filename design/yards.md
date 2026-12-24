@@ -58,16 +58,26 @@ Choose **Building** beside the station name or click the clock on the plan. Ever
 
 Drag an automatic building to fix its position, or choose **Fix position and edit** for rotation, appearance and coordinates. **Return to automatic placement** removes the fixed lot. The station keeps its office. Choose **Station master** in the **3D preview** list to see the building from the tracks.
 
+## Station map and local controls
+
+Press **Y** to pause at the station desk. Click a neighbouring station name to visit its desk. Drag or use **WASD** to pan, scroll or pinch to zoom and choose **Fit** for the whole station. On tall screens a wide station turns to fit. Press **Y** or click **×** to return. **Esc** closes the desk first if the browser lets the game capture it in full screen.
+
+Click a switch square to throw its lever. The bright line shows the connection in mint for straight and gold for diverging. Click a crossing to hold or release traffic. Wait for green before entering and clear all tracks before reopening. A lock marks points held by an axle or reserved route.
+
+In the editor, select a diagonal and set each lever under **Switch control**. A double slip has one lever. For a level crossing, select a road and use **Crossing control**. The setting applies to all tracks and joined street segments of that crossing. **Remote** is the default and still allows operation on foot.
+
+Choose **Local only** for equipment that must be worked by hand. The desk marks it with a hand symbol. Climb down with **G**, select the control on the map, return to the train view and press **Q** to face it. Walk to the lever or either outside cabinet and press **E**.
+
 ## Receive a train
 
 [Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) and choose **Open in editor**. Run **Receive V43 on T3**.
 
 1. At West Mill, press **G**, walk to the back of F1 and press **E** to fit the tail board. Board the cab and request departure with **J**.
-2. Press **Y**, click a station clock on the live plan or click the staffed building in **External** view. The desk pauses the shift. Select **East Yard** and the incoming line from **West Mill**. The first train already occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
-3. Choose **T3** in the list or on the plan. P1 and P4 diverge. P2 stays straight. Check for yellow and white at **S2 ADV** and yellow at **S2 IN**. Enter at up to 30 km/h. **Hold at red** keeps the entry closed until you choose **Release hold**.
-4. Choose **Back to train**. Drive onto T3 and stop with F1 clear of the last points. Secure B17 with its handbrake. Uncouple V43 from B17. Leave the freight wagons together.
+2. Press **Y** for **East Yard**, click its clock on the live plan or click the staffed building in **External** view. M1 occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
+3. Click **P1** and **P4** to diverge. Leave **P2** straight along the diagonal. Check for yellow and white at **S2 ADV** and yellow at **S2 IN**. Click **IN** to hold an entry at red and click again to release the hold.
+4. Press **Y** to return. Enter at up to 30 km/h. Stop on T3 with F1 clear of the last points. Secure B17 with its handbrake. Uncouple V43 from B17. Leave the freight wagons together.
 
-You can work individual points on the desk or at the track. Choosing a route changes only the required levers. If any are locked, none move. The list shows the length available to the first facing stop signal or the far clearance bar. An electric locomotive needs wire all the way to a place where the whole train can stand clear. **Request departure** at the origin works like **J**. You can cancel unused clearance at a braked stop.
+An electric locomotive needs wire all the way to a place where the whole train can stand clear. Press **J** or click the **OUT** signal ahead to request departure. To cancel unused clearance, stop, brake and click the green **OUT**.
 
 The other tasks serve East2, shunt a diesel from T4 to T3 on sight, deliver a wagon to Goods and practise shunting onto wagons. The diesel can use the bare section of X1. You only need to mark the rear for a departure onto the line.
 
@@ -75,7 +85,7 @@ The other tasks serve East2, shunt a diesel from T4 to T3 on sight, deliver a wa
 
 Leave the secured wagons on T1. Run the engine around on T2, clearing both switches. If you have to pass an exit, request departure with **J**. A lone V43 already shows red tail lights. A diesel needs a board. Stop, press **X** and set the points for T1. The occupied road holds the entry or low signal at red.
 
-With the driver aboard, power off and at least half brake, press **Shift + J** or choose **Request shunt** in **Y**. A **Shunt to** button beside a different occupied receiving track can set the points and request the move together. Check the named wagon. Red and white together permit a single approach at up to 10 km/h, including a return from the line. A red light alone still means stop. **Cancel shunt** withdraws an unused request. Reversing ends the move.
+With the driver aboard, power off and at least half brake, press **Shift + J** in the cab or at the station desk. Check the named wagon. Red and white together permit a single approach at up to 10 km/h, including a return from the line. A red light alone still means stop. Click the red and white signal on the desk at a braked stop to withdraw unused permission. Reversing ends the move.
 
 To try just the final move, run **Shunt to B17** in **Freight reception**. Keep P1 straight. Request the shunt and close up at up to 3 km/h. Let the buffers settle, climb down, remove any board at the joint and couple. Release B17's handbrake. Fit the board to F1 and change direction. Request departure to West Mill. Secure both wagons together on A1 and uncouple V43.
 
@@ -232,6 +242,7 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Switch | `id`, `from`, `to`, `at`, `dir`. Optional `span` is the distance between the toes of a regular switch. Older snapped turnouts use 45 m at 9 m spacing or 60 m at 18 m spacing. Without `span` the legacy distances are 43 m and 59 m. Use 1 for increasing distance and −1 for decreasing. A switch to a diagonal represents a single tangent arc. Its `from` is the row and its `to` is the diagonal. |
 | Diagonal | `diagonals` stores each oblique track once. `origin` and `y` anchor distance zero in station coordinates. `start` and `end` are distances along it. A signed `slope` of ±5 spans 45 m per row. New diagonals have `grid: true` for a 6 m toe offset and `automatic: true` to fit the connections when a row changes. Optional `sections` use local `start` and `end` distances between crossing centres and optional `wired` and `through` booleans. A diagonal made from a regular switch follows that switch’s existing tangent. Older `ladder` route lists import at their existing ±3 pitch. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. Joined straight segments over parallel rails share one crossing. Hold traffic at either outside cabinet and wait for every track to clear. |
+| Switch and crossing controls | Optional `remote` boolean on switches and roads. Omit for remote operation. A value of `false` on any arm or road segment requires local operation of the shared control. |
 | Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
 | Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |
 | Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Choose grain, warehouse, timber, oil, cable or platform. |
@@ -264,4 +275,4 @@ The game counts completed work in list order per car. Other moves and operations
 - Invalid geometry and unfinished tasks can be saved as drafts. The active task must pass the layout checks to run. Checks cover connections, overlaps, stock, work compatibility and local clearances. They cannot prove that every puzzle has a solution. Leave room to clear the points and reverse.
 - The browser stores the draft and per-task progress separately. A changed layout or task starts a fresh shift. Restore the same definition to resume the old one. **Esc → Restart shift** clears progress for the current task. Export JSON to share initial conditions or keep a backup. Live progress stays in this browser.
 - Older Ladder layouts import with individual switches. If the editor finds a shift saved with whole routes, **Restart shift** starts from the task’s initial positions and leaves the old save intact. **Resume shift** takes priority when the converted task has its own progress.
-- Custom layouts use horizontal and vertical straights, quarter circles and paired arcs. Couplings and wagon brakes require ground work. Route controls also work aboard. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor runs one player-controlled train at a time. Each interstation line is a single block.
+- Custom layouts use horizontal and vertical straights, quarter circles and paired arcs. Couplings, wagon brakes and local controls require ground work. The numbered jobs retain the station timetable, road traffic and detailed loading sequences. The editor runs one player-controlled train at a time. Each interstation line is a single block.

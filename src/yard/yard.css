@@ -1830,6 +1830,18 @@ dialog.yardPreview[open] {
 .resizeTracks [data-buffer].vertical {
   cursor: ns-resize;
 }
+.yards label.controlMode {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(118px, 42%);
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.yards .controlMode select {
+  margin: 0;
+  padding: 6px;
+}
 .sectionTable {
   margin: 0 -4px 8px;
 }
@@ -1966,50 +1978,8 @@ dialog.yardPreview[open] {
   margin: 4px 0 12px;
 }
 
-/* Station master's panel */
-.yardDialog.stationDesk {
-  width: min(1050px, 96vw);
-  max-height: 94dvh;
-  padding: 18px 24px;
-  color: var(--ink);
-  overscroll-behavior: contain;
-}
-.stationDesk h1 {
-  font-size: 23px;
-}
-.stationDesk h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--ink);
-  text-transform: none;
-  letter-spacing: normal;
-}
-.stationDesk section + section {
-  margin-top: 16px;
-  border-top: 1px solid #cacdbf;
-  padding-top: 13px;
-}
-.stationDesk p {
-  margin: 4px 0 9px;
-  font-size: 14px;
-}
-.stationDesk footer {
-  justify-content: flex-end;
-  position: sticky;
-  bottom: -18px;
-  padding: 10px 0;
-  margin-top: 12px;
-  border-top: 1px solid #cacdbf;
-  background: var(--paper);
-}
-.stationDesk footer span {
-  color: #205b51;
-  font-weight: 600;
-  flex: 1;
-}
 #openShift #status.departureReply,
-.stationDesk footer .departureReply {
+.stationDesk .deskMap .departureReply {
   --aspect: #ffab96;
   background: #102a2cf5;
   color: #fffdf5;
@@ -2030,7 +2000,7 @@ dialog.yardPreview[open] {
   max-width: min(94%, 480px);
 }
 #openShift #status.departureReply.cleared,
-.stationDesk footer .departureReply.cleared {
+.stationDesk .deskMap .departureReply.cleared {
   --aspect: #89efbb;
 }
 .departureReply strong {
@@ -2040,270 +2010,382 @@ dialog.yardPreview[open] {
 }
 @media (max-width: 640px), (max-height: 520px) {
   #openShift #status.departureReply,
-  .stationDesk footer .departureReply {
+  .stationDesk .deskMap .departureReply {
     font-size: 14px;
     padding: 6px 10px;
   }
 }
-.deskTools,
-.deskHeading,
-.deskSignal {
+/* Station master's panel */
+.yardDialog.stationDesk {
+  width: 98vw;
+  max-width: 98vw;
+  height: 97dvh;
+  max-height: 97dvh;
+  padding: 0;
+  color: #f5f7ea;
+  background: #10262d;
+  border: 1px solid #456369;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+.stationDesk[open] {
+  display: flex;
+  flex-direction: column;
+}
+.deskTop {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  background: #17363d;
+  border-bottom: 1px solid #37555c;
+  padding: 10px 16px 10px 22px;
+}
+.deskTop h1 {
   display: flex;
   align-items: center;
-  gap: 12px;
-}
-.deskTools {
-  margin: 12px 0;
-  align-items: flex-end;
-}
-.deskTools label {
-  flex: 1;
+  gap: 13px;
+  font-size: clamp(17px, 2vw, 22px);
+  letter-spacing: -0.4px;
   margin: 0;
+  max-width: 42%;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
 }
-.deskTools b {
-  line-height: 36px;
+.deskTop h1::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--gold), var(--gold)) center 4px /2px 8px no-repeat,
+    linear-gradient(34deg, transparent 38%, var(--gold) 40% 60%, transparent 62%) 11px 11px/8px 6px no-repeat;
+}
+.deskLinks {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+}
+.deskLinks:not(:empty) {
+  padding-left: 18px;
+  border-left: 1px solid #456369;
+}
+.deskTop button,
+.deskZoom button {
   font-size: 15px;
+  font-weight: 600;
+  background: #25484e;
+  border-radius: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+}
+.deskLink span {
+  color: var(--gold);
+  font-size: 18px;
+  margin-right: 9px;
+}
+.deskTop .deskClose {
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  padding: 0 11px;
 }
 .deskMap {
+  flex: 1;
+  min-height: 0;
   position: relative;
-  background: #e8eddc;
-  border: 1px solid #ced5c8;
-  border-radius: 6px;
+  background: radial-gradient(circle, #82c2cc20 0.9px, transparent 1.15px) center / 24px 24px;
+}
+.deskZoom {
+  margin-left: auto;
+  display: flex;
+  flex: none;
+  gap: 1px;
+  border: 1px solid #446268;
+  border-radius: 7px;
   overflow: hidden;
 }
-.deskMap svg {
-  width: 100%;
-  height: clamp(145px, 22dvh, 260px);
-  display: block;
-  text-anchor: middle;
-  cursor: grab;
-  touch-action: none;
-  font-family: Arial, sans-serif;
-  font-weight: 700;
-  stroke: none;
-  fill: #21393d;
+.deskZoom button {
+  border-radius: 0;
+  font-size: 20px;
+  min-width: 42px;
 }
-.deskMap [data-piece],
-.deskMap [data-head] {
-  cursor: pointer;
-}
-.deskMap [data-piece]:hover {
-  filter: brightness(0.91);
-}
-.deskMap > div {
-  display: flex;
-  position: absolute;
-  bottom: 5px;
-  right: 5px;
-  gap: 2px;
-}
-.deskMap button {
-  min-width: 32px;
-  background: var(--paper);
-  padding: 4px 7px;
+.deskZoom [data-act='fit'] {
   font-size: 15px;
 }
-.deskPanels {
-  display: grid;
-  grid-template-columns: 1.04fr 1fr;
-  gap: 26px;
-  margin-top: 15px;
+.stationDesk .deskTop button:not(:disabled):hover,
+.stationDesk .deskTop button:focus-visible {
+  background: #356068;
+  color: var(--gold);
+  outline-offset: -3px;
 }
-.deskPanels > div:only-child {
-  grid-column: 1/-1;
+.deskMap [role='status'] {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(65%, 510px);
+  background: #203e44f7;
+  color: #fffdf5;
+  border-radius: 6px;
+  padding: 10px 15px;
+  box-shadow: 0 2px 14px #0005;
+  font-size: 15px;
+  pointer-events: none;
 }
-.deskPanels > div,
-.deskPanels > section {
-  min-width: 0;
-}
-.deskHeading {
-  justify-content: space-between;
-}
-.deskRows {
-  display: grid;
-  gap: 4px;
-}
-.deskRows button,
-.deskLevers button {
-  text-align: left;
-  background: #e5ebe3;
-  color: #193e3e;
-  border: 1px solid transparent;
-  line-height: 1.27;
-}
-.deskRows button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.deskRows button b {
-  font-size: 16px;
-  min-width: 30px;
-}
-.deskRows span {
-  min-width: 0;
-  flex: 1;
-}
-.deskLevers > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(186px, 1fr));
-  gap: 5px;
-  margin-top: 7px;
-}
-.deskLevers button b {
-  margin-right: 5px;
-}
-.deskRows small,
-.deskLevers small {
+.deskMap svg {
+  stroke: none;
   display: block;
-  font-weight: 500;
-  font-size: 13px;
-  margin-top: 2px;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: normal;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.deskPanels button {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.deskMap svg:active {
+  cursor: grabbing;
 }
-.deskRows strong {
-  font-size: 13px;
+.deskMap text {
+  fill: #f4f9ef;
+  font-size: 18px;
+  font-weight: 650;
+  text-anchor: middle;
+  stroke: none;
+  pointer-events: none;
 }
-.stationDesk .deskPanels button:disabled {
-  opacity: 1;
-  color: #7f3b2e;
-  background: #f4e3d8;
+.deskMap [role='button'] {
+  cursor: pointer;
+  outline: none;
 }
-.stationDesk .deskPanels button[aria-pressed='true']:enabled {
-  background: #1b6459;
-  color: white;
-  border: 1px solid #12483f;
+.deskMap [data-blocked='true'] {
+  cursor: help;
 }
-.stationDesk .deskPanels button[aria-pressed]:enabled:hover {
-  border-color: #457162;
-  box-shadow: inset 0 0 0 1px #8fbb94;
+.deskMap .diagramRail {
+  stroke: #99b3b6;
+  stroke-width: 7;
 }
-.stationDesk .deskRows button[aria-pressed='true']:disabled {
-  border-color: #bb6851;
+.deskMap .diagramRail.through {
+  stroke: #b4d7e7;
 }
-.stationDesk .deskRows button.restricted:disabled {
-  background: white;
-  color: #233e42;
-  border-left: 4px solid #bc412f;
+.deskMap .lineEnd {
+  stroke: #87a5a9;
+  stroke-width: 6;
+  stroke-dasharray: 10 12;
 }
-.deskSignal {
-  min-height: 32px;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 14px;
+.deskMap .buffer {
+  stroke: #e7846c;
+  stroke-width: 6;
 }
-.deskLow .deskSignal {
-  display: inline-flex;
-  margin: 5px 16px 0 0;
-  min-height: 24px;
+.deskMap .trackID rect {
+  fill: #28444b;
+  stroke: #50696c;
+  stroke-width: 1.5;
 }
-.deskSignal > span:nth-child(3) {
-  flex: 1;
-  color: #556864;
+.deskMap .trackID.through rect {
+  fill: #204b63;
+  stroke: #6797b2;
 }
-.deskSignal .deskLink {
-  color: #11685f;
-  text-decoration: underline;
-  padding: 4px 6px;
+.deskMap .trackID.through text {
+  fill: #c0e8ff;
 }
-.deskAspect {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  font-size: 13px;
-  margin-left: 5px;
+.deskMap .siteMark path {
+  stroke: #6f9496;
+  stroke-width: 6;
 }
-.deskAspect::before {
-  content: '';
-  border-radius: 50%;
-  width: 11px;
-  height: 11px;
-  border: 2px solid #182c2d;
-  background: #f04132;
+.deskMap .siteMark .platform {
+  stroke: #88cacf;
 }
-.deskAspect.green::before {
-  background: #1ee28b;
+.deskMap .lever rect {
+  fill: #16353d;
+  stroke: #5c8189;
+  stroke-width: 2;
 }
-.deskAspect.white::before {
-  background: white;
+.deskMap .unused {
+  stroke: #36565c;
+  stroke-width: 7;
 }
-.deskAspect.yellow::before,
-.deskAspect.expectstop::before {
-  background: #ffd12f;
+.deskMap .route {
+  stroke: #68e0b3;
+  stroke-width: 8;
 }
-.deskAspect.expectclear::before {
-  background: white;
+.deskPoint .pointID rect {
+  fill: #1e4a46;
+  stroke: #377063;
+  stroke-width: 1.2;
 }
-.deskAspect.redwhite::before,
-.deskAspect.expectslow::before {
-  box-shadow: 14px 0 0 -2px white, 14px 0 #182c2d;
-  margin-right: 14px;
+.deskPoint .pointID text {
+  fill: #89efc9;
+  font-size: 19px;
 }
-.deskAspect.expectslow::before {
-  background: #ffd12f;
+.deskPoint[aria-pressed='true'] .route {
+  stroke: #ffcf61;
 }
-@media (max-width: 740px) {
+.deskPoint[aria-pressed='true'] .pointID text {
+  fill: #ffda80;
+}
+.deskPoint[aria-pressed='true'] .pointID rect {
+  fill: #544431;
+  stroke: #a58843;
+}
+.deskPoint[aria-pressed='true'] .lever rect {
+  stroke: #b99952;
+}
+.deskMap .local .lever rect,
+.deskMap .local .roadPlate rect {
+  stroke: #f5ce8e;
+  stroke-dasharray: 5 5;
+}
+.deskMap .manual,
+.deskMap .locked {
+  stroke: #fff1c8;
+  stroke-width: 1.6;
+  fill: none;
+}
+.deskMap .locked {
+  stroke: #ffb5a0;
+}
+.deskMap .crossingBody {
+  stroke: #28454c;
+  stroke-width: 21;
+}
+.deskMap .crossingDash {
+  stroke: #789599;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 9;
+}
+.deskMap .crossingHit {
+  stroke: transparent;
+  stroke-width: 28;
+}
+.deskMap .bar {
+  stroke-width: 6;
+}
+.deskMap .signalStem {
+  stroke: #729599;
+  stroke-width: 2;
+}
+.deskMap .roadPlate rect,
+.deskMap .mainPlate rect,
+.deskMap .lowPlate path {
+  fill: #0a1a1f;
+  stroke: #527278;
+  stroke-width: 1.5;
+}
+.deskMap .mainPlate text {
+  font-size: 16px;
+}
+.deskMap .mainPlate path {
+  fill: #c9dcdf;
+}
+.deskMap .mainPlate .holdIcon path {
+  fill: var(--gold);
+}
+.deskMap .held .mainPlate rect {
+  stroke: var(--gold);
+}
+.deskMap .Red {
+  color: #ff594e;
+}
+.deskMap .Yellow {
+  color: #ffd74b;
+}
+.deskMap .Green {
+  color: #55efa3;
+}
+.deskMap .White {
+  color: #fffcf0;
+}
+.deskMap .bar {
+  stroke: currentColor;
+}
+.deskMap .bulb {
+  fill: currentColor;
+}
+.deskMap
+  [role='button']:is(:hover, :focus-visible)
+  :is(.lever rect, .mainPlate rect, .roadPlate rect, .lowPlate path) {
+  stroke: #ffeda3;
+  stroke-width: 3;
+  fill: #284953;
+}
+.deskMap .diagramTrain {
+  color: #a7c7ec;
+}
+.deskMap .diagramTrain.active {
+  color: var(--gold);
+}
+.deskMap .occupancy {
+  pointer-events: none;
+}
+.deskMap .trainID rect,
+.deskMap .axle circle {
+  fill: currentColor;
+  stroke: #10262d;
+  stroke-width: 2.5;
+}
+.deskMap .leader {
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.deskMap .trainID text,
+.deskMap .trainID path {
+  fill: #122932;
+}
+@media (max-width: 720px), (max-height: 520px) {
   .yardDialog.stationDesk {
-    padding: 12px 14px;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
   }
-  .deskPanels {
-    grid-template-columns: 1fr;
-    gap: 14px;
+  .deskTop {
+    gap: 8px;
+    padding: 6px 5px 6px 12px;
   }
-  .deskPanels > div:has(.deskShunt) {
-    display: contents;
+  .deskTop h1::before {
+    display: none;
   }
-  .deskPanels .deskShunt {
-    order: -1;
+  .deskLinks:not(:empty) {
+    padding-left: 8px;
   }
-  .deskPanels > div:has(.deskShunt) section + section {
-    margin-top: 0;
+  .deskTop button {
+    padding: 0 9px;
   }
-  .deskTools {
-    gap: 5px 10px;
+  .deskMap [role='status'] {
+    bottom: 60px;
+    max-width: 90%;
+  }
+  .deskTop .deskZoom button {
+    min-width: 34px;
+  }
+}
+@media (max-width: 620px) {
+  .deskTop {
     flex-wrap: wrap;
   }
-  .deskTools label {
-    flex: 1 1 190px;
+  .deskTop h1 {
+    max-width: calc(100% - 180px);
   }
-  .deskTools b {
-    line-height: 24px;
+  .deskLinks:not(:empty) {
+    order: 1;
+    flex: 0 0 100%;
+    padding-left: 0;
+    border-left: none;
   }
-  .deskLevers > div {
-    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  }
-  .deskDepart .deskSignal > span:nth-child(3) {
-    flex-basis: max-content;
-  }
-  .deskDepart .deskSignal > button {
-    flex-grow: 1;
-  }
-  .stationDesk footer {
-    bottom: -12px;
-  }
-}
-@media (max-height: 520px) {
-  #openShift #status.departureReply {
-    top: 8px;
-  }
-  .deskMap svg {
-    height: 122px;
-  }
-  .stationDesk .head {
-    padding-bottom: 4px;
-  }
-  .deskTools {
-    margin: 6px 0;
-  }
-  .stationDesk footer:not(:has(.departureReply)) {
-    position: static;
+  .deskLinks .deskLink {
+    font-size: 13px;
+    min-height: 32px;
   }
 }

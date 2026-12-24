@@ -38,6 +38,7 @@ import {
   type Shape,
 } from './blocks'
 import {
+  controlMenu,
   diagonalGuide,
   turnoutPanel,
   diagonalPanel,
@@ -1179,7 +1180,8 @@ export function editor() {
           esc(unit.id) +
           '</h3><p>' +
           esc(unit.tracks.map((t) => t.rail).join(' / ')) +
-          ' · One road control. Traffic stops outside the outer rails.</p>'
+          ' · One road control. Traffic stops outside the outer rails.</p>' +
+          controlMenu(unit.id, 'Crossing control', unit.remote)
       text +=
         '<p>Drag the road to move it or a gold end to resize it. Town pieces stay in place.</p>' +
         '<div class="controls">' +
@@ -1752,6 +1754,22 @@ export function editor() {
         const station = get(m.stations!, owner!)
         if (val === 'building') station.numbering = 'building'
         else delete station.numbering
+      })
+      return
+    }
+    if (key.startsWith('remote:')) {
+      const id = key.split(':')[1]
+      edit(() => {
+        // Store the choice on all pieces of a shared control, so renaming
+        // a road or removing one arm of a slip keeps the same setting.
+        const road = crossingUnits(m).find((unit) => unit.id === id)
+        const pieces = road
+          ? m.roads.filter((r) => road.roads.includes(r.id))
+          : junctions(m).find((j) => j.arms.some((p) => p.id === id))?.arms ?? [get(m.switches, id)]
+        for (const piece of pieces) {
+          if (v) delete piece.remote
+          else piece.remote = false
+        }
       })
       return
     }

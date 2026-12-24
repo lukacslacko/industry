@@ -497,29 +497,18 @@ export function play(
     } else {
       const [kind, id] = limit.stop.split(' ')
       const brake = g.held(g.train)
-      const barrier = kind === 'Road' || kind === 'Gate'
-      const quick = brake
-        ? 'Handbrake on ' + brake
-        : s.crew.driver
-          ? 'Driver on foot'
-          : kind === 'Road' && s.closed.includes(id)
-            ? id + ' · Wait for traffic to clear'
-            : !s.v && barrier
-              ? btn(
-                  (kind === 'Road' ? 'road:' : 'gate:') + id,
-                  id +
-                    (kind === 'Road'
-                      ? ' · Hold road'
-                      : map.gates?.some((a) => a.id === id && a.shed)
-                        ? ' · Open shed'
-                        : ' · Open gate'),
-                  'gold',
-                )
-              : s.buffer
-                ? 'Wait for the buffers to settle'
-                : g.stopped && limit.contact && limit.distance <= 0.02
-                  ? 'Climb down to couple ' + limit.contact
-                  : ''
+      let quick = ''
+      if (brake) quick = 'Handbrake on ' + brake
+      else if (s.crew.driver) quick = 'Driver on foot'
+      else if (kind === 'Road' && s.closed.includes(id)) quick = id + ' · Wait for traffic to clear'
+      else if (kind === 'Road' && g.net.roads.some((r) => r.id === id && !r.remote))
+        quick = id + ' · Local only · E at the cabinet'
+      else if (!s.v && kind === 'Road') quick = btn('road:' + id, id + ' · Hold road', 'gold')
+      else if (!s.v && kind === 'Gate') {
+        const shed = map.gates?.some((a) => a.id === id && a.shed)
+        quick = btn('gate:' + id, id + (shed ? ' · Open shed' : ' · Open gate'), 'gold')
+      } else if (s.buffer) quick = 'Wait for the buffers to settle'
+      else if (g.stopped && limit.contact && limit.distance <= 0.02) quick = 'Climb down to couple ' + limit.contact
       fill(
         'actions',
         who +
@@ -784,6 +773,7 @@ export function play(
                         : active
                           ? '↗ ' + p.to
                           : '┃ ' + p.from) +
+                    (g.net.localPoints.has(p.id) ? ' · Local only' : '') +
                     (block ? ' · Locked · ' + block : ''),
                   active ? 'lined' : '',
                   block ? 'Locked by ' + block : 'Switch ' + p.from + ' / ' + p.to,
@@ -800,11 +790,12 @@ export function play(
               )
               .join('') +
             g.net.roads
-              .map(({ id, tracks }) =>
+              .map(({ id, tracks, remote }) =>
                 btn(
                   'road:' + id,
                   id +
                     (tracks.length > 1 ? ' · ' + tracks.length + ' tracks' : '') +
+                    (remote ? '' : ' · Local only') +
                     (g.roadClear(id)
                       ? ' · Open road'
                       : s.closed.includes(id)
@@ -934,8 +925,9 @@ export function play(
     let msg = ''
     switch (a) {
       case 'station':
+        heldKeys.clear()
         status.hidden = true
-        stationDesk(g, save, id)
+        stationDesk(g, ground, save, id)
         return
       case 'engines':
         if (t.stock.filter(powered).length === 1) return show('Only one engine in this task.')

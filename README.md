@@ -8,9 +8,9 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
-[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train) and select **T3** at East Yard. Yellow and white at S2 ADV warn of a yellow entry at 30 km/h.
+[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train). At East Yard click **P1** and **P4** and leave **P2** straight to reach **T3**. Yellow and white at S2 ADV warn of a yellow entry at 30 km/h.
 
-For [coupling after a run-around](design/yards.md#run-around-and-couple), choose **Shunt to B17** in the same yard. Stop and brake, then press **Shift + J** or choose **Request shunt** in **Y**. Red and white together permit 10 km/h to the wagons. Close up at 3 km/h or less.
+For [coupling after a run-around](design/yards.md#run-around-and-couple), choose **Shunt to B17** in the same yard. Stop and brake, then press **Shift + J** in the cab or at the station desk. Red and white together permit 10 km/h to the wagons. Close up at 3 km/h or less.
 
 [Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction) to try a four-track ladder and a station with three exits. In the location menu, choose **Diagonal · X1** for the ladder or **Double slip · P2 · T2** for the blades and lever. Choose **Open in editor** and click **Junction** to edit the [ladder on page 25](docs/yard-rulebook.pdf#page=25). For the [passenger run](design/yards.md#drive-the-circuit), choose **West to Lakeside via the loop** under **Active task**.
 
@@ -38,7 +38,9 @@ In **Network**, choose **Line** and drag between any two free track ends. On clo
 
 **Sajó** opens [Sajó industrial sidings](yards/sajo.json). Try **Warehouse delivery** for one move, **Timber and oil exchange** for mixed loads or **Four hoppers, two spaces** for a short elevator siding. Press **O** to check the order. Select a wagon and a destination to send the flagman. You decide where to split, park and reassemble the train.
 
-**Custom yard view.** Drag or use the arrow keys to look around. Each crew member keeps their own view. Press **.** to toggle the centre dot and **Tab** to hide or show the crew panel. **I** cycles through full screen with key hints, a clear view and your previous layout. **Esc** leaves full screen.
+**Custom yard view.** Drag or use the arrow keys to look around. Each crew member keeps their own view. Press **.** to toggle the centre dot and **Tab** to hide or show the crew panel. **I** cycles through full screen with key hints, a clear view and your previous layout. Press **Y** to open or close the station map. **Esc** closes the map first when the browser allows it.
+
+**Local controls.** In the editor, select a diagonal, switch or crossing road. Choose **Local only** to require a crew member at a lever or cabinet. The [station map](design/yards.md#station-map-and-local-controls) marks these with a hand. Existing yards default to **Remote**.
 
 **Working R3.** Press **T** to take the flagman and **G** to climb down at a stop. Press **Q** to face the yellow cabinet, walk there with **W** and press **E** to hold road traffic. Road traffic stops before the first track in each direction. Vehicles already on the crossing clear every track before the rail lights turn green. Press **T** to return to the driver. You can use the cabinet while rolling. Wait for the last buffer to clear before reopening. You can also select **R3 · Hold road** while aboard.
 

@@ -191,6 +191,8 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   }
   for (const r of [...runningRails(m), ...m.switches, ...(m.curves ?? [])])
     check(r.wired === undefined || typeof r.wired === 'boolean', 'Invalid electrification on ' + r.id + '.')
+  for (const r of [...m.switches, ...m.roads])
+    check(r.remote === undefined || typeof r.remote === 'boolean', 'Invalid remote control on ' + r.id + '.')
   list(m.tasks, 32)
   check(m.tasks.length, 'Include at least one task.')
   unique(allParts(m).map((t) => t.id))

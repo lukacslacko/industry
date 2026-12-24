@@ -12,6 +12,7 @@ type RoadSpan = {
 }
 export type CrossingPoint = { id: string; rail: string; x: number; at: number; right: number }
 export type Crossing = RoadSpan & {
+  remote: boolean
   first: number
   last: number
   tracks: CrossingPoint[]
@@ -61,7 +62,9 @@ export function crossingUnits(m: Layout): Crossing[] {
       tracks.push({ ...p, id, at, right: (row.along ? positive.x : positive.y) - at })
     }
     tracks.sort((a, b) => a.at - b.at)
-    return [{ ...row, id, tracks, first: tracks[0].at, last: tracks.at(-1)!.at }]
+    // Joining another piece of street must never bypass a local cabinet.
+    const remote = !m.roads.some((r) => r.remote === false && row.roads.includes(r.id))
+    return [{ ...row, id, remote, tracks, first: tracks[0].at, last: tracks.at(-1)!.at }]
   })
 }
 export function outer(unit: Crossing, c: CrossingPoint, side: number) {

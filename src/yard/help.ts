@@ -88,7 +88,7 @@ const camera = section('View', [
 const panels = section('Panels', [
   key('KeyO', 'order', 'View order and progress'),
   key('KeyM', 'map', 'Show or hide plan'),
-  key('KeyY', 'station', 'Station master · set routes, operate points and hold entry signals'),
+  key('KeyY', 'station', 'Station master · switches, crossings and signals'),
   key('KeyI', 'immersive', 'Full screen with keys, hide keys, restore panels'),
   key('Tab', 'crew', 'Show or hide side panel'),
   key('KeyL', 'rules', 'Yard rulebook'),
@@ -116,7 +116,11 @@ const work = section(
     ],
     [
       'Station · Y',
-      'Choose the receiving station and incoming line. Select a track to set its points, or work the levers individually. Hold at red stops arrivals. Release hold restores automatic entry.',
+      'Click a switch square or crossing. Select IN to hold or release an entry. Use the station names to visit neighbours. Drag or use WASD to pan. Scroll to zoom. Y returns to the train.',
+    ],
+    [
+      'Hand symbol',
+      'Local only. Climb down with G, select the control to mark it and press Q to face it. Walk to the lever or cabinet and press E.',
     ],
     [
       'Entry',
@@ -129,7 +133,7 @@ const work = section(
     ],
     [
       'Shift + J',
-      'Stop, brake and set the route to the wagons. Request shunt in Y or press Shift + J. Red and white together permit 10 km/h to the wagons. Couple at up to 3 km/h.',
+      'Stop, brake and set the points for the wagons. Press Shift + J in the cab or at the station desk. Red and white together permit 10 km/h to the wagons. Couple at up to 3 km/h.',
     ],
     [
       'Crossing',
@@ -145,7 +149,7 @@ const mouse = section(
     ['Station', 'Click the staffed building in External view or the clock on the plan to open the station desk.'],
     ['Scroll', 'Zoom outside or in flag view. On foot, choose a fitting in reach.'],
     ['On foot', 'Mark a wheel, joint or control. Use Q to face it.'],
-    ['Aboard', 'Pick a wagon and destination. Use Route to set points and crossings.'],
+    ['Aboard', 'Pick a wagon and destination. Use Route for remote switches and crossings.'],
     ['Sight', 'If the driver brakes, move into view or use U. Signal again.'],
     ['Hopper', 'Align one numbered gauge with the white line. Stop and press R. Repeat for the other hatch.'],
   ],
@@ -259,6 +263,7 @@ export function editorHelp() {
             'A green + continues the diagonal. Drag a gold + to extend a track. Two ends form a curve, three a switch and four a double slip with one lever.',
           ],
           ['Road', 'Pick both ends. One control protects the full crossing over parallel tracks.'],
+          ['Control', 'Select a diagonal, switch or crossing road. Remote is the default. Choose Local only to require E at the lever or either cabinet.'],
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
           [
             '90° turn',

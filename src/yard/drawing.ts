@@ -323,7 +323,7 @@ export function diagram(
     yards = '',
     roads = '',
     stock = ''
-  // The station desk projects the live shift onto one local layout.
+  // Only draw equipment belonging to this layout when given a station view.
   const local =
     g && m !== g.map ? new Set([...m.tracks, ...(m.diagonals ?? []), ...joins(m)].map((p) => p.id)) : undefined
   const picked = new Set([chosen])
@@ -528,7 +528,15 @@ export function diagram(
             '" r="1.25" fill="' +
             (set ? '#ffcd46' : '#e7e2cd') +
             '" stroke="#123739" stroke-width=".48"/>' +
-            tag(p.id + (shared && g ? (set ? ' ━' : ' ┃') : ''), mark.x, mark.y, set ? '#00744e' : '#445760', 4.2),
+            tag(
+              p.id +
+                (shared && g ? (set ? ' ━' : ' ┃') : '') +
+                (g?.net.localPoints.has(p.id) ? ' · Local' : ''),
+              mark.x,
+              mark.y,
+              set ? '#00744e' : '#445760',
+              4.2,
+            ),
         )
       continue
     }
@@ -569,7 +577,12 @@ export function diagram(
             '" r="1.36" stroke="#ffda6a" stroke-width=".59" fill="' +
             (set ? '#087950' : '#213e41') +
             '"/>' +
-            tag(p.id + (g ? (set ? ' ↗' : ' ┃') : ''), mark.x, mark.y, set ? '#12714e' : '#805529'),
+            tag(
+              p.id + (g ? (set ? ' ↗' : ' ┃') : '') + ('remote' in p && p.remote === false ? ' · Local' : ''),
+              mark.x,
+              mark.y,
+              set ? '#12714e' : '#805529',
+            ),
         )
       }
   }
@@ -585,7 +598,15 @@ export function diagram(
       const point = plan(j.h, j.x, j.h.y - j.side * 5)
       top += group(
         lever ? j.arms[0].id : j.d.id,
-        (lever ? tag(j.arms[0].id, point.x, point.y, '#445760', 3.8) : '') +
+        (lever
+          ? tag(
+              j.arms[0].id + (j.arms.some((p) => p.remote === false) ? ' · Local' : ''),
+              point.x,
+              point.y,
+              '#445760',
+              3.8,
+            )
+          : '') +
           `<circle cx="${a.x}" cy="${a.y}" r="1.45" fill="#faf6dd" stroke="#1b4141" stroke-width=".5"><title>${title} · ${esc(j.h.id)}</title></circle>`,
       )
     }
@@ -610,7 +631,7 @@ export function diagram(
     top += group(
       r.id,
       `<title>${esc(title)}</title><g transform="translate(${x} ${y}) rotate(${r.along ? -90 : 0})">${marks}</g>` +
-        tag(r.id, x + (r.along ? -1 : 0), y - (r.along ? 6 : 1), colour, 5.6),
+        tag(r.id + (r.remote ? '' : ' · Local'), x + (r.along ? -1 : 0), y - (r.along ? 6 : 1), colour, 5.6),
     )
   }
   if (g && !network && !local)

@@ -780,9 +780,11 @@ export class Shift {
     if (entry) return { kmh: turnoutSpeed, distance: Math.max(0, entry.distance), at: entry.id + ' IN' }
     if (next) return { kmh: turnoutSpeed, distance, at: net.leverId(next.rail) }
   }
-  pointIssue(id: string) {
+  pointIssue(id: string, control: 'remote' | 'local' = 'remote') {
     id = this.net.leverId(id)
     if (this.net.links.includes(id)) return id + ' joins two track ends. No switch to throw.'
+    if (control === 'remote' && this.net.localPoints.has(id))
+      return id + ' · Local only. Walk to the lever and press E.'
     const s = this.s,
       p = get(this.map.switches, id)
     const by = this.routeLock(id)
@@ -800,11 +802,11 @@ export class Shift {
   }
   // Check every lever before moving any. A locked blade must leave the
   // entire requested route unchanged, including a paired slip.
-  throwPoints(ids: string[]) {
+  throwPoints(ids: string[], control: 'remote' | 'local' = 'remote') {
     const s = this.s
     const change = new Set(ids.map((id) => this.net.leverId(id)))
     for (const id of change) {
-      const issue = this.pointIssue(id)
+      const issue = this.pointIssue(id, control)
       if (issue) return issue
     }
     if (!change.size) return ''
@@ -813,9 +815,11 @@ export class Shift {
     if (s.authority && this.nextSignal()?.signal.id !== s.authority) delete s.authority
     return ''
   }
-  points(id: string) {
+  points(id: string, control: 'remote' | 'local' = 'remote') {
     id = this.net.leverId(id)
-    return this.throwPoints([id]) || id + ' · ' + (this.s.points.includes(id) ? 'Diverging' : 'Straight')
+    return (
+      this.throwPoints([id], control) || id + ' · ' + (this.s.points.includes(id) ? 'Diverging' : 'Straight')
+    )
   }
   // A buffer may still cover a control when its vehicle centre is
   // already on a neighbouring arc.
@@ -831,9 +835,12 @@ export class Shift {
   get protectedRoads() {
     return this.s.closed.filter((id) => this.roadClear(id))
   }
-  road(key: string) {
-    const id = this.roadId(key)
-    if (!id) return 'Unknown crossing.'
+  road(key: string, control: 'remote' | 'local' = 'remote') {
+    const unit = this.net.roads.find((r) => r.roads.includes(key))
+    if (!unit) return 'Unknown crossing.'
+    const { id } = unit
+    if (control === 'remote' && !unit.remote)
+      return id + ' · Local only. Walk to either outside cabinet and press E.'
     const s = this.s
     if (s.closed.includes(id)) {
       if (s.shunt?.roads.includes(id)) return id + ' reserved for shunt to ' + s.shunt.target

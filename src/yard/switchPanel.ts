@@ -2,7 +2,7 @@ import { trackSections } from './trackWires'
 import { freeTip, sectionSide } from './trackEnds'
 import { rowsOn, rowLabel, nextRow } from './diagonal'
 import { shapes, routes, terminal, type Routes, type Shape } from './blocks'
-import { compactTurnout, connectionType } from './ladder'
+import { compactTurnout, connectionType, leverSite } from './ladder'
 import {
   ends,
   boundary,
@@ -99,6 +99,18 @@ function sectionMenu(field: string, label: string, value: string, options: strin
     (value === 'mixed' ? '<option value="mixed" selected disabled>Mixed</option>' : '') +
     options.map(([v, name]) => option(v, name, value)).join('') +
     '</select>'
+  )
+}
+
+export function controlMenu(id: string, label: string, remote = true) {
+  return (
+    '<label class="controlMode">' +
+    esc(label) +
+    sectionMenu('remote:' + id, label + ' · Control', remote ? '1' : '0', [
+      ['1', 'Remote'],
+      ['0', 'Local only'],
+    ]) +
+    '</label>'
   )
 }
 
@@ -304,6 +316,7 @@ export function turnoutPanel(m: Layout, p: Switch, properties: string) {
     ' / ' +
     esc(p.to) +
     '</h3>' +
+    (ab.every((e) => e.stub) ? '' : controlMenu(p.id, 'Switch control', p.remote)) +
     properties +
     '<p>Drag to move. A connected switch follows its track. Drag a gold + to extend a rail.</p>' +
     shift(p.id, a) +
@@ -326,7 +339,19 @@ export function diagonalPanel(
   focusRow = '',
   section = -1,
 ) {
-  const controls = sectionControls(m, d, section)
+  const levers = rowsOn(m, d).flatMap((j) =>
+    j.arms
+      .filter((p) => leverSite(m, p, j))
+      .map((p) =>
+        controlMenu(
+          p.id,
+          p.id + ' · ' + j.h.id,
+          j.arms.every((a) => a.remote !== false),
+        ),
+      ),
+  )
+  const controls =
+    sectionControls(m, d, section) + (levers.length ? '<h3>Switch control</h3>' + levers.join('') : '')
   if (d.automatic) return controls + fittedPanel(m, d, focus, properties, focusRow)
   const rows = junctions(m)
     .filter((j) => j.d === d)

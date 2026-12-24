@@ -622,8 +622,8 @@ export class Ground {
       result = p.end === -1 ? g.join(-1, cut) : i < cut.length ? g.split(i, cut) : g.join(1, cut)
     } else if (kind === 'board') result = g.workTailBoard(id, p.end!)
     else if (kind === 'brake') result = g.handbrake(id)
-    else if (kind === 'road') result = g.road(id)
-    else if (kind === 'point') result = g.points(id)
+    else if (kind === 'road') result = g.road(id, 'local')
+    else if (kind === 'point') result = g.points(id, 'local')
     else if (kind === 'gate') result = g.gate(id)
     if (w.aim?.kind === kind && w.aim.id === id && changed() !== before) w.aim = this.returnTo()
     return result
