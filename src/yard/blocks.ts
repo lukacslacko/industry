@@ -26,6 +26,7 @@ import {
   junctions,
   lineAt,
   local,
+  minCentres,
   nextName,
   outwardGrid,
   plan,
@@ -644,23 +645,29 @@ export function moveBlock(
 // Use plan directions (above/left or below/right), independent of how
 // the source was drawn. Skip occupied rows without changing their length.
 // A loose end on a diagonal is a place to attach the new rail.
-export function parallelRow(m: Layout, source: Rail, side: Side) {
+export function parallelRow(m: Layout, source: Rail, side: Side, centres = minCentres) {
   const h = heading(source)
   const sense = h === 1 || h === 2 ? -side : side
-  const blocked = new Set<number>()
+  const rows: { distance: number; tip: boolean }[] = []
   for (const t of m.tracks) {
     if (t.station !== source.station || heading(t) % 2 !== h % 2 || t === source) continue
     const a = local(source, plan(t, t.start)),
       b = local(source, plan(t, t.end))
     if (Math.max(a.x, b.x) < source.start - 2 || Math.min(a.x, b.x) > source.end + 2) continue
-    const row = (sense * (a.y - source.y)) / spacing
-    if (t.support && t.start === t.end && close(row, Math.round(row))) continue
-    blocked.add(Math.floor(row + 1e-7))
-    blocked.add(Math.ceil(row - 1e-7))
+    const distance = sense * (a.y - source.y)
+    if (distance > 0) rows.push({ distance, tip: !!t.support && t.start === t.end })
   }
-  let index = 1
-  while (blocked.has(index)) index++
-  const offset = index * spacing
+  // Mixed spacings are common around platforms. Continue from the last
+  // occupied row instead of requiring a multiple of the first row's pitch.
+  let offset = centres
+  for (const { distance, tip } of rows.sort((a, b) => a.distance - b.distance)) {
+    if (Math.abs(distance - offset) >= minCentres - 1e-6) continue
+    if (tip && Math.abs(distance - offset) <= trackGrid) {
+      offset = distance
+      continue
+    }
+    offset = outwardGrid(distance + centres, 1)
+  }
   const y = source.y + offset * sense
   return { a: plan(source, source.start, y), b: plan(source, source.end, y), offset }
 }

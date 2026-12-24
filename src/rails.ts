@@ -1,3 +1,4 @@
+import { handle, indicatorHead, lowStand } from './pointStand'
 import { ballast } from './ballast'
 import { receiveSun } from './shadows'
 import { clearanceMark, longLink, shortLink, throats, radius } from './track'
@@ -14,7 +15,7 @@ import {
   stopYellow,
   type StopMark,
 } from './platformMarks'
-import { mainX, outerX, platformX, leverAlong, leverOffset, stepSide } from './gauge'
+import { mainX, outerX, platformX, leverAlong, leverOffset, slipLeverOffset, stepSide } from './gauge'
 import * as T from 'three'
 import {
   PI,
@@ -23,7 +24,6 @@ import {
   steel,
   ivory,
   red,
-  yellow,
   choose,
   child,
   rand,
@@ -216,11 +216,11 @@ function switchGear(
   scene: T.Object3D,
   t: Turnout,
   {
-    far = false,
     set,
     lever,
     profile,
-  }: { far?: boolean; set?: (s: Sim) => number; lever?: string; profile?: Profile } = {},
+    along = leverAlong,
+  }: { set?: (s: Sim) => number; lever?: string; profile?: Profile; along?: number } = {},
 ) {
   const base = child(scene)
   base.userData.frog = { x: t.side * gauge, z: t.start + (profile?.at ?? frog)(false) }
@@ -228,35 +228,22 @@ function switchGear(
   if (!profile) clearanceBar(scene, clearanceMark(t.route))
   // Put both crossover boxes on the outside of the two roads. The
   // second half is a rotated instance, so its outside is on the right.
-  const x = far
-      ? t === turnouts[1] && scene.scale.x > 0
-        ? -3.78
-        : -3.2
-      : t.name === 'J3'
-        ? -3.76
-        : -stepSide(0.35, 0.65),
-    rodZ = lever ? leverAlong : t.start + 1.04,
-    z = far ? t.start - 8.75 : rodZ
-  if (far) {
-    // Carry the linkage along the cess to the straight side of the
-    // toe. The wagon end swings out over the original mounting site.
-    base.box(iron, x, -0.08, (rodZ + z) / 2, 0.076, 0.064, rodZ - z)
-    base.box(steel, x, 0.005, z, 0.304, 0.267, 1.83)
-  }
+  const x = -leverOffset,
+    z = t.start + along
   base.box(0x51483b, x, 0.024, z, 0.482, 0.334, 1.58)
   base.box(iron, x, 0.197, z, 0.492, 0.042, 1.61)
   for (const a of [-1, 1]) {
     base.box(steel, x + 0.198 * a, 0.225, z, 0.033, 0.021, 1.56)
-    base.box(iron, (x + 1.45) / 2, -0.122, t.start + 0.94 + a * 0.49, 1.45 - x, 0.09, 0.212)
+    base.box(iron, (x + 1.45) / 2, -0.122, z - 0.11 + a * 0.49, 1.45 - x, 0.09, 0.212)
   }
   base.finish()
   shadow(scene, x, -0.087, z, 1.28, 2.16)
-  const rods = child(scene, 0, 0, rodZ)
+  const rods = child(scene, 0, 0, z)
   for (const d of [-0.47, 0.37]) {
     rods.box(black, (x + 0.75) / 2, -0.07, d, 0.75 - x, 0.044, 0.075)
     for (const sign of [-1, 1]) rods.cyl(0xac8f6c, sign * 0.54, -0.046, d, 0.054, 0.028)
   }
-  const drive = pointDrive(scene, t, rods, x, z, lever)
+  const drive = pointDrive(scene, t, rods, lever)
   const blades = bladePair(scene, (curved, fraction, progress) =>
     blade(t, curved, fraction * bladeLength, progress, profile),
   )
@@ -281,86 +268,41 @@ export function clearanceBar(scene: T.Object3D, mark: { x: number; z: number; ya
   bar.finish()
 }
 
-export function pointDrive(
-  scene: T.Object3D,
-  t: Turnout,
-  rods: Model,
-  x: number,
-  z: number,
-  lever?: string,
-  offset = leverOffset,
-  tie?: (m: Model) => void,
-  stroke = throwDistance,
-) {
+export function pointDrive(scene: T.Object3D, t: Turnout, rods: Model, lever?: string, slipThrow?: number) {
   // A fixed aspect on each face. The whole lantern turns on its spindle.
   // Leave the lever's arc clear on the near side of the spindle.
+  const slip = slipThrow !== undefined
+  const offset = slip ? slipLeverOffset : leverOffset
+  const stroke = slipThrow ?? throwDistance
   const along = rods.position.z
-  const indicator = lever ? child(scene, offset, 1.174, along + 0.37) : child(scene, x, 0.572, z)
+  const indicator = lever ? child(scene, offset, 1.015, along + 0.53) : child(scene, -offset, 0.572, along)
   indicator.name = (lever ?? t.name) + ' lantern'
-  const post = lever ? 0.98 : 0.36
+  const post = lever ? 0.89 : 0.36
   indicator.cyl(iron, 0, -post / 2, 0, 0.046, post)
-  indicator.cyl(black, 0, -0.241, 0, 0.081, 0.122)
-  indicator.box(black, 0, 0, 0, 0.32, 0.424, 0.49)
-  indicator.cyl(iron, 0, 0.251, 0, 0.069, 0.1)
-  indicator.cyl(black, 0, 0.307, 0, 0.084, 0.027)
-  for (const a of [-1, 1]) {
-    indicator.box(ivory, 0, 0, a * 0.248, 0.111, 0.322, 0.012)
-    indicator.box(ivory, a * 0.163, 0, 0, 0.012, 0.111, 0.387)
-    indicator.box(iron, 0, a * 0.207, 0, 0.334, 0.022, 0.503)
-  }
+  indicator.cyl(black, 0, -0.26, 0, 0.081, 0.122)
+  indicatorHead(indicator, !!lever, slip)
   indicator.finish()
-  const stand = lever ? child(scene, offset, 0.45, along) : null
-  const weight = stand ? child(stand, 0, 1.026, 0) : null
-  if (lever && stand && weight) {
+  const stand = lever ? child(scene, offset, 0.36, along) : null
+  if (lever && stand) {
     const mount = child(scene, offset, 0, along)
     mount.name = lever + ' stand'
-    mount.box(0x928877, 0, -0.19, 0, 1.22, 0.26, 0.8)
-    mount.box(iron, 0, 0.118, 0, 1.04, 0.57, 0.5)
-    mount.cyl(black, 0, 0.45, 0, 0.172, 0.51, 'z')
-    mount.cyl(steel, 0, 0.45, 0, 0.088, 0.54, 'z')
-    mount.cyl(black, 0, 0.45, 0, 0.054, 0.57, 'z', 6)
-    for (const d of [-1, 1])
-      for (const a of [-1, 1]) mount.cyl(steel, a * 0.39, 0.413, d * 0.163, 0.043, 0.044, 'y', 6)
-    for (const y of [0.06, 0.25]) mount.box(yellow, 0, y, 0, 1.052, 0.074, 0.527)
-    mount.box(iron, 0, 0.332, 0.305, 0.209, 0.197, 0.273)
-    mount.box(iron, 0.656, 0.146, 0, 0.32, 0.066, 0.085)
-    mount.box(iron, 0.802, 0.212, 0, 0.067, 0.16, 0.085)
-    // Reflected links need readable numbers from both sides of the track.
-    const plate = child(mount, 0.802, 0.418, 0)
-    plate.scale.set(scene.scale.x, 1, scene.scale.z)
-    board(plate, lever, 0, 0, 0, 0.43, 0.283)
-    plate.finish()
+    lowStand(mount, lever, scene)
     mount.box(0x584032, -offset / 2, -0.183, 0, offset, 0.122, 0.248)
     mount.box(iron, -0.55, -0.051, 0, 0.24, 0.13, 0.21)
     mount.finish()
     // Tie the handle side to the same stretcher as the indicator and blades.
     rods.box(black, offset / 2, -0.068, 0, offset, 0.05, 0.094)
     rods.box(iron, 0.52, -0.065, -0.05, 0.115, 0.05, 0.93)
-    stand.cyl(yellow, 0, 0.536, 0, 0.042, 1.09)
-    stand.cyl(black, 0, 0.713, 0, 0.057, 0.23)
-    weight.name = lever + ' weight'
-    // The paint seam runs along the handle. Only the pivot turns.
-    weight.rotation.z = (-t.side * PI) / 2
-    weight.cyl(black, 0, 0, 0, 0.222, 0.165, 'z', 24)
-    // Split enamel on both faces, with a steel rim and pin through the hub.
-    const half = new T.CircleGeometry(0.199, 12, 0, PI)
-    for (const yaw of [0, PI]) {
-      const face = yaw === 0 ? 0.086 : -0.086
-      weight.part(half, 0xfffdf5, 0, 0, face, 1, 1, 1, 0, yaw)
-      weight.part(half, red, 0, 0, face, 1, 1, 1, 0, yaw, PI)
-    }
-    weight.cyl(iron, 0, 0, 0, 0.036, 0.27, 'z', 8)
-    weight.finish()
+    handle(stand, lever, t.side)
     stand.name = lever + ' lever'
     stand.finish()
   }
-  if (tie) tie(rods)
   rods.name = (lever ?? t.name) + ' stretcher'
   rods.finish()
   return (progress: number) => {
     // The top follows the selected road. Below the pivot the rod and
     // blade tips travel the opposite way, including on mirrored links.
-    if (stand) stand.rotation.z = t.side * (0.5 - progress) * 1.74
+    if (stand) stand.rotation.z = t.side * (0.5 - progress) * 2
     indicator.rotation.y = (t.side * PI * progress) / 2
     rods.position.x = t.side * stroke * (0.5 - progress)
   }
@@ -405,6 +347,7 @@ export function tangentJunction(
   arc: { theta: number; radius: number; length: number },
   id: string,
   marks: StopMark[] = [],
+  along = leverAlong,
 ) {
   const profile = tangentCrossing(arc)
   const straight = 17
@@ -412,11 +355,21 @@ export function tangentJunction(
   lineOfWay(parent, 0, 0, branch, localPoint, false, localPoint, false, { sample: profile.branch, profile })
   const seats = markedSleepers(0, straight, marks)
   lineOfWay(parent, 0, 0, straight, undefined, false, localPoint, false, { profile, seats })
-  return { toggle: switchGear(parent, localPoint, { lever: id, profile }), straight, extra: branch - arc.length }
+  return {
+    toggle: switchGear(parent, localPoint, { lever: id, profile, along }),
+    straight,
+    extra: branch - arc.length,
+  }
 }
 // The editor mirrors the same two half-curves used by the fixed yard.
 // Suppress the second frog where the branch continues as a stub.
-export function yardJunction(parent: T.Object3D, arc: number, stub: boolean, id: string, marks: StopMark[] = []) {
+export function yardJunction(
+  parent: T.Object3D,
+  arc: number,
+  stub: boolean,
+  id: string,
+  marks: StopMark[] = [],
+) {
   const seats = markedSleepers(0, stub ? arc : 17, marks)
   lineOfWay(parent, 0, 0, arc, localPoint, false, localPoint, stub, { seats: stub ? seats : undefined })
   if (stub) return
@@ -442,10 +395,12 @@ export function shuntHead(
   yaw: number,
   code: string,
   arrow = code === 'T4' || code === 'T3',
+  compact = false,
 ) {
   const m = child(parent, x, 0, z)
   m.name = 'Shunt ' + code
   m.rotation.y = yaw
+  if (compact) m.scale.y = 0.7
   m.box(0x999591, 0, 0.043, 0, 0.486, 0.479, 0.51)
   m.cyl(iron, 0, 0.451, 0, 0.081, 0.663)
   m.box(black, 0, 0.914, 0, 0.462, 0.787, 0.197)
@@ -500,7 +455,7 @@ function stationRoads(scene: T.Scene) {
       lineOfWay(g, 0, t.start, t.start + arc, t, true, t, plain)
       if (!plain) {
         lineOfWay(g, 0, t.start, t.start + 17, undefined, true, t)
-        points.push(switchGear(g, t, { far: true, set }))
+        points.push(switchGear(g, t, { set }))
         const other = toe + 17 * dir * a
         if (!gaps.has(lane)) gaps.set(lane, [])
         gaps.get(lane)!.push([Math.min(toe, other), Math.max(toe, other)])

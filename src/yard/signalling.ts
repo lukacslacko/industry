@@ -2,6 +2,7 @@ import { yardMark } from '../track'
 import { beside } from '../sight'
 import {
   boundary,
+  closeParallel,
   fromPort,
   toPort,
   samePort,
@@ -68,7 +69,17 @@ export const receivingEnd = (m: Layout, line: Curve, dir: Side) =>
 // rotated stations and diagonal approaches to slip switches.
 export function signalPost(m: Layout, p: Position, dir: Side) {
   const at = world(m, p)
-  return { ...beside(at, -signalOffset * dir, 0), yaw: at.yaw + (dir === 1 ? Math.PI : 0) }
+  const rail = m.tracks.find((t) => t.id === p.rail)
+  const compact = !!rail && closeParallel(m, rail, p.x, dir)
+  // Stagger opposite main posts along the gap. A low head sits nearer
+  // its rail and below a riding flagman's arm.
+  const tall = compact && (p.x === rail.start || p.x === rail.end)
+  const offset = compact ? (tall ? 3 : 2.68) : signalOffset
+  return {
+    ...beside(at, -offset * dir, tall ? 0.6 * dir : 0),
+    yaw: at.yaw + (dir === 1 ? Math.PI : 0),
+    compact,
+  }
 }
 export function mainHeads(m: Layout) {
   return (m.signals ?? []).flatMap((s) =>

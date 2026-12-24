@@ -13,6 +13,9 @@ import {
   plan,
   rotate,
   joins,
+  minCentres,
+  maxCentres,
+  trackGrid,
   get,
   type Layout,
   type Switch,
@@ -53,11 +56,28 @@ function card(act: string, shape: Shape, selected: boolean, label: string, dx = 
   const [lines, branch] = symbols[shape]
   return `<button data-act="${act}" aria-pressed="${selected}" title="${esc(tip)}"><svg viewBox="0 0 82 30" aria-hidden="true"><g transform="translate(${dx > 0 ? 0 : 82} ${dy < 0 ? 0 : 30}) scale(${dx} ${-dy})"><path d="${lines}"/>${branch ? `<path class="branch" d="${branch}"/>` : ''}</g></svg>${label}</button>`
 }
-// The choice of junction follows the rails. This is a key, not a palette.
-export function diagonalGuide(m: Layout, id: string) {
+export function spacingField(centres: number) {
+  return (
+    '<div class="rowSpacing"><label for="trackCentres">Track centres (m)</label>' +
+    btn('closer', '−', 'pale', 'Decrease by 3 m', centres === minCentres) +
+    '<input id="trackCentres" type="number" data-field="centres" min="' +
+    minCentres +
+    '" max="' +
+    maxCentres +
+    '" step="' +
+    trackGrid +
+    '" value="' +
+    centres +
+    '">' +
+    btn('wider', '+', 'pale', 'Increase by 3 m', centres === maxCentres) +
+    '</div>'
+  )
+}
+
+export function diagonalGuide(m: Layout, id: string, centres = minCentres) {
   const d = m.diagonals?.find((d) => d.automatic && d.id === id)
   return (
-    (d ? extendControls(m, d) : '') +
+    (d ? extendControls(m, d, centres) : '') +
     '<div class="junctionGuide">' +
     [
       ['2', 'Curve', 'M2 23H27L76 4'],
@@ -79,14 +99,23 @@ export function diagonalGuide(m: Layout, id: string) {
   )
 }
 
-function extendControls(m: Layout, d: Diagonal, rows = rowsOn(m, d)) {
+function extendControls(m: Layout, d: Diagonal, centres: number, rows = rowsOn(m, d)) {
   const extend = (dir: Side) => {
     const row = dir === 1 ? rows.at(-1)! : rows[0]
     const v = rotate(heading(d), dir, dir * Math.sign(d.slope))
     const icon = arrows[directions.findIndex(([x, y]) => x === v.x && y === v.y)]
     return btn('addRun:' + d.id + ':' + dir, icon + ' From ' + esc(row.h.id), 'pale')
   }
-  return '<h3>Extend ' + esc(d.id) + ' by one row</h3><div class="controls">' + extend(-1) + extend(1) + '</div>'
+  return (
+    '<h3>Extend ' +
+    esc(d.id) +
+    ' by one row</h3>' +
+    spacingField(centres) +
+    '<div class="controls">' +
+    extend(-1) +
+    extend(1) +
+    '</div>'
+  )
 }
 
 function sectionMenu(field: string, label: string, value: string, options: string[][]) {
@@ -193,10 +222,10 @@ function sectionControls(m: Layout, d: Diagonal, selected: number) {
   )
 }
 
-export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow: string) {
+export function fittedPanel(m: Layout, d: Diagonal, focus: string, properties: string, focusRow: string, centres = minCentres) {
   const rows = rowsOn(m, d)
   return (
-    extendControls(m, d, rows) +
+    extendControls(m, d, centres, rows) +
     rows
       .map((j) => {
         const a = j.arms[0]
@@ -338,6 +367,7 @@ export function diagonalPanel(
   properties: string,
   focusRow = '',
   section = -1,
+  centres = minCentres,
 ) {
   const levers = rowsOn(m, d).flatMap((j) =>
     j.arms
@@ -352,7 +382,7 @@ export function diagonalPanel(
   )
   const controls =
     sectionControls(m, d, section) + (levers.length ? '<h3>Switch control</h3>' + levers.join('') : '')
-  if (d.automatic) return controls + fittedPanel(m, d, focus, properties, focusRow)
+  if (d.automatic) return controls + fittedPanel(m, d, focus, properties, focusRow, centres)
   const rows = junctions(m)
     .filter((j) => j.d === d)
     .sort((a, b) => a.s - b.s)
@@ -509,7 +539,7 @@ function onGuide(a: Point, b: Point, inset: number, frame?: Frame) {
   )
   return t > 0 && (t === 1 || t * Math.hypot(dx, dy) > 2 * inset) ? { x: a.x + t * dx, y: a.y + t * dy } : b
 }
-export function tipHandles(m: Layout, id: string, metres: number, drawing = false, frame?: Frame) {
+export function tipHandles(m: Layout, id: string, metres: number, drawing = false, frame?: Frame, centres = minCentres) {
   const branch = m.switches.find((p) => p.id === id)
   const d = branch ? incline(m, branch) : m.diagonals?.find((d) => d.id === id)
   const rows = d
@@ -541,7 +571,7 @@ export function tipHandles(m: Layout, id: string, metres: number, drawing = fals
       const j = dir > 0 ? connected.at(-1) : connected[0]
       if (!j) continue
       const a = plan(j.h, j.x),
-        b = onGuide(a, nextRow(j, dir), scale * 1.6, frame)
+        b = onGuide(a, nextRow(j, dir, centres, m), scale * 1.6, frame)
       html +=
         '<path d="M' +
         a.x +

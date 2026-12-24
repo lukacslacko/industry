@@ -9,7 +9,7 @@ function paths(diverging: boolean) {
       <path d="${open}" stroke="#00695c" stroke-width="7"/>
       <path d="${open}" stroke="#ffe173" stroke-width="2.4"/>
       <rect x="108" y="75" width="18" height="18" rx="2" fill="#142f32"/>
-      <path d="${diverging ? 'M110 84h14' : 'M117 77v14'}" stroke="white" stroke-width="4"/>
+      <path d="${diverging ? 'M111 78l12 12M111 90l12-12' : 'M117 77v14'}" stroke="white" stroke-width="3.5"/>
     </g>
     <g fill="#142f32" stroke="none" font-family="sans-serif" font-weight="bold" font-size="13">
       <text x="7" y="57">T2</text><text x="216" y="57">T2</text>

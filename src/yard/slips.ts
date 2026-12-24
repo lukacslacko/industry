@@ -2,11 +2,10 @@ import { ballast } from '../ballast'
 import * as T from 'three'
 import { child, black, iron, steel, choose, rand, type Model } from '../kit'
 import { gauge, headWidth, guardLength, localPoint } from '../points'
-import { leverAlong } from '../gauge'
 import { railSegment, bladePair, pointDrive, casting, clearanceBar, yardBend, tangentJunction } from '../rails'
-import { angle, ends, plan, world, type Junction, type Switch } from './layout'
+import { angle, ends, plan, world, type Junction } from './layout'
 import { noseAt } from './network'
-import { doubleSlip, leverSite } from './ladder'
+import { leverSite } from './ladder'
 import type { Shift } from './shift'
 import type { PlatformStops } from './platforms'
 
@@ -22,9 +21,10 @@ export function animatePoints(g: Shift, id: string, update: (value: number) => v
   updates.push(() => {
     const travel = Math.max(0, (g.s.elapsed - last) / 0.55)
     const delta = Number(g.s.points.includes(id)) - value
+    last = g.s.elapsed
+    if (!delta || !travel) return
     value += Math.max(-travel, Math.min(travel, delta))
     update(value)
-    last = g.s.elapsed
   })
 }
 
@@ -222,53 +222,10 @@ function diamondBed(m: Model, q: Plan) {
   }
 }
 
-function singleDrive(scene: T.Scene, g: Shift, j: Junction, p: Switch) {
-  const a = leverSite(g.map, p, j)!
-  const base = child(scene, a.x, 0, a.z)
-  base.rotation.y = a.yaw
-  base.scale.set(a.flip, 1, a.dir)
-  const rods = child(base, 0, 0, leverAlong)
-  // The two sets of tongues which lead onto this curve are interlocked
-  // by a rod alongside the track. Both cranks share the lever's throw.
-  const span = j.toe * 2 - leverAlong * 2
-  const drive = pointDrive(
-    base,
-    localPoint,
-    rods,
-    0,
-    0,
-    p.id,
-    a.offset,
-    (link) => {
-      const distance = (span * (1 + Math.cos(j.theta))) / 2 - 0.38
-      const x = 3.08
-      link.box(iron, x, -0.062, distance / 2, 0.081, 0.079, distance)
-      for (let i = 1; i < 4; i++) {
-        const z = leverAlong + (distance * i) / 4
-        base.box(0x776b5a, x, -0.2, z, 0.49, 0.18, 0.34)
-        base.box(steel, x, -0.115, z, 0.38, 0.07, 0.217)
-        for (const side of signs) base.cyl(iron, x + side * 0.153, -0.066, z, 0.029, 0.035, 'y', 6)
-      }
-      for (const z of [0, distance]) {
-        const end = z ? -(0.83 + (j.toe - leverAlong - 0.38) * Math.sin(j.theta)) : -0.82
-        base.box(0x584032, (x + end) / 2, -0.192, z + leverAlong, x - end + 0.24, 0.129, 0.229)
-        link.box(black, (x + end) / 2, -0.067, z, x - end, 0.052, 0.092)
-        link.cyl(steel, x, -0.034, z, 0.092, 0.057)
-        link.cyl(black, x, 0.002, z, 0.046, 0.023, 'y', 6)
-        base.box(0x51483b, x, -0.155, z + leverAlong, 0.36, 0.105, 0.36)
-        for (const side of signs) link.cyl(0xac8f6c, side * 0.54 + (z ? end + 0.83 : 0), -0.043, z, 0.054, 0.04)
-      }
-    },
-    slipThrow,
-  )
-  base.finish()
-  return drive
-}
-
 // One cross-rod drives the far side directly. A rocking arm reverses
 // its throw for the near side. Stagger the four ties under the blades
 // so the two opposite strokes never run through one another.
-function doubleDrive(m: Model, q: Plan, id: string, offset: number) {
+function slipDrive(m: Model, q: Plan, id: string, j: Junction) {
   const reach = 2.52,
     pivot = 2.08,
     arm = 0.38
@@ -288,7 +245,8 @@ function doubleDrive(m: Model, q: Plan, id: string, offset: number) {
   rocker.finish()
   direct.box(black, -reach / 2, -0.068, 0, reach, 0.05, 0.094)
   reverse.box(black, (pivot + reach) / 2, -0.064, 2 * arm, reach - pivot, 0.058, 0.092)
-  for (const side of signs) {
+  // A single slip has just one pair of moving tongues.
+  for (const { dir: side } of j.arms) {
     const link = side < 0 ? direct : reverse
     const x = side * reach
     const span = q.outer - (side < 0 ? 0.19 : 0.54)
@@ -311,7 +269,7 @@ function doubleDrive(m: Model, q: Plan, id: string, offset: number) {
     }
   }
   reverse.finish()
-  const drive = pointDrive(m, localPoint, direct, 0, 0, id, offset, undefined, slipThrow)
+  const drive = pointDrive(m, localPoint, direct, id, slipThrow)
   return (v: number) => {
     drive(v)
     reverse.position.x = -direct.position.x
@@ -319,12 +277,10 @@ function doubleDrive(m: Model, q: Plan, id: string, offset: number) {
   }
 }
 
-function diamondDrive(scene: T.Scene, g: Shift, m: Model, q: Plan, j: Junction, updates: Updates) {
+function diamondDrive(g: Shift, m: Model, q: Plan, j: Junction, updates: Updates) {
   const first = j.arms[0]
   if (!first) return
-  const drive = doubleSlip(j)
-    ? doubleDrive(m, q, first.id, leverSite(g.map, first, j)!.offset)
-    : singleDrive(scene, g, j, first)
+  const drive = slipDrive(m, q, first.id, j)
   const pairs = j.arms.flatMap(({ dir }) =>
     signs.map((end) =>
       bladePair(m, (curved, f, progress) => {
@@ -360,7 +316,7 @@ export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Update
     for (const z of j.zones) trim(z.rail.id, z.mid - q.cut, z.mid + q.cut)
     diamondBed(m, q)
     diamondSteel(m, j, q)
-    diamondDrive(scene, g, m, q, j, updates)
+    diamondDrive(g, m, q, j, updates)
     m.finish()
   } else
     for (const sw of j.arms) {
@@ -384,7 +340,7 @@ export function slipTrack(scene: T.Scene, g: Shift, j: Junction, updates: Update
       base.rotation.y = a.yaw
       base.scale.set(a.flip, 1, a.dir)
       const toe = g.net.nodes.find((n) => n.id === sw.id && !n.stub)!
-      const { toggle, straight, extra } = tangentJunction(base, j, sw.id, stops?.turnout(toe, a.flip))
+      const { toggle, straight, extra } = tangentJunction(base, j, sw.id, stops?.turnout(toe, a.flip), a.along)
       animatePoints(g, sw.id, toggle, updates)
       for (const e of ends(g.map, sw)) {
         const length = e.stub ? -extra : straight

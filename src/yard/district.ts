@@ -62,7 +62,7 @@ export function mainSignal(m: Layout, t: Rail, end: Side) {
   return id
 }
 
-// The centre, the two ends and all intermediate 9 m rows share the grid.
+// The centre and both track ends share the 3 m grid.
 export const stationHalf = 27 * trackGrid
 export function placeStation(m: Layout, p: Point, h = 0) {
   groupYard(m)

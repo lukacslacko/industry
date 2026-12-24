@@ -16,9 +16,10 @@ function lamp(m: Model, x: number, y: number, radius: number, name: string) {
 
 // Upper red / lower green and a white X distinguish a crossing from a
 // movement signal. A gate bracket replaces the pole at the works entrance.
-export function railRepeater(parent: T.Object3D, x: number, z: number, direction: number, gatePost = false) {
+export function railRepeater(parent: T.Object3D, x: number, z: number, direction: number, gatePost = false, compact = false) {
   const m = child(parent, x, gatePost ? 0.54 : 0, z)
   m.name = 'Rail repeater'
+  if (compact) m.scale.x = 0.65
   m.rotation.y = direction > 0 ? PI : 0
   if (gatePost) {
     m.box(iron, 0, 2.08, -0.14, 0.1, 1.28, 0.17)

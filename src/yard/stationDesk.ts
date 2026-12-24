@@ -97,6 +97,7 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
   d.className = 'yardDialog stationDesk'
   d.setAttribute('aria-label', 'Station master')
   d.innerHTML = `<div class="deskTop"><h1></h1><div class="deskLinks" role="navigation" aria-label="Neighbouring stations"></div>
+    <div class="deskKey"><span class="through">Through</span><span>Shunting</span><span class="wired">Wired</span></div>
     <div class="deskZoom">${btn('out', '−', '', 'Zoom out') + btn('fit', 'Fit', '', 'Fit station') + btn('in', '+', '', 'Zoom in')}</div>
     <button type="button" class="deskClose" data-act="close" title="Back to train · Y" aria-label="Close">×</button></div>
     <div class="deskMap"><svg role="group" aria-label="Station plan" tabindex="-1"></svg>

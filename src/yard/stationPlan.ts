@@ -4,6 +4,7 @@ import {
   get,
   heading,
   incline,
+  minCentres,
   plan,
   planEnds,
   project,
@@ -92,8 +93,13 @@ export function stationPlan(m: Layout, net: Network, portrait = false) {
   const joints = net.junctions.filter((j) => m.tracks.includes(j.h))
   const x = axis(),
     y = axis()
+  // Two ladders in separate parts of the yard can use the same stretch
+  // of the horizontal axis. Give them a common pitch so a 6 m step
+  // doesn't stretch the end of a 9 m step away from its tile.
+  let pitch = spacing
+  const across = (a: Point, b: Point) => Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
   function link(a: Point, b: Point) {
-    const steps = Math.max(1, Math.min(4, Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / spacing))
+    const steps = Math.max(1, Math.min(4, across(a, b) / pitch))
     x.link(a.x, b.x, steps)
     y.link(a.y, b.y, steps)
   }
@@ -113,9 +119,11 @@ export function stationPlan(m: Layout, net: Network, portrait = false) {
       .sort((a, b) => a - b)
       .filter((s, i, xs) => !i || s - xs[i - 1] > 1e-5)
     const points = positions.map((s) => plan(d, s))
-    for (let i = 1; i < points.length; i++) link(points[i - 1], points[i])
+    for (let i = 1; i < points.length; i++)
+      pitch = Math.min(pitch, Math.max(minCentres, across(points[i - 1], points[i])))
     return { id: d.id, points, positions }
   })
+  for (const { points } of diagonals) for (let i = 1; i < points.length; i++) link(points[i - 1], points[i])
   const older = m.switches
     .filter((p) => !incline(m, p))
     .map((p) => {
@@ -169,7 +177,10 @@ export function stationPlan(m: Layout, net: Network, portrait = false) {
           double: false,
         })
   }
-  const links = [...diagonals, ...older].map(({ id, points }) => ({ id, points: points.map(map) }))
+  const links: { id: string; points: Point[]; positions?: number[] }[] = [
+    ...diagonals.map(({ id, points, positions }) => ({ id, points: points.map(map), positions })),
+    ...older.map(({ id, points }) => ({ id, points: points.map(map) })),
+  ]
   // Fit each bend into its projected endpoint box as a whole. Projecting
   // its interior through unrelated track rows would put kinks in the arc.
   const bends = new Map<string, (x: number) => Point>()

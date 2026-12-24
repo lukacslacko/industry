@@ -1,5 +1,18 @@
 import { esc } from './drawing'
-import { get, lineAt, plan, powered, rotate, sites, type Layout, type Point, type Side } from './layout'
+import {
+  diagonalSections,
+  get,
+  lineAt,
+  plan,
+  powered,
+  rotate,
+  sites,
+  wired,
+  wireRuns,
+  type Layout,
+  type Point,
+  type Side,
+} from './layout'
 import { aspectDetail, aspectName, mainPosition, type Lamp } from './signalling'
 import { normal, offset, stationPlan, vector, type PointTile } from './stationPlan'
 import type { Shift } from './shift'
@@ -80,7 +93,10 @@ function tile(g: Shift, t: PointTile, place: ReturnType<typeof labels>['place'])
   const issue = g.pointIssue(id)
   const name = shorten(id),
     icon = local ? hand : issue ? lock : ''
-  const w = chip(name) + (icon ? 20 : 0)
+  const w = chip(name) + (icon ? 20 : 0) + 17
+  const aspect = diverging ? (slip ? 'X' : '-') : '|'
+  const strokes = diverging ? (slip ? 'M-5-5L5 5M-5 5L5-5' : 'M-6 0H6') : 'M0-6V6'
+  const glyph = group({ x: 12 - w / 2, y: 0 }, 'pointAspect', '<path d="' + strokes + '"/>')
   const side = branch.y * turn > 0 ? -1 : 1
   const normalSide = normal(straight)
   const site = place(
@@ -98,7 +114,7 @@ function tile(g: Shift, t: PointTile, place: ReturnType<typeof labels>['place'])
   const label = group(
     site,
     'pointID',
-    rect(w, 24) + text(name, icon ? -10 : 0) + (icon ? group({ x: w / 2 - 13, y: 0 }, '', icon) : ''),
+    rect(w, 24) + glyph + text(name, icon ? -1 : 9) + (icon ? group({ x: w / 2 - 13, y: 0 }, '', icon) : ''),
   )
   const a = offset(origin, straight, -turn * 32),
     b = offset(origin, straight, turn * 32)
@@ -115,7 +131,7 @@ function tile(g: Shift, t: PointTile, place: ReturnType<typeof labels>['place'])
   )
   const title =
     id +
-    (double ? ' · Double slip' : '') +
+    (double ? ' · Double slip' : slip ? ' · Single slip' : '') +
     (diverging ? ' · Diverging' : ' · Straight') +
     (issue ? ' · ' + issue.replace(id + ' · ', '') : diverging ? ' · Set straight' : ' · Set diverging')
   return control(
@@ -123,7 +139,15 @@ function tile(g: Shift, t: PointTile, place: ReturnType<typeof labels>['place'])
     title,
     'deskPoint' + (local ? ' local' : ''),
     symbol + label,
-    'data-piece="' + esc(id) + '" aria-pressed="' + diverging + '" data-blocked="' + !!issue + '"',
+    'data-piece="' +
+      esc(id) +
+      '" data-symbol="' +
+      aspect +
+      '" aria-pressed="' +
+      diverging +
+      '" data-blocked="' +
+      !!issue +
+      '"',
   )
 }
 
@@ -150,8 +174,23 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
     trains = '',
     occupancy = '',
     heads = ''
-  function rail(path: Point[], cls = '') {
-    ways += line(path, 'diagramRail ' + cls)
+  function rail(path: Point[], id: string, through: boolean, electric: boolean, label = id) {
+    const use = through ? 'Through' : 'Shunting'
+    const title = label + ' · ' + use + (electric ? ' · Wired' : ' · Bare')
+    ways +=
+      '<g data-track="' +
+      esc(id) +
+      '" data-use="' +
+      use +
+      '" data-wired="' +
+      electric +
+      '">' +
+      '<title>' +
+      esc(title) +
+      '</title>' +
+      line(path, through ? 'diagramRail through' : 'diagramRail') +
+      (electric ? line(path, 'diagramWire') : '') +
+      '</g>'
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1],
         b = path[i]
@@ -160,8 +199,28 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
         reserve({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n }, 14, 14, 0.3)
     }
   }
-  for (const { a, b, t } of tracks) rail([a, b], t.through ? 'through' : '')
-  for (const { points } of links) rail(points)
+  // Use the same boundaries as the editor and contact wires. A ladder may
+  // change track use, electrification, or both at any of its intersections.
+  for (const { t, start, end } of tracks)
+    for (const run of wireRuns({ ...t, start, end }))
+      if (run.start < run.end)
+        rail([map(plan(t, run.start)), map(plan(t, run.end))], t.id, !!t.through, run.wired)
+  for (const { id, points, positions } of links) {
+    const d = m.diagonals?.find((d) => d.id === id)
+    if (d && positions) {
+      const sections = diagonalSections(m, d, g.net.junctions)
+      for (let i = 1; i < points.length; i++) {
+        // Use chainage, since the desk compresses each span independently.
+        const mid = (positions[i - 1] + positions[i]) / 2
+        const s = sections.find((s) => mid < s.end) ?? sections.at(-1)
+        const label = s ? id + ' · ' + s.from.id + ' – ' + s.to.id : id
+        rail([points[i - 1], points[i]], id, s?.through ?? !!d.through, s?.wired ?? !!d.wired, label)
+      }
+    } else {
+      const p = m.switches.find((p) => p.id === id)
+      rail(points, id, !!p?.through, wired(g.map, id, undefined, g.net.junctions))
+    }
+  }
   for (const t of tiles) reserve(t.at, 68, 68, 8)
   for (const t of tiles) points += tile(g, t, place)
 
@@ -173,7 +232,10 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
       a = at(pos)
     const v = along(get(m.tracks, signal.rail), signal.end)
     const lineTo = lineAt(g.map, signal)
-    if (lineTo) ways += line([a, offset(a, v, 74)], 'lineEnd')
+    if (lineTo) {
+      rail([a, offset(a, v, 52)], lineTo.id, true, wired(g.map, lineTo.id), 'Line ' + lineTo.id)
+      ways += line([offset(a, v, 55), offset(a, v, 84)], 'lineEnd')
+    }
     for (const entry of lineTo ? [true, false] : [false]) {
       const kind = entry ? 'Entry' : 'Exit'
       const held = entry && s.entryHolds?.includes(id)

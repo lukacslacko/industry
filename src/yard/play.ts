@@ -11,7 +11,7 @@ import { aspectDetail, aspectName } from './signalling'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
-import { slipLabel } from './ladder'
+import { pointSymbol, slipLabel } from './ladder'
 import { diagram, esc, fit, paint, railFrame } from './drawing'
 import {
   local,
@@ -760,19 +760,19 @@ export function play(
             g.net.levers
               .map((p) => {
                 const active = s.points.includes(p.id),
+                  joint = g.net.junctions.find((j) => j.arms.includes(p)),
                   block = g.routeLock(p.id) ?? g.net.occupied(p, s.stock)?.id
                 return btn(
                   'point:' + p.id,
                   '<b>' +
                     p.id +
                     '</b> ' +
+                    pointSymbol(!!joint?.through, active) + ' ' +
                     (g.net.isDouble(p.id)
-                      ? (active ? '━ Diverging · ' : '┃ Straight · ') + p.from + ' / ' + p.to
-                      : map.diagonals?.some((d) => d.id === p.to)
+                      ? (active ? 'Diverging · ' : 'Straight · ') + p.from + ' / ' + p.to
+                      : joint
                         ? (active ? 'Curve · ' : 'Straight · ') + slipLabel(map, p)
-                        : active
-                          ? '↗ ' + p.to
-                          : '┃ ' + p.from) +
+                        : active ? p.to : p.from) +
                     (g.net.localPoints.has(p.id) ? ' · Local only' : '') +
                     (block ? ' · Locked · ' + block : ''),
                   active ? 'lined' : '',

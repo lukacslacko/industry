@@ -345,7 +345,7 @@ export class Player {
     if (action === 'bend') return v(2.56, eye, 20)
     if (action === 'path') return v(-15.66, eye, roadZ - 8)
     const side = this.side(s)
-    if (action === 'points') return v(-18 + leverOffset - 0.71, eye, track(grainJob(s) ? I2 : I1).z - 0.42)
+    if (action === 'points') return v(-18 + leverOffset + 0.55, eye, track(grainJob(s) ? I2 : I1).z - 0.42)
     if (action === 'ladder') return point(this.engine, side * 2.56, eye, stepZ)
     if (action === 'openShed' || action === 'closeShed') return v(-2.36, eye, SHED + 9.16)
     if (action === 'openWorks' || action === 'closeWorks') {
@@ -392,7 +392,7 @@ export class Player {
       else if (action === 'openWorks' || action === 'closeWorks') target.set(-14.65, 1.32, gateZ)
       else if (action === 'holdRoad' || action === 'reopen')
         target.set(cabinetX, 1.238, cabinetZ(collecting(s) !== (action === 'reopen')))
-      else if (action === 'points') target.set(-18 + leverOffset, 0.85, track(grainJob(s) ? I2 : I1).z + 1.05)
+      else if (action === 'points') target.set(-18 + leverOffset, 0.62, track(grainJob(s) ? I2 : I1).z + 1.05)
       else if (action === 'step')
         target.copy(this.stepPoint(this.nearestStep(s) ?? this.defaultStep(s))).setY(1.15)
       else if (action === 'ladder') target.copy(point(this.engine, this.side(s) * 1.44, 1.63, stepZ))

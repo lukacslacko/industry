@@ -5,6 +5,7 @@ import { convertLadders } from './ladder'
 import { groupYard } from './district'
 import {
   geometry,
+  coordinateLimit,
   fromPort,
   toPort,
   samePort,
@@ -36,7 +37,7 @@ function id(x: unknown) {
   return typeof x === 'string' && /^[\p{L}\d][\p{L}\d_-]{0,9}$/u.test(x)
 }
 function number(x: number) {
-  return Number.isFinite(x) && Math.abs(x) <= 25000
+  return Number.isFinite(x) && Math.abs(x) <= coordinateLimit
 }
 function list(a: unknown, n: number) {
   check(

@@ -40,7 +40,7 @@ import { paintCentre, paintWidth, sleeperDepth, stopYellow } from '../platformMa
 import { platformStops } from './platforms'
 import { shedModel } from '../shed'
 import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
-import { incline, diagonal, turnoutShape } from './layout'
+import { closeParallel, gatePost, gateHinge, incline, diagonal, turnoutShape } from './layout'
 import { get, plan, angle, fencePosts, sites, world, type Site, geometry, lineBox, shedBox } from './layout'
 import { crossingPlaces, equipment } from './ground'
 import { tolerance, transferTime, type Shift } from './shift'
@@ -410,8 +410,10 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
       )
         continue
       bufferStop(group, -t.y, at, d, stops.buffer(t.id, d))
-      if (!m.signals?.some((s) => s.rail === t.id && s.end === d))
-        pole(group, t.id, -t.y + 3.77, at, '#124a59', '#fff4cd')
+      if (!m.signals?.some((s) => s.rail === t.id && s.end === d)) {
+        const behind = closeParallel(m, t, at, -1)
+        pole(group, t.id, -t.y + (behind ? 0 : 3.77), at + (behind ? d * 0.7 : 0), '#124a59', '#fff4cd')
+      }
     }
     group.finish()
   }
@@ -420,13 +422,21 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   for (const p of controls) {
     if (p.kind !== 'gate' || m.gates?.some((a) => a.id === p.id && a.shed)) continue
     const side = p.side!
+    const gate = get(m.gates!, p.id)
+    const span = gateHinge(m, gate)
     const post = child(scene, p.x, 0, p.z)
-    post.rotation.y = world(m, get(m.gates!, p.id)).yaw
+    post.name = 'Gate ' + gate.id
+    post.rotation.y = world(m, gate).yaw
+    if (span < gatePost) {
+      post.scale.y = 0.5
+      post.box(iron, side * 0.16, 0.65, 0, 0.26, 1.38, 0.14)
+    }
     post.box(iron, 0, 0.93, 0, 0.16, 2.04, 0.16)
     post.box(yellow, 0, 1.12, 0, 0.32, 0.53, 0.35)
     for (const d of [-1, 1]) post.cyl(black, 0, 1.12, d * 0.2, 0.098, 0.1, 'z')
-    board(post, p.id, 0, 2.16, 0, 0.91, 0.43)
+    board(post, p.id, 0, 2.16, 0, span < gatePost ? 0.5 : 0.91, 0.43)
     const leaf = child(post)
+    leaf.scale.x = span / gatePost
     const h = -side * 1.78
     for (const y of [0.42, 1.42]) {
       leaf.box(red, h, y, 0, 3.54, 0.16, 0.12)
@@ -466,7 +476,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
         const a = at(rail),
           b = at(road),
           d = at(cabinet)
-        const train = railRepeater(crossing, a.x, a.z, -side)
+        const train = railRepeater(crossing, a.x, a.z, -side, false, rail.compact)
         updates.push(() => train(g.roadClear(c.id)))
         if (outer(unit, c, side)) crossingCabinet(crossing, d.x, d.z, c.id)
         if (!outer(unit, c, -side)) continue

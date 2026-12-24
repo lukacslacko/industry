@@ -454,8 +454,11 @@ test('one lever lines the T2 / X1 double slip from every approach and guides the
     j.arms.map((a) => slipLabel(m, a)),
     ['← T2 / X1', '→ T2 / X1'],
   )
-  const settings = readFileSync('design/rules.md', 'utf8').match(/^P3 (Straight|Diverging)(?=\.)/gm)
+  const rules = readFileSync('design/rules.md', 'utf8')
+  const settings = rules.match(/^P3 (Straight|Diverging)(?=\.)/gm)
   assert.deepEqual(settings, ['P3 Straight', 'P3 Diverging'])
+  assert.match(rules, /^P3 Straight\. A vertical white bar/m)
+  assert.match(rules, /^P3 Diverging\. A white X/m)
   for (const curve of [false, true]) {
     if (curve) assert.equal(g.points('P3'), 'P3 · Diverging')
     for (const z of j.zones)
@@ -491,7 +494,7 @@ test('adjacent double slips have independent stands even when mirrored or rotate
         const [a, b] = j.arms
         const center = world(m, { rail: j.h.id, x: j.x })
         const stand = stands.find((p) => p.id === a.id)!
-        assert.ok(Math.abs(Math.hypot(center.x - stand.x, center.z - stand.z) - 4.5) < 1e-6)
+        assert.ok(Math.abs(Math.hypot(center.x - stand.x, center.z - stand.z) - 3.25) < 1e-6)
         assert.ok(!stands.some((p) => p.id === b.id))
         assert.equal(g.net.leverId(b.id), a.id)
       }

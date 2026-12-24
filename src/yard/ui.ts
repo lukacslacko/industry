@@ -1,13 +1,13 @@
 import { esc } from './drawing'
 export const by = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export const btn = (id: string, text: string, cls = '', tip = '') =>
+export const btn = (id: string, text: string, cls = '', tip = '', disabled = false) =>
   '<button type="button" data-act="' +
   id +
   '" class="' +
   cls +
   '" title="' +
   esc(tip || text) +
-  '">' +
+  (disabled ? '" disabled>' : '">') +
   text +
   '</button>'
 export const field = (name: string, label: string, value: string | number, type = 'text') =>

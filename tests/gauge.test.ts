@@ -7,6 +7,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   Object3D,
   Raycaster,
   Scene,
@@ -39,6 +40,7 @@ import { Player } from '../src/player'
 import './meshCanvas'
 const { engine, boxcar, tanker } = await import('../src/stock')
 const { electricLoco, timberWagon, timberYard } = await import('../src/freight')
+const { passengerUnit } = await import('../src/passenger')
 const { grainElevator, grainHopper } = await import('../src/grain')
 const { railways } = await import('../src/rails')
 const { street } = await import('../src/street')
@@ -65,6 +67,11 @@ function solids(group: Object3D, visit: (b: Box3) => void) {
 }
 function describe(b: Box3) {
   return [...b.min.toArray(), ...b.max.toArray()].map((x) => x.toFixed(2)).join(' ')
+}
+function vehicleWidth(b: Box3) {
+  if (b.min.y <= gauge.lowHeight) return gauge.low
+  if (b.max.y >= gauge.highFrom) return gauge.high
+  return gauge.step
 }
 test('both handbrake windows reveal the stripes in step with the wheel, including mid-turn reversals', () => {
   for (const vehicle of [engine(), boxcar(), grainHopper(), tanker(), timberWagon()]) {
@@ -127,17 +134,20 @@ test('both sides of each hopper show the current fill directly below the matchin
     }
   }
 })
-test('diesel, electric, loaded wagons and the entire moving flag fit the gauge', () => {
-  const stock = [engine(), boxcar(), tanker(), timberWagon(), electricLoco(), grainHopper()]
+test('locomotives, passenger cars, loaded wagons and the entire moving flag fit the gauge', () => {
+  const passenger = passengerUnit(new Scene())
+  // The folding steps only deploy while stationary at a platform.
+  for (const { tread } of passenger.steps) tread.visible = false
+  const stock = [engine(), boxcar(), tanker(), timberWagon(), electricLoco(), grainHopper(), { m: passenger.unit }]
   for (const [i, model] of stock.entries()) {
     solids(model.m, (b) => {
       // A two-dimensional contact shadow is painted on the ballast.
       if (b.max.y < 0.025) return
-      const left = gauge.step
-      const collector = i === 4 && b.max.y > gauge.roof
+      const left = vehicleWidth(b)
+      const collector = (i === 4 || model.m === passenger.unit) && b.max.y > gauge.roof
       assert.ok(
         b.min.x >= -left &&
-          b.max.x <= gauge.step &&
+          b.max.x <= left &&
           b.max.y <= (collector ? gauge.wire : gauge.roof) &&
           (!collector || Math.max(-b.min.x, b.max.x) <= gauge.collectorWidth),
         i + ' ' + describe(b),
@@ -155,7 +165,7 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
     driver.headX = side * 2.02
     draw({ ...s, signalling: false }, crew, true, driver)
     solids(scene, (b) =>
-      assert.ok(b.min.x >= -gauge.step && b.max.x <= gauge.step && b.max.y < gauge.roof, 'crew ' + describe(b)),
+      assert.ok(Math.max(-b.min.x, b.max.x) <= vehicleWidth(b) && b.max.y < gauge.roof, 'crew ' + describe(b)),
     )
   }
   const coat = scene.getObjectByName('Flagman head')!.parent!
@@ -175,7 +185,7 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
             draw(s, crew, true)
             solids(scene, (b) =>
               assert.ok(
-                Math.max(b.max.x, -b.min.x) <= gauge.step &&
+                Math.max(b.max.x, -b.min.x) <= vehicleWidth(b) &&
                   b.max.y < gauge.roof &&
                   Math.max(b.max.z, -b.min.z) < length / 2,
                 flag + ' ' + describe(b),
@@ -203,22 +213,147 @@ test('diesel, electric, loaded wagons and the entire moving flag fit the gauge',
       }
 })
 
+test('a 6 m ladder keeps the entire throw clear of stock on both roads and all slip curves', async () => {
+  const { blank, size } = await import('../src/yard/layout')
+  const { drawStraight } = await import('../src/yard/blocks')
+  const { drawDiagonal } = await import('../src/yard/diagonal')
+  const { Shift } = await import('../src/yard/shift')
+  const { equipment, bodyPose } = await import('../src/yard/ground')
+  const { slipTrack } = await import('../src/yard/slips')
+  const m = blank()
+  for (const y of [0, 6, 12, 18]) drawStraight(m, { x: -54, y }, { x: 144, y })
+  m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: -39, loaded: false })
+  drawDiagonal(m, { x: 0, y: 0 }, { x: 90, y: 18 })
+  const g = new Shift(m, m.tasks[0])
+  const scene = new Scene()
+  const updates: (() => void)[] = []
+  for (const j of g.net.junctions) slipTrack(scene, g, j, updates)
+  const levers = equipment(g).filter((p) => p.kind === 'point')
+  assert.equal(levers.length, 4)
+  // Enclose the rotating weight and lantern in horizontal discs. Use
+  // the measured mesh dimensions to include all intermediate angles.
+  const parts = levers.flatMap(({ id, x, z }) => {
+    const lamp = scene.getObjectByName(id + ' lantern')!
+    const disc = scene.getObjectByName(id + ' weight')!
+    const arm = scene.getObjectByName(id + ' lever')!
+    const pivot = arm.getWorldPosition(new Vector3())
+    assert.ok(Math.hypot(pivot.x - x, pivot.z - z) < 1e-5)
+    const center = lamp.getWorldPosition(new Vector3())
+    const weight = disc.getWorldPosition(new Vector3())
+    const reach = Math.hypot(weight.x - x, weight.z - z)
+    const lantern = new Box3().setFromObject(lamp)
+    assert.ok(lantern.max.y <= gauge.lowHeight)
+    for (const part of [lamp, disc]) {
+      const painted = part.children.filter((c) => c instanceof Mesh && c.material.map)
+      assert.equal(painted.length, 1)
+      const mesh = painted[0]
+      assert.ok(mesh instanceof InstancedMesh && mesh.count === 1)
+      const paint = mesh.material
+      assert.ok(paint instanceof MeshBasicMaterial && !paint.transparent && paint.depthWrite && paint.map?.generateMipmaps)
+    }
+    // Measure both axes in the part's own frame, before the tilt or
+    // yaw inflates the world bounding box.
+    const box = lamp.children.find((c) => c instanceof Mesh && c.material.map)!.clone()
+    const shape = new Box3().setFromObject(box).getSize(new Vector3())
+    const disk = disc.children[0].clone()
+    const rim = new Box3().setFromObject(disk).getSize(new Vector3())
+    return [
+      { id, x, z, r: reach + Math.hypot(rim.z, rim.x) / 2 },
+      { id, x: center.x, z: center.z, r: Math.hypot(shape.x, shape.z) / 2 },
+    ]
+  })
+  g.s.points = levers.map((p) => p.id)
+  for (let i = 0; i <= 8; i++) {
+    g.s.elapsed = (i * 0.55) / 8
+    updates.forEach((f) => f())
+    for (const { id } of levers)
+      assert.ok(new Box3().setFromObject(scene.getObjectByName(id + ' lever')!).max.y < gauge.lowHeight)
+  }
+  // From each straight, run straight ahead, across the entire ladder,
+  // or turn out to an intermediate road. Include both routes at each slip.
+  for (const [i, t] of m.tracks.entries())
+    for (let k = i; k < m.tracks.length; k++) {
+      g.s.points = i === k ? [] : [levers[i].id, levers[k].id]
+      const start = { rail: t.id, x: -35 }
+      const route = g.net.trace(start, 1, g.s.points)
+      assert.equal(route.spans.at(-1)!.rail, m.tracks[k].id)
+      for (const kind of ['passenger', 'electric', 'box', 'diesel'] as const) {
+        const half = kind === 'passenger' ? 8.8 : size({ kind }) / 2
+        for (let d = 0; d < route.distance - 12; d += 0.25) {
+          const c = bodyPose(g, { ...g.engine, ...start, kind }, d)
+          const cos = Math.cos(c.yaw),
+            sin = Math.sin(c.yaw)
+          for (const p of parts) {
+            const x = p.x - c.x,
+              z = p.z - c.z
+            const across = Math.abs(x * cos - z * sin) - gauge.low
+            const along = Math.abs(x * sin + z * cos) - half
+            if (along > p.r || across > p.r) continue
+            assert.ok(
+              Math.hypot(Math.max(0, across), Math.max(0, along)) > p.r,
+              p.id + ' ' + kind + ' at ' + d,
+            )
+          }
+        }
+      }
+    }
+})
+
+test('opposing turnouts stagger their levers between 6 m rows and keep each action on its stand', async () => {
+  const { blank, rotate, problems } = await import('../src/yard/layout')
+  const { drawStraight } = await import('../src/yard/blocks')
+  const { drawDiagonal } = await import('../src/yard/diagonal')
+  const { Shift } = await import('../src/yard/shift')
+  const { equipment } = await import('../src/yard/ground')
+  const { slipTrack } = await import('../src/yard/slips')
+  for (const h of [0, 1, 2, 3])
+    for (const sign of [-1, 1]) {
+      const m = blank()
+      const at = (x: number, y: number) => rotate(h, x, y)
+      for (const y of [0, 6, 12, 18]) drawStraight(m, at(-120, y), at(120, y))
+      m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: -75, loaded: false })
+      drawDiagonal(m, at(0, 6), at(30 * sign, 0))
+      drawDiagonal(m, at(0, 12), at(30 * sign, 18))
+      assert.deepEqual(problems(m, m.tasks[0]), [])
+      const g = new Shift(m, m.tasks[0])
+      const scene = new Scene()
+      for (const j of g.net.junctions) slipTrack(scene, g, j, [])
+      const levers = equipment(g).filter((p) => p.kind === 'point' && Math.abs(h % 2 ? p.x : p.z) < 10)
+      assert.equal(levers.length, 2)
+      const [a, b] = levers.map(({ id, x, z }) => {
+        const pivot = scene.getObjectByName(id + ' lever')!.getWorldPosition(new Vector3())
+        assert.ok(Math.hypot(pivot.x - x, pivot.z - z) < 1e-5)
+        const box = new Box3()
+        for (const part of [' stand', ' lantern', ' lever'])
+          box.expandByObject(scene.getObjectByName(id + part)!)
+        return box
+      })
+      assert.ok(!a.intersectsBox(b))
+    }
+})
+
 test('I1 and I2 handles move transversely with no fore-and-aft travel', () => {
   const scene = new Scene(),
     update = railways(scene)
+  const overlap = sweep()
   for (const [job, id] of [
     ['oil', 'I1'],
     ['grain', 'I2'],
   ] as const) {
-    const arm = scene.getObjectByName(id + ' lever')!
+    const weight = scene.getObjectByName(id + ' weight')!
+    const lever = scene.getObjectByName(id + ' lever')!
     const tip = (timer: number) => {
       update({ ...initial(job), phase: 'throw', timer })
-      return arm.localToWorld(arm.position.clone().set(0, 1.1, 0))
+      scene.updateMatrixWorld(true)
+      for (const part of [lever, scene.getObjectByName(id + ' lantern')!])
+        solids(part, (b) => assert.equal(overlap(b), undefined, id + ' ' + describe(b)))
+      return weight.getWorldPosition(new Vector3())
     }
-    const from = tip(0),
-      top = tip(0.8),
-      to = tip(1.6)
-    assert.ok(Math.abs(from.x - to.x) > 1.5 && top.y > from.y && top.y > to.y)
+    const frames = Array.from({ length: 17 }, (_, i) => tip(i / 10))
+    const from = frames[0],
+      top = frames[8],
+      to = frames[16]
+    assert.ok(Math.abs(from.x - to.x) > 0.59 && top.y > from.y && top.y > to.y)
     assert.equal(Math.sign(to.x - from.x), id === 'I1' ? -1 : 1)
     assert.ok(Math.abs(from.z - to.z) < 0.001 && Math.abs(from.z - top.z) < 0.001)
   }
@@ -271,16 +406,13 @@ function sweep() {
     const w = b.max.x - cx,
       d = b.max.z - cz
     const overhead = b.min.y >= gauge.roof
-    const left = overhead ? gauge.collectorWidth : gauge.step
-    const right = overhead ? gauge.collectorWidth : gauge.step
-    const off = (right - left) / 2,
-      half = (right + left) / 2
+    const half = overhead ? gauge.collectorWidth : b.max.y < gauge.lowHeight ? gauge.low : gauge.step
     for (let j = Math.floor((b.min.z - 9) / 10); j <= Math.floor((b.max.z + 9) / 10); j++)
       for (const p of bins.get(j) ?? []) {
         if (overhead && !p.wire) continue
         const { cos, sin, length } = p
-        const x = cx - p.x - cos * off,
-          z = cz - p.z + sin * off
+        const x = cx - p.x,
+          z = cz - p.z
         const u = Math.abs(sin)
         if (Math.abs(x) >= w + cos * half + u * length || Math.abs(z) >= d + u * half + cos * length) continue
         if (
@@ -321,6 +453,79 @@ test('trackside solids clear both turnouts, crossover, curves, sidings, shed and
     })
   }
   assert.equal(hits.size, 0, 'Intrusions\n' + [...hits].slice(0, 150).join('\n'))
+})
+
+test('signals, gates and crossing repeaters fit 6 m rows with a reversed neighbour on every heading', async () => {
+  const { blank, local, postsFor, problems, rotate } = await import('../src/yard/layout')
+  const { drawStraight } = await import('../src/yard/blocks')
+  const { mainSignal } = await import('../src/yard/district')
+  const { mainHeads, signalPost } = await import('../src/yard/signalling')
+  const { equipment } = await import('../src/yard/ground')
+  const { Shift } = await import('../src/yard/shift')
+  const { scenery } = await import('../src/yard/scenery')
+  for (const h of [0, 1, 2, 3]) {
+    const m = blank()
+    const point = (x: number, y: number) => rotate(h, x, y)
+    drawStraight(m, point(-90, 0), point(90, 0))
+    drawStraight(m, point(90, 6), point(-90, 6))
+    drawStraight(m, point(-90, 15), point(90, 15))
+    const [t, u] = m.tracks
+    m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: t.id, x: -72, loaded: false })
+    m.shunts = [{ id: 'H1', rail: t.id, x: -51, facing: 1 }]
+    const b = point(0, 39)
+    m.roads.push({ id: 'R', ...point(0, -30), x2: b.x, y2: b.y })
+    m.gates = [
+      { id: 'G1', rail: t.id, x: 51 },
+      { id: 'G2', rail: u.id, x: -51 },
+    ]
+    mainSignal(m, t, 1)
+    mainSignal(m, u, -1)
+    assert.deepEqual(problems(m, m.tasks[0]), [])
+    const g = new Shift(m, m.tasks[0])
+    const here = (p: { x: number; z: number }) => local(t, { x: p.z, y: -p.x })
+    assert.deepEqual(mainHeads(m).map(here), [
+      { x: 90.6, y: 3 },
+      { x: 90, y: 9.4 },
+    ])
+    assert.deepEqual(here(signalPost(m, m.shunts[0], 1)), { x: -51, y: 2.68 })
+    const hinges = equipment(g)
+      .filter((p) => p.kind === 'gate')
+      .map(here)
+      .sort((a, b) => a.y - b.y)
+    assert.deepEqual(
+      hinges.map((p) => +p.y.toFixed(2)),
+      [-2.7, 2.7, 3.3, 8.7],
+    )
+    assert.deepEqual(
+      postsFor(m, m.gates[0]).map((p) => local(t, p).y),
+      [-3, 3],
+    )
+    if (h !== 0) continue
+    const scene = new Scene()
+    g.s.openGates = ['G1', 'G2']
+    scenery(scene, g)()
+    scene.updateMatrixWorld(true)
+    const gate1 = scene.getObjectsByProperty('name', 'Gate G1').find((p) => p.position.x < 0)!
+    const gate2 = scene.getObjectsByProperty('name', 'Gate G2').find((p) => p.position.x > -6)!
+    assert.ok(!new Box3().setFromObject(gate1).intersectsBox(new Box3().setFromObject(gate2)))
+    const inner = scene
+      .getObjectsByProperty('name', 'Rail repeater')
+      .filter((p) => Math.abs(p.getWorldPosition(new Vector3()).x + 3) < 1e-6)
+    assert.equal(inner.length, 2)
+    for (const post of [
+      ...inner,
+      gate1,
+      gate2,
+      scene.getObjectByName('Exit S1')!,
+      scene.getObjectByName('Shunt H1')!,
+    ]) {
+      solids(post, (b) => {
+        const clearance =
+          b.max.y < gauge.lowHeight ? gauge.low : b.min.y > gauge.highFrom ? gauge.high : gauge.step
+        assert.ok(b.max.x <= -clearance && b.min.x >= -6 + clearance, post.name + ' ' + describe(b))
+      })
+    }
+  }
 })
 
 test('editor crossings face both roads and rails, with separate cabinets and alternating lights', async () => {
@@ -374,7 +579,7 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
       const lever = scene.getObjectByName(device.id + ' lever')!
       const base = scene.getObjectByName(device.id + ' stand')!
       const pivot = lever.getWorldPosition(new Vector3())
-      assert.ok(pivot.distanceTo(new Vector3(device.x, 0.45, device.z)) < 0.001)
+      assert.ok(pivot.distanceTo(new Vector3(device.x, 0.36, device.z)) < 0.001)
       assert.ok(new Box3().setFromObject(base).containsPoint(pivot))
       let faces = 0
       base.traverse((o) => {
@@ -406,7 +611,7 @@ test('editor crossings face both roads and rails, with separate cabinets and alt
       assert.ok(disc.quaternion.equals(fixed))
       assert.ok(Math.abs(Math.abs(lamp.rotation.y) - Math.PI / 2) < 1e-6)
       assert.ok(lamp.getWorldPosition(new Vector3()).distanceTo(centre) < 1e-6)
-      const weight = lever.localToWorld(new Vector3(0, 1.026, 0))
+      const weight = disc.getWorldPosition(new Vector3())
       assert.equal(Math.sign(weight.x - pivot.x), device.id === 'P1' ? 1 : -1)
     }
   }
@@ -577,13 +782,13 @@ test('one central double-slip lever drives the lantern, rocker and four blade pa
       rod = obj('stretcher'),
       weight = obj('weight')
     const pivot = lever.getWorldPosition(new Vector3())
-    assert.ok(pivot.distanceTo(new Vector3(d.x, 0.45, d.z)) < 1e-5)
+    assert.ok(pivot.distanceTo(new Vector3(d.x, 0.36, d.z)) < 1e-5)
     assert.equal(weight.parent, lever)
     if (d.id === 'P3') {
       const local = diamond.worldToLocal(pivot.clone())
-      assert.ok(Math.abs(local.z) < 1e-6 && local.x > gauge.step + 1.1 && local.x <= 4.6)
+      assert.ok(Math.abs(local.z) < 1e-6 && local.x > gauge.step && local.x <= 3.25 + 1e-6)
       const lampPosition = diamond.worldToLocal(lamp.getWorldPosition(new Vector3()))
-      assert.ok(Math.abs(lampPosition.z) < 0.4 && Math.abs(lampPosition.x - local.x) < 1e-6)
+      assert.ok(Math.abs(lampPosition.z) < 0.55 && Math.abs(lampPosition.x - local.x) < 1e-6)
       assert.ok(Math.abs(lamp.rotation.y) < 1e-8)
     }
     const fixed = weight.quaternion.clone()

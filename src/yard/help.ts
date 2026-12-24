@@ -239,7 +239,7 @@ export function editorHelp() {
           ],
           [
             'Add parallel',
-            'Select a straight and pick a side. Repeating adds tracks 9 m apart and skips occupied rows.',
+            'Select a straight and pick a side. Track centres start at 6 m. Use − or + to change the gap by 3 m. Occupied rows are skipped.',
           ],
           [
             'Track numbering',
@@ -252,7 +252,7 @@ export function editorHelp() {
           ],
           [
             'Switch',
-            'Draw parallel tracks. Drag between them or click the first and last track. The diagonal runs 45 m along for each 9 m across.',
+            'Drag between parallel tracks or click the first and last. The guide runs 30 m along for 6 m across, plus 15 m for each extra 3 m. A ladder can cross different gaps.',
           ],
           [
             'Edit switch',

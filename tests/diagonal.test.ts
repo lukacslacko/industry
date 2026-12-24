@@ -29,11 +29,11 @@ function ladder(count: number) {
   return m
 }
 
-test('parallel tracks follow the plan directions and skip occupied rows without copying equipment', () => {
+test('parallel tracks default to 6 m, follow plan directions and skip occupied rows without copying equipment', () => {
   for (const h of [0, 1, 2, 3]) {
     const m = blank()
-    const a = rotate(h, -81, 12),
-      b = rotate(h, 81, 12)
+    const a = rotate(h, -81, 21),
+      b = rotate(h, 81, 21)
     const id = drawStraight(m, a, b)
     const source = get(m.tracks, id)
     source.through = source.wired = true
@@ -41,9 +41,9 @@ test('parallel tracks follow the plan directions and skip occupied rows without 
     for (const side of [-1, 1] as const)
       for (const n of [1, 2, 3]) {
         const row = parallelRow(m, source, side)
-        const dx = h % 2 ? side * n * 9 : 0
-        const dy = h % 2 ? 0 : side * n * 9
-        assert.equal(row.offset, n * 9)
+        const dx = h % 2 ? side * n * 6 : 0
+        const dy = h % 2 ? 0 : side * n * 6
+        assert.equal(row.offset, n * 6)
         assert.deepEqual(row.a, { x: a.x + dx, y: a.y + dy })
         assert.deepEqual(row.b, { x: b.x + dx, y: b.y + dy })
         const rail = get(m.tracks, drawStraight(m, row.a, row.b))
@@ -53,10 +53,65 @@ test('parallel tracks follow the plan directions and skip occupied rows without 
     assert.equal(m.tasks[0].stock.length, 1)
     assert.equal(m.tracks.length, 7)
     assert.equal(source.through, true)
-    const p = (n: number) => rotate(h, -63 + n * 45, 12 + n * 9)
+    const p = (n: number) => rotate(h, -63 + n * 30, 21 + n * 6)
     drawDiagonal(m, p(0), p(3))
     assert.deepEqual(labels(m), ['Switch', 'Double slip', 'Double slip', 'Switch'])
     assert.equal(net(m).levers.length, 4)
+  }
+})
+
+test('a ladder spans mixed 6, 9, 12 and 15 m rows with one 1:5 tangent and no change after reloading', () => {
+  for (const h of [0, 1, 2, 3])
+    for (const side of [-1, 1]) {
+      const m = blank()
+      const p = (y: number, x = y * 5) => rotate(h, x, y * side)
+      const heights = [0, 6, 15, 27, 42]
+      for (const y of heights) drawStraight(m, p(y, -90), p(y, 294))
+      drawDiagonal(m, p(0), p(42))
+      assert.deepEqual(labels(m), ['Switch', 'Double slip', 'Double slip', 'Double slip', 'Switch'])
+      const n = net(m)
+      const pieces = rows(m)
+      for (const [i, j] of pieces.entries()) {
+        assert.deepEqual(plan(j.h, j.x), p(heights[i]))
+        if (i) assert.deepEqual(nextRow(pieces[i - 1], 1, heights[i] - heights[i - 1]), p(heights[i]))
+      }
+      const set = [pieces[0].arms[0].id, pieces.at(-1)!.arms[0].id]
+      assert.equal(n.trace({ rail: 'T1', x: -40 }, 1, set).spans.at(-1)!.rail, 'T5')
+      assert.equal(n.trace({ rail: 'T5', x: 255 }, -1, set).spans.at(-1)!.rail, 'T1')
+      assert.equal(parallelRow(m, m.tracks[0], (h === 1 || h === 2 ? -side : side) as 1 | -1).offset, 21)
+    }
+})
+
+test('empty ladder ends snap every 3 m from 6 m, leaving the minimum clear even on a short drag', () => {
+  for (const centres of [6, 9, 12, 15, 18, 21, 24, 27, 30]) {
+    const m = blank()
+    drawStraight(m, at(0, -180), at(0, 180))
+    drawDiagonal(m, at(0), { x: 5 * centres, y: centres - 0.7 })
+    const end = rows(m).at(-1)!
+    assert.equal(end.h.y, centres)
+    assert.equal(end.x, centres * 5)
+    const row = parallelRow(m, m.tracks[0], 1, centres)
+    assert.equal(drawStraight(m, row.a, row.b), end.h.id)
+    assert.equal(net(m).levers.length, 2)
+  }
+  const m = blank()
+  drawStraight(m, at(0, -90), at(0, 90))
+  drawStraight(m, { x: -90, y: 3 }, { x: 90, y: 3 })
+  assert.ok(problems(m, m.tasks[0]).some((e) => e.includes('at least 6 m')))
+})
+
+test('a 6 m extension snaps to an existing 9 m gap and joins it where the green handle points', () => {
+  for (const dir of [-1, 1] as const) {
+    const m = blank()
+    const p = (row: number) => ({ x: dir * row * 5, y: row })
+    for (const y of [0, 6, 15]) drawStraight(m, { x: -141, y }, { x: 141, y })
+    drawDiagonal(m, p(0), p(6))
+    const end = rows(m).find((j) => j.h.y === 6)!
+    const handle = nextRow(end, dir, 6, m)
+    assert.deepEqual(handle, p(15))
+    assert.deepEqual(drawDiagonal(m, p(6), handle).point, handle)
+    assert.deepEqual(labels(m), ['Switch', 'Double slip', 'Switch'])
+    assert.equal(net(m).levers.length, 3)
   }
 })
 
@@ -65,13 +120,13 @@ test('a parallel row joins an unfinished diagonal, skipping a partial track on t
   drawStraight(m, at(0, -81), at(0, 81))
   drawDiagonal(m, at(0), at(1))
   const tip = m.tracks[1]
-  const { a, b } = parallelRow(m, m.tracks[0], 1)
+  const { a, b } = parallelRow(m, m.tracks[0], 1, 9)
   assert.equal(drawStraight(m, a, b), tip.id)
   assert.equal(tip.support, undefined)
   assert.deepEqual(labels(m), ['Switch', 'Switch'])
   assert.equal(net(m).levers.length, 2)
   drawStraight(m, at(2, -15), at(2, -90))
-  assert.equal(parallelRow(m, tip, 1).offset, 18)
+  assert.equal(parallelRow(m, tip, 1, 9).offset, 18)
 })
 
 test('two, three and four approaches make a curve, switch and a single-lever double slip', () => {
@@ -155,7 +210,7 @@ test('drag in either direction, join short strokes or lay intermediate rows late
         }
 })
 
-test('ladder handles stay on screen and still target the next 9 m row at either end', () => {
+test('ladder handles stay on screen and can target the next 9 m row at either end', () => {
   for (const h of [0, 1, 2, 3])
     for (const sign of [-1, 1]) {
       const m = blank()
@@ -170,7 +225,7 @@ test('ladder handles stay on screen and still target the next 9 m row at either 
         width: Math.abs(b.x - a.x),
         height: Math.abs(b.y - a.y),
       }
-      const svg = tipHandles(m, id, 0.25, true, frame)
+      const svg = tipHandles(m, id, 0.25, true, frame, 9)
       const handles = [...svg.matchAll(/data-run="X1".+?translate\((\S+) ([^\)]+)\)/g)]
       assert.equal(handles.length, 2)
       for (const [, x, y] of handles) {
@@ -179,7 +234,7 @@ test('ladder handles stay on screen and still target the next 9 m row at either 
       }
       for (const dir of [-1, 1] as const) {
         const end = dir === 1 ? rows(m).at(-1)! : rows(m)[0]
-        const goal = nextRow(end, dir)
+        const goal = nextRow(end, dir, 9)
         assert.deepEqual(goal, p(dir === 1 ? 4 : -1))
         drawDiagonal(m, plan(end.h, end.x), goal)
       }

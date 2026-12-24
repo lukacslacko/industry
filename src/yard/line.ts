@@ -51,7 +51,7 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
   const water = m.terrain?.some((a) => a.kind === 'river' || a.kind === 'lake')
   const shunts = g.signalling.heads.map((h) => {
     const p = signalPost(m, h, h.dir)
-    const set = shuntHead(scene, p.x, p.z, p.yaw, h.id, true)
+    const set = shuntHead(scene, p.x, p.z, p.yaw, h.id, true, p.compact)
     return (lit: ReturnType<Shift['lights']>) => {
       const aspect = lit.low(h)
       set(aspect !== 'Red', aspect === 'RedWhite')
@@ -89,13 +89,20 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
       white.setHex(aspect === 'ExpectStop' ? 0x20282c : 0xf3ffff)
     }
   })
-  const signals = mainHeads(m).map(({ signal: s, entry, x, z, yaw }) => {
-    const post = child(scene, x, 0, z)
-    post.rotation.y = yaw
-    post.name = (entry ? 'Entry ' : 'Exit ') + s.id
-    post.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
-    post.cyl(iron, 0, 1.98, 0, 0.115, 3.54)
-    for (let i = 0; i < 6; i++) post.cyl(i % 2 ? ivory : 0xb62b24, 0, 0.74 + i * 0.42, 0, 0.123, 0.418)
+  const signals = mainHeads(m).map(({ signal: s, entry, x, z, yaw, compact }) => {
+    const mast = child(scene, x, 0, z)
+    mast.rotation.y = yaw
+    mast.name = (entry ? 'Entry ' : 'Exit ') + s.id
+    mast.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
+    // On close rows carry the plate and head above the full flag sweep.
+    const lift = compact ? 0.6 : 0
+    mast.cyl(iron, 0, 1.98 + lift / 2, 0, 0.115, 3.54 + lift)
+    for (let i = 0; i < 6; i++) mast.cyl(i % 2 ? ivory : 0xb62b24, 0, 0.74 + i * 0.42, 0, 0.123, 0.418)
+    const post = compact ? child(mast, 0, lift, 0) : mast
+    if (compact) {
+      mast.finish()
+      post.scale.x = 0.68
+    }
     post.box(black, 0, entry ? 4.58 : 4.22, 0, 0.82, entry ? 2.44 : 1.73, 0.27)
     post.box(iron, 0, entry ? 4.58 : 4.22, 0, 0.92, entry ? 2.24 : 1.53, 0.24)
     label(post, s.id + (entry ? ' IN' : ''), 0, 2.77, 0.16, entry ? 1.13 : 0.82, 0.39, 0, '#fffae7', '#182632')

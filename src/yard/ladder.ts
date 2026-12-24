@@ -1,5 +1,5 @@
 import { moveWireBreak } from './trackWires'
-import { leverAlong, leverOffset } from '../gauge'
+import { leverAlong, slipLeverOffset, leverOffset } from '../gauge'
 import {
   directionArrow,
   world,
@@ -9,7 +9,9 @@ import {
   heading,
   intersection,
   junctions,
+  local,
   nextName,
+  plan,
   slipSlope,
   spacing,
   rowGap,
@@ -309,29 +311,53 @@ export function convertLadders(m: Layout) {
 // installed arc names the one lever operating the entire double slip.
 export const doubleSlip = (j: Junction) => j.through && j.arms.length === 2
 
+// Each pair of blade tips has a lever on one side and a drive box on
+// the other. On close tracks two of these can occupy the same gap.
+// Separate both cross-rods, keeping the lever and box on their own rod.
+function rodPosition(m: Layout, t: Rail, x: number, dir: Side) {
+  for (const p of m.switches) {
+    if (p.from === t.id) continue
+    const r = get(m.tracks, p.from)
+    if (heading(r) % 2 !== heading(t) % 2) continue
+    const q = local(t, plan(r, p.at + p.dir * leverAlong))
+    const gap = Math.abs(q.y - t.y)
+    if (gap < 1 || gap > 2 * leverOffset + 0.9) continue
+    const delta = dir * (q.x - x) - leverAlong
+    if (Math.abs(delta) >= 1.9) continue
+    // At an exact tie, station coordinates give the same order even
+    // if one of the two rails was drawn in the opposite direction.
+    const side = Math.abs(delta) < 1e-6 ? dir * (q.y - t.y) : delta
+    return leverAlong - (Math.sign(side) * (1.9 - Math.abs(delta))) / 2
+  }
+  return leverAlong
+}
+
 export function leverSite(m: Layout, p: Switch, j: Junction) {
-  if (doubleSlip(j)) {
+  if (j.through) {
     if (p !== j.arms[0]) return
-    // Centre the stand on the common perpendicular, clear of both curves.
+    // Both single and double slips have one stand at the diamond.
     const centre = world(m, { rail: j.h.id, x: j.x })
     return {
       ...centre,
       yaw: centre.yaw - (j.side * j.theta) / 2,
       dir: 1,
       flip: -j.side,
-      offset: 4.5,
+      offset: slipLeverOffset,
       along: 0,
     }
   }
-  const n = ends(m, p).find((a) => !a.stub && (!j.through || a.rail === j.h))
+  const n = ends(m, p).find((a) => !a.stub)
   if (!n) return
   return {
     ...world(m, { rail: n.rail.id, x: n.x }),
     dir: n.dir,
     flip: j.side * p.dir,
-    offset: j.through ? 5 : leverOffset,
-    along: leverAlong,
+    offset: leverOffset,
+    along: n.rail === j.h ? rodPosition(m, j.h, n.x, n.dir) : leverAlong,
   }
+}
+export function pointSymbol(slip: boolean, diverging: boolean) {
+  return diverging ? (slip ? 'X' : '━') : '┃'
 }
 export function slipLabel(m: Layout, p: Switch) {
   const d = m.diagonals?.find((d) => d.id === p.to)

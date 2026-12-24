@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { readLayout, output, saveId } from '../src/yard/files'
 import { copyStation, stationView } from '../src/yard/district'
 import { drawStraight } from '../src/yard/blocks'
-import { drawDiagonal } from '../src/yard/diagonal'
+import { drawDiagonal, setSection } from '../src/yard/diagonal'
+import { setTrackWire } from '../src/yard/trackWires'
 import { blank, ends, get, rotate, geometry, type Layout } from '../src/yard/layout'
 import { Network } from '../src/yard/network'
 import { Shift } from '../src/yard/shift'
@@ -60,6 +61,70 @@ test('a ladder uses square steps across very long tracks, in every direction', (
       }
     }
 })
+test('parallel 6 m and 9 m switches in the same column both meet their tiles at 45 degrees', () => {
+  for (const order of [false, true]) {
+    const m = blank()
+    for (const y of [0, 6, 15, 24]) drawStraight(m, { x: -90, y }, { x: 120, y })
+    for (const y of order ? [15, 0] : [0, 15]) {
+      const gap = y ? 9 : 6
+      drawDiagonal(m, { x: 0, y }, { x: gap * 5, y: y + gap })
+    }
+    const { links } = stationPlan(m, new Network(m))
+    assert.equal(links.length, 2)
+    for (const {
+      points: [a, b],
+    } of links) {
+      near(Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+      assert.ok(Math.abs(b.y - a.y) > 99)
+    }
+  }
+})
+
+test('the desk separates track use from wiring at each straight break and ladder section', () => {
+  for (const heading of [0, 1, 2, 3]) {
+    const m = blank()
+    const p = (x: number, y: number) => rotate(heading, x, y)
+    for (const y of [0, 6, 15, 27]) drawStraight(m, p(-120, y), p(240, y))
+    drawDiagonal(m, p(0, 0), p(135, 27))
+    m.tasks[0].stock.push({ id: 'D1', kind: 'diesel', rail: 'T1', x: -87, loaded: false })
+    m.tracks[0].through = m.tracks[0].wired = true
+    setTrackWire(m, m.tracks[1], 1, true)
+    const d = m.diagonals![0]
+    setSection(m, d, 0, { wired: true, through: true })
+    setSection(m, d, 1, { wired: false, through: true })
+    setSection(m, d, 2, { wired: true, through: false })
+    const g = start(readLayout(output(m)))
+    for (const portrait of [true, false]) {
+      const { html } = stationDiagram(g, g.map, portrait)
+      const runs = [...html.matchAll(/data-track="(.*?)" data-use="(.*?)" data-wired="(.*?)">(.*?)<\/g>/g)]
+      const status = (id: string) => runs.filter((a) => a[1] === id).map((a) => [a[2], a[3] === 'true'])
+      assert.deepEqual(status('T1'), [['Through', true]])
+      assert.deepEqual(status('T2'), [
+        ['Shunting', false],
+        ['Shunting', true],
+      ])
+      assert.deepEqual(status('T3'), [['Shunting', false]])
+      assert.deepEqual(status('X1'), [
+        ['Through', true],
+        ['Through', false],
+        ['Shunting', true],
+      ])
+      for (const [, , use, wire, drawing] of runs) {
+        assert.equal(drawing.includes('class="diagramWire"'), wire === 'true')
+        assert.equal(drawing.includes('class="diagramRail through"'), use === 'Through')
+      }
+      assert.match(html, /data-piece="P1" data-symbol="\|"/)
+      assert.match(html, /data-piece="P2" data-symbol="\|"/)
+    }
+    g.points('P1')
+    g.points('P2')
+    const lined = stationDiagram(g, g.map).html
+    assert.match(lined, /data-piece="P1" data-symbol="-"/)
+    assert.match(lined, /data-piece="P2" data-symbol="X"/)
+    assert.equal((lined.match(/class="pointAspect"/g) ?? []).length, 4)
+  }
+})
+
 test('the desk uses local rails, one tile per slip, and the same live indications as the driver', () => {
   const g = start(example('freight'))
   const east = stationView(g.map, 'ST2')
@@ -72,6 +137,7 @@ test('the desk uses local rails, one tile per slip, and the same live indication
     ['P1', 'P2', 'P4', 'P6'],
   )
   assert.doesNotMatch(html, /S1 OUT|V43|A1<|data-act="route:/)
+  assert.match(html, /data-track="L\d+" data-use="Through" data-wired="true"/)
   assert.match(html, /data-head="S2" data-kind="Entry" data-aspect="Red"/)
   g.s.boards = [{ ...g.tail, engine: g.engine.id }]
   g.request()

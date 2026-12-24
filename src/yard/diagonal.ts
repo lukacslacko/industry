@@ -17,7 +17,7 @@ import {
   plan,
   pruneTips,
   rotate,
-  spacing,
+  minCentres,
   slipSlope,
   slipToe,
   trackGrid,
@@ -80,9 +80,12 @@ export function setSection(m: Layout, d: Diagonal, index: number | 'all', change
   storeSections(d, pieces)
 }
 
-export function nextRow(j: Junction, dir: Side) {
-  const across = dir * Math.sign(j.d.slope) * spacing
-  return plan(j.h, j.x + j.d.slope * across, j.h.y + across)
+export function nextRow(j: Junction, dir: Side, centres = minCentres, m?: Layout) {
+  const across = dir * Math.sign(j.d.slope) * centres
+  const q = { x: j.x + j.d.slope * across, y: j.h.y + across }
+  // The green handle and a stroke through it must snap to the same rail.
+  const y = (m && targetRow(m, j.h, j.x, dir, q)?.y) ?? q.y
+  return plan(j.h, j.x + j.d.slope * (y - j.h.y), y)
 }
 export function rowLabel(m: Layout, j: Junction) {
   if (!j.arms.length) return 'Diamond'
@@ -112,16 +115,10 @@ export function diagonalStart(m: Layout, p: Point, station?: string, grid = true
 }
 type Start = NonNullable<ReturnType<typeof diagonalStart>>
 
-// Resolve the row first. The pointer picks a side, never a switch
-// angle. Drawing from either end of a ladder uses precisely its old axis.
-function diagonalPlan(m: Layout, a: Start, p: Point, grid = true) {
-  const host = get(m.tracks, a.rail)
+function targetRow(m: Layout, host: Rail, at: number, dir: Side, q: Point) {
   const h = heading(host)
-  const q = local(host, p)
-  let dir: Side = q.x >= a.at ? 1 : -1
-  const across: Side = q.y >= host.y ? 1 : -1
   const parallel = m.tracks.filter((t) => t.station === host.station && heading(t) % 2 === h % 2)
-  const choices = parallel
+  return parallel
     .map((t) => {
       const l = local(host, plan(t, t.start)),
         r = local(host, plan(t, t.end))
@@ -129,22 +126,34 @@ function diagonalPlan(m: Layout, a: Start, p: Point, grid = true) {
         hi = Math.max(l.x, r.x)
       const run = slipSlope * Math.abs(l.y - host.y)
       const gap = (x: number) => Math.max(0, lo - x, x - hi)
-      return { t, y: l.y, lo, hi, run, gap: gap(a.at + dir * run), click: gap(q.x), dy: Math.abs(q.y - l.y) }
+      return { t, y: l.y, lo, hi, run, gap: gap(at + dir * run), click: gap(q.x), dy: Math.abs(q.y - l.y) }
     })
-    .filter((r) => r.dy <= 4.5 && (r.gap <= 20 || r.click <= 4.5) && Math.abs(r.y - host.y) >= spacing - eps)
-    .sort((a, b) => a.dy - b.dy || a.gap - b.gap)
+    .filter(
+      (r) =>
+        r.dy <= minCentres / 2 &&
+        (r.gap <= 20 || r.click <= 4.5) &&
+        Math.abs(r.y - host.y) >= minCentres - eps,
+    )
+    .sort((a, b) => a.dy - b.dy || a.gap - b.gap)[0]
+}
+
+// Resolve the row first. The pointer picks a side, never a switch
+// angle. Drawing from either end of a ladder uses precisely its old axis.
+function diagonalPlan(m: Layout, a: Start, p: Point, grid = true) {
+  const host = get(m.tracks, a.rail)
+  const q = local(host, p)
+  let dir: Side = q.x >= a.at ? 1 : -1
+  const across: Side = q.y >= host.y ? 1 : -1
   const delta = Math.abs(q.y - host.y)
-  const step = grid
-    ? Math.max(spacing, Math.round(delta / spacing) * spacing)
-    : Math.max(spacing, snap(delta, false))
-  const targetRow = choices[0]
-  const y = targetRow?.y ?? host.y + across * step
+  const step = Math.max(minCentres, snap(delta, grid))
+  const row = targetRow(m, host, a.at, dir, q)
+  const y = row?.y ?? host.y + across * step
   let start = a.at
-  const target = targetRow?.t
+  const target = row?.t
   // If the user points at a short siding, slide the stroke on the
   // starting rail to meet it instead of leaving a disconnected stub.
-  if (targetRow && targetRow.gap > 19) {
-    const { lo, hi, run } = targetRow
+  if (row && row.gap > 19) {
+    const { lo, hi, run } = row
     const fit = (side: Side) => {
       const left = Math.max(host.start, lo - side * run),
         right = Math.min(host.end, hi - side * run)
@@ -318,7 +327,7 @@ export function drawDiagonal(m: Layout, from: Point, to: Point, station?: string
   if (!a) throw Error('Start on a straight track or the end of a diagonal.')
   const { host, dir, slope, start, x, y, target } = diagonalPlan(m, a, to, grid)
   const h = heading(host)
-  if (Math.abs(local(host, to).y - host.y) < 4.5) throw Error('Choose a different row.')
+  if (Math.abs(local(host, to).y - host.y) < minCentres / 2) throw Error('Choose a different row.')
   // Use one tangent when the stroke touches a previous stroke. Align
   // any opposite chainage before comparing their longitudinal distances.
   if (target) align(m, target, h, host)

@@ -39,6 +39,7 @@ import {
 } from './blocks'
 import {
   controlMenu,
+  spacingField,
   diagonalGuide,
   turnoutPanel,
   diagonalPanel,
@@ -119,6 +120,9 @@ import {
   get,
   size,
   trackGrid,
+  minCentres,
+  maxCentres,
+  slipSlope,
   type Gate,
   type Box,
   type Point,
@@ -188,7 +192,7 @@ const help: Record<Tool, string> = {
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
   switch:
-    'Drag between parallel tracks or click each track in turn. The diagonal runs 45 m along for every 9 m across.',
+    'Drag between parallel tracks or click each track in turn. Allow 30 m along for 6 m across, plus 15 m for each extra 3 m.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
   populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
@@ -232,6 +236,7 @@ export function editor() {
     tab = 'network'
   let side: Side = 1,
     extension = 0,
+    centres = minCentres,
     gridOn = true,
     startLoad = '0',
     facility: Facility = 'grain',
@@ -377,17 +382,21 @@ export function editor() {
       : area
         ? handles(area, metres)
         : part && railPlan() && !start
-          ? tipHandles(m, part, metres, tool === 'switch', svg.viewBox.baseVal)
+          ? tipHandles(m, part, metres, tool === 'switch', svg.viewBox.baseVal, centres)
           : ''
     const gridScale = 3 ** Math.max(0, Math.ceil(Math.log(metres * 1.35) / Math.log(3)))
     by('grid').setAttribute('patternTransform', 'scale(' + gridScale + ')')
     const station = !district() && m.stations?.find((s) => s.id === owner)
-    // Keep major rows on the station centre even when its network
-    // coordinates fall between two 9 m lines. The 3 m grid stays global.
+    // Keep the 3 m snap grid global. Major lines follow the row spacing.
     const base = station
       ? 'translate(' + Math.round(station.x / 3) * 3 + ' ' + Math.round(station.y / 3) * 3 + ') '
       : ''
-    by('rows').setAttribute('patternTransform', base + 'scale(' + gridScale + ')')
+    const rowPitch = station ? centres : 9
+    const rows = by('rows')
+    rows.setAttribute('patternTransform', base + 'scale(' + gridScale + ')')
+    rows.setAttribute('width', String(rowPitch))
+    rows.setAttribute('height', String(rowPitch))
+    rows.querySelector('path')!.setAttribute('d', `M0 ${rowPitch}V0H${rowPitch}`)
     for (const rect of svg.querySelectorAll('#paper rect')) {
       for (const [k, v] of Object.entries({ x: focus.x - w / 2, y: focus.y - h / 2, width: w, height: h }))
         rect.setAttribute(k, String(v))
@@ -787,10 +796,10 @@ export function editor() {
     return (
       '<h3>Add parallel to ' +
       esc(t.id) +
-      '</h3><div class="controls">' +
+      '</h3>' + spacingField(centres) + '<div class="controls">' +
       ([-1, 1] as const)
         .map((dir, i) => {
-          const { offset } = parallelRow(m, t, dir)
+          const { offset } = parallelRow(m, t, dir, centres)
           return btn('parallel:' + t.id + ':' + dir, labels[i] + ' · ' + format(offset), 'pale')
         })
         .join('') +
@@ -799,7 +808,7 @@ export function editor() {
   }
   function parallelTarget(act: string) {
     const [, id, dir] = act.split(':')
-    return parallelRow(m, get(m.tracks, id), Number(dir) as Side)
+    return parallelRow(m, get(m.tracks, id), Number(dir) as Side, centres)
   }
   const highlightEnd = (event: Event) => {
     const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act
@@ -915,7 +924,7 @@ export function editor() {
         return '<p>Use E at the yellow chain to open both doors. Park the diesel about 9 m from the buffers.</p>'
       case 'switch':
         return (
-          diagonalGuide(m, start ? '' : part) +
+          diagonalGuide(m, start ? '' : part, centres) +
           (part && !start ? btn('piece:' + part, 'Edit ' + esc(part), 'gold') : '')
         )
       case 'platform':
@@ -987,7 +996,7 @@ export function editor() {
   function piece() {
     const p = get(allParts(m), part)
     let text = field('id', 'ID', p.id)
-    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow, focusSection)
+    if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow, focusSection, centres)
     if ('building' in p) {
       const staffed = p.station && office(p.station)?.lot === p
       const another = staffed && m.town?.find((q) => q !== p && q.station === p.station && isOffice(q))
@@ -1749,6 +1758,11 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
+    if (key === 'centres') {
+      centres = clamp(Math.round(v / trackGrid) * trackGrid || minCentres, minCentres, maxCentres)
+      draw()
+      return
+    }
     if (key === 'numbering') {
       edit(() => {
         const station = get(m.stations!, owner!)
@@ -2202,6 +2216,10 @@ export function editor() {
       case 'shiftBlock':
         editSwitchwork(() => moveBlock(m, id, trackGrid * Number(command.split(':')[2]), gridOn), focusRow)
         return
+      case 'closer':
+      case 'wider':
+        centres = clamp(centres + (cmd === 'closer' ? -trackGrid : trackGrid), minCentres, maxCentres)
+        break
       case 'parallel': {
         const { a, b } = parallelTarget(command)
         const drawing = tool === 'track'
@@ -2769,15 +2787,16 @@ export function editor() {
       fill +
       '" stroke="#0f594e" stroke-width=".58"/>'
     let html = circle(a.point, 2.4, '#ffce48')
-    const length = Math.max(2, Math.min(16, Math.ceil(svg.viewBox.baseVal.width / 70)))
+    const length = Math.max(4, Math.min(48, Math.ceil(svg.viewBox.baseVal.width / 23)))
     for (const dir of [-1, 1])
       for (const side of [-1, 1]) {
-        const row = (i: number) => plan(t, a.at + dir * 45 * i, t.y + side * 9 * i)
+        const row = (i: number) => plan(t, a.at + dir * slipSlope * trackGrid * i, t.y + side * trackGrid * i)
         html +=
           '<path stroke="#166456" stroke-width=".6" stroke-dasharray="2 2" d="' +
           pathLine(a.point, row(length)) +
           '"/>'
-        for (let i = 1; i <= length; i++) html += circle(row(i), 1.5, 'white')
+        for (let i = minCentres / trackGrid; i <= length; i++)
+          html += circle(row(i), (i * trackGrid) % centres === 0 ? 1.5 : 1, 'white')
       }
     return html
   }
@@ -2791,7 +2810,7 @@ export function editor() {
       !moving &&
       (!start ||
         !anchor ||
-        Math.abs(local(get(m.tracks, anchor.rail), point).y - get(m.tracks, anchor.rail).y) < 4.5)
+        Math.abs(local(get(m.tracks, anchor.rail), point).y - get(m.tracks, anchor.rail).y) < minCentres / 2)
     ) {
       by('ghost').innerHTML = anchor ? switchGuide(anchor) : ''
       by('coords').textContent = anchor ? anchor.rail + ' · ' + format(anchor.at) : 'Start on a straight track'
@@ -2916,7 +2935,7 @@ export function editor() {
     const rows = rowsOn(m, get(m.diagonals!, id))
     const dir = side === '1' ? 1 : -1
     const end = dir === 1 ? rows.at(-1)! : rows[0]
-    return { from: plan(end.h, end.x), to: nextRow(end, dir) }
+    return { from: plan(end.h, end.x), to: nextRow(end, dir, centres, m) }
   }
   function layDiagonal(from: Point, to: Point) {
     const drawing = tool === 'switch'

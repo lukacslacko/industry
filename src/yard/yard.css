@@ -1830,6 +1830,29 @@ dialog.yardPreview[open] {
 .resizeTracks [data-buffer].vertical {
   cursor: ns-resize;
 }
+.rowSpacing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px 62px 34px;
+  gap: 4px;
+  align-items: center;
+  margin: 6px 0;
+}
+.yards .rowSpacing :is(label, input) {
+  margin: 0;
+}
+.yards .rowSpacing input {
+  text-align: center;
+  min-width: 0;
+  padding: 6px 2px;
+  appearance: textfield;
+}
+.rowSpacing input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#inspector .rowSpacing button {
+  padding: 4px;
+  font-size: 19px;
+}
 .yards label.controlMode {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(118px, 42%);
@@ -2017,6 +2040,9 @@ dialog.yardPreview[open] {
 }
 /* Station master's panel */
 .yardDialog.stationDesk {
+  --through: #f0f3db;
+  --shunting: #92aaad;
+  --wire: #004eaa;
   width: 98vw;
   max-width: 98vw;
   height: 97dvh;
@@ -2102,8 +2128,37 @@ dialog.yardPreview[open] {
   position: relative;
   background: radial-gradient(circle, #82c2cc20 0.9px, transparent 1.15px) center / 24px 24px;
 }
-.deskZoom {
+.deskKey {
+  display: flex;
+  align-items: center;
+  gap: 18px;
   margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.deskKey span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.deskKey span::before {
+  content: '';
+  width: 32px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--shunting);
+}
+.deskKey .through::before {
+  height: 11px;
+  background: var(--through);
+}
+.deskKey .wired::before {
+  height: 9px;
+  background: repeating-linear-gradient(to right, var(--wire) 0 8px, transparent 8px 12px) center / 100% 4px
+    no-repeat var(--through);
+}
+.deskZoom {
   display: flex;
   flex: none;
   gap: 1px;
@@ -2171,11 +2226,22 @@ dialog.yardPreview[open] {
   cursor: help;
 }
 .deskMap .diagramRail {
-  stroke: #99b3b6;
+  stroke: var(--shunting);
   stroke-width: 7;
 }
 .deskMap .diagramRail.through {
-  stroke: #b4d7e7;
+  stroke: var(--through);
+  stroke-width: 12;
+}
+.deskMap .diagramWire {
+  stroke: var(--wire);
+  stroke-width: 4;
+  stroke-linecap: butt;
+  stroke-dasharray: 12 6;
+}
+.deskMap .pointAspect path {
+  stroke: #f5f7ea;
+  stroke-width: 3.5;
 }
 .deskMap .lineEnd {
   stroke: #87a5a9;
@@ -2340,6 +2406,28 @@ dialog.yardPreview[open] {
 .deskMap .trainID text,
 .deskMap .trainID path {
   fill: #122932;
+}
+@media (max-width: 1000px) {
+  .deskTop {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .deskLinks {
+    flex: 1;
+  }
+  .deskKey {
+    flex-basis: 100%;
+    order: 2;
+    justify-content: center;
+    font-size: 12px;
+    gap: 14px;
+  }
+  .deskKey span::before {
+    width: 23px;
+  }
+  .deskZoom {
+    margin-left: auto;
+  }
 }
 @media (max-width: 720px), (max-height: 520px) {
   .yardDialog.stationDesk {

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 55 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 56 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -122,7 +122,7 @@ Couple the electric to G32 at the road end, then walk back to release B17’s br
 
 ## Loading gauge
 
-Use the same clearance for every vehicle and the signaller’s full flag sweep. Measure from the vehicle centreline above rail level. Allow 2.80 m on each side for the step, handrail, rider and flag. Keep 4.85 m clear overhead. On wired tracks reserve another passage up to 5.78 m for the collector, 1.30 m either side of centre.
+Measure height above the rails and width on each side of the vehicle centreline. Allow 2.15 m up to a height of 1.28 m for steps and feet, 2.80 m from there to 3.10 m for the rider and full flag sweep, and 2.30 m above that to the roof limit of 4.85 m. On wired tracks reserve another passage up to 5.78 m for the collector, 1.30 m either side of centre.
 
 Reversing leaves the rider on the same side. Sweep this outline along the line between the bogies, including both overhanging ends, on every route through curves and points. Keep signs, levers, posts, structures and open gates outside the full sweep.
 
@@ -144,15 +144,15 @@ Curve joins two parallel straights with a pair of opposing arcs. For a right ang
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
-Select a straight and choose a side under Add parallel. Repeat for more tracks 9 m apart. You can also draw each straight with Track.
+Select a straight and choose a side under Add parallel. Track centres start at 6 m. Use − and + to change the gap in 3 m steps or enter a distance. Leave more space for a platform or building. Repeating skips occupied rows. You can also draw each straight with Track.
 
 New stations number tracks from the station building outward. Older yards keep their numbers. Under Tracks in Layout, set Track numbering to From building to apply this order. The editor uses the lowest free T numbers in the network and keeps custom names. Vehicles, signals and tasks stay with their tracks. Choose Manual IDs to keep the current numbers when you add a row or move the building.
 
-Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 45 m along for each 9 m across. The pointer sets the side and number of rows. The preview shows each connection.
+Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 30 m along for 6 m across, 45 m for 9 m and 60 m for 12 m. One ladder can cross different gaps. The preview shows each connection.
 
 Two ends form a fixed curve. Three form a switch. Four form a double slip. You can draw the straights before or after the diagonal. A diagonal between two through tracks has a switch at each end. Set both to diverge for a crossover. A double slip has one lever for both curves.
 
-Draw another stroke from the end of the diagonal to continue a ladder. A green + adds one row. To start a siding, finish the diagonal on an empty row. Drag the gold + to draw the siding. Two arms converging from the same side share a short lead.
+Draw another stroke from the end of the diagonal to continue a ladder. The green + uses Track centres and snaps to a nearby row. To start a siding, finish the diagonal on an empty row. Drag the gold + to draw the siding. Two arms converging from the same side share a short lead.
 
 Select a diagonal between two tracks. Each section has its own Wires and Track use settings. All changes the entire ladder. Select a track pair in the list to highlight that section. Delete cuts the selected section.
 
@@ -174,7 +174,7 @@ Read the lantern looking along T2. Each highlighted route works in both directio
 
 P3 Straight. A vertical white bar means stay on the same track. Follow T2 across the diagonal or stay on X1 between A and T3.
 
-P3 Diverging. A horizontal white bar means change tracks. From A, follow X1 to the left end of T2. From T3, follow X1 to the right end of T2.
+P3 Diverging. A white X means change tracks. From A, follow X1 to the left end of T2. From T3, follow X1 to the right end of T2.
 
 For B1 on T3, throw P1 for X1. Leave P2 and P3 straight. Reverse across T2 and around the fixed bend to B1. Couple and release B1’s brake. Pull clear onto A, leave P1 set and throw P2. Reverse onto T1, set B1’s brake and uncouple.
 
@@ -228,7 +228,9 @@ Check Entry in the side panel for the track, usable length and train length. If 
 
 Press Y to open the station desk and pause the shift. You can also click the plan clock or the staffed building in External view. The station names at the top lead to neighbouring desks. Press Y or click × to return. Esc also closes the desk where the browser allows it. Some browsers reserve Esc for leaving full screen.
 
-The map shortens tracks and shows the connections at each switch. Drag or use WASD to pan. Scroll or pinch to zoom. Fit shows the whole station. Gold dots mark your train and blue dots mark other stock. Click a square to change the points. Follow the bright line through the square. Mint shows straight and gold shows diverging. A lock means an axle or a reserved route prevents a change.
+Drag or use WASD to pan. Scroll or pinch to zoom. Fit shows the whole station. Wide pale lines show through tracks. Thin grey lines show shunting tracks. Blue dashes mark electrified sections of either kind. Check each section of a ladder separately. Gold dots mark your train and blue dots mark other stock.
+
+Click a square to change the points. Follow the bright line through the square. Mint and a vertical bar mean straight. Gold means diverging, with a horizontal bar for a simple switch or an X for a slip. A lock means an axle or a reserved route prevents a change.
 
 Click a crossing to hold or release road traffic. Red stops trains. Amber means traffic is clearing. Wait for green before moving onto the crossing. A hand symbol marks a local switch or crossing. Climb down with G, select the hand to mark the control and press Q to face it. Walk to the lever or either outside cabinet and press E.
 
@@ -302,7 +304,7 @@ In Four hoppers, stop road traffic at R3 before moving. Press T to take the flag
 
 Use E at either outside cabinet even while rolling. A hold stops traffic at both ends. Vehicles already past a stop line continue beyond the last rail. Wait for green on the rail repeaters. Reopen the road only after every buffer on every track has cleared it. Use either gate post to open or close a gate. Clear the gate before closing it. A road cabinet controls only the crossing. While aboard, the panel and plan can operate gates and any points or crossings set to Remote.
 
-Read the lantern along the rails. A vertical bar and white on top of the weight mean straight. For diverging, the lantern turns 90 degrees to show a horizontal bar. The weight leans towards the branch with red on top. The painted halves are fixed to the lever. The plan shows the curve in green.
+Read the number on the stand beside the blades or at the middle of a slip. Look along the rails. A vertical bar and white on top of the weight mean straight. For diverging, the lantern turns 90 degrees to show a horizontal bar on a simple switch or a white X on a single or double slip. The weight tilts with red on top. The painted halves are fixed to the lever. The driving plan shows the curve in green.
 
 You can throw a switch while the train rolls once its route lock releases and the last axle clears the section from the blade tips to the end of the check rails. On older linked crossovers one control sets both ends. Both ends must be clear of wheels.
 

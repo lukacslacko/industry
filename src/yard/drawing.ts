@@ -6,7 +6,8 @@ import { lots, lotBox, parked, type TownPiece } from './lots'
 import type { Switch } from './layout'
 import { beside } from '../sight'
 import { trackSections } from './trackWires'
-import { doubleSlip, leverSite } from './ladder'
+import { doubleSlip, leverSite, pointSymbol } from './ladder'
+import { leverAlong, leverOffset } from '../gauge'
 import { yardMark } from '../track'
 import {
   project,
@@ -17,6 +18,7 @@ import {
   diagonalSections,
   wireRuns,
   planEnds,
+  closeParallel,
   lineAt,
   centreline,
   geometry,
@@ -24,6 +26,7 @@ import {
   type Geometry,
   joins,
   shedBox,
+  gateHinge,
   gatePost,
   plan,
   heading,
@@ -115,8 +118,9 @@ export function railFrame(m: Layout) {
     bottom = Math.max(...ends.map((t) => t.y)) + 17
   return [lo, top, hi - lo, bottom - top].join(' ')
 }
+const tagWidth = (text: string, h: number) => Math.max(8, text.length * h * 0.42 + 3)
 function tag(text: string, x: number, y: number, color = '#183c40', h = 6.1) {
-  const w = Math.max(8, text.length * h * 0.42 + 3)
+  const w = tagWidth(text, h)
   return (
     '<g transform="translate(' +
     x +
@@ -138,6 +142,13 @@ function tag(text: string, x: number, y: number, color = '#183c40', h = 6.1) {
     esc(text) +
     '</text></g>'
   )
+}
+// Fan the two names apart when staggered stands share a narrow gap.
+function pointTag(site: ReturnType<typeof leverSite>, text: string, at: Point, color: string, h: number) {
+  if (!site || !site.along || site.along === leverAlong) return tag(text, at.x, at.y, color, h)
+  const shift = site.dir * Math.sign(site.along - leverAlong) * (tagWidth(text, h) / 2 + 0.8)
+  const p = { x: at.x + Math.cos(site.yaw) * shift, y: at.y - Math.sin(site.yaw) * shift }
+  return `<path d="${pathLine(at, p)}" stroke="${color}" stroke-width=".5"/>` + tag(text, p.x, p.y, color, h)
 }
 export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
   const p = project(m, u),
@@ -420,7 +431,13 @@ export function diagram(
           }
       }
       const label = plan(r, x)
-      top += group(r.id, tag(r.id, label.x, label.y, r.through ? '#285689' : undefined))
+      const end = Math.min(r.end, Math.max(r.start, x))
+      const narrow = closeParallel(m, r, end, 1) || closeParallel(m, r, end, -1)
+      const name = tag(r.id, label.x, label.y, r.through ? '#285689' : undefined, narrow ? 5.2 : 6.1)
+      top += group(
+        r.id,
+        narrow && heading(r) % 2 ? `<g transform="rotate(-90 ${label.x} ${label.y})">${name}</g>` : name,
+      )
     }
     for (const x of [r.start, r.end]) {
       if (joins(district).some((p) => ends(district, p).some((n) => n.rail === r && x === n.x && n.stub))) continue
@@ -528,12 +545,12 @@ export function diagram(
             '" r="1.25" fill="' +
             (set ? '#ffcd46' : '#e7e2cd') +
             '" stroke="#123739" stroke-width=".48"/>' +
-            tag(
+            pointTag(
+              lever,
               p.id +
-                (shared && g ? (set ? ' ━' : ' ┃') : '') +
+                (g ? ' ' + pointSymbol(!!junction?.through, set) : '') +
                 (g?.net.localPoints.has(p.id) ? ' · Local' : ''),
-              mark.x,
-              mark.y,
+              mark,
               set ? '#00744e' : '#445760',
               4.2,
             ),
@@ -566,7 +583,7 @@ export function diagram(
         const y = n.rail.y + side * yardMark.x
         const bar = plan(n.rail, x, y),
           toe = plan(n.rail, n.x),
-          mark = plan(n.rail, n.x, n.rail.y + side * 6)
+          mark = plan(n.rail, n.x, n.rail.y + side * leverOffset)
         top += `<g transform="translate(${bar.x} ${bar.y}) rotate(${heading(n.rail) * 90 + (side * n.dir * yardMark.yaw * 180) / Math.PI})"><title>Clearance · ${p.id}</title><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>`
         top += group(
           p.id,
@@ -578,7 +595,7 @@ export function diagram(
             (set ? '#087950' : '#213e41') +
             '"/>' +
             tag(
-              p.id + (g ? (set ? ' ↗' : ' ┃') : '') + ('remote' in p && p.remote === false ? ' · Local' : ''),
+              p.id + (g ? ' ' + pointSymbol(false, set) : '') + ('remote' in p && p.remote === false ? ' · Local' : ''),
               mark.x,
               mark.y,
               set ? '#12714e' : '#805529',
@@ -595,14 +612,14 @@ export function diagram(
         : lever
           ? 'Switch'
           : 'Curve'
-      const point = plan(j.h, j.x, j.h.y - j.side * 5)
+      const point = plan(j.h, j.x, j.h.y - (lever?.flip ?? j.side) * leverOffset)
       top += group(
         lever ? j.arms[0].id : j.d.id,
         (lever
-          ? tag(
+          ? pointTag(
+              lever,
               j.arms[0].id + (j.arms.some((p) => p.remote === false) ? ' · Local' : ''),
-              point.x,
-              point.y,
+              point,
               '#445760',
               3.8,
             )
@@ -645,10 +662,8 @@ export function diagram(
   for (const f of m.fences ?? []) top += group(f.id, fenceLine({ x: f.x, y: f.y }, { x: f.x2, y: f.y2 }))
   for (const gate of m.gates ?? []) {
     const r = get(m.tracks, gate.rail),
-      y = r.y,
       deg = heading(r) * 90,
       door = plan(r, gate.x),
-      name = plan(r, gate.x, y - 7),
       open = g?.s.openGates.includes(gate.id)
     if (gate.shed) {
       const f = shedBox(m, gate)
@@ -660,19 +675,26 @@ export function diagram(
       )
       continue
     }
+    const radius = gateHinge(m, gate)
+    const narrow = radius < gatePost
+    const name = narrow
+      ? plan(r, gate.x - 1.5 - tagWidth(gate.id, 4.7) / 2)
+      : plan(r, gate.x, r.y - 7)
+    const badge = tag(gate.id, name.x, name.y, open ? '#167e4b' : '#b33d27', narrow ? 4.7 : 5.6)
+    const leaves = open ? `M0 -${radius}h${radius}M0 ${radius}h${radius}` : `M0 -${radius}v${2 * radius}`
     top += group(
       gate.id,
       `<g transform="translate(${door.x} ${door.y}) rotate(${deg})">` +
         '<path stroke="#233638" stroke-width="2" d="' +
-        (open ? 'M0 -3.6h3.6M0 3.6h3.6' : 'M0 -3.6v7.2') +
+        leaves +
         '"/><path stroke="#ffebac" stroke-width="1.3" stroke-dasharray="1 1" d="' +
-        (open ? 'M0 -3.6h3.6M0 3.6h3.6' : 'M0 -3.6v7.2') +
+        leaves +
         '"/>' +
-        [-gatePost, gatePost]
+        [-radius, radius]
           .map((y) => `<circle cy="${y}" r=".84" fill="#fcd46a" stroke="#183c40" stroke-width=".46"/>`)
           .join('') +
         '</g>' +
-        tag(gate.id, name.x, name.y, open ? '#167e4b' : '#b33d27', 5.6),
+        (narrow && deg % 180 ? `<g transform="rotate(-90 ${name.x} ${name.y})">${badge}</g>` : badge),
     )
   }
   for (const c of g?.s.stock ?? task.stock)
@@ -772,6 +794,11 @@ export function diagram(
       ExpectClear: '#fffef2',
     }
     const color = g ? colors[lamp] : low ? '#e7edf5' : '#ffd78b'
+    // On 6 m rows fit the plate into the gap. Point its tip at the
+    // signal so that two opposing heads can share the same chainage.
+    const track = m.tracks.find((t) => t.id === at.rail)
+    const narrow = track && closeParallel(m, track, at.x, dir)
+    const plate = narrow ? 'translate(-3.7 3) scale(1 .8)' : 'translate(0 4.5)'
     const title =
       kind + ' ' + id + (protects ? ' · Protects ' + protects : '') + (g ? ' · ' + aspectName[lamp] : '')
     return group(
@@ -779,8 +806,8 @@ export function diagram(
       `<g data-head="${esc(id)}" data-kind="${kind}" data-dir="${dir}" data-clear="${clear}" data-aspect="${lamp}"
       transform="translate(${p.x} ${p.y}) rotate(${tilt})">
       <title>${esc(title)}</title>
-      <path d="M0 1.15V4.4" stroke="${ink}" stroke-width=".58"/>
-      <g transform="translate(0 4.5)">
+      <path d="M0 1.15V${narrow ? 3 : 4.4}" stroke="${ink}" stroke-width=".58"/>
+      <g transform="${plate}">
         <path d="M${-width - 2} -2.13 H1.35 L3.7 0 1.35 2.13 H${-width - 2}Z" fill="${ink}" stroke="#fff5db" stroke-width=".28"/>
         <circle cy="${pair ? -0.96 : 0}" r="${pair ? 0.96 : 1.27}" stroke="#17282a" stroke-width=".28" fill="${color}"/>
         ${pair ? '<circle cy=".96" r=".96" stroke="#17282a" stroke-width=".28" fill="#fffef2"/>' : ''}

@@ -3,10 +3,13 @@ import { alignmentShape, type Alignment } from './alignment'
 import { radius as turnoutRadius, ENGINE, ELECTRIC, WAGON, yardMark } from '../track'
 
 // Screen right is world +Z, screen down is -X, as on the order diagram.
-// A link uses the same paired circular arcs as the works lead.
-export const spacing = 9,
-  run = 43,
-  trackGrid = 3
+export const trackGrid = 3
+export const minCentres = 2 * trackGrid
+export const coordinateLimit = 25000
+export const maxCentres = Math.floor(coordinateLimit / trackGrid) * trackGrid
+// Older paired-arc switches and imported route ladders have fixed dimensions.
+// The editor draws 1 in 5 diagonals on the 3 m grid instead.
+export const spacing = 9, run = 43
 export type Side = 1 | -1
 // Heading is the clockwise quarter-turn from the original horizontal grid.
 // Chainage is local to the track, independent of travel direction.
@@ -870,6 +873,19 @@ export function parkingSections(m: Layout, t: Rail) {
 // Keep low heads clear of posts and structures on their own side of
 // the track. A platform on the left need not rule out a right-hand head.
 export const signalOffset = 3.4
+// Plan in local coordinates so a reversed or quarter-turned neighbour
+// narrows the same side of the road. Keep normal equipment on open sides.
+export function closeParallel(m: Layout, t: Rail, x: number, side: number) {
+  if (diagonal(t)) return false
+  return m.tracks.some((r) => {
+    if (r === t || heading(r) % 2 !== heading(t) % 2) return false
+    const a = local(t, plan(r, r.start))
+    const gap = (a.y - t.y) * side
+    if (gap <= 0 || gap >= 7.5) return false
+    const b = local(t, plan(r, r.end))
+    return x >= Math.min(a.x, b.x) - 3 && x <= Math.max(a.x, b.x) + 3
+  })
+}
 export function signalObstacles(m: Layout, t: Rail, facing: ShuntSignal['facing'], junctionList = junctions(m)) {
   const spans: { a: number; b: number; id: string }[] = []
   const exclude = (id: string, a: number, b: number) => spans.push({ id, a: Math.min(a, b), b: Math.max(a, b) })
@@ -919,7 +935,7 @@ export function problems(m: Layout, task: Task) {
     if (t.end - t.start < 14 && !openTip(m, t))
       reject(t.id + ' needs at least 14 m of straight track.')
     for (const b of m.tracks)
-      if (t !== b && overlapsRail(t, b)) reject(t.id + ' overlaps ' + b.id + '. Keep tracks one row apart.')
+      if (t !== b && overlapsRail(t, b)) reject(t.id + ' overlaps ' + b.id + '. Keep track centres at least ' + minCentres + ' m apart.')
   }
   for (const sw of m.switches) {
     if (incline(m, sw)) continue
@@ -1267,7 +1283,7 @@ function overlapsRail(t: Rail, b: Rail) {
   if (u.y !== v.y)
     return u.x > t.start - 6 && u.x < t.end + 6 && t.y > Math.min(u.y, v.y) - 6 && t.y < Math.max(u.y, v.y) + 6
   return (
-    Math.abs(t.y - u.y) < spacing - 1e-6 && t.end >= Math.min(u.x, v.x) - 2 && Math.max(u.x, v.x) >= t.start - 2
+    Math.abs(t.y - u.y) < minCentres - 1e-6 && t.end >= Math.min(u.x, v.x) - 2 && Math.max(u.x, v.x) >= t.start - 2
   )
 }
 export type Box = { x: number; y: number; w: number; h: number }
@@ -1294,9 +1310,19 @@ export function cutsBox(s: Road, b: Box, extra: number) {
 export function lineBox(s: Road) {
   return { x: (s.x + s.x2) / 2, y: (s.y + s.y2) / 2, w: Math.abs(s.x2 - s.x), h: Math.abs(s.y2 - s.y) }
 }
+export function gateRadius(m: Layout, g: Gate) {
+  const t = get(m.tracks, g.rail)
+  return closeParallel(m, t, g.x, 1) || closeParallel(m, t, g.x, -1) ? 3 : gatePost
+}
+// Leave the fence at the edge of the opening. Set each hinge inside
+// the gate so two neighbouring leaves can swing past one another.
+export function gateHinge(m: Layout, g: Gate) {
+  return gateRadius(m, g) < gatePost ? 2.7 : gatePost
+}
 export function postsFor(m: Layout, g: Gate) {
   const t = get(m.tracks, g.rail)
-  return [-1, 1].map((side) => plan(t, g.x, t.y + side * gatePost))
+  const span = gateRadius(m, g)
+  return [-1, 1].map((side) => plan(t, g.x, t.y + side * span))
 }
 export function fencePosts(m: Layout) {
   return (m.gates ?? []).flatMap((g) => (g.shed ? [] : postsFor(m, g)))

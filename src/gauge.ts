@@ -1,7 +1,13 @@
 // Symmetric loading gauge in metres. A rider and a moving flag may
 // occupy either side, including the inside of a curve.
 export const gauge = {
+  // Below the flag and elbows, allow for the riding step and both boots.
+  low: 2.15,
+  lowHeight: 1.28,
   step: 2.8,
+  // Above the highest hand signal, allow for the driver leaning out.
+  high: 2.3,
+  highFrom: 3.1,
   roof: 4.85,
   collectorWidth: 1.3,
   wire: 5.78,
@@ -14,7 +20,8 @@ export const mainX = 2 * betweenTracks
 // The two through roads straddle the passenger island.
 export const outerX = 2 * mainX
 export const platformX = outerX + 10.4
-// Leave space for the inboard sweep of the weight and the end throw of
-// a wagon on the bend at I2, even at the fully straight setting.
-export const leverOffset = stepSide(1.11, 0.35)
+// Low stands sit by the blade tips, midway between two roads on 6 m
+// centres. The slip curves bow towards the lantern, needing more room.
 export const leverAlong = 1.05
+export const leverOffset = 3
+export const slipLeverOffset = 3.25
