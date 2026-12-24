@@ -4,7 +4,6 @@ import {
   geometry,
   lineAt,
   lineCheck,
-  rotate,
   stationOf,
   type Curve,
   type Port,
@@ -12,52 +11,13 @@ import {
   type Point,
   type MainSignal,
 } from './layout'
-import { esc, linePath, pathLine } from './drawing'
+import { signalName } from './signalling'
+import { esc, linePath, markers, networkSignals, pathLine } from './drawing'
 import { btn, format } from './ui'
 
 export const lineDistance = (metres: number) =>
   metres >= 1000 ? (metres / 1000).toFixed(2) + ' km' : format(metres)
 export const arrow = (m: Layout, p: Port) => directionArrow(m, { rail: p.rail, x: 0 }, p.end)
-
-// On the network plan parallel tracks are often only a few pixels apart.
-// Spread their controls in track order. The rail itself stays selectable
-// at its exact position, including when a drag ends there.
-function markers(m: Layout, ends: MainSignal[], radius: number) {
-  const items = ends.map((end) => {
-    const at = port(m, end)
-    const dir = '→↓←↑'.indexOf(arrow(m, end))
-    const local = rotate(-dir, at.x, at.y)
-    return { end, at, dir, local, point: at, station: stationOf(m, end.rail) }
-  })
-  const step = radius * 2.45
-  const pending = new Set(items)
-  const placed: Point[] = []
-  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < step - 1e-6
-  for (const first of pending) {
-    pending.delete(first)
-    const group = [first]
-    for (const a of group)
-      for (const b of pending) {
-        if (b.station !== a.station || b.dir !== a.dir || !near(a.at, b.at)) continue
-        group.push(b)
-        pending.delete(b)
-      }
-    group.sort((a, b) => a.local.y - b.local.y)
-    const mid = (group[0].local.y + group.at(-1)!.local.y) / 2
-    const x = Math.max(...group.map((a) => a.local.x)) + radius * 2.35
-    for (const [i, a] of group.entries()) {
-      const y = mid + (i - (group.length - 1) / 2) * step
-      if (group.length > 1) a.point = rotate(a.dir, x, y)
-      // Another station, or the other end of a very short track.
-      for (let j = 0; placed.some((p) => near(a.point, p)); j++) {
-        const row = (j % 2 ? 1 : -1) * Math.ceil(j / 2)
-        a.point = rotate(a.dir, x, y + row * step)
-      }
-      placed.push(a.point)
-    }
-  }
-  return items
-}
 
 // The two endpoints are the only user input. Test a route on hover or
 // keyboard focus, and reuse it while the pointer stays on that end.
@@ -91,7 +51,7 @@ export class LineTool {
     return this.choices.get(to.id)!
   }
   private title(p: MainSignal) {
-    return p.rail + ' ' + arrow(this.map, p) + (p.id.startsWith('~') ? '' : ' · ' + p.id)
+    return signalName(p.id, 'Exit') + ' · ' + p.rail + ' ' + arrow(this.map, p)
   }
   private location(p: MainSignal) {
     return stationOf(this.map, p.rail)?.name ?? p.rail
@@ -99,7 +59,7 @@ export class LineTool {
   private positions(metres: number) {
     const radius = Math.max(1.7, metres * 11)
     if (this.controlsAt?.radius !== radius)
-      this.controlsAt = { radius, items: markers(this.map, this.ends, radius) }
+      this.controlsAt = { radius, items: markers(this.map, this.map.signals ?? [], radius) }
     return this.controlsAt
   }
   handles(metres: number) {
@@ -115,29 +75,7 @@ export class LineTool {
       )
     }
     const { radius, items } = this.positions(metres)
-    const leads = items
-      .filter((a) => a.at !== a.point)
-      .map(({ end, at, point }) => {
-        const ink = this.first === end ? '#ba5623' : '#0e6258'
-        return `<path d="${pathLine(at, point)}" stroke="${ink}" stroke-width="${radius * 0.155}"/><circle cx="${at.x}" cy="${at.y}" fill="${ink}" r="${radius * 0.26}"/>`
-      })
-      .join('')
-    return (
-      '<g pointer-events="none">' +
-      leads +
-      '</g>' +
-      items
-        .map(({ end, at, point, dir }) => {
-          const active = this.first === end
-          const label = point !== at && end.rail.length <= 3
-          return `<g transform="translate(${point.x} ${point.y}) scale(${radius})" data-piece="${end.id}" data-endpoint="" style="cursor:pointer">
-       <title>${esc(this.location(end) + ' · ' + this.title(end))}</title>
-       <circle r="1" stroke="#fff9de" stroke-width=".15" fill="${active ? '#ba5623' : '#0e6258'}"/>
-       ${label ? `<text fill="#fff9de" text-anchor="middle" y=".34" font-size="${end.rail.length === 3 ? 0.85 : 1}" font-weight="700">${esc(end.rail)}</text>` : `<path d="M-.45 0H.46 M.07-.38L.46 0 .07 .38" transform="rotate(${dir * 90})" fill="none" stroke="#fff9de" stroke-width=".21" stroke-linecap="round" stroke-linejoin="round"/>`}
-     </g>`
-        })
-        .join('')
-    )
+    return networkSignals(this.map, radius, this.first?.id, items, this.ends)
   }
   changeControls({ map, moved, link }: LineChange) {
     const name = (c: Curve) =>
@@ -178,9 +116,8 @@ export class LineTool {
     const first = this.first
     if (this.ends.length < 2)
       return (
-        (this.previous
-          ? '<p>No other track end is free.</p>'
-          : '<p>Leave two track ends free. Extend a track beyond the points or add a station.</p>') +
+        '<p>Place an exit signal at each end first. Open a station, choose Signal and click the track end.</p>' +
+        (this.map.stations ?? []).map((s) => btn('zoom:' + s.id, esc(s.name) + ' · Edit', 'pale')).join('') +
         btn('tool:station', '+ Add station', 'pale')
       )
     const item = (p: MainSignal, sub: string) =>
@@ -202,7 +139,7 @@ export class LineTool {
         ? (this.previous ? '<h3>Keep connected</h3>' : '<h3>From</h3>') +
           item(first, this.location(first) + (this.previous ? ' · Cancel' : ' · Deselect')) +
           '<p id="routePreview" aria-live="polite"></p><h3>Connect to</h3>'
-        : '<h3>Free track ends</h3>') +
+        : '<h3>Free exit signals</h3>') +
       [...groups.values()]
         .map(
           (group) =>
@@ -222,16 +159,20 @@ export class LineTool {
   nearest(p: Point, metres: number, hit?: string) {
     const direct = this.ends.find((s) => s.id === hit)
     if (direct) return direct
+    // At network scale a neighbouring bare track can sit well inside
+    // the snap radius. A click on a rail belongs only to that rail.
+    if (hit && !this.map.tracks.some((t) => t.id === hit)) return
     let near: MainSignal | undefined,
       best = Math.max(2.4, metres * 14)
     for (const { end, at, point } of this.positions(metres).items) {
+      if (hit && end.rail !== hit) continue
       const d = Math.min(Math.hypot(p.x - at.x, p.y - at.y), Math.hypot(p.x - point.x, p.y - point.y))
       if (d < best) {
         best = d
         near = end
       }
     }
-    return near
+    if (near && this.ends.includes(near)) return near
   }
   preview(metres: number, to?: MainSignal, cursor?: Point) {
     if (this.change) return { html: '', text: '' }

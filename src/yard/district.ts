@@ -24,7 +24,6 @@ import {
   runningRails,
   trackGrid,
   type Layout,
-  type MainSignal,
   type Point,
   type Rail,
   type Side,
@@ -127,11 +126,10 @@ export function moveStation(m: Layout, s: Station, p: Point) {
   s.y = p.y
   refitLines(m, s.id)
 }
-// A signal marks a station boundary. In the network, every unconnected
-// track end can become a boundary in the same click that lays a line.
-// The temporary ID is for the editor only and is never saved as a signal.
-export function freeEnds(m: Layout) {
-  const result: MainSignal[] = []
+// Preserve space for future station extensions and for moving a signal
+// back over a removed bend, including ends without a boundary yet.
+export function openEnds(m: Layout) {
+  const result: Port[] = []
   const joinsAt = joins(m)
     .filter((c) => !c.line)
     .flatMap((c) => ends(m, c))
@@ -142,10 +140,14 @@ export function freeEnds(m: Layout) {
       if (lineAt(m, p) || m.gates?.some((g) => g.rail === t.id && g.shed === -end)) continue
       if (joinsAt.some((e) => e.rail === t && (e.stub ? e.dir === end : Math.abs(e.x - boundary(t, end)) < 22)))
         continue
-      result.push(m.signals?.find((s) => samePort(s, p)) ?? { ...p, id: '~' + t.id + (end > 0 ? '~b' : '~a') })
+      result.push(p)
     }
   }
   return result
+}
+
+export function freeEnds(m: Layout) {
+  return openEnds(m).flatMap((p) => m.signals?.find((s) => samePort(s, p)) ?? [])
 }
 
 // Prefer the original straight, paired arcs or quarter turn where they
@@ -163,7 +165,7 @@ function approaches(m: Layout, c: Curve) {
   // Allow for a future 130 m lead and a 50 m bend plus a 4 m margin.
   const lead = 130,
     width = 2 * (50 + 4)
-  const reserve = freeEnds(m)
+  const reserve = openEnds(m)
     .filter((s) => !samePort(fromPort(c), s) && !samePort(toPort(c), s))
     .map((s) => {
       const t = get(m.tracks, s.rail)
@@ -220,6 +222,8 @@ export function lineChoice(m: Layout, a: Port, b: Port, check?: ReturnType<typeo
     return { c, length: 0, reason: 'Each track end can serve one line. Choose a free end.' }
   if (![a, b].every((p) => get(m.tracks, p.rail).station))
     return { c, length: 0, reason: 'Choose two station track ends.' }
+  if (![a, b].every((p) => m.signals?.some((s) => samePort(s, p))))
+    return { c, length: 0, reason: 'Place an exit signal at each end in Layout first.' }
   return selectRoute(m, c, check ?? lineCheck(m))
 }
 
@@ -233,11 +237,9 @@ export function linkStations(m: Layout, a: Port, b: Port, previous?: Curve) {
     throw Error('Keep one end of the line and choose a free track end.')
   const { c, reason } = lineChoice(withoutLine(m, previous), a, b)
   if (reason) throw Error(reason)
-  return install(m, a, b, c, previous)
+  return install(m, c, previous)
 }
-function install(m: Layout, a: Port, b: Port, c: Curve, previous?: Curve) {
-  for (const end of [a, b])
-    if (!m.signals?.some((s) => samePort(s, end))) mainSignal(m, get(m.tracks, end.rail), end.end)
+function install(m: Layout, c: Curve, previous?: Curve) {
   if (previous) {
     c.id = previous.id
     if (previous.wired !== undefined) c.wired = previous.wired
@@ -277,7 +279,7 @@ export function* reroutes(
       signals: m.signals?.slice(),
       curves: m.curves!.map((c) => (c.id === moved.id ? moved : c)),
     }
-    install(map, a, b, link, previous)
+    install(map, link, previous)
     return structuredClone({ map, link, moved })
   }
   // Lay the new connection first, then see if the old one fits around it.

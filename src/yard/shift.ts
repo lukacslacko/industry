@@ -1,5 +1,5 @@
 import { stationOffices, type Office } from './offices'
-import { applyShunt, shuntRoute, type ShuntPermission } from './shunting'
+import { applyShunt, shuntRoute, type LineShunt, type ShuntPermission } from './shunting'
 import {
   Signalling,
   shuntSpeed,
@@ -8,6 +8,8 @@ import {
   type Lamp,
   mainPosition,
   receivingEnd,
+  shuntLimit,
+  signalName,
   signalStandOff,
   lineOccupant,
   type Aspect,
@@ -61,6 +63,7 @@ export type Indication = Aspect & {
   head?: LowHead
   advance?: number
   callOn?: string
+  returning?: boolean
 }
 export const permits = (a: Indication) => a.clear || !!a.callOn
 type RouteLock = {
@@ -101,6 +104,7 @@ type State = {
   locks: RouteLock[]
   authority?: string
   shunt?: ShuntPermission
+  lineShunts?: LineShunt[]
   entryHolds?: string[]
   block?: string
   blockReversed?: true
@@ -278,7 +282,7 @@ export class Shift {
   get handoverBlock() {
     const s = this.s
     if (this.free) return this.free
-    if (s.block) return 'Clear the line before changing engines.'
+    if (s.block && !this.lineShunt?.entered) return 'Clear the line before changing engines.'
     if (s.crew.driver || s.crew.flagman || s.crew.active !== 'driver')
       return 'Return both crew to the train and select the driver first.'
     return ''
@@ -293,6 +297,12 @@ export class Shift {
     if (!s.handbrakes.includes(this.engine.id)) return 'Set the engine handbrake with P first.'
     s.drivers[this.engine.id] = { dir: s.dir, side: s.side, cabEnd: s.cabEnd }
     s.activeEngine = id
+    // A secured engine can wait inside its TH while the opposite yard
+    // works. Restore the new driver's block with its original orientation.
+    delete s.block
+    delete s.blockReversed
+    const permit = this.lineShunt
+    if (permit?.entered) this.enterLine(permit.signal, permit.dir)
     // A handover does not move the train that passed a white signal.
     // Its approach remains reserved until that train clears it.
     s.locks = s.locks.filter((l) => l.shunt)
@@ -303,7 +313,9 @@ export class Shift {
     s.pressure = s.brake = 1
     delete s.authority
     delete s.shunt
-    const next = this.task.goals.find((a) => this.train.includes(a.car) && this.progress(a).count < a.work.length)
+    const next = this.task.goals.find(
+      (a) => this.train.includes(a.car) && this.progress(a).count < a.work.length,
+    )
     s.command = next
       ? { car: next.car, target: 'site', id: next.work[this.progress(next).count].site }
       : { car: id, target: 'couple', id: '' }
@@ -380,7 +392,7 @@ export class Shift {
       let distance = along - size(lead) / 2
       // An authority covers just one passage of the exit. On a loop,
       // the same signal can also be the next red signal after arrival.
-      if (distance < -1e-6 || (onlyRed && this.clearSignal(signal))) {
+      if (distance < -1e-6 || (onlyRed && (this.clearSignal(signal) || this.mayShuntOut(signal, dir)))) {
         if (!route.loop || along + route.loop.length < route.loop.start - 1e-6) continue
         distance += route.loop.length
       }
@@ -389,7 +401,8 @@ export class Shift {
         signal,
         distance,
         line,
-        destination: line && stationOf(this.map, samePort(signal, fromPort(line)) ? line.to : line.from)?.name,
+        destination:
+          line && stationOf(this.map, samePort(signal, fromPort(line)) ? line.to : line.from)?.name,
       }
     }
     return best
@@ -397,7 +410,38 @@ export class Shift {
   clearSignal(signal: MainSignal) {
     if (this.s.authority !== signal.id || this.s.block || !this.marked) return false
     const line = lineAt(this.map, signal)
-    return !!line && !lineOccupant(this.map, line, this.s.stock, this.net, this.s.points)
+    return (
+      !!line && !this.shuntingOn(line) && !lineOccupant(this.map, line, this.s.stock, this.net, this.s.points)
+    )
+  }
+  get lineShunt() {
+    return this.s.lineShunts?.find((p) => p.engine === this.s.activeEngine)
+  }
+  shuntingOn(line: Curve) {
+    return this.s.lineShunts?.find((p) => p.line === line.id)
+  }
+  exitLamp(signal: MainSignal): Lamp {
+    if (this.s.lineShunts?.some((p) => p.signal === signal.id && !p.entered)) return 'RedWhite'
+    return this.clearSignal(signal) ? 'Green' : 'Red'
+  }
+  private mayShuntOut(signal: MainSignal, dir: Side) {
+    const p = this.lineShunt
+    return p && !p.entered && p.signal === signal.id && p.dir === dir
+  }
+  distanceToTH(dir = this.s.dir, points = this.s.points) {
+    const p = this.lineShunt
+    if (!p || p.dir !== dir) return Infinity
+    const lead = this.unit(this.trainEnd(dir).car)
+    const h = shuntLimit(this.signalling.distants.find((h) => h.id === p.signal)!)
+    const d = findDistance(this.net.trace(lead, dir, points), h, h.dir) - size(lead) / 2
+    return Math.max(0, d)
+  }
+  private releaseLineShunt(engine = this.s.activeEngine) {
+    this.s.lineShunts = this.s.lineShunts?.filter((p) => p.engine !== engine)
+    if (!this.s.lineShunts?.length) delete this.s.lineShunts
+  }
+  private cancelUnusedShunt() {
+    if (this.lineShunt && !this.lineShunt.entered) this.releaseLineShunt()
   }
   private context(dir = this.s.dir, points = this.s.points) {
     const { stock, openGates } = this.s
@@ -490,24 +534,41 @@ export class Shift {
     const holds = (this.s.entryHolds ??= [])
     if (holds.includes(id)) {
       this.s.entryHolds = holds.filter((k) => k !== id)
-      return id + ' · Automatic entry'
+      return signalName(id, 'Entry') + ' · Automatic entry'
     }
     holds.push(id)
     if (this.s.shunt?.signals.some((a) => a.kind === 'Entry' && a.id === id) && !this.s.shunt.used)
       delete this.s.shunt
-    return id + ' · Entry held at red'
+    return signalName(id, 'Entry') + ' · Entry held at red'
   }
   requestShunt(changes: string[] = []) {
     const route = shuntRoute(this, changes)
     if (typeof route === 'string') return route
     const issue = this.throwPoints(changes)
     if (issue) return issue
+    if ('line' in route) {
+      ;(this.s.lineShunts ??= []).push(route)
+      const advance = this.signalling.distants.find((h) => h.id === route.signal)!.advance
+      return (
+        signalName(route.signal, 'Exit') +
+        ' · Red + white · Shunt up to TH, ' +
+        +advance.toFixed(1) +
+        ' m beyond the exit · ' +
+        shuntSpeed +
+        ' km/h'
+      )
+    }
     this.s.shunt = route
     return 'Shunt permitted to ' + route.target + ' · ' + shuntSpeed + ' km/h · Couple at up to 3 km/h'
   }
   cancelShunt() {
-    if (!this.s.shunt) return 'No shunt to cancel.'
+    if (!this.s.shunt && !this.lineShunt) return 'No shunt to cancel.'
     if (!this.stopped) return 'Stop and brake before cancelling the shunt.'
+    if (!this.s.shunt) {
+      if (this.lineShunt?.entered) return 'Return the whole train to the station to release the line.'
+      this.releaseLineShunt()
+      return 'Line shunt cancelled'
+    }
     if (this.s.shunt.used) return 'Finish the shunt or reverse.'
     delete this.s.shunt
     return 'Shunt cancelled'
@@ -517,7 +578,7 @@ export class Shift {
     if (!this.stopped) return 'Stop and brake before cancelling departure.'
     const signal = this.s.authority
     delete this.s.authority
-    return signal + ' · Departure cancelled'
+    return signalName(signal, 'Exit') + ' · Departure cancelled'
   }
   // The receiving end is read from the line the train actually holds.
   // This also covers a reversal back into the departure station.
@@ -538,8 +599,12 @@ export class Shift {
       : line && departure && samePort(departure, fromPort(line))
         ? 1
         : -1
-    const entry = line && receivingEnd(this.map, line, along)
-    const exit = this.nextSignal(dir, true, points)?.distance ?? Infinity
+    const permit = this.lineShunt
+    const entry = line && (!permit || dir !== permit.dir) && receivingEnd(this.map, line, along)
+    const exit = Math.min(
+      this.nextSignal(dir, true, points)?.distance ?? Infinity,
+      this.distanceToTH(dir, points),
+    )
     if (entry) {
       const at = mainPosition(this.map, entry),
         facing = -entry.end as Side
@@ -552,7 +617,7 @@ export class Shift {
           reading.reason = 'Held by station master'
         }
         const advance = this.signalling.distants.find((h) => h.id === entry.id)?.advance
-        result.push({ ...reading, id: entry.id, kind: 'Entry', distance, advance })
+        result.push({ ...reading, id: entry.id, kind: 'Entry', distance, advance, returning: !!permit })
       }
     }
     for (const head of heads) {
@@ -589,25 +654,34 @@ export class Shift {
         if (a.callOn) restricted.add(a.head)
       } else {
         active = a
-        if (a.clear) entry = a.id
+        if (a.clear && !a.returning) entry = a.id
       }
     }
     const main = (id: string): Lamp =>
-      active?.id !== id ? 'Red' : active.callOn ? 'RedWhite' : active.slow ? 'Yellow' : 'Green'
-    const low = (h: LowHead): Lamp => restricted.has(h) ? 'RedWhite' : shunts.has(h) ? 'White' : 'Red'
+      active?.id !== id
+        ? 'Red'
+        : active.callOn || active.returning
+          ? 'RedWhite'
+          : active.slow
+            ? 'Yellow'
+            : 'Green'
+    const low = (h: LowHead): Lamp => (restricted.has(h) ? 'RedWhite' : shunts.has(h) ? 'White' : 'Red')
     const reading = (h: LowHead) => readings.get(h)!
     return { entry, shunts, main, low, reading, distant: (id: string) => distantLamp(main(id)) }
   }
   routeLock(id: string) {
     const lever = this.net.leverId(id)
     if (this.s.shunt?.points.includes(lever)) return 'shunt to ' + this.s.shunt.target
+    const pending = this.s.lineShunts?.find((p) => !p.entered && p.points.includes(lever))
+    if (pending) return pending.engine + ' shunting to ' + signalName(pending.signal, 'Exit')
     // A fully berthed arrival can change its onward route. Stopping in
     // the few metres between a white head and its points must not let a
     // shunt turn onto a different, possibly occupied, through track.
     const shunt = this.s.locks.find((l) => l.id === lever && l.shunt)
     if (shunt) return shunt.engine === this.s.activeEngine ? shunt.by : shunt.engine + ' at ' + shunt.by
     const entry = this.s.locks.find((l) => l.id === lever)
-    if (entry && this.stopped && !this.s.block && this.train.every((id) => this.net.parked(this.unit(id)))) return
+    if (entry && this.stopped && !this.s.block && this.train.every((id) => this.net.parked(this.unit(id))))
+      return
     return entry?.by
   }
   private updateLocks(d: number, change: Side | 0 = 0, engine = this.s.activeEngine) {
@@ -633,8 +707,8 @@ export class Shift {
         s.locks.push({
           id,
           engine: s.activeEngine,
-          by: aspect.kind + ' ' + aspect.id,
-          shunt: aspect.kind === 'Shunt' || !!aspect.callOn,
+          by: aspect.kind + ' ' + signalName(aspect.id, aspect.kind),
+          shunt: aspect.kind === 'Shunt' || !!aspect.callOn || !!aspect.returning,
           slow: aspect.slow && this.net.isDiverging(s.points, id),
           dir: s.dir,
           progress: Math.abs(d) - aspect.distance,
@@ -659,7 +733,9 @@ export class Shift {
         .spans.find((s) => s.rail === block && s.dir === -along)
       if (behind && behind.offset < overhang) return overhang - behind.offset
     }
-    const link = this.net.trace(tail, dir, points, true).spans.find((s) => s.rail === block && s.dir === along)
+    const link = this.net
+      .trace(tail, dir, points, true)
+      .spans.find((s) => s.rail === block && s.dir === along)
     return link ? link.offset + link.length + overhang : 0
   }
   private missingExit() {
@@ -671,25 +747,40 @@ export class Shift {
       return this.pointIssue(id) || 'Set ' + id + ' ' + setting + ' at the station desk (Y).'
     }
     const behind = this.nextSignal(-dir as Side)
-    if (behind?.line) return behind.signal.id + ' OUT is behind you. Stop and press X to reverse.'
+    if (behind?.line)
+      return signalName(behind.signal.id, 'Exit') + ' is behind you. Stop and press X to reverse.'
     return 'Check the direction (X) and switch settings (Y).'
   }
   request() {
-    if (this.s.shunt) return 'Finish or cancel the shunt before requesting departure.'
+    if (this.s.shunt || this.lineShunt) return 'Finish or cancel the shunt before requesting departure.'
     const a = this.nextSignal()
     if (this.s.crew.driver) return 'Board the cab to request departure.'
     if (this.s.block) return 'Clear the whole train from ' + this.s.block + ' first.'
     const front = this.boardAt(this.head)
     if (!a?.line) {
-      const reason = a ? 'No line beyond ' + a.signal.id + '.' : 'No main signal ahead.'
+      const reason = a ? 'No line beyond ' + signalName(a.signal.id, 'Exit') + '.' : 'No main signal ahead.'
       if (front) return reason + ' Tail board at the front. X to reverse.'
       return a ? reason : reason + ' ' + this.missingExit()
     }
+    const reserved = this.shuntingOn(a.line)
+    if (reserved)
+      return (
+        a.line.id +
+        ' occupied by ' +
+        reserved.engine +
+        ' shunting at ' +
+        signalName(reserved.signal, 'Exit') +
+        '.'
+      )
     if (front) {
       if (this.redTailLights)
         return 'Remove the front tail board on ' + front.car + '. Red lights already mark the rear.'
       if (this.boardAt(this.tail)) return 'Remove the front tail board on ' + front.car + ' before departure.'
-      return 'The tail board on ' + front.car + ' is at the front. Press X to reverse or move the board to the rear.'
+      return (
+        'The tail board on ' +
+        front.car +
+        ' is at the front. Press X to reverse or move the board to the rear.'
+      )
     }
     if (!this.marked) {
       const { car, end } = this.tail
@@ -749,8 +840,17 @@ export class Shift {
     const stop = readings.find((h) => !permits(h))
     const first =
       a && (!stop || a.distance <= stop.distance)
-        ? { distance: a.distance, name: 'Signal ' + a.signal.id + wireEnd }
-        : stop && { distance: stop.distance, name: stop.kind + ' ' + stop.id }
+        ? { distance: a.distance, name: 'Signal ' + signalName(a.signal.id, 'Exit') + wireEnd }
+        : stop && { distance: stop.distance, name: stop.kind + ' ' + signalName(stop.id, stop.kind) }
+    const th = this.distanceToTH(dir, points)
+    if (th - signalStandOff < limit.distance && (!first || th <= first.distance))
+      return {
+        ...limit,
+        stop: 'TH · Shunting limit',
+        contact: '',
+        distance: Math.max(0, th - signalStandOff),
+        axleStop: false,
+      }
     if (first && first.distance - signalStandOff < limit.distance)
       return {
         ...limit,
@@ -766,6 +866,12 @@ export class Shift {
   speedLimit(readings = this.indications(), stop = this.limit(this.s.dir, readings).distance) {
     const { s, net } = this
     if (s.shunt) return { kmh: shuntSpeed, distance: 0, at: 'Shunt to ' + s.shunt.target }
+    if (this.lineShunt)
+      return {
+        kmh: shuntSpeed,
+        distance: 0,
+        at: s.dir === this.lineShunt.dir ? 'Shunt to TH' : 'Return shunt',
+      }
     if (!net.levers.length) return
     const slow = s.locks.find((l) => l.engine === s.activeEngine && l.slow)
     if (slow) return { kmh: turnoutSpeed, distance: 0, at: slow.id }
@@ -777,7 +883,8 @@ export class Shift {
     const next = net.divergence(net.trace(lead, s.dir, s.points), stop + buffer)
     const distance = next ? Math.max(0, next.offset - buffer) : Infinity
     const entry = readings.find((a) => a.slow && a.clear && a.distance < stop && a.distance <= distance)
-    if (entry) return { kmh: turnoutSpeed, distance: Math.max(0, entry.distance), at: entry.id + ' IN' }
+    if (entry)
+      return { kmh: turnoutSpeed, distance: Math.max(0, entry.distance), at: signalName(entry.id, 'Entry') }
     if (next) return { kmh: turnoutSpeed, distance, at: net.leverId(next.rail) }
   }
   pointIssue(id: string, control: 'remote' | 'local' = 'remote') {
@@ -811,7 +918,10 @@ export class Shift {
     }
     if (!change.size) return ''
     s.locks = s.locks.filter((l) => !change.has(l.id))
-    s.points = [...s.points.filter((id) => !change.has(id)), ...[...change].filter((id) => !s.points.includes(id))]
+    s.points = [
+      ...s.points.filter((id) => !change.has(id)),
+      ...[...change].filter((id) => !s.points.includes(id)),
+    ]
     if (s.authority && this.nextSignal()?.signal.id !== s.authority) delete s.authority
     return ''
   }
@@ -824,7 +934,9 @@ export class Shift {
   // A buffer may still cover a control when its vehicle centre is
   // already on a neighbouring arc.
   private straddles(p: Position, margin: number) {
-    return this.s.stock.some((u) => Math.abs(this.net.pathDistance(u, p, this.s.points)) < size(u) / 2 + margin)
+    return this.s.stock.some(
+      (u) => Math.abs(this.net.pathDistance(u, p, this.s.points)) < size(u) / 2 + margin,
+    )
   }
   roadId(id: string) {
     return this.net.roads.find((r) => r.roads.includes(id))?.id
@@ -893,7 +1005,11 @@ export class Shift {
   // when the crew are splitting two parked groups away from the diesel.
   split(index: number, train = this.train) {
     if (this.free) return this.free
-    if (this.s.block && train === this.train) return 'Clear the line before uncoupling.'
+    if (
+      (this.s.block && train === this.train) ||
+      this.s.lineShunts?.some((p) => p.entered && train.includes(p.engine))
+    )
+      return 'Clear the line before uncoupling.'
     if (index <= 0 || index >= train.length) return 'Select a joint.'
     const a = train[index - 1],
       b = train[index]
@@ -906,6 +1022,7 @@ export class Shift {
     delete this.s.shunt
     const engine = train.find((id) => powered(this.unit(id)))
     if (engine) {
+      this.releaseLineShunt(engine)
       const rear = train.indexOf(engine) >= index
       const detached = rear ? train.slice(0, index) : train.slice(index)
       this.updateLocks(-detached.reduce((n, id) => n + size(this.unit(id)), 0), rear ? -1 : 1, engine)
@@ -932,6 +1049,8 @@ export class Shift {
     if (engines.some((id) => this.unit(id).kind === 'passenger'))
       return 'Keep passenger sets separate from other vehicles.'
     if (engines.length > 1) return 'Keep the two engines in separate consists.'
+    if (s.lineShunts?.some((p) => p.entered && engines.includes(p.engine)))
+      return 'Clear the line before coupling.'
     const near = dir === 1 ? train.at(-1)! : train[0]
     const far = this.facingEnd(lead, dir, contact)
     if (other.some((id) => powered(this.unit(id)))) return this.join(far, other)
@@ -939,6 +1058,7 @@ export class Shift {
       return 'Remove the tail board at this joint first.'
     delete s.authority
     delete s.shunt
+    if (engines.length) this.releaseLineShunt(engines[0])
     if (distance > 0 && train === this.train) this.move(dir * distance)
     // Keep the locomotive as the reference for forward. A detached cut
     // may have arrived via the other side of a return loop.
@@ -1009,7 +1129,8 @@ export class Shift {
           if (next && next !== site.id) reason = 'Next call · ' + next
         } else if (site.kind === 'cable') {
           if (c.loaded) {
-            if (c.cargo !== 'plastic' && c.cargo !== 'iron') reason = 'Deliver plastic granulate or iron sheets.'
+            if (c.cargo !== 'plastic' && c.cargo !== 'iron')
+              reason = 'Deliver plastic granulate or iron sheets.'
           } else if (c.kind === 'hopper') reason = 'Use a flatbed for cable reels.'
           else {
             const stock = this.inputs(site.id)
@@ -1044,7 +1165,8 @@ export class Shift {
   start(op?: Service) {
     if (this.free) return this.free
     const valid = this.available().find(
-      (a) => !op || (op.site === a.site && op.car === a.car && op.action === a.action && op.hatch === a.hatch),
+      (a) =>
+        !op || (op.site === a.site && op.car === a.car && op.action === a.action && op.hatch === a.hatch),
     )
     if (!valid) {
       const near = this.transfers()[0]
@@ -1089,6 +1211,7 @@ export class Shift {
       !!this.task.goals.length &&
       !this.free &&
       !this.s.block &&
+      !this.s.lineShunts?.length &&
       !this.s.closed.length &&
       this.task.goals.every((g) => this.progress(g).done)
     )
@@ -1182,7 +1305,8 @@ export class Shift {
       speed * 0.24 +
       stoppingDistance(speed, 1.65 / (1 + 0.28 * n), s.pressure, 1.35 + 0.43 * n)
     const slow = stop + 6 + speed * 1.3
-    const spotted = !blocked && !speed && (a.target === 'site' || a.target === 'track') && Math.abs(d) <= margin
+    const spotted =
+      !blocked && !speed && (a.target === 'site' || a.target === 'track') && Math.abs(d) <= margin
     const pace =
       spotted || d <= stop || s.service ? 'stop' : d <= slow ? 'slow' : d > stop + 48 ? 'fast' : 'normal'
     const flag = flagFor(pace, dir, this.toward())
@@ -1244,6 +1368,7 @@ export class Shift {
       if (direction !== s.dir) {
         delete s.authority
         delete s.shunt
+        this.cancelUnusedShunt()
       }
       if (direction !== s.dir && s.v) this.brake()
       else s.dir = direction
@@ -1270,6 +1395,7 @@ export class Shift {
       s.brake = 1
       if (!this.stopped) return
       delete s.shunt
+      this.cancelUnusedShunt()
       s.dir = s.crew.signalDir
     }
     const slow = pace === 'slow',
@@ -1283,6 +1409,7 @@ export class Shift {
     if (this.free) return this.free
     delete this.s.authority
     delete this.s.shunt
+    this.cancelUnusedShunt()
     this.s.dir = this.s.dir === 1 ? -1 : 1
     return ''
   }
@@ -1308,22 +1435,30 @@ export class Shift {
     this.roll(offset, at)
     this.s.travel = travel + offset
   }
+  private enterLine(id: string, dir: Side) {
+    const end = get(this.map.signals!, id)
+    const line = lineAt(this.map, end)!
+    this.s.block = line.id
+    if (samePort(end, fromPort(line)) !== (dir === 1)) this.s.blockReversed = true
+    else delete this.s.blockReversed
+  }
   private move(d: number, readings = this.indications()) {
     const s = this.s
     this.moveLocks(d, readings)
     this.roll(d)
     s.travel += d
+    const permit = this.lineShunt
     if (s.block) {
       if (!this.occupies(get(this.map.curves!, s.block))) {
+        if (permit) this.releaseLineShunt()
         delete s.block
         delete s.blockReversed
       }
-    } else if (s.authority) {
-      const end = get(this.map.signals!, s.authority)
-      const line = lineAt(this.map, end)!
-      if (this.occupies(line)) {
-        s.block = line.id
-        if (samePort(end, fromPort(line)) !== (s.dir === 1)) s.blockReversed = true
+    } else {
+      const id = s.authority ?? permit?.signal
+      if (id && this.occupies(lineAt(this.map, get(this.map.signals!, id))!)) {
+        this.enterLine(id, s.dir)
+        if (permit) permit.entered = true
         delete s.authority
       }
     }

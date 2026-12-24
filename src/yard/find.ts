@@ -1,5 +1,6 @@
+import { boundaryName, signalName } from './signalling'
 import { listedTracks } from './numbering'
-import { crops, diagonal, junctions, runningRails, sites, vehicles, type Layout, type Point } from './layout'
+import { crops, diagonal, junctions, lineAt, runningRails, sites, vehicles, type Layout, type Point } from './layout'
 import { doubleSlip, leverSite } from './ladder'
 import { lots } from './lots'
 import { esc } from './drawing'
@@ -12,6 +13,7 @@ export type Match = {
   task?: number
   title: string
   detail: string
+  label?: string
   terms: string
 }
 
@@ -34,7 +36,9 @@ export function places(m: Layout, active: number) {
   ) {
     const detail = [hint, owner && group !== 'station' && stations.get(owner)].filter(Boolean).join(' · ')
     const terms = fold([id, title, detail, owner, alias].join(' '))
-    items.push({ group, id, owner, task, title, detail, terms })
+    const item: Match = { group, id, owner, task, title, detail, terms }
+    items.push(item)
+    return item
   }
   for (const s of m.stations ?? []) add('station', s.id, s.name, s.id, 'Station')
   for (const c of m.curves ?? []) {
@@ -65,7 +69,10 @@ export function places(m: Layout, active: number) {
     )
   }
   for (const s of m.shunts ?? []) add('layout', s.id, 'Shunting signal', tracks.get(s.rail), s.rail)
-  for (const s of m.signals ?? []) add('layout', s.id, 'Main signal', tracks.get(s.rail), s.rail)
+  for (const s of m.signals ?? []) {
+    const label = boundaryName(m, s) + (lineAt(m, s) ? ' / ' + signalName(s.id, 'Distant') : '')
+    add('layout', s.id, 'Main signal', tracks.get(s.rail), s.rail, label).label = label
+  }
   for (const s of m.sites) add('layout', s.id, sites[s.kind], tracks.get(s.rail), s.rail, s.kind)
   for (const g of m.gates ?? []) add('layout', g.id, g.shed ? 'Shed' : 'Gate', tracks.get(g.rail), g.rail)
   for (const r of m.roads) add('town', r.id, 'Road', r.station, '', 'street')
@@ -131,7 +138,7 @@ export function findPlace(items: Match[], centre: Point, select: (item: Match) =
       .map(
         (p) =>
           '<button type="button"><strong>' +
-          esc(p.id) +
+          esc(p.label ?? p.id) +
           '</strong> ' +
           esc(p.title) +
           '<span>' +

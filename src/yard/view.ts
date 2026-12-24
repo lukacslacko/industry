@@ -44,7 +44,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
   if (g.solo) cabInterior(cab, !!localTrain)
   const driver = child(cab)
   const figure = worker(driver, 0, -0.84, 0, false)
-  const drawWorker = signaller(scene),
+  const drawWorker = g.solo ? undefined : signaller(scene),
     drawDriver = signaller(scene, false)
   const waypoint = makeWaypoint(scene, camera)
   const sound = new Sound(scene, loco.m)
@@ -121,7 +121,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
       lift = 0
       pos.set(w.x, elevation(w), w.z)
       const gesture = groundGesture(w, loco.m.position, driverWindow(g), loco.m.rotation.y)
-      drawWorker({
+      drawWorker?.({
         pos,
         side: sign ? gesture.side : s.side,
         end,
@@ -161,7 +161,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const view = dest ? Math.atan2(pos.x - dest.x, pos.z - dest.z) : body.rotation.y
     const delta = (s.dir > 0 ? PI : 0) - face
     face += clamp(delta, -dt * 5.9, dt * 5.9)
-    drawWorker({
+    drawWorker?.({
       pos,
       side: s.side,
       end,

@@ -13,7 +13,7 @@ import {
   type Point,
   type Side,
 } from './layout'
-import { aspectDetail, aspectName, mainPosition, type Lamp } from './signalling'
+import { aspectDetail, aspectName, mainPosition, signalName, type Lamp } from './signalling'
 import { normal, offset, stationPlan, vector, type PointTile } from './stationPlan'
 import type { Shift } from './shift'
 
@@ -234,13 +234,29 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
     const lineTo = lineAt(g.map, signal)
     if (lineTo) {
       rail([a, offset(a, v, 52)], lineTo.id, true, wired(g.map, lineTo.id), 'Line ' + lineTo.id)
-      ways += line([offset(a, v, 55), offset(a, v, 84)], 'lineEnd')
+      const users = s.lineShunts?.filter((p) => p.line === lineTo.id) ?? []
+      const here = users.find((p) => p.signal === id)
+      const board = offset(a, v, 97)
+      reserve(board, 44, 30)
+      const title =
+        lineTo.id +
+        ' · TH · ' +
+        Math.round(g.signalling.distants.find((h) => h.id === id)!.advance) +
+        ' m from ' +
+        signalName(id, 'Exit') +
+        (users.length ? ' · Shunting · ' + users.map((p) => p.engine).join(' / ') : '')
+      ways += line([offset(a, v, 55), offset(a, v, 84)], 'lineEnd' + (users.length ? ' occupied' : ''))
+      markers += group(
+        board,
+        'limitBoard' + (here ? ' reserved' : ''),
+        '<title>' + esc(title) + '</title>' + rect(36, 24, 3) + text('TH'),
+      )
     }
     for (const entry of lineTo ? [true, false] : [false]) {
       const kind = entry ? 'Entry' : 'Exit'
       const held = entry && s.entryHolds?.includes(id)
-      const color = entry ? lights.main(id) : g.clearSignal(signal) ? 'Green' : 'Red'
-      const name = shorten(id) + (entry ? ' IN' : ' OUT')
+      const color = entry ? lights.main(id) : g.exitLamp(signal)
+      const name = shorten(signalName(id, kind))
       const w = chip(name) + 24 + (held ? 17 : 0) + (color === 'RedWhite' ? 14 : 0)
       const face = entry ? -1 : 1
       const horiz = !!v.x
@@ -251,18 +267,25 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
       const center = place(w + 4, 32, sites)
       const current = entry && readings.find((a) => a.kind === 'Entry' && a.id === id)
       const detail = current ? ' · ' + aspectDetail(current) : ''
+      const cancel = color === 'RedWhite' && (!entry || (current && current.callOn))
       const title =
         name +
         ' · ' +
         aspectName[color] +
         detail +
         (entry
-          ? ' · ADV ' +
+          ? ' · ' +
+            signalName(id, 'Distant') +
+            ' · ' +
             aspectName[lights.distant(id)] +
-            (held ? ' · Release hold' : color === 'RedWhite' ? ' · Cancel shunt' : ' · Hold at red')
+            (held ? ' · Release hold' : cancel ? ' · Cancel shunt' : ' · Hold at red')
           : g.clearSignal(signal)
             ? ' · Cancel departure'
-            : ' · Request departure')
+            : cancel
+              ? ' · Cancel line shunt'
+              : lineTo
+                ? ' · Request departure · Shift-click to shunt to TH'
+                : ' · No line connected')
       const arrow = group(
         { x: w / 2 - 11, y: 0 },
         '',
@@ -281,7 +304,7 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
       )
       ways += line([a, center], 'signalStem')
       heads += control(
-        (color === 'RedWhite' ? 'cancelShunt:' : entry ? 'hold:' : 'exit:') + id,
+        (cancel ? 'cancelShunt:' : entry ? 'hold:' : 'exit:') + id,
         title,
         'deskSignal' + (held ? ' held' : ''),
         plate,

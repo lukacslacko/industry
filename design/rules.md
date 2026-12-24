@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 56 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 57 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -184,27 +184,27 @@ The last axle must clear the junction before you change P3. Park beyond the whit
 
 Open Branch and loop in Examples. Click Junction to edit its three exits. Select the diagonal X1. At T3, Add through track gives P4 a fourth arm. P4 now works a double slip. Undo restores the original switch.
 
-Choose West to Lakeside via the loop. Call at W with R. The passenger set shows red tail lights automatically. Leave all points straight. Hold R1, check the crossing lights and request S4 with J. Reopen R1 once clear. Call at J, request S2 and call at E. Keep going forward. Request S5 for the return line and call at W again.
+Choose West to Lakeside via the loop. Call at W with R. The passenger set shows red tail lights automatically. Leave all points straight. Hold R1, check the crossing lights and request K4 with J. Reopen R1 once clear. Call at J, request K2 and call at E. Keep going forward. Request K5 for the return line and call at W again.
 
-Before leaving West a second time, set only P1 diverging. Hold R1 and request S4. Reopen R1 after clearing the crossing. Request S9 once clear of L1. Follow the branch to Lakeside and call at Lake.
+Before leaving West a second time, set only P1 diverging. Hold R1 and request K4. Reopen R1 after clearing the crossing. Request K9 once clear of L1. Follow the branch to Lakeside and call at Lake.
 
 ## Stations and main signals
 
-In Network, use Line to join any two free track ends. Click the two markers or drag from one to the other. On close tracks, use the track IDs or pick from the list. A line runs both ways. Link two ends of the same station for a return loop. To add another exit, draw a branch in the station. It can turn through 90° before reaching the boundary.
+In Layout, choose Signal and click each track end that will connect to a line. Leave buffer ends unmarked. In Network, green K markers show free exits. Blue markers with a gold dot already have a line. Choose Line and click two free exits, drag between them or pick them from the list. A line runs both ways. Join two exits of one station for a return loop. For a third exit, draw a branch in the station and add a signal.
 
-To redirect a line, select it. Choose Change end beside the connection to move and pick a free end. The other end stays connected. The original signal stays at the old end and shows red. Esc cancels the edit.
+To redirect a line, select it. Choose Change end beside the connection to move and pick a free K marker. The other end stays connected. The original signal stays at the old end and shows red. Esc cancels the edit.
 
 If another line blocks a connection, click the end to check other routes. The dashed path shows a proposed change to an existing line. The solid path is the new connection. Check both before choosing Reroute. The existing line keeps its ends and wiring. Esc keeps the old plan. Undo restores both paths together.
 
 If you delete a bend with no straight beyond it, its signal returns to the surviving track end. The line follows if there is room. Check the list of affected items before confirming any removal. Undo restores the previous layout.
 
-In Layout, click a free track end with Signal to place an exit signal. You can also connect tracks directly. Line adds any missing main signals at the two ends it connects. At a terminus, the buffer end needs no signal. Each linked end has two tall signals. OUT faces departing trains. IN faces arriving trains. Read the head on your right. Its arrow points to your track.
+Each linked end has an exit signal K (kijárati), an entry signal B (bejárati) and an advance signal E (előjelző). They share a number. Read the head on your right. Its arrow points to your track. A separate white lamp below the nameplate on K and B lights with red for shunting. In Layout, the line, its destination and the E and TH positions show where it runs. Edit the line in Network.
 
 New station straights start bare. Interstation lines start wired. Blue dashes on the editor plan show the wire. Select a straight on either side of a switch to highlight that section. Choose Wired or Bare. Whole track changes all sections. A double slip gives one boundary at its centre. Track use applies to the whole straight.
 
 On a diagonal, Auto adds wire when both track sections that turn onto it are wired. Choose Wired or Bare to override Auto for one section. The short curves follow the pieces they join. An electric freight can arrive on the wired side of a shunting track and leave the other side bare for a diesel. If wire ends at a switch, the train can stop clear on the approach side. The same occupancy checks apply up to the next signal or end of the receiving track. The V43 must start under wire and will stop short of its end. The diesel and passenger set can use either type.
 
-The lower red light holds the leading buffers inside the station. An unconnected exit stays red. Set the route and check the last vehicle for red tail lights or a tail board. With the driver aboard, press J in the cab or at the station desk. A message confirms clearance or explains what to fix. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
+Red alone holds the leading buffers inside the station. An unconnected exit stays red. Set the route and check the last vehicle for red tail lights or a tail board. With the driver aboard, press J in the cab or at the station desk. A message confirms clearance or explains what to fix. The upper green light clears departure onto an empty line up to the next entry signal. Reversing cancels unused clearance. After a circuit, request the exit again for the next lap.
 
 The passenger set and V43 have five lamps at each end. The high lamp and the two outer lamps show white at the front. The inner pair show red at the rear. X swaps the lights with the direction of travel. Shift + X changes cabs and leaves the lights alone. Lamps facing a coupled vehicle stay dark.
 
@@ -214,11 +214,11 @@ Aim at the socket above the buffer and press E or click Fit tail board within re
 
 The board stays on its vehicle after reversing or uncoupling. A board at the front blocks departure even with red lights at the rear. Use X to depart the other way or press E at the board to collect it. Refit it only if the new rear needs one. Remove a board before coupling at that end. Changing the board cancels unused clearance. Leave it in place until the whole train is off the line.
 
-The first buffer entering the line puts the exit back to red. Both exits stay red until the last buffer leaves the line. An advance signal does not divide the line. Clear the section before uncoupling or requesting another departure.
+The first buffer entering the line puts the exit back to red. For a regular departure, both exits stay red until the last buffer leaves the line. An advance signal does not divide the line. Clear the section before uncoupling or requesting another departure.
 
-On the approach to each connected entry, look for ADV on a yellow and black post. White alone means expect green. Yellow and white together mean expect a slow entry. Yellow alone means expect a stop, including when a shunt has been requested. Pass ADV and check the actual IN signal. The route can change after the warning.
+On the approach to each connected entry, look for E on a yellow and black post. White alone means expect green. Yellow and white together mean expect a slow entry. Yellow alone means expect a stop, including when a shunt has been requested. Pass E and check B. The route can change after the warning.
 
-Green at IN clears a straight entry. Yellow at IN clears a diverging route at 30 km/h. Slow to 30 by the entry and keep that speed or less until the last vehicle clears the diverging points. All diverging switches and turns through double slips have a 30 km/h limit, including on departure or while shunting. The speed display shows the limit and the distance to it. The game supervises the approach and limits speed automatically.
+Green at B clears a straight entry. Yellow at B clears a diverging route at 30 km/h. Slow to 30 by the entry and keep that speed or less until the last vehicle clears the diverging points. All diverging switches and turns through double slips have a 30 km/h limit, including on departure or while shunting. The speed display shows the limit and the distance to it. The game supervises the approach and limits speed automatically.
 
 The entry clears automatically for the approaching train. Set the points to a free receiving track. If a shunting signal divides the track in your direction, only the section up to that signal must be clear. A wagon sticking across the boundary or fouling the route at a junction also counts. The whole train must fit in one clear length between the white–black–white bars, signals or buffers. Leave one metre short of a signal. Switchwork, curves, crossings and gates do not add parking space.
 
@@ -234,9 +234,9 @@ Click a square to change the points. Follow the bright line through the square. 
 
 Click a crossing to hold or release road traffic. Red stops trains. Amber means traffic is clearing. Wait for green before moving onto the crossing. A hand symbol marks a local switch or crossing. Climb down with G, select the hand to mark the control and press Q to face it. Walk to the lever or either outside cabinet and press E.
 
-Click IN to hold an entry at red. Click again to restore automatic entry. A hold persists after saving. Low signals follow the route automatically. To request departure, press J or click the OUT signal ahead. The driver must be aboard and the last vehicle marked. Click a green OUT at a braked stop to cancel unused clearance.
+Click B to hold an entry at red. Click again to restore automatic entry. A hold persists after saving. Low signals follow the route automatically. To request departure, press J or click K ahead. The driver must be aboard and the last vehicle marked. Click a green K at a braked stop to cancel unused clearance.
 
-Both through tracks and shunting tracks can receive trains. A V43 needs wire all the way to a clear stopping place. In Freight reception, choose Receive V43 on T3. Fit the board to F1 at West Mill and return to the cab. Request S1 with J. Press Y to open East Yard. M1 occupies T1. T4 has no wire. Click P1 and P4 to diverge. Leave P2 straight. S2 ADV shows yellow and white. S2 IN turns yellow for 30 km/h. Stop clear on T3, secure B17 and uncouple V43. Keep the two wagons together. Local shunting needs no tail board.
+Both through tracks and shunting tracks can receive trains. A V43 needs wire all the way to a clear stopping place. In Freight reception, choose Receive V43 on T3. Fit the board to F1 at West Mill and return to the cab. Request K1 with J. Press Y to open East Yard. M1 occupies T1. T4 has no wire. Click P1 and P4 to diverge. Leave P2 straight. E2 shows yellow and white. B2 turns yellow for 30 km/h. Stop clear on T3, secure B17 and uncouple V43. Keep the two wagons together. Local shunting needs no tail board.
 
 ## Shunting signals in open shifts
 
@@ -250,13 +250,23 @@ At paired signals, the train's position selects the head that can clear. The opp
 
 Passing a clear head locks its route. After a white shunting signal, clear the points with the last buffer or reverse the whole train behind the signal before changing them. The shunting route stays with that train if you change engines. After a green or yellow entry, you can set a new route once the whole train has stopped clear of the line and switchwork.
 
-In Station signals, select Shunt from B2 to B1. Set P1 to diverge. H-P1 turns white while the diesel still faces away. Press X to back onto B1 and brake before the red exit S2. Receive freight before H1 demonstrates a green entry with a wagon in the next section. In Divert to B2 and cross R1, B17 blocks B1. Set P1 for B2 and hold R1 before crossing.
+In Station signals, select Shunt from B2 to B1. Set P1 to diverge. H-P1 turns white while the diesel still faces away. Press X to back onto B1 and brake before the red exit K2. Receive freight before H1 demonstrates a green entry with a wagon in the next section. In Divert to B2 and cross R1, B17 blocks B1. Set P1 for B2 and hold R1 before crossing.
+
+## Shunting beyond an exit
+
+If you need the line to clear the last switch, set the route to a connected K. Stop with the driver aboard, power off and at least half brake. Press Shift + J in the cab or at the station desk, or Shift-click K on the desk. Check that the reply names the exit and gives the distance to TH. No tail board is needed. To cancel before entering, reverse or click the red and white K on the desk at a braked stop.
+
+Red and white at K permit a local move at up to 10 km/h. The first buffer puts K back to red. Stop before the TH board on your right. TH stands for tolatási határ, the shunting limit. It is opposite the station’s E signal, 450 m from K or 45% of the line length, whichever is less. Measure from the leading buffers even when pushing. Running up to the limit triggers an emergency stop one metre short and costs 30 points.
+
+Stop and press X to return. Set the points into the station. A clear return route gives red and white at B. If wagons hold B or a low signal at red, request the approach separately with Shift + J. Check the wagon number. Couple only when the whole train is back inside the station.
+
+The line is reserved against ordinary departures from the moment permission is granted. Gold on the station desk marks a line in use for shunting and the TH at each authorised end. The other station can grant a separate shunt up to its own TH. You may secure one engine and take over the other with N. Each reservation lasts until the last buffer returns inside its own station. Clear both ends before requesting departure with J.
 
 ## Shunting onto wagons
 
 After running around, stop with power off and at least half brake. Use X to select travel toward the wagons. Set the points toward them. Press Shift + J in the cab or at the station desk. Check the wagon number in the reply.
 
-Red and white together on an entry or low signal permit one shunt to the named wagon. Move on sight at up to 10 km/h. One request covers the heads protecting those same buffers. They return to red as you pass. Stop at any red shown alone. A shunt never clears an exit or authorizes another departure.
+Red and white together on an entry or low signal permit one shunt to the named wagon. Move on sight at up to 10 km/h. One request covers the heads protecting those same buffers. They return to red as you pass. Stop at any red shown alone. Permission to approach a wagon ends at its buffers.
 
 Keep the route clear to the nearest wagons. The train must fit off the line. A station hold, a fouling vehicle, an incompatible train, a locked switch or a break in required wire blocks permission. Hold road traffic and open gates first. The route stays reserved for the move. To cancel before passing the first red and white signal, stop, brake and click that signal on the desk. Reversing ends permission. Clear the points or back behind the signal to release any remaining locks.
 
@@ -264,7 +274,7 @@ In Freight reception, choose Shunt to B17. Leave P1 straight. Request the shunt 
 
 ## Electric freight and passenger services
 
-The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line, stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
+The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line unless you have permission to shunt up to TH. Stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
 
 Press N or select Choose engine. The shift pauses. You can also set the handbrake here with P. Check the station and track, then click a train or use the arrow keys and Enter. Esc closes the list. Release the new engine’s handbrake with P before moving. Only one train moves at a time.
 
@@ -272,7 +282,7 @@ The V43 and the two-car passenger train each have one driver and two cabs. Use G
 
 Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron sheets per batch. At each wagon centre mark, stop with power off and at least 50% brake. Press R to unload. Either input can arrive first. When both are in stock, align an empty flatbed and press R for four cable reels. The same flatbed can unload iron and take the reels.
 
-In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse with X. Collect the board from F1 with E. V1 now shows red tail lights. Return to the cab and request clearance at S2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
+In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse with X. Collect the board from F1 with E. V1 now shows red tail lights. Return to the cab and request clearance at K2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
 
 Passenger sets may share a yard with other trains. Keep each set uncoupled. For a passenger service, add platform calls in Tasks. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
 

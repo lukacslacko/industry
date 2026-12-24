@@ -45,9 +45,9 @@ const drive = section('Driver', [
   key('KeyX', 'reverse', 'Reverse at a braked stop. ↑ FWD goes toward the windscreen. ↓ REV backs up.'),
   key('KeyR', 'service', 'Transfer cargo or open platform doors'),
   key('KeyP', 'hand', 'Toggle the engine handbrake. The red P shows when applied.'),
-  key('KeyN', 'engines', 'Choose an engine after parking at a station'),
+  key('KeyN', 'engines', 'Choose an engine after securing this one at a station or inside its TH limit'),
   key('KeyJ', 'request', 'Request departure. The last vehicle needs red tail lights or a tail board.'),
-  ['Shift + J', 'Request a shunt to wagons on an occupied track'],
+  ['Shift + J', 'Request a shunt to wagons or out to TH'],
 ])
 const flag = section('Flagman · on foot or riding', [
   ...flags
@@ -111,28 +111,32 @@ const work = section(
     ],
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
     [
-      'Exit · J',
+      'Exit K · J',
       'Check for red lights or a tail board at the rear. Press J in the cab. Green clears the line up to the next entry.',
     ],
     [
       'Station · Y',
-      'Click a switch square or crossing. Select IN to hold or release an entry. Use the station names to visit neighbours. Drag or use WASD to pan. Scroll to zoom. Y returns to the train.',
+      'Click a switch square or crossing. Select B to hold or release an entry. Use the station names to visit neighbours. Drag or use WASD to pan. Scroll to zoom. Y returns to the train.',
     ],
     [
       'Hand symbol',
       'Local only. Climb down with G, select the control to mark it and press Q to face it. Walk to the lever or cabinet and press E.',
     ],
     [
-      'Entry',
+      'Entry B',
       'Red means stop. Green clears a straight entry. Yellow limits speed to 30 km/h through diverging points. The whole train must fit and the V43 needs wire.',
     ],
-    ['Advance', 'White warns of green. Yellow and white warn of 30 km/h. Yellow alone warns of a stop.'],
+    ['Advance E', 'White warns of green. Yellow and white warn of 30 km/h. Yellow alone warns of a stop.'],
     [
       'Shunting',
       'Red means stop. White clears the next section. Signals follow points and occupancy independently of X. Shunt on sight on unsignalled tracks.',
     ],
     [
-      'Shift + J',
+      'Line shunt · Shift + J',
+      'Stop, brake and set the route to K. Request a shunt. Red and white permit 10 km/h up to TH opposite E. Reverse to return on red and white at B. Normal departures wait until all shunts clear.',
+    ],
+    [
+      'Wagons · Shift + J',
       'Stop, brake and set the points for the wagons. Press Shift + J in the cab or at the station desk. Red and white together permit 10 km/h to the wagons. Couple at up to 3 km/h.',
     ],
     [
@@ -281,7 +285,7 @@ export function editorHelp() {
         [
           [
             'Signal',
-            'Click a free track end to mark a boundary. Connecting a line adds the entry and exit signals automatically.',
+            'Click a free track end for an exit (K). Linking it adds an entry (B), advance signal (E) and shunting limit (TH).',
           ],
           [
             'Track use',
@@ -301,7 +305,7 @@ export function editorHelp() {
           ],
           [
             'Line',
-            'Drag between free ends in Network. Line adds signals at the two connected ends. Use two ends of one station for a loop. Select a line to change an end or try another route.',
+            'Use Line between two green K markers in Network. A gold dot marks an existing link. Use two exits at one station for a loop. Layout shows the line and destination. Edit the line in Network.',
           ],
           [
             'Reroute',

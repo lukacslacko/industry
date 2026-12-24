@@ -6,7 +6,7 @@ import { mainX } from '../src/gauge'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3, Scene, Quaternion } from 'three'
-import { flagman } from '../src/flagman'
+import { flagman, signaller } from '../src/flagman'
 import { planPoint, diagram } from '../src/diagram'
 import { guide, order } from '../src/guidance'
 import { Crew, flagPose } from '../src/crew'
@@ -1336,6 +1336,21 @@ test('the flag moves between gestures, including a stop midway through a change'
   assert.equal(pose('stop', 1.45).y, flagPose('stop', 0).y)
   assert.equal(pose('approach', 2).tilt, 0)
   assert.equal(pose('approach', 3).x, flagPose('approach', 3).x)
+})
+
+test('an unassigned crew model never appears at the map origin', () => {
+  for (const vest of [true, false]) {
+    const scene = new Scene()
+    const show = signaller(scene, vest)
+    const figure = scene.children[0]
+    assert.equal(figure.visible, false)
+    const pose = { pos: new Vector3(27, 0, -117), side: 1, end: 1, climb: 0, yaw: 0, facing: 0, elapsed: 0 }
+    show({ ...pose, visible: true })
+    assert.equal(figure.visible, true)
+    assert.equal(figure.position.z, -117)
+    show({ ...pose, visible: false })
+    assert.equal(figure.visible, false)
+  }
 })
 
 test('the driver passes a ground flag at the cab window without reversing or snapping the flag across', () => {

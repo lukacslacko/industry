@@ -836,6 +836,8 @@
 .routes button {
   background: #e9e4ce;
   font-size: 13px;
+  white-space: normal;
+  max-width: 100%;
 }
 .routes button.lined,
 .yards .lined {
@@ -2247,6 +2249,22 @@ dialog.yardPreview[open] {
   stroke: #87a5a9;
   stroke-width: 6;
   stroke-dasharray: 10 12;
+}
+.deskMap .lineEnd.occupied {
+  stroke: var(--gold);
+  stroke-dasharray: none;
+}
+.deskMap .limitBoard rect {
+  fill: #f7f5e8;
+  stroke: #172f42;
+  stroke-width: 2;
+}
+.deskMap .limitBoard.reserved rect {
+  fill: var(--gold);
+}
+.deskMap .limitBoard text {
+  fill: #172f42;
+  font-size: 15px;
 }
 .deskMap .buffer {
   stroke: #e7846c;

@@ -179,6 +179,8 @@ test('a connected station line protects its end while the opposite section can s
   const t = get(m.tracks, 'T3')
   const west = placeStation(m, { x: -600, y: 18 })
   const other = m.tracks.find((r) => r.station === west)!
+  mainSignal(m, other, 1)
+  mainSignal(m, t, -1)
   linkStations(m, { rail: other.id, end: 1 }, { rail: t.id, end: -1 })
   assert.equal(trackTip(m, t, -1), undefined)
   assert.equal(sectionSide(m, t, 0), undefined)

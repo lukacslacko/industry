@@ -2,17 +2,63 @@ import './meshCanvas'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { type Mesh, type MeshBasicMaterial, Scene, type Object3D } from 'three'
+import { type Mesh, type MeshBasicMaterial, Scene, type Object3D, Vector3 } from 'three'
 import { readLayout } from '../src/yard/files'
 import { Shift } from '../src/yard/shift'
 import { scenery } from '../src/yard/scenery'
 import { diagram } from '../src/yard/drawing'
 import { townProblems } from '../src/yard/town'
-import { problems } from '../src/yard/layout'
+import { blank, problems } from '../src/yard/layout'
+import { mainSignal, placeStation, linkStations } from '../src/yard/district'
+import { gauge } from '../src/gauge'
 
 const example = () => readLayout(readFileSync('yards/signals.json', 'utf8'))
 const lamp = (post: Object3D, name: string) =>
   ((post.getObjectByName(name) as Mesh).material as MeshBasicMaterial).color.getHex()
+test('close main heads keep circular lamps, with a separate white below the name and TH facing out opposite E', () => {
+  const m = blank()
+  const st = placeStation(m, { x: 0, y: 0 })
+  placeStation(m, { x: 390, y: 0 })
+  m.tracks.push(
+    { id: 'T3', station: st, start: -81, end: 81, y: 6 },
+    { id: 'T4', station: st, start: -81, end: 81, y: -6 },
+  )
+  mainSignal(m, m.tracks[0], 1)
+  mainSignal(m, m.tracks[1], -1)
+  linkStations(m, m.signals![0], m.signals![1])
+  m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: 10, loaded: false })
+  const g = new Shift(m, m.tasks[0])
+  const scene = new Scene()
+  const update = scenery(scene, g)
+  const post = (id: string) => scene.getObjectByName(id)!
+  for (const name of ['Entry S1', 'Exit S1', 'Entry S2', 'Exit S2']) {
+    const mast = post(name)
+    const white = mast.getObjectByName('White')!
+    const red = mast.getObjectByName('Red')!
+    const scale = white.getWorldScale(new Vector3())
+    assert.equal(scale.x, scale.y)
+    assert.equal(scale.x, 1)
+    assert.equal(white.position.x, red.position.x)
+    assert.ok(white.position.y + 1.5 < red.position.y)
+    if (name.endsWith('S1')) assert.ok(white.getWorldPosition(new Vector3()).y - 0.42 > gauge.highFrom)
+  }
+  const board = post('TH S1'),
+    distant = post('Distant S1')
+  assert.equal(board.position.z, distant.position.z)
+  assert.equal(board.position.x, -distant.position.x)
+  assert.equal(Math.abs(board.rotation.y - distant.rotation.y), Math.PI)
+  assert.match(g.requestShunt(), /TH/)
+  update()
+  assert.equal(lamp(post('Exit S1'), 'Red'), 0xff2c17)
+  assert.equal(lamp(post('Exit S1'), 'White'), 0xf3ffff)
+  assert.equal(lamp(post('Exit S1'), 'Green'), 0x15312e)
+  const plan = diagram(m, g.task, '', '', g)
+  assert.match(plan, /data-head="S1" data-kind="Exit"[^>]+data-aspect="RedWhite"/)
+  assert.match(plan, />TH</)
+  g.cancelShunt()
+  update()
+  assert.equal(lamp(post('Exit S1'), 'White'), 0x20282c)
+})
 test('the plan and tall signals have separate exit and entry faces on the right, with independent lights', () => {
   const m = example()
   assert.deepEqual(townProblems(m), [])

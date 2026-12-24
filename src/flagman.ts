@@ -47,6 +47,8 @@ function sleeve(parent: T.Group, name: string) {
 
 export function signaller(scene: T.Scene, vest = true) {
   const m = child(scene)
+  // Only a placed crew member should appear in the world.
+  m.visible = false
   const navy = 0x243954
   const legs = [-1, 1].map((a) => {
     const leg = child(m, a * 0.102, 0.819, 0)

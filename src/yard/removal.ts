@@ -1,5 +1,5 @@
 import { cutDiagonal, detachRow } from './diagonal'
-import { freeEnds, lineChoice } from './district'
+import { openEnds, lineChoice } from './district'
 import { removeBlock } from './blocks'
 import { trimEnd } from './trackEnds'
 import {
@@ -31,7 +31,7 @@ function restoreBoundary(original: Layout, m: Layout, bend: Curve) {
     [a, b],
     [b, a],
   ]) {
-    if (m.tracks.some((t) => t.id === lost.rail) || !freeEnds(m).some((p) => samePort(p, next))) continue
+    if (m.tracks.some((t) => t.id === lost.rail) || !openEnds(m).some((p) => samePort(p, next))) continue
     const signal = original.signals?.find((s) => s.rail === lost.rail && s.end === -lost.end)
     if (!signal || m.signals?.some((s) => samePort(s, next))) continue
     ;(m.signals ??= []).push({ ...signal, ...next })

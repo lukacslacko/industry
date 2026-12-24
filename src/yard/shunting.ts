@@ -1,10 +1,9 @@
 import { powered, size, type Side } from './layout'
 import { findDistance } from './network'
-import { locksOn, occupied, type Aspect } from './signalling'
+import { lineOccupant, locksOn, occupied, signalName, signalStandOff, type Aspect } from './signalling'
 import type { Indication, Shift } from './shift'
 
-// One stopped train, one route and one buffer face. Keep the reservation
-// separate from line authority so a shunt can never clear an exit.
+// One stopped train, one route and one buffer face.
 export type ShuntPermission = {
   engine: string
   dir: Side
@@ -16,12 +15,70 @@ export type ShuntPermission = {
   used?: boolean
 }
 
-export function shuntRoute(g: Shift, changes: string[] = []): ShuntPermission | string {
+// A local shunt reserves only its end for manoeuvring, but excludes main
+// departures over the entire line, even before the first buffer enters.
+export type LineShunt = {
+  engine: string
+  signal: string
+  line: string
+  dir: Side
+  points: string[]
+  entered?: true
+}
+
+function lineRoute(g: Shift, points: string[]): LineShunt | string {
+  const { s, map, net } = g
+  if (g.lineShunt)
+    return 'Return behind ' + signalName(g.lineShunt.signal, 'Exit') + ' or cancel the unused shunt.'
+  if (s.block) return 'No red entry or shunting signal ahead.'
+  const exit = g.nextSignal(s.dir, false, points)
+  if (!exit?.line) return 'Set a route to a connected exit or to wagons behind a red signal.'
+  const { line, signal, distance } = exit
+  const name = signalName(signal.id, 'Exit')
+  const reserved = s.lineShunts?.find((p) => p.signal === signal.id)
+  if (reserved) return name + ' reserved for ' + reserved.engine + '.'
+  // The only stock allowed on the line belongs to a shunt confined to
+  // the other end. Never ignore unaccounted-for wagons or a normal train.
+  const other = s.lineShunts?.find((p) => p.line === line.id && p.entered)
+  const opposite = other && g.cut(other.engine)
+  const busy = lineOccupant(
+    map,
+    line,
+    s.stock.filter((u) => !opposite?.includes(u.id)),
+    net,
+    points,
+  )
+  if (busy) return line.id + ' occupied by ' + busy.id + '.'
+  const { lead, stop, distance: room, contact } = g.limit(s.dir, [], points)
+  if (room + signalStandOff + 1e-6 < distance || contact) return stop + ' · No clear path to ' + name + '.'
+  const route = net.trace(lead, s.dir, points)
+  const extent = distance + size(lead) / 2
+  if (g.engine.kind === 'electric') {
+    const path = net.trace(g.engine, s.dir, points)
+    const off = net.wireEnd(path)
+    const link = path.spans.find((a) => a.rail === line.id)
+    if (off && link && off.offset <= link.offset + 1e-6) return 'Wire ends · ' + off.label
+  }
+  const locks = locksOn(net, route, extent)
+  const conflict = s.locks.find((l) => l.engine !== s.activeEngine && locks.some((k) => k.id === l.id))
+  if (conflict) return conflict.id + ' reserved for ' + conflict.engine
+  return {
+    engine: s.activeEngine,
+    signal: signal.id,
+    line: line.id,
+    dir: s.dir,
+    points: locks.map((l) => l.id),
+  }
+}
+
+export function shuntRoute(g: Shift, changes: string[] = []): ShuntPermission | LineShunt | string {
   const { s, net, map } = g
   if (s.shunt) return 'Shunt to ' + s.shunt.target + ' already permitted.'
   if (s.crew.driver) return 'Board the cab to request a shunt.'
   if (g.free) return g.free
   if (s.authority) return 'Cancel departure before requesting a shunt.'
+  if (g.lineShunt && !g.lineShunt.entered)
+    return signalName(g.lineShunt.signal, 'Exit') + ' · Shunt to TH already permitted.'
   for (const id of changes) {
     const issue = g.pointIssue(id)
     if (issue) return issue
@@ -31,8 +88,8 @@ export function shuntRoute(g: Shift, changes: string[] = []): ShuntPermission | 
     .concat(changes.filter((id) => !s.points.includes(id)))
   const readings = g.indications(s.dir, points)
   const red = readings.find((a) => !a.clear)
-  if (!red) return 'No red entry or shunting signal ahead.'
-  if (!red.occupiedBy) return red.id + ' · ' + red.reason
+  if (!red) return lineRoute(g, points)
+  if (!red.occupiedBy) return signalName(red.id, red.kind) + ' · ' + red.reason
 
   // Remove only the signal check. The ordinary driving limit still sees
   // points, the line boundary, traffic, gates, wire and fouling vehicles.
@@ -68,7 +125,7 @@ export function shuntRoute(g: Shift, changes: string[] = []): ShuntPermission | 
     if (a.distance >= distance) break
     if (a.clear) continue
     const extent = distance - a.distance
-    if (!a.occupiedBy || extent > a.extent) return a.id + ' · ' + a.reason
+    if (!a.occupiedBy || extent > a.extent) return signalName(a.id, a.kind) + ' · ' + a.reason
     const along = a.distance + size(lead) / 2
     signals.push({
       id: a.id,

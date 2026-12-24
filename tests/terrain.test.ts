@@ -7,7 +7,7 @@ import { focusSun } from '../src/sky'
 import { distantLand, tileSize } from '../src/yard/distance'
 import { blank, geometry, problems, type Landscape } from '../src/yard/layout'
 import { readLayout, output } from '../src/yard/files'
-import { placeStation, linkStations } from '../src/yard/district'
+import { mainSignal, placeStation, linkStations } from '../src/yard/district'
 import { Stream } from '../src/yard/stream'
 import { Land, relief, riverPath, waterLevel } from '../src/yard/landform'
 import { lineEquipment } from '../src/yard/line'
@@ -228,6 +228,8 @@ test('a multi-kilometre line and station tracks round-trip, validate and support
   const m = blank()
   placeStation(m, { x: -12000, y: 7000 })
   placeStation(m, { x: 16000, y: 7500 })
+  mainSignal(m, m.tracks[0], 1)
+  mainSignal(m, m.tracks[1], -1)
   linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: -1 })
   m.tracks[0].start = -20000
   m.tasks[0].stock.push({ id: 'D', kind: 'diesel', rail: 'T1', x: -12000, loaded: false })
@@ -240,7 +242,7 @@ test('a multi-kilometre line and station tracks round-trip, validate and support
   assert.ok(!land.space(mid.z, -mid.x, 1))
   assert.ok(land.space(mid.z, -mid.x + 25, 1))
   const g = new Shift(map, map.tasks[0])
-  assert.equal(g.limit().stop, 'Signal S1')
+  assert.equal(g.limit().stop, 'Signal K1')
   m.tracks[0].start = -25001
   assert.throws(() => readLayout(output(m)), /25000/)
 })

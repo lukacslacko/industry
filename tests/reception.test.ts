@@ -64,7 +64,7 @@ test('a distant mirrors the actual entry, never cuts a section or independently 
   assert.equal(g.signalling.distants.length, 2)
   assert.equal(g.lights().main('S2'), 'Red')
   assert.equal(g.lights().distant('S2'), 'ExpectStop')
-  assert.equal(g.limit().stop, 'Entry S2')
+  assert.equal(g.limit().stop, 'Entry B2')
   assert.ok(Math.abs(g.limit().distance + 1 - approach.distance) < 1e-6)
   Object.assign(g.unit('M1'), { rail: 'T4', x: 144 })
   assert.equal(g.lights().main('S2'), 'Green')
@@ -90,7 +90,7 @@ test('a slow entry brakes to 30 at the first buffer and releases only after the 
   g.request()
   lineArrival(g, 'S2', 'T3')
   const entry = g.indications()[0]
-  assert.deepEqual(g.speedLimit(), { kmh: 30, at: 'S2 IN', distance: entry.distance })
+  assert.deepEqual(g.speedLimit(), { kmh: 30, at: 'B2', distance: entry.distance })
   g.throttle(5)
   let approach = 0,
     under = 0,
@@ -141,7 +141,7 @@ test('holding an entry survives save and handback to automatic control never cle
   assert.ok(white.size > 0)
   assert.match(g.holdEntry('S2'), /at red/)
   assert.equal(g.lights().entry, undefined)
-  assert.equal(g.limit().stop, 'Entry S2')
+  assert.equal(g.limit().stop, 'Entry B2')
   assert.deepEqual(g.lights().shunts, white, 'an entry hold leaves the local shunting signals alone')
   g = new Shift(g.map, g.task, JSON.stringify(g.s))
   assert.equal(g.indications()[0].reason, 'Held by station master')
@@ -242,7 +242,7 @@ test('the bare end of a ladder blocks electric reception even if the destination
   g.throwPoints(['P1', 'P6'])
   assert.match(g.indications()[0].reason, /Wire ends · X1/)
   assert.equal(g.lights().entry, undefined)
-  assert.equal(g.limit().stop, 'Entry S2')
+  assert.equal(g.limit().stop, 'Entry B2')
   const diesel = shift(m, 3)
   board(diesel)
   diesel.request()

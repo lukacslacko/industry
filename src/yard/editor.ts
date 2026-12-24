@@ -54,7 +54,7 @@ import { LineTool, arrow, lineDistance } from './lineTool'
 import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel, setSection } from './diagonal'
 import { removal, shortenTrack } from './removal'
 import { dragTip, sectionSide, trackTip, type TrackTip } from './trackEnds'
-import { lowHeads, shuntingSignal } from './signalling'
+import { boundaryName, lowHeads, shuntingSignal, signalName } from './signalling'
 import {
   stationFile,
   stationHalf,
@@ -139,6 +139,7 @@ import {
   bounds,
   landscapeShape,
   diagram,
+  networkSignals,
   esc,
   way,
   paint,
@@ -179,7 +180,7 @@ type Tool = keyof typeof tools
 const help: Record<Tool, string> = {
   signal: 'Click a track end for a main signal or along a track for a shunting signal.',
   station: `Click the map to place a station with a ${stationHalf * 2} m track, or enter its centre below.`,
-  link: 'Drag between free ends or click two markers. For a loop, use two ends of one station. Lines run both ways and add signals automatically.',
+  link: 'Drag between two green K markers or click each one. A gold dot marks an existing line. Use two exits at one station for a loop.',
   river: 'Click the two ends of the river. A bridge spans each line crossing.',
   lake: 'Click opposite corners of the lake. Keep the shoreline clear of buildings.',
   woods: 'Click two opposite corners of the wood.',
@@ -376,6 +377,12 @@ export function editor() {
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
     const metres = w / svg.clientWidth
     paintLots?.({ x: focus.x, y: focus.y, w, h }, metres)
+    const exits = svg.querySelector<SVGGElement>('[data-network-signals]')
+    const radius = Math.max(1.7, metres * 11)
+    if (exits && exits.dataset.radius !== String(radius)) {
+      exits.innerHTML = networkSignals(m, radius, part)
+      exits.dataset.radius = String(radius)
+    }
     const area = m.terrain?.find((a) => a.id === part) ?? m.roads.find((a) => a.id === part)
     by('handles').innerHTML = linker
       ? linker.handles(metres)
@@ -439,6 +446,21 @@ export function editor() {
       // Leave room for labels and a signal moving out to clear new blades.
       focus.w += 26
       focus.h += 12
+      // Include a short lead and its destination plate, regardless of how
+      // far the line runs or whether it comes back to this same station.
+      for (const s of local.signals ?? []) {
+        const c = lineAt(m, s)
+        if (!c) continue
+        const shape = geometry(m, c)
+        const d = Math.min(63, shape.length * 0.45)
+        const p = shape.at(samePort(s, fromPort(c)) ? d : shape.length - d)
+        const dx = Math.sign(p.z - focus.x) * Math.max(0, Math.abs(p.z - focus.x) + 6 - focus.w / 2)
+        const dy = Math.sign(-p.x - focus.y) * Math.max(0, Math.abs(-p.x - focus.y) + 6 - focus.h / 2)
+        focus.x += dx / 2
+        focus.y += dy / 2
+        focus.w += Math.abs(dx)
+        focus.h += Math.abs(dy)
+      }
     }
     scale = district() ? 0.82 : 1
     view()
@@ -892,7 +914,7 @@ export function editor() {
             signalMode,
           ) +
           (signalMode !== 'low'
-            ? '<p>Click a free end to add an exit signal. Line adds entry and exit signals at the ends it connects.</p>'
+            ? '<p>Click a free end for a K exit. Link two exits in Network to add B entries and E advance signals.</p>'
             : '') +
           (signalMode !== 'main'
             ? directionField(signalFacing) +
@@ -995,7 +1017,7 @@ export function editor() {
   }
   function piece() {
     const p = get(allParts(m), part)
-    let text = field('id', 'ID', p.id)
+    let text = field('id', 'end' in p && 'rail' in p ? 'Boundary ID' : 'ID', p.id)
     if ('start' in p && diagonal(p)) return diagonalPanel(m, p, p.id, text, focusRow, focusSection, centres)
     if ('building' in p) {
       const staffed = p.station && office(p.station)?.lot === p
@@ -1057,7 +1079,7 @@ export function editor() {
         esc(lineAt(m, p)?.id ?? 'Free end') +
         '</p>' +
         (lineAt(m, p)
-          ? '<p>J requests the exit. The entry clears automatically for a free track long enough for the train.</p>' +
+          ? '<p>J requests departure. Shift + J requests a shunt to TH. Edit the line in Network.</p>' +
             btn('showLine:' + lineAt(m, p)!.id, 'Show line', 'pale')
           : '<p>The exit stays red until linked. Connecting a line adds the entry signal.</p>' +
             btn('startLink:' + p.id, 'Connect line', 'pale')) +
@@ -1119,7 +1141,8 @@ export function editor() {
               const station = stationOf(m, end.rail)
               if (!station) return ''
               const keep = m.signals?.find((s) => samePort(s, stations[1 - i]))
-              const title = end.rail + ' ' + arrow(m, end)
+              const signal = m.signals?.find((s) => samePort(s, end))
+              const title = end.rail + ' ' + arrow(m, end) + (signal ? ' · ' + signalName(signal.id, 'Exit') : '')
               return (
                 '<div class="networkStation">' +
                 row('zoom:' + station.id, station.name, title + ' · Edit →') +
@@ -1311,6 +1334,10 @@ export function editor() {
     '</strong><span>' +
     esc(sub) +
     '</span></button>'
+  function partTitle(id: string) {
+    const signal = m.signals?.find((s) => s.id === id)
+    return signal ? boundaryName(m, signal) : id
+  }
   function form() {
     if (linker?.change) return linker.changeControls(linker.change)
     if (linker?.previous)
@@ -1334,7 +1361,7 @@ export function editor() {
           'back',
         ) +
         '<h2>' +
-        esc(part === owner && !district() ? 'Station master' : part || selected) +
+        esc(part === owner && !district() ? 'Station master' : partTitle(part || selected)) +
         '</h2>' +
         (part
           ? piece()
@@ -1378,7 +1405,7 @@ export function editor() {
           })
           .join('') +
         btn('tool:station', '+ Add station', 'gold') +
-        (m.stations?.length ? '<h3>Lines</h3>' : '') +
+        (m.stations?.length ? '<h3>Lines</h3><p>Green K marks a free exit. A gold dot marks a connection. Add exits with Signal in Layout.</p>' : '') +
         (m.curves ?? [])
           .filter((c) => c.line)
           .map((c) => {
@@ -1390,7 +1417,7 @@ export function editor() {
             )
           })
           .join('') +
-        (m.stations?.length ? btn('tool:link', 'Connect track ends', 'pale') + '<hr>' + taskControls() : '')
+        (m.stations?.length ? btn('tool:link', 'Connect exit signals', 'pale') + '<hr>' + taskControls() : '')
       )
     if (town()) {
       const yard = localMap()
@@ -1456,7 +1483,7 @@ export function editor() {
             .map((s) =>
               row(
                 'piece:' + s.id,
-                s.id,
+                boundaryName(m, s),
                 s.rail + ' '+arrow(m,s) + ' · ' + (lineAt(m, s)?.id ?? 'Free'),
               ),
             )
@@ -1631,7 +1658,7 @@ export function editor() {
     view()
     svg.classList.toggle('resizeTracks', tool === 'select' && railPlan())
     by('hint').textContent = firstSignal
-      ? 'Choose the second track end. WASD pans the map. Esc cancels.'
+      ? 'Choose the second exit signal. WASD pans the map. Esc cancels.'
       : terrain() && tool === 'select'
         ? 'Select an area, then drag it or its gold handles. Pan with WASD or drag empty space.'
         : network() && tool === 'select'
@@ -2659,6 +2686,12 @@ export function editor() {
     const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
+  // Pointer capture sends drags to the SVG itself. Resolve the visible
+  // rail or exit under the pointer for both the preview and the drop.
+  const lineHit = (ev: Cursor) =>
+    linker
+      ? document.elementFromPoint(ev.clientX, ev.clientY)?.closest<SVGElement>('[data-piece]')?.dataset.piece
+      : undefined
   const trackEnd = (pos: Point) => {
     const candidates = localMap().tracks.flatMap((rail) =>
       ([1, -1] as const).map((dir) => ({ rail, dir, ...plan(rail, dir === 1 ? rail.end : rail.start) })),
@@ -2984,7 +3017,7 @@ export function editor() {
   function connect(id: string) {
     if (linker?.change) return
     const signal = (linker?.ends ?? freeEnds(m)).find((s) => s.id === id)
-    if (!signal) return message('Choose a free track end.')
+    if (!signal) return message('Choose a free K exit. Add exits with Signal in Layout.')
     if (linker?.previous && firstSignal === id) return act('cancel')
     if (!firstSignal || firstSignal === id) {
       firstSignal = firstSignal ? '' : id
@@ -3008,6 +3041,12 @@ export function editor() {
   function keepLineInView() {
     const c = m.curves?.find((c) => c.id === part && c.line)
     if (!c) return
+    // Refit stations whose default frame predates the new destination
+    // label. Keep the designer's custom zoom on either end.
+    for (const id of [c.from, c.to]) {
+      const owner = stationOf(m, id)
+      if (owner && views.get(owner.id)?.scale === 1) views.delete(owner.id)
+    }
     const v = svg.viewBox.baseVal
     if (
       centreline(geometry(m, c)).some((p) => p.x < v.x || p.x > v.x + v.width || p.y < v.y || p.y > v.y + v.height)
@@ -3262,7 +3301,7 @@ export function editor() {
       }
     })
   }
-  function preview(p: Point) {
+  function preview(p: Point, hit?: string) {
     if (tool === 'track' && start?.tip) return previewTip(start.tip, p)
     if (tool === 'switch') return previewBlock(p)
     if (tool === 'populate') return
@@ -3284,7 +3323,7 @@ export function editor() {
         by('ghost').innerHTML = fitsArea(shape) ? landscapeShape(shape) : ''
         return
       }
-      if (linker) return routePreview(p)
+      if (linker) return routePreview(p, hit)
       const a = start
       if (tool === 'station' && source) {
         const src = template ?? m,
@@ -3571,7 +3610,7 @@ export function editor() {
           }
         }
         if (down.extending || down.drawing) {
-          preview(point(e))
+          preview(point(e), lineHit(e))
           return
         }
         if (down.block) {
@@ -3623,7 +3662,7 @@ export function editor() {
         view()
       }
     } else {
-      preview(point(e))
+      preview(point(e), lineHit(e))
     }
   }
   svg.onpointerup = (e) => {
@@ -3632,7 +3671,7 @@ export function editor() {
     } else if (down?.tip && down.extending) {
       act('extendTip:' + down.tip.id + ':' + down.tip.dir)
     } else if (down?.extending || down?.drawing) {
-      if (down.drawing || down.drag) place(down.drag ? point(e) : down.at)
+      if (down.drawing || down.drag) place(down.drag ? point(e) : down.at, lineHit(e))
     } else if (down && !down.drag) {
       message()
       const p = down.tip ? plan(get(m.tracks, down.tip.id), down.tip.edge) : point(e)

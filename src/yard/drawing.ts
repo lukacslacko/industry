@@ -1,5 +1,5 @@
 import { crossingUnits } from './crossings'
-import { aspectName, lowHeads, mainPosition, type Lamp } from './signalling'
+import { aspectName, boundaryName, distantHeads, lowHeads, mainPosition, shuntLimit, signalName, type Lamp } from './signalling'
 import { planPaint } from './symbols'
 import { stationOffices, type Office } from './offices'
 import { lots, lotBox, parked, type TownPiece } from './lots'
@@ -24,6 +24,9 @@ import {
   geometry,
   directionArrow,
   type Geometry,
+  type MainSignal,
+  rotate,
+  stationOf,
   joins,
   shedBox,
   gateHinge,
@@ -316,6 +319,135 @@ export function landscapeShape(a: Landscape) {
   }
   return `<path d="${area}" fill="#a5c99a" fill-opacity="0.62" stroke="#7ea273" stroke-width="1" vector-effect="non-scaling-stroke"/><path fill="#63966b" d="${trees}"/>`
 }
+// On the network plan parallel tracks are often only a few pixels apart.
+// Spread their controls in track order. The rail itself stays selectable
+// at its exact position, including when a drag ends there.
+export function markers(m: Layout, ends: MainSignal[], radius: number) {
+  const items = ends.map((end) => {
+    const at = port(m, end)
+    const dir = '→↓←↑'.indexOf(directionArrow(m, mainPosition(m, end), end.end))
+    const local = rotate(-dir, at.x, at.y)
+    return { end, at, dir, local, point: at, station: stationOf(m, end.rail) }
+  })
+  const step = radius * 2.45
+  const pending = new Set(items)
+  const placed: Point[] = []
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < step - 1e-6
+  for (const first of pending) {
+    pending.delete(first)
+    const group = [first]
+    for (const a of group)
+      for (const b of pending) {
+        if (b.station !== a.station || b.dir !== a.dir || !near(a.at, b.at)) continue
+        group.push(b)
+        pending.delete(b)
+      }
+    group.sort((a, b) => a.local.y - b.local.y)
+    const mid = (group[0].local.y + group.at(-1)!.local.y) / 2
+    const x = Math.max(...group.map((a) => a.local.x)) + radius * 2.35
+    for (const [i, a] of group.entries()) {
+      const y = mid + (i - (group.length - 1) / 2) * step
+      if (group.length > 1) a.point = rotate(a.dir, x, y)
+      // Another station, or the other end of a very short track.
+      for (let j = 0; placed.some((p) => near(a.point, p)); j++) {
+        const row = (j % 2 ? 1 : -1) * Math.ceil(j / 2)
+        a.point = rotate(a.dir, x, y + row * step)
+      }
+      placed.push(a.point)
+    }
+  }
+  return items
+}
+
+// The plate points out of the station. A gold dot marks an
+// existing line. The same geometry drives hit testing and route previews.
+export function networkSignals(
+  m: Layout,
+  radius: number,
+  picked = '',
+  items = markers(m, m.signals ?? [], radius),
+  free?: MainSignal[],
+) {
+  let leads = '',
+    faces = ''
+  for (const { end, at, point, dir, station } of items) {
+    const active = picked === end.id
+    const available = free ? free.includes(end) : !lineAt(m, end)
+    const ink = active ? '#ab4c1b' : available ? '#086254' : '#355467'
+    const name = signalName(end.id, 'Exit')
+    const label = name.length <= 4 ? name : 'K'
+    const title = [
+      station?.name,
+      end.rail,
+      boundaryName(m, end),
+      available ? 'Free exit' : lineAt(m, end)?.id,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    if (at !== point)
+      leads += `<path d="${pathLine(at, point)}" stroke="${ink}" stroke-width="${radius * 0.13}"/><circle cx="${at.x}" cy="${at.y}" fill="${ink}" r="${radius * 0.26}"/>`
+    faces += `<g transform="translate(${point.x} ${point.y}) scale(${radius})" data-piece="${esc(end.id)}" data-signal="${esc(name)}" data-free="${available}" ${free && available ? 'data-endpoint=""' : ''}>
+      <title>${esc(title)}</title>
+      <path d="M-.78-.87H.46L1.23 0 .46.87H-.78Q-1.03.87-1.03.62V-.62Q-1.03-.87-.78-.87Z" transform="rotate(${dir * 90})" fill="${ink}" stroke="#fffbea" stroke-width=".13"/>
+      <text fill="white" text-anchor="middle" y=".34em" font-size="${label.length <= 2 ? 0.99 : label.length === 3 ? 0.8 : 0.64}" font-weight="700">${esc(label)}</text>
+      ${available ? '' : '<circle r=".21" cx="-.84" cy="-.73" fill="#ffce5e" stroke="#fffbea" stroke-width=".1"/>'}
+    </g>`
+  }
+  return '<g pointer-events="none">' + leads + '</g>' + faces
+}
+
+function thBoard(m: Layout, h: ReturnType<typeof distantHeads>[number]) {
+  const { dir } = shuntLimit(h)
+  const p = project(m, h)
+  const x = p.x + 4.5 * dir * Math.sin(p.yaw)
+  const y = p.y + 4.5 * dir * Math.cos(p.yaw)
+  return `<g pointer-events="none" data-th="${esc(h.id)}"><path d="${pathLine(p, { x, y })}" stroke="#162f46" stroke-width=".52"/>
+    <rect x="${x - 3.2}" y="${y - 1.94}" width="6.4" height="3.88" rx=".33" fill="#fffae7" stroke="#162f46" stroke-width=".4"/>
+    <text x="${x}" y="${y + 0.97}" fill="#162f46" font-size="2.64" font-weight="700">TH</text></g>`
+}
+
+// Draw through the true line alignment without adding it to the station's
+// editable objects, snapping candidates or bounds. Loops get one path.
+function stationLines(m: Layout, district: Layout) {
+  const local = new Set(m.tracks.map((t) => t.id))
+  const lines = district.curves?.filter((p) => p.line && (local.has(p.from) || local.has(p.to))) ?? []
+  if (!lines.length) return ''
+  const heads = distantHeads({ ...district, curves: lines })
+  return lines
+    .map((p) => {
+      const shape = geometry(district, p)
+      const path = linePath(shape)
+      let names = ''
+      for (const h of heads.filter((h) => h.rail === p.id)) {
+        if (!m.signals?.some((s) => s.id === h.id)) continue
+        const far = h.dir === 1 ? p.from : p.to
+        const name = stationOf(district, far)?.name ?? far
+        const at = project(district, h)
+        const dx = Math.sin(at.yaw) * h.dir,
+          dy = Math.cos(at.yaw) * h.dir
+        const label = p.id + ' · ' + (name.length > 19 ? name.slice(0, 18) + '…' : name)
+        const width = tagWidth(label, 4.4)
+        const lead = 12 + width / 2
+        const a = shape.at(h.dir === 1 ? shape.length - lead : lead)
+        const destination = tag(label, a.z, -a.x, '#39736f', 4.4)
+        if (h.advance > 17 + width)
+          names +=
+            Math.abs(Math.sin(a.yaw)) > 0.7
+              ? `<g transform="rotate(-90 ${a.z} ${-a.x})">${destination}</g>`
+              : destination
+        names +=
+          thBoard(district, h) +
+          tag(signalName(h.id, 'Distant'), at.x + dx * 4.5, at.y + dy * 4.5, '#70541b', 4)
+      }
+      return `<g pointer-events="none" data-line-context="${esc(p.id)}">
+      <path d="${path}" fill="none" stroke="#84b4aa" stroke-width="5.1"/>
+      <path d="${path}" fill="none" stroke="#eff4df" stroke-width="3.2"/>
+      <path d="${path}" fill="none" stroke="#497b75" stroke-width=".8" stroke-dasharray="2.2 1.7"/>
+      ${wired(district, p.id) ? wire(path) : ''}${names}</g>`
+    })
+    .join('')
+}
+
 export function diagram(
   m: Layout,
   task: Task,
@@ -778,7 +910,7 @@ export function diagram(
     const flip = Math.cos((tilt * Math.PI) / 180) < -0.01
     const low = kind === 'Shunt'
     const distant = kind === 'Distant'
-    const text = esc(id) + (low ? '' : distant ? ' ADV' : kind === 'Entry' ? ' IN' : ' OUT')
+    const text = esc(signalName(id, kind))
     const width = Math.max(5.2, text.length * 1.51 + 1)
     const ink = piece === chosen ? '#ae5318' : low ? '#364451' : distant ? '#5a481a' : '#124e51'
     const clear = lamp === 'Green' || lamp === 'Yellow' || lamp === 'White'
@@ -800,7 +932,7 @@ export function diagram(
     const narrow = track && closeParallel(m, track, at.x, dir)
     const plate = narrow ? 'translate(-3.7 3) scale(1 .8)' : 'translate(0 4.5)'
     const title =
-      kind + ' ' + id + (protects ? ' · Protects ' + protects : '') + (g ? ' · ' + aspectName[lamp] : '')
+      kind + ' ' + signalName(id, kind) + (protects ? ' · Protects ' + protects : '') + (g ? ' · ' + aspectName[lamp] : '')
     return group(
       piece,
       `<g data-head="${esc(id)}" data-kind="${kind}" data-dir="${dir}" data-clear="${clear}" data-aspect="${lamp}"
@@ -823,29 +955,25 @@ export function diagram(
       badges += face(h.id, h, h.dir, 'Shunt', lights?.low(h) ?? 'Red', select, targets.join(' / '))
     }
   if (g && lights && !network)
-    for (const h of g.signalling.distants)
-      if (!local || local.has(h.rail)) badges += face(h.id, h, h.dir, 'Distant', lights.distant(h.id), h.rail)
-  for (const s of m.signals ?? []) {
-    const p = port(m, s),
-      linked = lineAt(district, s)
-    if (!network) {
-      const position = mainPosition(m, s)
-      badges += face(s.id, position, s.end, 'Exit', g?.clearSignal(s) ? 'Green' : 'Red')
-      if (linked) badges += face(s.id, position, -s.end as Side, 'Entry', lights?.main(s.id) ?? 'Red')
-      continue
+    for (const h of g.signalling.distants) {
+      if (local && !local.has(h.rail)) continue
+      badges += face(h.id, h, h.dir, 'Distant', lights.distant(h.id), h.rail)
+      badges += thBoard(m, h)
     }
-    if (linking && !linked) continue
-    const color = s.id === chosen ? '#cc682b' : linked ? '#135e54' : '#8c4923'
-    badges += group(
-      s.id,
-      `<g transform="translate(${p.x} ${p.y})"><circle r="5.2" fill="${color}" stroke="#fff6da" stroke-width="1"/>${tag(s.id + ' ' + directionArrow(m, mainPosition(m, s), s.end), 0, 12, color, 10)}</g>`,
-    )
-  }
+  if (network && !linking)
+    badges += '<g data-network-signals="">' + networkSignals(m, 3.2, chosen) + '</g>'
+  if (!network)
+    for (const s of m.signals ?? []) {
+      const position = mainPosition(m, s)
+      badges += face(s.id, position, s.end, 'Exit', g?.exitLamp(s) ?? 'Red')
+      if (lineAt(district, s)) badges += face(s.id, position, -s.end as Side, 'Entry', lights?.main(s.id) ?? 'Red')
+    }
   return (
     (network || geography ? land : '<g pointer-events="none">' + land + '</g>') +
     (geography ? '<g pointer-events="none" opacity=".66">' : '') +
     roads +
     yards +
+    (!g && !network && !geography && m !== district ? stationLines(m, district) : '') +
     rails +
     top +
     (network ? '' : stock) +

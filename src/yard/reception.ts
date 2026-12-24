@@ -2,7 +2,7 @@ import { listedTracks } from './numbering'
 import { stationView } from './district'
 import { get, lineAt, parkingSections, stationOf, type MainSignal, type Rail, type Side } from './layout'
 import { Network } from './network'
-import { mainPosition, type Aspect } from './signalling'
+import { mainPosition, signalName, type Aspect } from './signalling'
 import type { Shift } from './shift'
 
 export type Reception = { track: Rail; aspect: Aspect; changes: string[]; issue: string }
@@ -72,5 +72,5 @@ export function lineArrival(g: Shift, entryId: string, trackId: string) {
   const route = receivingRoads(g, signal).find((o) => o.track.id === trackId)
   if (!route) return 'No direct route to ' + trackId + '.'
   if (route.issue) return route.issue
-  return g.throwPoints(route.changes) || entryId + ' IN · Set for ' + trackId
+  return g.throwPoints(route.changes) || signalName(entryId, 'Entry') + ' · Set for ' + trackId
 }

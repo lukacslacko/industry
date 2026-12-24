@@ -8,7 +8,7 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
-[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train). At East Yard click **P1** and **P4** and leave **P2** straight to reach **T3**. Yellow and white at S2 ADV warn of a yellow entry at 30 km/h.
+[Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train). At East Yard click **P1** and **P4** and leave **P2** straight to reach **T3**. Yellow and white at E2 warn of a yellow entry at B2 for 30 km/h.
 
 For [coupling after a run-around](design/yards.md#run-around-and-couple), choose **Shunt to B17** in the same yard. Stop and brake, then press **Shift + J** in the cab or at the station desk. Red and white together permit 10 km/h to the wagons. Close up at 3 km/h or less.
 
@@ -22,7 +22,7 @@ For [coupling after a run-around](design/yards.md#run-around-and-couple), choose
 
 Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists eight yards.
 
-[**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, set **P1** to diverge and watch **H-P1** turn white. Press **X**, back onto B1 and stop before S2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
+[**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, set **P1** to diverge and watch **H-P1** turn white. Press **X**, back onto B1 and stop before K2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
 
 Tracks start with shunting on sight. Select a track and set **Track use → Main / through** to add automatic low signals on approaches. Click along a straight with **Signal** to divide it into sections. At a station boundary, the exit starts red and returns to red as the train enters the line. The entry clears automatically if the selected track is free and the train fits up to the first facing subdivision. [Signal guide](design/yards.md#station-and-shunting-signals)
 
@@ -34,7 +34,9 @@ The editor snaps to 3 m by default. Under **Add parallel**, set **Track centres*
 
 On the **Y** station map, wide pale lines mark through tracks, thin grey lines mark shunting tracks and blue dashes show wiring. Read the same symbols on the switch number and the 3D lantern. A vertical bar means straight. A horizontal bar means a simple switch is diverging. A white X means a slip is diverging.
 
-In **Network**, choose **Line** and drag between any two free track ends. On closely spaced tracks, pick the marker with the track ID. Select a line and choose **Change end** to move its connection. New stations start without main signals. **Line** adds signals at the ends it connects. You can also place an exit at a free end with **Signal**. Lines work both ways. Connect two ends of one station to form a return loop. For a third exit, draw a branch in the station. It can turn through 90° before joining a line. Use **Overhead wires** on each track or connection. Select a diagonal to change **Wires** and **Track use** independently between each pair of tracks. New station tracks start bare and interstation lines start wired. [Network and service guide](design/yards.md#connect-stations)
+New stations start without main signals. In **Layout**, choose **Signal** and click each track end that will connect to a line. In **Network**, choose **Line** and drag between two green **K** markers. A gold dot marks an existing connection. Select a line and choose **Change end** to move its connection. In **Layout**, connected lines appear as read-only routes. Lines work both ways. Connect two ends of one station to form a return loop. For a third exit, draw a branch in the station. It can turn through 90° before joining a line. Use **Overhead wires** on each track or connection. Select a diagonal to change **Wires** and **Track use** independently between each pair of tracks. New station tracks start bare and interstation lines start wired. [Network and service guide](design/yards.md#connect-stations)
+
+To [shunt beyond an exit](design/yards.md#shunting-beyond-an-exit), set the route to **K** and request **Shift + J** at a braked stop. Red and white permit up to 10 km/h. Stop before **TH** opposite the advance signal **E**. Press **X** to return and check the entry **B**. Ordinary departures with **J** wait until both ends have finished shunting.
 
 **Gömöri** opens [Gömöri bend](yards/bend.json). Open the shed doors at SH1, take H1 around the 56 m radius curve, protect R1, open K1 and fill both hatches at M. Leave H1 secured and return D1 to the shed. The layout is inspired by the industrial approaches to Gömöri station.
 

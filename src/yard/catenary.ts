@@ -6,7 +6,7 @@ import type { Land } from './landform'
 import type { Shift } from './shift'
 import type { Stream } from './stream'
 import { equipment } from './ground'
-import { mainHeads, signalPost } from './signalling'
+import { mainHeads, shuntLimit, signalPost } from './signalling'
 
 // All wire and support positions use the plan axes until the final mesh.
 const wire = gauge.wire,
@@ -150,6 +150,7 @@ export function catenary(g: Shift, land: Land, stream: Stream) {
     ...equipment(g),
     ...mainHeads(g.map),
     ...g.signalling.distants.map((h) => signalPost(g.map, h, h.dir)),
+    ...g.signalling.distants.map(shuntLimit).map((h) => signalPost(g.map, h, h.dir)),
     ...g.signalling.heads.map((h) => signalPost(g.map, h, h.dir)),
   ]
   const frames = supportPlan(

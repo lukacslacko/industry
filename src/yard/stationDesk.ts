@@ -3,7 +3,7 @@ import { btn } from './ui'
 import { stationView } from './district'
 import { keyboardPan, twoFingers } from './gesture'
 import { heading, fromPort, get, project, stationOf, toPort, type Layout } from './layout'
-import { aspectDetail, aspectName } from './signalling'
+import { aspectDetail, aspectName, signalName } from './signalling'
 import type { Ground } from './ground'
 import { stationDiagram } from './stationDiagram'
 import type { Shift } from './shift'
@@ -72,7 +72,9 @@ export function requestDeparture(g: Shift, status: HTMLElement) {
   const exit = !g.s.block && g.nextSignal()?.signal
   const clear = exit && g.clearSignal(exit)
   const title = document.createElement('strong')
-  title.textContent = exit ? exit.id + ' OUT · ' + (clear ? 'Green' : 'Red') : 'Departure blocked'
+  title.textContent = exit
+    ? signalName(exit.id, 'Exit') + ' · ' + aspectName[g.exitLamp(exit)]
+    : 'Departure blocked'
   status.className = clear ? 'departureReply cleared' : 'departureReply'
   status.replaceChildren(title, message)
   status.hidden = false
@@ -88,7 +90,9 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
     return a && stationOf(m, get(m.signals!, a.id).rail)
   }
   const home =
-    stationOf(m, g.engine.rail) ?? stationOf(m, m.switches.find((p) => p.id === g.engine.rail)?.from ?? '')
+    (g.lineShunt && stationOf(m, get(m.signals!, g.lineShunt.signal).rail)) ??
+    stationOf(m, g.engine.rail) ??
+    stationOf(m, m.switches.find((p) => p.id === g.engine.rail)?.from ?? '')
   const cab = project(m, g.engine)
   const near = (p: { x: number; y: number }) => Math.hypot(p.x - cab.x, p.y - cab.y)
   const fallback = [...g.offices].sort((a, b) => near(a.lot) - near(b.lot))[0]
@@ -158,7 +162,7 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
     box = [p.x + (x - p.x) * amount, p.y + (y - p.y) * amount, w * amount, h * amount]
     update()
   }
-  function act(action: string, focus = false) {
+  function act(action: string, focus = false, shift = false) {
     const [cmd, id, dir] = action.split(':')
     let reset = false
     status.hidden = true
@@ -201,6 +205,8 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
         report(g.requestShunt())
         break
       case 'cancelShunt':
+        if (id && !s.shunt?.signals.some((h) => h.id === id) && g.lineShunt?.signal !== id)
+          return report('Select the engine holding this shunt.')
         report(g.cancelShunt())
         break
       case 'head': {
@@ -214,7 +220,15 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
           break
         }
         if (g.nextSignal()?.signal.id !== id || s.block)
-          return report(id + ' OUT · This exit is not ahead of your train.')
+          return report(signalName(id, 'Exit') + ' · This exit is not ahead of your train.')
+        if (shift) {
+          // A request at K is specifically for the line. An occupied
+          // approach needs its own request to the wagon instead.
+          const stop = g.indications().find((a) => !a.clear)
+          if (stop) return report(signalName(stop.id, stop.kind) + ' · ' + stop.reason)
+          report(g.requestShunt())
+          break
+        }
       // The red exit ahead makes exactly the same request as J.
       case 'request': {
         const granted = requestDeparture(g, status)
@@ -275,7 +289,7 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
     const node = e.target as Element
     if (moved && svg.contains(node) && e.detail) return
     const action = node.closest<HTMLElement | SVGElement>('[data-act]')?.dataset.act
-    if (action) act(action, e.detail === 0)
+    if (action) act(action, e.detail === 0, e.shiftKey)
   }
   const keys = keyboardPan(() => d.open, pan)
   d.onkeydown = (e) => {
@@ -291,7 +305,7 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
     if (!action) return
     e.preventDefault()
     e.stopPropagation()
-    if (!e.repeat) act(action, true)
+    if (!e.repeat) act(action, true, e.shiftKey)
   }
   const refit = () => draw(true)
   portrait.addEventListener('change', refit)

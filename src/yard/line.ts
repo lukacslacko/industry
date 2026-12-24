@@ -4,7 +4,7 @@ import type { Land } from './landform'
 import type { Stream } from './stream'
 import { runningRails, world, joins, ends } from './layout'
 import type { Shift } from './shift'
-import { mainHeads, signalPost } from './signalling'
+import { mainHeads, shuntLimit, signalName, signalPost } from './signalling'
 import { catenary } from './catenary'
 import { shuntHead } from '../rails'
 
@@ -36,12 +36,12 @@ function bridge(m: Model, land: Land, a: Frame, b: Frame, pier: boolean, plain: 
   }
 }
 
-function lens(post: Model, name: string, y: number, x = 0, scale = 1) {
-  post.cyl(black, x, y, 0.181, 0.32 * scale, 0.153, 'z', 20)
-  post.box(black, x, y + 0.282 * scale, 0.35, 0.64 * scale, 0.06, 0.47 * scale, -0.12)
-  const lamp = new T.Mesh(new T.CircleGeometry(0.237 * scale, 20), new T.MeshBasicMaterial())
+function lens(post: Model, name: string, y: number) {
+  post.cyl(black, 0, y, 0.181, 0.32, 0.153, 'z', 20)
+  post.box(black, 0, y + 0.282, 0.35, 0.64, 0.06, 0.47, -0.12)
+  const lamp = new T.Mesh(new T.CircleGeometry(0.237, 20), new T.MeshBasicMaterial())
   lamp.name = name
-  lamp.position.set(x, y, 0.265)
+  lamp.position.set(0, y, 0.265)
   post.add(lamp)
   return lamp.material.color
 }
@@ -57,11 +57,11 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
       set(aspect !== 'Red', aspect === 'RedWhite')
     }
   })
-  const distants = g.signalling.distants.map((h) => {
+  function linePost(h: ReturnType<typeof shuntLimit>, name: string) {
     const { x, z, yaw } = signalPost(m, h, h.dir)
     const post = child(scene, x, 0, z)
     post.rotation.y = yaw
-    post.name = 'Distant ' + h.id
+    post.name = name + ' ' + h.id
     // The bridge deck is narrower than the normal lineside offset.
     // Carry a post over water on a bracket outside the walkway.
     if (land.banks.distance(z, -x) < 3.5) {
@@ -72,6 +72,15 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
       }
     }
     post.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
+    return post
+  }
+  const distants = g.signalling.distants.map((h) => {
+    const board = linePost(shuntLimit(h), 'TH')
+    board.cyl(iron, 0, 1.2, 0, 0.085, 2.08)
+    board.box(0x162f46, 0, 2.53, 0, 1.14, 0.84, 0.21)
+    label(board, 'TH', 0, 2.53, 0.111, 1.02, 0.72, 0, '#fffae7', '#162f46')
+    board.finish()
+    const post = linePost(h, 'Distant')
     post.cyl(iron, 0, 1.8, 0, 0.115, 3.32)
     // A striped yellow mast and a chevron distinguish the warning from
     // a main signal. It has no stop lamp and never limits movement.
@@ -79,7 +88,8 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
     post.box(black, 0, 3.97, 0, 0.88, 1.64, 0.27)
     post.box(black, 0, 2.85, 0, 0.95, 0.57, 0.26)
     for (const side of [-1, 1]) post.box(0xffcc3b, side * 0.19, 2.85, 0.15, 0.49, 0.12, 0.06, 0, 0, side * 0.62)
-    label(post, h.id + ' ADV', 0, 2.26, 0.16, 1.26, 0.39, 0, '#ffdc65', '#182632')
+    post.box(black, 0, 2.26, 0.12, 0.92, 0.43, 0.07)
+    label(post, signalName(h.id, 'Distant'), 0, 2.26, 0.16, 0.88, 0.39, 0, '#ffdc65', '#182632')
     const yellow = lens(post, 'Yellow', 3.61)
     const white = lens(post, 'White', 4.32)
     post.finish()
@@ -95,32 +105,31 @@ export function lineEquipment(scene: T.Scene, g: Shift, land: Land, stream: Stre
     mast.name = (entry ? 'Entry ' : 'Exit ') + s.id
     mast.box(0x979485, 0, 0.09, 0, 0.61, 0.58, 0.68)
     // On close rows carry the plate and head above the full flag sweep.
-    const lift = compact ? 0.6 : 0
+    const lift = compact ? 1.5 : 0
     mast.cyl(iron, 0, 1.98 + lift / 2, 0, 0.115, 3.54 + lift)
     for (let i = 0; i < 6; i++) mast.cyl(i % 2 ? ivory : 0xb62b24, 0, 0.74 + i * 0.42, 0, 0.123, 0.418)
     const post = compact ? child(mast, 0, lift, 0) : mast
-    if (compact) {
-      mast.finish()
-      post.scale.x = 0.68
-    }
+    if (compact) mast.finish()
     post.box(black, 0, entry ? 4.58 : 4.22, 0, 0.82, entry ? 2.44 : 1.73, 0.27)
     post.box(iron, 0, entry ? 4.58 : 4.22, 0, 0.92, entry ? 2.24 : 1.53, 0.24)
-    label(post, s.id + (entry ? ' IN' : ''), 0, 2.77, 0.16, entry ? 1.13 : 0.82, 0.39, 0, '#fffae7', '#182632')
+    post.box(black, 0, 2.77, 0.12, 0.92, 0.43, 0.07)
+    label(post, signalName(s.id, entry ? 'Entry' : 'Exit'), 0, 2.77, 0.16, 0.88, 0.39, 0, '#fffae7', '#182632')
     post.box(black, 0, 3.18, 0.12, 0.72, 0.36, 0.09)
     post.box(ivory, 0.02, 3.18, 0.175, 0.51, 0.052, 0.02)
     for (const a of [-1, 1]) post.box(ivory, -0.17, 3.18 + a * 0.063, 0.178, 0.214, 0.053, 0.024, 0, 0, a * 0.72)
     const red = lens(post, 'Red', 3.88)
     const green = lens(post, 'Green', entry ? 5.3 : 4.59)
     const yellow = entry && lens(post, 'Yellow', 4.59)
-    if (entry) post.box(black, 0.69, 3.88, 0, 0.64, 0.68, 0.26)
-    const white = entry && lens(post, 'White', 3.88, 0.7, 0.8)
+    post.box(black, 0, 2.06, 0, 0.82, 0.84, 0.27)
+    post.box(iron, 0, 2.06, 0, 0.92, 0.66, 0.24)
+    const white = lens(post, 'White', 2.06)
     post.finish()
     return (lit: ReturnType<Shift['lights']>) => {
-      const aspect = entry ? lit.main(s.id) : g.clearSignal(s) ? 'Green' : 'Red'
+      const aspect = entry ? lit.main(s.id) : g.exitLamp(s)
       red.setHex(aspect === 'Red' || aspect === 'RedWhite' ? 0xff2c17 : 0x461e1c)
       green.setHex(aspect === 'Green' ? 0x1aff93 : 0x15312e)
       if (yellow) yellow.setHex(aspect === 'Yellow' ? 0xffcf13 : 0x342c14)
-      if (white) white.setHex(aspect === 'RedWhite' ? 0xf3ffff : 0x20282c)
+      white.setHex(aspect === 'RedWhite' ? 0xf3ffff : 0x20282c)
     }
   })
   catenary(g, land, stream)

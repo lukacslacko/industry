@@ -7,7 +7,7 @@ import { directionLabel } from '../desk'
 import { viewDot } from '../viewDot'
 import { Ground, driverSight, driverWindow } from './ground'
 import { Shift, transferTime, permits, type Service, type Instruction, type Indication } from './shift'
-import { aspectDetail, aspectName } from './signalling'
+import { aspectDetail, aspectName, signalName } from './signalling'
 import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
@@ -358,9 +358,9 @@ export function play(
   function indication(a: Indication, readings: Indication[], lights = g.lights(readings)) {
     const waiting = !a.head && readings.find((b) => b.distance < a.distance && !permits(b))
     const color = a.head ? lights.low(a.head) : lights.main(a.id)
-    const reason = waiting ? 'Held at ' + waiting.id : aspectDetail(a)
+    const reason = waiting ? 'Held at ' + signalName(waiting.id, waiting.kind) : aspectDetail(a)
     const length = a.head || a.callOn ? '' : format(a.available) + ' usable · ' + format(a.required) + ' train'
-    const title = a.kind + ' ' + a.id + ' · ' + aspectName[color] + ' · ' + format(a.distance)
+    const title = a.kind + ' ' + signalName(a.id, a.kind) + ' · ' + aspectName[color] + ' · ' + format(a.distance)
     return { title, reason, length, color }
   }
   function signalsAhead(readings: Indication[]) {
@@ -380,7 +380,7 @@ export function play(
         restricted
           .map(
             (a) =>
-              '<div>' + esc(a.id) + (a.head ? '' : ' IN') + ' · Red + white · ' + format(a.distance) + '</div>',
+              '<div>' + esc(signalName(a.id, a.kind)) + ' · Red + white · ' + format(a.distance) + '</div>',
           )
           .join('') +
         '<div>Couple at up to 3 km/h</div>' +
@@ -395,7 +395,7 @@ export function play(
           const { title, reason, length, color } = indication(a, readings, lights)
           const advance =
             a.advance && a.distance >= a.advance
-              ? 'ADV · ' + aspectName[lights.distant(a.id)] + ' · ' + format(a.distance - a.advance)
+              ? signalName(a.id, 'Distant') + ' · ' + aspectName[lights.distant(a.id)] + ' · ' + format(a.distance - a.advance)
               : ''
           return (
             '<div class="signalStatus ' +
@@ -709,24 +709,35 @@ export function play(
     control('reverse').textContent = 'X · ' + directionLabel(s)
     control('stop').textContent = 'Brake ' + Math.round(s.brake * 100) + '%'
     const next = map.signals?.length ? g.nextSignal() : undefined
-    const block = s.block
-      ? 'Line ' + s.block + ' · ' + format(g.distanceToClear()) + ' to clear'
-      : next
-        ? 'Exit ' +
-          next.signal.id +
-          ' · ' +
-          (g.clearSignal(next.signal) ? 'Green' : 'Red') +
-          (next.destination ? ' · ' + next.destination : ' · No connection')
-        : ''
+    const permit = g.lineShunt
+    const returning = permit && permit.dir !== s.dir
+    const block = permit
+      ? permit.line +
+        ' · ' +
+        (returning
+          ? 'Return · ' + format(g.distanceToClear()) + ' to clear'
+          : (permit.entered ? '' : signalName(permit.signal, 'Exit') + ' · Red + white · ') +
+            format(g.distanceToTH()) +
+            ' to TH')
+      : s.block
+        ? 'Line ' + s.block + ' · ' + format(g.distanceToClear()) + ' to clear'
+        : next
+          ? 'Exit ' +
+            signalName(next.signal.id, 'Exit') +
+            ' · ' +
+            aspectName[g.exitLamp(next.signal)] +
+            (next.destination ? ' · ' + next.destination : ' · No connection')
+          : ''
+    const canRequest = !s.block && !s.shunt && !permit && next?.line && !s.authority && !ground.walker
     const departure = block
       ? '<h3>' +
-        (s.block ? 'On line' : 'Departure') +
+        (permit ? 'Line shunt · 10 km/h' : s.block ? 'On line' : 'Departure') +
         '</h3><div class="departure">' +
         esc(block) +
         '</div>' +
-        (!s.block && !s.shunt && next?.line && !g.clearSignal(next.signal) && !ground.walker
-          ? btn('request', 'J · Request departure', 'gold')
-          : '')
+        (canRequest ? btn('request', 'J · Request departure', 'gold') : '') +
+        (canRequest && readings.every(permits) ? btn('shunt', 'Shift + J · Shunt to TH', 'pale') : '') +
+        (permit && !permit.entered ? btn('cancelShunt', 'Cancel line shunt', 'pale') : '')
       : ''
     const bins =
       g.engine.kind === 'passenger'
@@ -748,7 +759,7 @@ export function play(
               )
             })
             .join('')
-    fill('dispatch', boardPanel(!!next?.line) + departure)
+    fill('dispatch', (permit ? '' : boardPanel(!!next?.line)) + departure)
     fill('indications', signalsAhead(readings))
     fill(
       'controls',
@@ -1193,17 +1204,16 @@ export function play(
   const planSvg = root.querySelector<SVGSVGElement>('#live')!
   function signalNote(head: DOMStringMap) {
     const readings = g.indications()
-    if (head.kind === 'Distant' && head.head)
-      return head.head + ' ADV · ' + aspectName[g.lights(readings).distant(head.head)]
+    if (!head.head) return ''
+    if (head.kind === 'Distant')
+      return signalName(head.head, 'Distant') + ' · ' + aspectName[g.lights(readings).distant(head.head)]
     if (head.kind === 'Exit') {
       const next = g.nextSignal()
-      return !next || head.head !== next.signal.id
-        ? 'Exit ' + head.head + ' · Select the exit ahead.'
-        : g.clearSignal(next.signal)
-          ? 'Exit ' + head.head + ' · Green'
-          : next.line
-            ? 'Exit ' + head.head + ' · J to request departure'
-            : 'Exit ' + head.head + ' · No line connected'
+      const name = signalName(head.head, 'Exit')
+      if (!next || head.head !== next.signal.id) return name + ' · Select the exit ahead.'
+      const color = g.exitLamp(next.signal)
+      if (color !== 'Red') return name + ' · ' + aspectName[color]
+      return name + (next.line ? ' · J to depart · Shift + J to shunt to TH' : ' · No line connected')
     }
     const a = readings.find(
       (i) => i.kind === head.kind && i.id === head.head && (!i.head || i.head.dir === Number(head.dir)),
@@ -1214,7 +1224,7 @@ export function play(
       const lights = g.lights(readings)
       return 'Shunt ' + h.id + ' · ' + aspectName[lights.low(h)] + ' · ' + aspectDetail(lights.reading(h))
     }
-    if (!a) return head.kind + ' ' + head.head + ' · Red · No approach in this direction'
+    if (!a) return signalName(head.head, head.kind === 'Entry' ? 'Entry' : 'Shunt') + ' · Red · No approach in this direction'
     const { title, reason, length } = indication(a, readings)
     const request = a.occupiedBy && !a.callOn && !s.authority ? 'Shift + J to request a shunt' : ''
     return [title, reason, length, request].filter(Boolean).join(' · ')

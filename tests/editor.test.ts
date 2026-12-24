@@ -1,11 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { stationFile, stationView, copyStation, mainSignal, placeStation, port } from '../src/yard/district'
+import {
+  stationFile,
+  stationView,
+  copyStation,
+  mainSignal,
+  placeStation,
+  port,
+  linkStations,
+} from '../src/yard/district'
 import { readLayout, output, openNetwork, saveId } from '../src/yard/files'
 import { drawStraight } from '../src/yard/blocks'
-import { blank, connectCurve, designCurve, problems } from '../src/yard/layout'
-import { diagram } from '../src/yard/drawing'
+import { blank, connectCurve, designCurve, geometry, problems } from '../src/yard/layout'
+import { diagram, linePath } from '../src/yard/drawing'
+import { LineTool } from '../src/yard/lineTool'
 import { matches, places } from '../src/yard/find'
 
 const valley = () => readLayout(readFileSync('yards/district.json', 'utf8'))
@@ -17,6 +26,7 @@ test('Find resolves IDs, station names, town pieces and vehicles in different ta
   assert.equal(matches(index, 'Bld2')[0].group, 'town')
   assert.equal(matches(index, 'chimney terminal')[0].owner, 'ST2')
   assert.equal(matches(index, 'S2')[0].owner, 'ST2')
+  for (const name of ['K2', 'B2', 'E2']) assert.ok(matches(index, name).some((m) => m.id === 'S2'))
   assert.equal(matches(index, 'oil terminal')[0].group, 'station')
   assert.equal(matches(index, 'street R1')[0].id, 'R1')
   assert.equal(matches(index, 'river1')[0].group, 'terrain')
@@ -40,8 +50,61 @@ test('station plan contains only local equipment and stock, preserving network r
   assert.equal(west.tasks[0].goals[0].work[0].site, 'C1')
   const svg = diagram(west, west.tasks[0], '', '', undefined, false, map)
   assert.match(svg, /data-piece="S1"/)
+  assert.match(svg, /pointer-events="none" data-line-context="L1"/)
+  assert.match(svg, />K1</)
+  assert.match(svg, />B1</)
+  assert.match(svg, />E1</)
+  assert.match(svg, />TH</)
   assert.doesNotMatch(svg, /data-piece="(S2|L1|C1|B1)"/)
   assert.ok(!designCurve(map, map.tracks[0], 1, { x: 500, y: -36 }, 0).existing)
+})
+
+test('the network marks only signalled ends and only free K markers can start or receive a line', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  placeStation(m, { x: 390, y: 120 })
+  const network = () => diagram(m, m.tasks[0], '', '', undefined, true)
+  assert.doesNotMatch(network(), /data-signal=/)
+  const a = mainSignal(m, m.tracks[0], 1)
+  const b = mainSignal(m, m.tracks[1], -1)
+  const c = mainSignal(m, m.tracks[1], 1)
+  assert.equal((network().match(/data-free="true"/g) ?? []).length, 3)
+  const connections = new LineTool(m, a)
+  assert.equal(connections.nearest({ x: -81, y: 0 }, 0.2), undefined)
+  assert.equal(connections.nearest({ x: 81, y: 6 }, 1, 'T2'), undefined)
+  assert.equal(connections.nearest({ x: 81, y: 0 }, 1, 'T1')?.id, a)
+  assert.match(connections.controls(), /K1 · T1/)
+  linkStations(m, m.signals![0], m.signals![1])
+  const html = network()
+  assert.match(html, /data-signal="K1" data-free="false"/)
+  assert.match(html, /data-signal="K2" data-free="false"/)
+  assert.match(html, /data-signal="K3" data-free="true"/)
+  const tool = new LineTool(m, b)
+  assert.deepEqual(
+    tool.ends.map((s) => s.id),
+    [c],
+  )
+  assert.equal(tool.nearest(port(m, m.signals![1]), 1, b), undefined)
+  assert.equal((tool.handles(1).match(/data-endpoint=/g) ?? []).length, 1)
+  const local = stationView(m, 'ST1')
+  const svg = diagram(local, local.tasks[0], '', '', undefined, false, m)
+  assert.ok(svg.includes(linePath(geometry(m, m.curves![0]))))
+  assert.match(svg, /L1 · Station 2/)
+  assert.doesNotMatch(svg, /data-piece="L1"|data-piece="T2"/)
+})
+
+test('a station loop has one read-only route with TH and E at both ends', () => {
+  const m = blank()
+  placeStation(m, { x: 0, y: 0 })
+  for (const side of [-1, 1] as const) mainSignal(m, m.tracks[0], side)
+  linkStations(m, m.signals![0], m.signals![1])
+  const local = stationView(m, 'ST1')
+  const svg = diagram(local, local.tasks[0], '', '', undefined, false, m)
+  assert.equal((svg.match(/data-line-context=/g) ?? []).length, 1)
+  assert.equal((svg.match(/data-th=/g) ?? []).length, 2)
+  assert.match(svg, />E1</)
+  assert.match(svg, />E2</)
+  assert.doesNotMatch(svg, /data-piece="L1"/)
 })
 test('station export rebases a copy and imports without external lines or task dependencies', () => {
   const map = valley()

@@ -36,6 +36,16 @@ const eps = 1e-6
 export const signalStandOff = 1
 export const turnoutSpeed = 30
 export const shuntSpeed = 10
+// A boundary keeps one stable ID in files, reservations and saved games.
+// Each actual face gets its own name, including on named legacy boundaries.
+const prefix = { Entry: 'B', Exit: 'K', Distant: 'E' }
+export function signalName(id: string, kind: keyof typeof prefix | 'Shunt') {
+  if (kind === 'Shunt') return id
+  return prefix[kind] + (/^S\d+$/.test(id) ? id.slice(1) : '-' + id)
+}
+export function boundaryName(m: Layout, s: MainSignal) {
+  return signalName(s.id, 'Exit') + (lineAt(m, s) ? ' / ' + signalName(s.id, 'Entry') : '')
+}
 export const aspectName = {
   Red: 'Red',
   Green: 'Green',
@@ -102,6 +112,11 @@ export function distantHeads(m: Layout) {
         return s ? [{ rail: line.id, x: dir === 1 ? length - advance : advance, id: s.id, dir, advance }] : []
       })
     })
+}
+// A train shunting out sees TH on its right, across from the E facing
+// arriving trains. The two limits leave at least 10% of the line unused.
+export function shuntLimit(h: ReturnType<typeof distantHeads>[number]) {
+  return { ...h, dir: -h.dir as Side }
 }
 
 export function shuntingSignal(m: Layout, position: Position, facing: ShuntSignal['facing'] = 0) {
@@ -436,7 +451,7 @@ export class Signalling {
       end = name
       if (shunt && this.pairs.has(shunt)) answer.opposing = opposing
     }
-    for (const s of m.signals ?? []) shorten(mainPosition(m, s), s.id, s.end)
+    for (const s of m.signals ?? []) shorten(mainPosition(m, s), signalName(s.id, 'Exit'), s.end)
     for (const h of this.heads) if (!h.routes.length) shorten(h, h.id, h.dir, this.pairs.get(h))
     if (shunt)
       for (const h of this.heads) {

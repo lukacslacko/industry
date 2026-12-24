@@ -14,12 +14,14 @@ import {
   nextQuarter,
   rotate,
   type Layout,
+  type Port,
   type Side,
 } from '../src/yard/layout'
 import {
   copyStation,
   mainSignal,
   freeEnds,
+  openEnds,
   linkStations,
   reroutes,
   lineChoice,
@@ -37,13 +39,17 @@ import { removal } from '../src/yard/removal'
 import { Shift } from '../src/yard/shift'
 import { Network } from '../src/yard/network'
 import { LineTool } from '../src/yard/lineTool'
-import { shuntingSignal } from '../src/yard/signalling'
+import { shuntingSignal, signalName } from '../src/yard/signalling'
 const near = (a: number, b: number, tolerance = 1e-5) => assert.ok(Math.abs(a - b) < tolerance, a + ' / ' + b)
 function pair(x = 390, y = 0, h = 0) {
   const m = blank()
   placeStation(m, { x: 0, y: 0 })
   placeStation(m, { x, y }, h)
   return m
+}
+function mark(m: Layout, ends: Port[] = openEnds(m)) {
+  for (const p of ends) mainSignal(m, get(m.tracks, p.rail), p.end)
+  return freeEnds(m)
 }
 function ready(m: Layout, rail = 'T1', x = 0, dir: Side = 1) {
   const t = m.tasks[0]
@@ -67,7 +73,7 @@ test('free ends can be paired in either order, with tangents at all four heading
     for (const h of [0, 1, 2, 3]) {
       if (y === 9 && h % 2) continue
       const m = pair(x, y, h)
-      const ends = freeEnds(m)
+      const ends = mark(m)
       for (const first of ends.slice(0, 2))
         for (const last of ends.slice(2)) {
           const { c, reason, length } = lineChoice(m, first, last)
@@ -99,13 +105,14 @@ test('all twelve journeys including a single-track circuit keep forward, signal 
     for (let j = 0; j < 4; j++) {
       if (i === j) continue
       const m = pair()
-      const ends = freeEnds(m)
+      const ends = openEnds(m)
+      mark(m, [ends[i], ends[j]])
       linkStations(m, ends[i], ends[j])
       const [a, b] = m.signals!
       const loop = a.rail === b.rail
       const distance = geometry(m, m.curves![0]).length + 162
       let g = ready(m, a.rail, i > 1 ? 390 : 0, a.end)
-      assert.equal(g.limit().stop, 'Signal ' + a.id)
+      assert.equal(g.limit().stop, 'Signal ' + signalName(a.id, 'Exit'))
       assert.match(g.request(), /Clear to/)
       assert.equal(g.lights().entry, b.id)
       near(g.limit().distance, distance + 81 - (loop ? 1 : 0) - size(g.engine) / 2)
@@ -135,14 +142,15 @@ test('all twelve journeys including a single-track circuit keep forward, signal 
       assert.equal(g.engine.rail, b.rail)
       near(g.engine.x, j > 1 ? 390 : 0, 1)
       assert.equal(!!g.engine.reversed, a.end === b.end)
-      assert.equal(g.limit().stop, loop ? 'Signal ' + a.id : 'Buffers · ' + b.rail)
+      assert.equal(g.limit().stop, loop ? 'Signal ' + signalName(a.id, 'Exit') : 'Buffers · ' + b.rail)
       assert.equal(g.s.authority, undefined)
     }
 })
 
 test('a circuit through two reversing connections keeps every wagon in order and needs a new departure each time', () => {
   const m = pair(360, 270, 2)
-  const ends = freeEnds(m)
+  const ends = openEnds(m)
+  mark(m, [ends[1], ends[3], ends[2], ends[0]])
   linkStations(m, ends[1], ends[3])
   linkStations(m, ends[2], ends[0])
   const [b, d, c, a] = m.signals!
@@ -206,13 +214,14 @@ test('a third end around a right angle gains working boundary signals, even with
     drawDiagonal(m, { x: -36, y: 0 }, { x: 9, y: 9 }, 'ST1')
     drawStraight(m, { x: 15, y: 9 }, { x: 45, y: 9 }, 'ST1', m.tracks[2])
     connectCurve(m, m.tracks[2], 1, { x: 99, y: 63 }, 0, true, true)
-    const free = freeEnds(m)
+    const free = openEnds(m)
     assert.equal(free.length, 5)
     const end = free.find((s) => s.rail === 'T4')!
     assert.deepEqual(m.signals ?? [], [])
+    mark(m, [end, { rail: 'T2', end: -1 }])
     linkStations(m, end, { rail: 'T2', end: -1 })
     assert.equal(m.signals!.length, 2)
-    assert.equal(freeEnds(m).length, 3)
+    assert.equal(openEnds(m).length, 3)
     const g = outbound ? ready(m, 'T1', -60) : ready(m, 'T2', 240, -1)
     if (!outbound) {
       assert.match(g.request(), /Clear to/)
@@ -240,6 +249,10 @@ test('a third end around a right angle gains working boundary signals, even with
 
 test('receiving track, subdivision and opposite approach use the local direction on arrival', () => {
   const m = pair(420, 0, 2)
+  mark(m, [
+    { rail: 'T1', end: 1 },
+    { rail: 'T2', end: 1 },
+  ])
   linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: 1 })
   const [, b] = m.signals!
   shuntingSignal(m, { rail: 'T2', x: -420 }, -1)
@@ -254,12 +267,16 @@ test('receiving track, subdivision and opposite approach use the local direction
   assert.equal(g.limit().stop, 'Shunt H1')
   g.unit('B').x = -390
   assert.equal(g.lights().entry, undefined)
-  assert.equal(g.limit().stop, 'Entry ' + b.id)
+  assert.equal(g.limit().stop, 'Entry ' + signalName(b.id, 'Entry'))
 })
 
 test('a line avoids intervening yards, holds its alignment after a save, and its loop fits the plan', () => {
   const m = pair(750)
   placeStation(m, { x: 375, y: 0 })
+  mark(m, [
+    { rail: 'T1', end: 1 },
+    { rail: 'T2', end: -1 },
+  ])
   linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: -1 })
   assert.ok(m.curves![0].alignment)
   const other = alternative(m, m.curves![0])
@@ -269,6 +286,10 @@ test('a line avoids intervening yards, holds its alignment after a save, and its
   assert.deepEqual(g.map.curves, m.curves)
   const loop = blank()
   placeStation(loop, { x: 0, y: 0 })
+  mark(loop, [
+    { rail: 'T1', end: -1 },
+    { rail: 'T1', end: 1 },
+  ])
   linkStations(loop, { rail: 'T1', end: -1 }, { rail: 'T1', end: 1 })
   const view = bounds(loop),
     [x, y, w, h] = railFrame(loop).split(' ').map(Number)
@@ -290,7 +311,7 @@ test('a line avoids intervening yards, holds its alignment after a save, and its
 test('a third line bends around the first two without moving them and survives a save', () => {
   const m = pair(600)
   placeStation(m, { x: 300, y: 300 })
-  const [a, b, c, d, e, f] = freeEnds(m)
+  const [a, b, c, d, e, f] = mark(m)
   linkStations(m, a, c)
   linkStations(m, d, e)
   const original = structuredClone(m.curves)
@@ -328,7 +349,7 @@ test('a third line bends around the first two without moving them and survives a
 test('a blocked circuit can offer a single line change without editing the original map', () => {
   const m = pair(600)
   placeStation(m, { x: 900, y: 0 })
-  const [a, b, c, d, e, f] = freeEnds(m)
+  const [a, b, c, d, e, f] = mark(m)
   linkStations(m, b, e)
   linkStations(m, f, c)
   const first = m.curves![0]
@@ -346,7 +367,7 @@ test('a blocked circuit can offer a single line change without editing the origi
   assert.notDeepEqual(proposal.moved.alignment, first.alignment)
   assert.deepEqual(proposal.map.curves![1], m.curves![1])
   assert.equal(proposal.map.signals!.length, 6)
-  assert.deepEqual(proposal.map.signals!.slice(0, 4), m.signals)
+  assert.deepEqual(proposal.map.signals, m.signals)
   const g = ready(proposal.map)
   assert.ok(g.net.trace(g.engine, 1, g.s.points).loop)
   assert.equal(output(m), initial)
@@ -360,6 +381,8 @@ test('network markers select each free track by its handle or its real end, even
       const length = i % 2 ? -81 : 81
       drawStraight(m, rotate(h, -length, 9 * i), rotate(h, length, 9 * i), id)
     }
+    assert.deepEqual(new LineTool(m, '').ends, [])
+    mark(m)
     const tool = new LineTool(m, '')
     for (const metres of [0.2, 1.3, 4, 50, 1]) {
       const controls = [
@@ -382,8 +405,16 @@ test('network markers select each free track by its handle or its real end, even
 test('changing a line end previews the real alignment and keeps its ID, signals and wiring', () => {
   const m = pair()
   drawStraight(m, { x: -81, y: -9 }, { x: 81, y: -9 }, 'ST1')
+  mark(m, [
+    { rail: 'T1', end: 1 },
+    { rail: 'T2', end: 1 },
+  ])
   linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: 1 })
   const [a, c] = m.signals!
+  mark(m, [
+    { rail: 'T2', end: -1 },
+    { rail: 'T3', end: 1 },
+  ])
   const b = freeEnds(m).find((s) => s.rail === 'T2')!
   const old = m.curves![0]
   old.id = 'West'
@@ -402,7 +433,7 @@ test('changing a line end previews the real alignment and keeps its ID, signals 
   assert.deepEqual(updated, { ...tool.choice(target).c, id: 'West', wired: false })
   assert.equal(lineAt(m, a), undefined)
   assert.ok(freeEnds(m).includes(a))
-  assert.equal(m.signals!.length, 3)
+  assert.equal(m.signals!.length, 4)
   assert.equal(m.curves!.length, 1)
   linkStations(m, target, b, updated)
   assert.equal(lineAt(m, c), undefined)
@@ -412,6 +443,10 @@ test('changing a line end previews the real alignment and keeps its ID, signals 
 
 test('reversing track numbering at a junction preserves an attached remote station and both physical ends', () => {
   const m = pair(420, 0, 2)
+  mark(m, [
+    { rail: 'T1', end: 1 },
+    { rail: 'T2', end: 1 },
+  ])
   linkStations(m, { rail: 'T1', end: 1 }, { rail: 'T2', end: 1 })
   const [a, b] = m.signals!
   const line = m.curves![0],
@@ -425,7 +460,7 @@ test('reversing track numbering at a junction preserves an attached remote stati
   assert.deepEqual(port(m, a), from)
   assert.equal(lineAt(m, a), line)
   assert.equal(lineAt(m, b), line)
-  assert.equal(freeEnds(m).length, 4)
+  assert.equal(openEnds(m).length, 4)
   const g = ready(m, 'T2', -420)
   const trip = g.net.offset(g.engine, 420, g.s.points)
   assert.equal(trip.rail, 'T1')
@@ -435,6 +470,10 @@ test('reversing track numbering at a junction preserves an attached remote stati
 test('cut and reunite a straight with both ends on one return line', () => {
   const m = blank()
   placeStation(m, { x: 0, y: 0 })
+  mark(m, [
+    { rail: 'T1', end: -1 },
+    { rail: 'T1', end: 1 },
+  ])
   linkStations(m, { rail: 'T1', end: -1 }, { rail: 'T1', end: 1 })
   const [a, b] = m.signals!
   drawStraight(m, { x: 0, y: -9 }, { x: 114, y: -9 }, 'ST1')
@@ -461,6 +500,7 @@ test('removing a bend returns the boundary to its track and refits the same line
       assert.equal(signal.rail, 'T2')
       if (linked) {
         placeStation(m, { x: 141 * dir, y: 450 }, 1)
+        mainSignal(m, m.tracks[2], -1)
         linkStations(m, signal, { rail: 'T3', end: -1 })
       }
       const { map, affected } = removal(m, 'C1')
@@ -502,8 +542,9 @@ test('cutting a ladder previews the affected branch line and removes no unrelate
   const departure = mainSignal(m, m.tracks[1], 1)
   drawStraight(m, { x: -81, y: 9 }, { x: 81, y: 9 }, base)
   drawDiagonal(m, { x: 0, y: 9 }, { x: 45, y: 18 }, base)
-  const branch = freeEnds(m).find((s) => s.rail === 'T3')!
+  const branch = openEnds(m).find((s) => s.rail === 'T3')!
   placeStation(m, { x: 450, y: 18 })
+  mark(m, [branch, { rail: 'T4', end: -1 }])
   const line = linkStations(m, branch, { rail: 'T4', end: -1 })
   const east = m.signals!.find((s) => s.rail === 'T4')!
   const linked = m.signals!.find((s) => s.rail === 'T3')!
@@ -521,7 +562,7 @@ test('cutting a ladder previews the affected branch line and removes no unrelate
 
 test('one end cannot be used twice, malformed endpoints and invalid alignments fail import', () => {
   const m = pair(),
-    [a, b, c, d] = freeEnds(m)
+    [a, b, c, d] = mark(m)
   linkStations(m, b, d)
   assert.throws(() => linkStations(m, b, c), /one line/)
   assert.throws(() => mainSignal(m, m.tracks[0], b.end), /free end/)
@@ -544,7 +585,7 @@ test('one end cannot be used twice, malformed endpoints and invalid alignments f
 test('contact after a reversing connection keeps the parked cut, tail fittings and hopper load together', () => {
   for (const dir of [-1, 1] as const) {
     const m = pair(420, 0, 2)
-    const [a, b, c, d] = freeEnds(m)
+    const [a, b, c, d] = mark(m)
     linkStations(m, dir === 1 ? b : a, dir === 1 ? d : c)
     const gap = (size({ kind: 'box' }) + size({ kind: 'diesel' })) / 2
     const head = -420 - dir * gap
@@ -572,12 +613,13 @@ test('contact after a reversing connection keeps the parked cut, tail fittings a
 
 test('reversing mid-line changes the receiving signal and counts back to the original boundary', () => {
   const m = pair(),
-    [a, b, c, d] = freeEnds(m)
+    [a, b, c, d] = openEnds(m)
   for (const [from, to] of [
     [b, d],
     [c, a],
   ]) {
     const map = structuredClone(m)
+    mark(map, [from, to])
     linkStations(map, from, to)
     const [first, last] = map.signals!
     const g = ready(map, first.rail, first.rail === 'T1' ? 0 : 390, first.end)

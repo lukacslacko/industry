@@ -22,7 +22,7 @@ import {
   type Task,
   type Unit,
 } from './layout'
-import { mainPosition, signalPost } from './signalling'
+import { boundaryName, mainPosition, signalPost } from './signalling'
 import { rowLabel } from './diagonal'
 import { riverPath } from './landform'
 import { lotBox, skyline, type TownPiece } from './lots'
@@ -243,7 +243,7 @@ export function viewpoints(
   const selection = allParts(m).find((p) => p.id === part)
   if (selection)
     targets.push({
-      name: 'Selection · ' + part,
+      name: 'Selection · ' + ('rail' in selection && 'end' in selection ? boundaryName(m, selection) : part),
       view: partView(m, offices.find((o) => o.station.id === selection.id)?.lot ?? selection),
     })
   if (proposal.length) {

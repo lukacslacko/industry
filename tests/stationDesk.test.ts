@@ -136,7 +136,7 @@ test('the desk uses local rails, one tile per slip, and the same live indication
     [...html.matchAll(/data-act="point:([^"]+)"/g)].map((m) => m[1]),
     ['P1', 'P2', 'P4', 'P6'],
   )
-  assert.doesNotMatch(html, /S1 OUT|V43|A1<|data-act="route:/)
+  assert.doesNotMatch(html, />K1<|V43|A1<|data-act="route:/)
   assert.match(html, /data-track="L\d+" data-use="Through" data-wired="true"/)
   assert.match(html, /data-head="S2" data-kind="Entry" data-aspect="Red"/)
   g.s.boards = [{ ...g.tail, engine: g.engine.id }]

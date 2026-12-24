@@ -18,10 +18,10 @@
 
 [Preview Branch and loop](https://lukacslacko.github.io/industry/play/?yard=junction), choose **Open in editor** and select **West to Lakeside via the loop** under **Active task**. See [the circuit and ladder on page 25](../docs/yard-rulebook.pdf#page=25). Start the task. M1 is at West facing Junction. Keep the same direction throughout. At each call, stop on the platform's centre mark, brake and press **R**. Wait for boarding to finish.
 
-1. Make the first call at **W**. Red tail lights come on automatically. Leave all points straight. In **Route**, hold **R1** for both tracks. Press **J** to request **S4**. Check the entry at **S1** and the crossing lights. Open the road again after the rear clears it.
-2. Call at **J**. Request **S2** to East and call at **E**. Request **S5** for the return line. It runs around the south side of Junction and re-enters West at **S3**.
-3. Call at **W** again. Set only **P1** to diverge and hold **R1**. Request **S4**. Take the diagonal across the ladder. Reopen **R1** once clear.
-4. Follow the bend to the north. Stop short of **S9** unless it has cleared. Once the train is clear of the line from West, request **S9** for Lakeside. Call at **Lake** to finish.
+1. Make the first call at **W**. Red tail lights come on automatically. Leave all points straight. In **Route**, hold **R1** for both tracks. Press **J** to request **K4**. Check the entry at **B1** and the crossing lights. Open the road again after the rear clears it.
+2. Call at **J**. Request **K2** to East and call at **E**. Request **K5** for the return line. It runs around the south side of Junction and re-enters West at **B3**.
+3. Call at **W** again. Set only **P1** to diverge and hold **R1**. Request **K4**. Take the diagonal across the ladder. Reopen **R1** once clear.
+4. Follow the bend to the north. Stop short of **K9** unless it has cleared. Once the train is clear of the line from West, request **K9** for Lakeside. Call at **Lake** to finish.
 
 ## Number station tracks
 
@@ -41,8 +41,8 @@ Press **/** or choose **Find** to search the whole network by name, ID or type. 
 
 1. The editor starts in **Network**. **New** opens an empty map. Older stand-alone yards open as one station.
 2. Choose **Station**. Click its centre or enter X and Y to place a 162 m straight without signals. You can also choose an existing station layout or **Use yard JSON…**. These options copy trackwork, main and shunting signals, sites, gates, roads, fences and town pieces. Set up rolling stock and tasks for the combined network separately.
-3. Drag the station name to move it. Click its name or a track to open its local plan. Only its tracks, buildings and starting vehicles appear. Destinations can be at other stations. Extending the track or adding a bend moves an unlinked signal to the new end. Connecting two ends in the station removes their unused boundary signals. For a third exit draw a siding and, if needed, a **90° turn**. **Signal** can mark a free end in advance. Select the signal and choose **Connect line** to link it or **Show line** to inspect its connection. **Network** returns to the map. Choose **Settings** and **Save station JSON** for a reusable copy centred on the origin without trains, tasks, terrain or connecting lines. Moving a station moves its tracks, roads, fences, town pieces, sites, starting positions and goal coordinates.
-4. Choose **Line**. Drag between any two free ends or click the markers in turn. Their arrows point out of the station. On closely spaced tracks the markers fan out and show short track IDs. You can also pick ends from the list. The preview shows the route, distance and any conflict. Each line works both ways. The editor adds missing entry and exit signals only at the two connected ends. It tries curves around existing tracks. Select the line and choose **Try another route** to change its path. To move one connection, choose **Change end** beside the end to move and pick a free track end. The line keeps its ID and wiring. The unused signal stays red. Press **Esc** to cancel.
+3. Drag the station name to move it. Click its name or a track to open its local plan. Its tracks, buildings and starting vehicles are editable. Connecting lines appear in the background with the destination, advance signal and shunting limit. Destinations can be at other stations. Extending the track or adding a bend moves an unlinked signal to the new end. Connecting two ends in the station removes their unused boundary signals. For a third exit draw a siding and, if needed, a **90° turn**. Choose **Signal** and click every end that will connect to a line. Select the signal and choose **Connect line** to link it or **Show line** to inspect its connection. **Network** returns to the map. Choose **Settings** and **Save station JSON** for a reusable copy centred on the origin without trains, tasks, terrain or connecting lines. Moving a station moves its tracks, roads, fences, town pieces, sites, starting positions and goal coordinates.
+4. In **Network**, a green **K** marks each free exit. A gold dot on a blue marker means a line is already connected. Choose **Line** and drag between two free exits or click the markers in turn. Their arrows point out of the station. Nearby markers fan out for selection. You can also pick ends from the list. The preview shows the route, distance and any conflict. Each line works both ways. Each connection adds the entry and advance signals for both exits. It tries curves around existing tracks. Select the line and choose **Try another route** to change its path. To move one connection, choose **Change end** beside the end to move and pick a free exit. The line keeps its ID and wiring. The unused signal stays red. Press **Esc** to cancel.
 
    If the preview shows a conflict, click the end to check for another route. When one existing line needs to move, its proposed path appears dashed. The solid line is your new connection. Check both in **3D preview** or on the plan. **Reroute** applies both changes. **Esc** keeps the old layout. Allow at least 20 m of line and 50 m radius for curves. Each track end can serve one line. Link two different ends of one station for a return loop. On a longer circuit, request a fresh departure at each station.
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill**, **Lake** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
@@ -76,26 +76,34 @@ Choose **Local only** for equipment that must be worked by hand. The desk marks 
 
 1. At West Mill, press **G**, walk to the back of F1 and press **E** to fit the tail board. Board the cab and request departure with **J**.
 2. Press **Y** for **East Yard**, click its clock on the live plan or click the staffed building in **External** view. M1 occupies T1. T2 is a through track. T3 is a wired shunting track. The last part of the ladder to T4 has no wire.
-3. Click **P1** and **P4** to diverge. Leave **P2** straight along the diagonal. Check for yellow and white at **S2 ADV** and yellow at **S2 IN**. Click **IN** to hold an entry at red and click again to release the hold.
+3. Click **P1** and **P4** to diverge. Leave **P2** straight along the diagonal. Check for yellow and white at **E2** and yellow at **B2**. Click **B** to hold an entry at red and click again to release the hold.
 4. Press **Y** to return. Enter at up to 30 km/h. Stop on T3 with F1 clear of the last points. Secure B17 with its handbrake. Uncouple V43 from B17. Leave the freight wagons together.
 
-An electric locomotive needs wire all the way to a place where the whole train can stand clear. Press **J** or click the **OUT** signal ahead to request departure. To cancel unused clearance, stop, brake and click the green **OUT**.
+An electric locomotive needs wire all the way to a place where the whole train can stand clear. Press **J** or click the **K** signal ahead to request departure. To cancel unused clearance, stop, brake and click the green **K**.
 
 The other tasks serve East2, shunt a diesel from T4 to T3 on sight, deliver a wagon to Goods and practise shunting onto wagons. The diesel can use the bare section of X1. You only need to mark the rear for a departure onto the line.
 
 ## Run around and couple
 
-Leave the secured wagons on T1. Run the engine around on T2, clearing both switches. If you have to pass an exit, request departure with **J**. A lone V43 already shows red tail lights. A diesel needs a board. Stop, press **X** and set the points for T1. The occupied road holds the entry or low signal at red.
+Leave the secured wagons on T1. Run the engine around on T2, clearing both switches. If you need to pass an exit, use [a line shunt](#shunting-beyond-an-exit). Once clear of the points, stop, press **X** and set the points for T1. The occupied road holds the entry or low signal at red.
 
 With the driver aboard, power off and at least half brake, press **Shift + J** in the cab or at the station desk. Check the named wagon. Red and white together permit a single approach at up to 10 km/h, including a return from the line. A red light alone still means stop. Click the red and white signal on the desk at a braked stop to withdraw unused permission. Reversing ends the move.
 
 To try just the final move, run **Shunt to B17** in **Freight reception**. Keep P1 straight. Request the shunt and close up at up to 3 km/h. Let the buffers settle, climb down, remove any board at the joint and couple. Release B17's handbrake. Fit the board to F1 and change direction. Request departure to West Mill. Secure both wagons together on A1 and uncouple V43.
 
+## Shunting beyond an exit
+
+Set the route to a connected **K**. Stop with the driver aboard, power off and at least half brake. Press **Shift + J** or Shift-click the exit on the **Y** desk. Check the exit number and the distance in the reply. Red and white together permit a move at up to 10 km/h without a tail board. Cancel unused permission by reversing or clicking that exit at a braked stop.
+
+Stop before **TH** (tolatási határ) on your right, opposite **E**. Each limit is 450 m or 45% of the line from its own exit, whichever is less. Press **X** to return. Check for red and white at **B** on a clear route. For wagons on the receiving track, request the approach separately with **Shift + J**.
+
+Each station can reserve its own end. The line stays closed to ordinary departures until all shunting trains have returned behind their exits or cancelled unused permission. Gold marks the reserved line and the local TH on the desk. Secure a train with **P** before handing over with **N**. Only one train moves at a time.
+
 ## Station and shunting signals
 
-A connected boundary has an **OUT** head for departures and an **IN** head on the other side for arrivals. The exit clears on request when the line is empty. The leading buffer returns it to red. The entry checks the route set by the points and the space available for the approaching train, up to the first facing shunting signal. A wagon fouling the route at a junction also holds the entry red. The side panel shows the reason, usable length and train length. Select a signal on the live plan to check it.
+A connected boundary has a **K** (kijárati) exit and a **B** (bejárati) entry on opposite sides. Each has a white shunting lamp below its nameplate. The exit clears on request when the line is empty. The leading buffer returns it to red. The entry checks the route set by the points and the space available for the approaching train, up to the first facing shunting signal. A wagon fouling the route at a junction also holds the entry red. The side panel shows the reason, usable length and train length. Select a signal on the live plan to check it.
 
-Each linked entry gets an **ADV** repeater up to 450 m back along the line. White predicts green, yellow and white predict yellow, and yellow alone warns of a stop. The repeater gives no movement authority. Green at **IN** clears a straight route. Yellow clears a diverging route at 30 km/h from the signal until the last buffer clears the diverging points. All turns through switches and double slips have the same speed limit in either direction.
+Each linked entry gets an **E** (előjelző) repeater up to 450 m back along the line. White predicts green, yellow and white predict yellow, and yellow alone warns of a stop. The repeater gives no movement authority. Green at **B** clears a straight route. Yellow clears a diverging route at 30 km/h from the signal until the last buffer clears the diverging points. All turns through switches and double slips have the same speed limit in either direction.
 
 Ordinary tracks allow shunting on sight. Choose **Track use → Main / through** to protect approaches from connected tracks. A blue edge marks the through track. Automatic heads move with their junctions. On a ladder, one head before the first points protects the selected route through the slips. Hover over the signal to see which tracks it protects. **Add through track** on a switch extends the physical rail. **Track use** decides how it is signalled.
 
@@ -105,9 +113,9 @@ Stop at upper red alone. Lower white alone clears the next section. Shunting sig
 
 [**Preview Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) or open the [yard file](../yards/signals.json). Choose **Open in editor** and a task.
 
-- **Shunt from B2 to B1** starts facing away from P1. Set **P1** to diverge. H-P1 turns white. Press **X** and back onto B1. Stop between P1 and S2 with the whole diesel off the points.
-- **Receive freight before H1** starts on A1. Fit the board to F3 and request S1 with **J**. S2 clears for B1 even with F1 parked beyond H1. Bring V1 to 633 m on B1, short of H1.
-- **Divert to B2 and cross R1** starts with B17 occupying B1. Fit the board on D1 and press **J**. S2 remains red until you set P1 to B2. Hold R1, wait for the rail lights to turn green and stop at 756 m on B2. Reopen R1.
+- **Shunt from B2 to B1** starts facing away from P1. Set **P1** to diverge. H-P1 turns white. Press **X** and back onto B1. Stop between P1 and K2 with the whole diesel off the points.
+- **Receive freight before H1** starts on A1. Fit the board to F3 and request K1 with **J**. Entry B2 clears for track B1 even with F1 parked beyond H1. Bring V1 to 633 m on B1, short of H1.
+- **Divert to B2 and cross R1** starts with B17 occupying B1. Fit the board on D1 and press **J**. Entry B2 remains red until you set P1 to track B2. Hold R1, wait for the rail lights to turn green and stop at 756 m on B2. Reopen R1.
 
 ## Terrain
 
@@ -234,7 +242,7 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | --- | --- |
 | Document | `version` equal to 1, `name`, `tracks`, `switches`, `curves?`, `roads`, `gates?`, `fences?`, `sites`, `tasks`, `stations?`, `signals?`, `shunts?`, `terrain?`, `town?` |
 | Station | `id`, `name`, `x`, `y`. Coordinates give the station anchor. Optional `office` selects `hut`, `station` or `tower` for automatic placement. The first matching town building takes priority. Optional `numbering: "building"` orders T numbers outward from the building in the editor. Omit it for manual IDs. In a network, every track, road and fence names its owner with `station`. |
-| Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. |
+| Main signal | `id`, `rail`, `end`. Use 1 at the increasing end or −1 at the start. One ID names a boundary. For example, `S2` displays as K2 at the exit and, once linked, B2 at the entry and E2 at the advance signal. |
 | Shunting signal | `shunts` stores `id`, `rail`, `x` and `facing` (0 for both, 1 for increasing distance, −1 for decreasing). Automatic heads follow the through tracks and switches. |
 | Landscape | `id`, `kind`, `x`, `y`, `x2`, `y2`. River endpoints or opposite corners of a lake, wood, hill or field. Optional river `width` (6–100 m), hill `height` (1–400 m) and shape `seed` (unsigned 32-bit integer). A field accepts `crop` (`grain`, `green` or `soil`) and `rows` (`x` or `y`). |
 | Town piece | `id`, `building`, `x`, `y`, `heading` (0–3, front faces up, right, down or left), `variant` (0–5), `station` in a network. See [piece types and lot dimensions](../src/yard/lots.ts). |
