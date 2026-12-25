@@ -1,5 +1,7 @@
 # The industrial district
 
+[Playable factory chains](yards.md#factory-deliveries) · [Proposed freight dispatch and shunting crews](freight-dispatch.md)
+
 ## Setting
 
 Use the relationships around Miskolc–Gömöri as a starting point for a smaller fictional city. Housing, tiled roofs and pale apartment blocks sit west of a long station yard. The industrial side has a road parallel to the tracks, small workshops, sheds, tanks, open storage, gardens and rough ground toward the wooded Sajó.

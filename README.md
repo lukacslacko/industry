@@ -135,6 +135,7 @@ Collect a written order in the station office. Request routes by radio, drive th
 | [First-person driving](design/driving.md) | Boarding, looking around, [operating the desk](art/cab-controls.png), switching views and climbing down |
 | [Map planning](design/planning.md) | Station extensions, preset yards, a separate yard designer and free-form plots |
 | [Railway operations](design/railway.md) | Control boundaries, brake and coupling state, sources and test cases |
+| [Freight dispatch and shunting crews](design/freight-dispatch.md) | Proposal for dispatching ready trains, assigning wagon orders and resolving conflicts between crews |
 | [Industries and streets](design/district.md) | Site types, delivery policies, local crews, layout tools and future worker roles |
 | [Browser app](design/web.md) | Proposed 3D runtime, simulation, saves, testing and Pages deployment |
 | [Development plan](design/roadmap.md) | All [32 issues](https://github.com/lukacslacko/industry/issues) across [three milestones](https://github.com/lukacslacko/industry/milestones) |
