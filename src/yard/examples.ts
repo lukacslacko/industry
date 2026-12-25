@@ -1,3 +1,7 @@
+import commuterView from './examples/commuter.webp'
+import commuter from '../../yards/commuter.json'
+import { localTime } from '../time'
+import { setFirstDeparture } from './timetable'
 import works from '../../yards/works.json'
 import worksView from './examples/works.webp'
 import sajo from '../../yards/sajo.json'
@@ -22,6 +26,12 @@ import { esc } from './drawing'
 import type { Layout } from './layout'
 
 const examples = [
+  {
+    id: 'commuter',
+    map: commuter,
+    image: commuterView,
+    description: 'Two automatic trains meet at Linden while you shunt timber',
+  },
   {
     id: 'works',
     map: works,
@@ -59,7 +69,15 @@ const examples = [
 ]
 export function exampleYard(id: string) {
   const item = examples.find((e) => e.id === id)
-  return item && readLayout(JSON.stringify(item.map))
+  if (!item) return
+  const m = readLayout(JSON.stringify(item.map))
+  // Opening a fresh demonstration starts both services together. User
+  // files and resumed shifts always retain their own published times.
+  if (id === 'commuter') {
+    const departure = localTime() + 40
+    for (const u of m.tasks[0].stock) if (u.timetable) setFirstDeparture(u.timetable,departure)
+  }
+  return m
 }
 
 export function browseExamples(load: (m: Layout) => void, preview: (m: Layout) => void) {

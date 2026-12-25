@@ -278,7 +278,7 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
             ' · ' +
             aspectName[lights.distant(id)]) +
             (held ? ' · Release hold' : cancel ? ' · Cancel shunt' : ' · Hold at red')
-          : g.clearSignal(signal)
+          : g.passengers.exit(id) ? ' · Reserved for ' + g.passengers.exit(id) : g.clearSignal(signal)
             ? ' · Cancel departure'
             : cancel
               ? ' · Cancel line shunt'
@@ -479,7 +479,9 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
     const name = shorten(unit.id) + (cars.length > 1 ? ' +' + (cars.length - 1) : '')
     const center = positions[Math.floor(positions.length / 2)]
     const v = vector(at(unit), at({ ...unit, x: unit.x + 1 }))
-    const w = chip(name) + (active ? 21 : 0)
+    const run = g.passengers.run(unit.id)
+    const dir = active ? s.dir : run?.auto ? run.drive.dir : 0
+    const w = chip(name) + (dir ? 21 : 0)
     const plate = place(
       w + 4,
       32,
@@ -487,16 +489,16 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
         [0, 38, -38].map((x) => offset(offset(center, normal(v), d), v, x)),
       ),
     )
-    const arrow = active
+    const arrow = dir
       ? group(
           { x: w / 2 - 13, y: 0 },
           '',
           '<path transform="rotate(' +
-            ((Math.atan2(v.y, v.x) * 180) / Math.PI + ((unit.reversed ? -1 : 1) * s.dir === 1 ? 0 : 180)) +
+            ((Math.atan2(v.y, v.x) * 180) / Math.PI + ((unit.reversed ? -1 : 1) * dir === 1 ? 0 : 180)) +
             ')" d="M-6-8L7 0-6 8Z"/>',
         )
       : ''
-    const hull = group(plate, 'trainID', rect(w, 30, 7) + text(name, active ? -9 : 0) + arrow)
+    const hull = group(plate, 'trainID', rect(w, 30, 7) + text(name, dir ? -9 : 0) + arrow)
     const cls = 'diagramTrain' + (active ? ' active' : '')
     trains += group(
       origin,

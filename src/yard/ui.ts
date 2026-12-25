@@ -20,7 +20,7 @@ export const field = (name: string, label: string, value: string | number, type 
   '" value="' +
   esc(value) +
   '" ' +
-  (type === 'number' ? 'min="-25000" max="25000" step="0.1"' : 'maxlength="60"') +
+  (type === 'number' ? 'min="-25000" max="25000" step="0.1"' : type === 'time' ? 'step="1"' : 'maxlength="60"') +
   '></label>'
 export const option = (v: string, label: string, sel: string) =>
   '<option value="' + esc(v) + '"' + (sel === v ? ' selected' : '') + '>' + esc(label) + '</option>'

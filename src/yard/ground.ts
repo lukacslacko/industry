@@ -336,9 +336,11 @@ export class Ground {
     return beside(cabBody(g, end), side, door)
   }
   get canDismount() {
+    if (this.g.automatic) return false
     return this.driver ? !this.g.s.v : this.canUseStep(assignment(this.g).id)
   }
   dismount(side: Side = this.crew.window ?? -1, walking?: Point) {
+    if (this.g.automatic) return this.g.free
     const g = this.g,
       s = g.s
     if (!this.canDismount) return this.driver ? 'Stop before climbing down.' : stepWarning

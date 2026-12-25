@@ -1,0 +1,756 @@
+{
+  "version": 1,
+  "name": "Passing trains",
+  "tracks": [
+    {
+      "id": "C1",
+      "heading": 0,
+      "start": -219,
+      "end": 219,
+      "y": 0,
+      "station": "ST1",
+      "through": true
+    },
+    {
+      "id": "W1",
+      "heading": 0,
+      "start": -714,
+      "end": -495,
+      "y": 0,
+      "station": "ST2",
+      "through": true
+    },
+    {
+      "id": "E1",
+      "heading": 0,
+      "start": 495,
+      "end": 714,
+      "y": 0,
+      "station": "ST3",
+      "through": true
+    },
+    {
+      "id": "C2",
+      "start": -108,
+      "end": 108,
+      "station": "ST1",
+      "y": 12,
+      "through": true
+    },
+    {
+      "id": "C3",
+      "start": -48,
+      "end": 213,
+      "station": "ST1",
+      "y": 24
+    },
+    {
+      "id": "C4",
+      "start": -3,
+      "end": 168,
+      "station": "ST1",
+      "y": 33
+    }
+  ],
+  "switches": [
+    {
+      "id": "P1",
+      "from": "C1",
+      "to": "X1",
+      "dir": 1,
+      "at": -180
+    },
+    {
+      "id": "P2",
+      "from": "C2",
+      "to": "X1",
+      "dir": -1,
+      "at": -108
+    },
+    {
+      "id": "P3",
+      "from": "C3",
+      "to": "X1",
+      "dir": -1,
+      "at": -48
+    },
+    {
+      "id": "P4",
+      "from": "C4",
+      "to": "X1",
+      "dir": -1,
+      "at": -3
+    },
+    {
+      "id": "P5",
+      "from": "C1",
+      "to": "X2",
+      "dir": -1,
+      "at": 180
+    },
+    {
+      "id": "P6",
+      "from": "C2",
+      "to": "X2",
+      "dir": 1,
+      "at": 108
+    },
+    {
+      "id": "P7",
+      "from": "C3",
+      "to": "X3",
+      "dir": 1,
+      "at": 213
+    },
+    {
+      "id": "P8",
+      "from": "C4",
+      "to": "X3",
+      "dir": 1,
+      "at": 168
+    }
+  ],
+  "roads": [
+    {
+      "id": "Market",
+      "station": "ST1",
+      "x": -228,
+      "y": -36,
+      "x2": 213,
+      "y2": -36
+    },
+    {
+      "id": "High",
+      "station": "ST2",
+      "x": -717,
+      "y": -36,
+      "x2": -501,
+      "y2": -36
+    },
+    {
+      "id": "Lake",
+      "station": "ST3",
+      "x": 549,
+      "y": -36,
+      "x2": 714,
+      "y2": -36
+    },
+    {
+      "id": "Farm",
+      "station": "ST3",
+      "x": 540,
+      "y": -36,
+      "x2": 540,
+      "y2": 45
+    }
+  ],
+  "sites": [
+    {
+      "id": "West",
+      "rail": "W1",
+      "x": -606,
+      "kind": "platform",
+      "side": -1
+    },
+    {
+      "id": "East",
+      "rail": "E1",
+      "x": 606,
+      "kind": "platform",
+      "side": -1
+    },
+    {
+      "id": "North",
+      "rail": "C1",
+      "x": 0,
+      "kind": "platform",
+      "side": -1
+    },
+    {
+      "id": "South",
+      "rail": "C2",
+      "x": 0,
+      "kind": "platform",
+      "side": -1
+    },
+    {
+      "id": "Logs",
+      "rail": "C4",
+      "x": 57,
+      "kind": "logging",
+      "side": 1
+    },
+    {
+      "id": "Mill",
+      "rail": "C4",
+      "x": 117,
+      "kind": "sawmill",
+      "side": 1
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Passing trains",
+      "goals": [],
+      "stock": [
+        {
+          "id": "D1",
+          "kind": "diesel",
+          "rail": "C3",
+          "x": 3,
+          "loaded": false,
+          "livery": "maroon"
+        },
+        {
+          "id": "F1",
+          "kind": "flat",
+          "rail": "C3",
+          "x": 15,
+          "loaded": false
+        },
+        {
+          "id": "M1",
+          "kind": "passenger",
+          "rail": "W1",
+          "x": -606,
+          "loaded": false,
+          "timetable": {
+            "period": 6,
+            "auto": true,
+            "calls": [
+              {
+                "site": "West",
+                "arrive": 0,
+                "depart": 20
+              },
+              {
+                "site": "North",
+                "arrive": 90,
+                "depart": 110
+              },
+              {
+                "site": "East",
+                "arrive": 180,
+                "depart": 200
+              },
+              {
+                "site": "South",
+                "arrive": 270,
+                "depart": 290
+              }
+            ]
+          }
+        },
+        {
+          "id": "M2",
+          "kind": "passenger",
+          "rail": "E1",
+          "x": 606,
+          "loaded": false,
+          "timetable": {
+            "period": 6,
+            "auto": true,
+            "calls": [
+              {
+                "site": "East",
+                "arrive": 0,
+                "depart": 20
+              },
+              {
+                "site": "South",
+                "arrive": 90,
+                "depart": 110
+              },
+              {
+                "site": "West",
+                "arrive": 180,
+                "depart": 200
+              },
+              {
+                "site": "North",
+                "arrive": 270,
+                "depart": 290
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "stations": [
+    {
+      "id": "ST1",
+      "name": "Linden",
+      "x": 0,
+      "y": 0,
+      "office": "station"
+    },
+    {
+      "id": "ST2",
+      "name": "Lakeside",
+      "x": -606,
+      "y": 0,
+      "office": "station"
+    },
+    {
+      "id": "ST3",
+      "name": "Hill End",
+      "x": 606,
+      "y": 0,
+      "office": "station"
+    }
+  ],
+  "diagonals": [
+    {
+      "id": "X1",
+      "heading": 0,
+      "station": "ST1",
+      "origin": -174,
+      "y": 0,
+      "slope": 5,
+      "grid": true,
+      "start": 6,
+      "end": 162.2676439485619,
+      "automatic": true
+    },
+    {
+      "id": "X2",
+      "heading": 0,
+      "station": "ST1",
+      "origin": 174,
+      "y": 0,
+      "slope": -5,
+      "grid": true,
+      "start": -55.18823416311342,
+      "end": -6,
+      "automatic": true
+    },
+    {
+      "id": "X3",
+      "station": "ST1",
+      "origin": 219,
+      "y": 24,
+      "slope": -5,
+      "grid": true,
+      "start": -39.89117562233506,
+      "end": 15,
+      "automatic": true
+    }
+  ],
+  "signals": [
+    {
+      "id": "S1",
+      "rail": "W1",
+      "end": 1
+    },
+    {
+      "id": "S2",
+      "rail": "C1",
+      "end": -1
+    },
+    {
+      "id": "S3",
+      "rail": "C1",
+      "end": 1
+    },
+    {
+      "id": "S4",
+      "rail": "E1",
+      "end": -1
+    }
+  ],
+  "curves": [
+    {
+      "id": "L1",
+      "from": "W1",
+      "to": "C1",
+      "line": true
+    },
+    {
+      "id": "L2",
+      "from": "C1",
+      "to": "E1",
+      "line": true
+    }
+  ],
+  "terrain": [
+    {
+      "id": "Lake1",
+      "kind": "lake",
+      "x": -687,
+      "y": 63,
+      "x2": -318,
+      "y2": 219
+    },
+    {
+      "id": "Woods",
+      "kind": "woods",
+      "x": 138,
+      "y": 96,
+      "x2": 330,
+      "y2": 162
+    },
+    {
+      "id": "Hill1",
+      "kind": "hill",
+      "x": 204,
+      "y": -330,
+      "x2": 696,
+      "y2": -120,
+      "height": 80
+    },
+    {
+      "id": "Hill2",
+      "kind": "hill",
+      "x": -624,
+      "y": -303,
+      "x2": -144,
+      "y2": -147,
+      "height": 48
+    },
+    {
+      "id": "Meadow",
+      "kind": "field",
+      "x": 333,
+      "y": 54,
+      "x2": 480,
+      "y2": 183,
+      "crop": "green"
+    },
+    {
+      "id": "Wheat",
+      "kind": "field",
+      "x": -438,
+      "y": -114,
+      "x2": -273,
+      "y2": -36,
+      "crop": "grain"
+    }
+  ],
+  "town": [
+    {
+      "id": "Bld1",
+      "building": "house",
+      "heading": 2,
+      "variant": 0,
+      "x": -198,
+      "y": -50,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld2",
+      "building": "house",
+      "heading": 2,
+      "variant": 5,
+      "x": -179,
+      "y": -50,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld3",
+      "building": "bus",
+      "heading": 2,
+      "variant": 3,
+      "x": -160,
+      "y": -45,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld4",
+      "building": "cottage",
+      "heading": 2,
+      "variant": 0,
+      "x": -142,
+      "y": -51,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld5",
+      "building": "bus",
+      "heading": 2,
+      "variant": 3,
+      "x": -124,
+      "y": -45,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld6",
+      "building": "bus",
+      "heading": 2,
+      "variant": 4,
+      "x": -105,
+      "y": -45,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld7",
+      "building": "house",
+      "heading": 2,
+      "variant": 0,
+      "x": -86,
+      "y": -50,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld8",
+      "building": "house",
+      "heading": 2,
+      "variant": 0,
+      "x": -29,
+      "y": -50,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld9",
+      "building": "park",
+      "heading": 2,
+      "variant": 1,
+      "x": 72.5,
+      "y": -50.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld10",
+      "building": "bus",
+      "heading": 2,
+      "variant": 5,
+      "x": 94,
+      "y": -45,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld11",
+      "building": "workshop",
+      "heading": 2,
+      "variant": 5,
+      "x": 117,
+      "y": -51.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld12",
+      "building": "park",
+      "heading": 2,
+      "variant": 1,
+      "x": 142.5,
+      "y": -50.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld13",
+      "building": "shop",
+      "heading": 2,
+      "variant": 1,
+      "x": 164.5,
+      "y": -48.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld14",
+      "building": "flats",
+      "heading": 2,
+      "variant": 0,
+      "x": 192,
+      "y": -50,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld15",
+      "building": "shop",
+      "heading": 0,
+      "variant": 0,
+      "x": -215.5,
+      "y": -23.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld16",
+      "building": "flats",
+      "heading": 0,
+      "variant": 0,
+      "x": -134,
+      "y": -22,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld17",
+      "building": "park",
+      "heading": 0,
+      "variant": 3,
+      "x": -63.5,
+      "y": -21.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld18",
+      "building": "house",
+      "heading": 0,
+      "variant": 1,
+      "x": 10,
+      "y": -22,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld19",
+      "building": "flats",
+      "heading": 0,
+      "variant": 2,
+      "x": 35,
+      "y": -22,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld20",
+      "building": "bus",
+      "heading": 0,
+      "variant": 2,
+      "x": 77,
+      "y": -27,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld21",
+      "building": "house",
+      "heading": 0,
+      "variant": 1,
+      "x": 95,
+      "y": -22,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld22",
+      "building": "shop",
+      "heading": 0,
+      "variant": 3,
+      "x": 115.5,
+      "y": -23.5,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld23",
+      "building": "house",
+      "heading": 0,
+      "variant": 1,
+      "x": 135,
+      "y": -22,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld24",
+      "building": "bus",
+      "heading": 0,
+      "variant": 0,
+      "x": 154,
+      "y": -27,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld25",
+      "building": "cottage",
+      "heading": 0,
+      "variant": 0,
+      "x": 172,
+      "y": -21,
+      "station": "ST1"
+    },
+    {
+      "id": "Bld26",
+      "building": "garden",
+      "heading": 2,
+      "variant": 5,
+      "x": -688,
+      "y": -52.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld27",
+      "building": "house",
+      "heading": 2,
+      "variant": 0,
+      "x": -671,
+      "y": -50,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld28",
+      "building": "cottage",
+      "heading": 2,
+      "variant": 3,
+      "x": -654,
+      "y": -53,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld29",
+      "building": "shop",
+      "heading": 2,
+      "variant": 5,
+      "x": -635.5,
+      "y": -50.5,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld30",
+      "building": "cottage",
+      "heading": 2,
+      "variant": 2,
+      "x": -597,
+      "y": -51,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld31",
+      "building": "poplar",
+      "heading": 2,
+      "variant": 3,
+      "x": -544,
+      "y": -44,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld32",
+      "building": "cottage",
+      "heading": 2,
+      "variant": 3,
+      "x": -532,
+      "y": -52,
+      "station": "ST2"
+    },
+    {
+      "id": "Bld33",
+      "building": "shop",
+      "heading": 2,
+      "variant": 0,
+      "x": 582.5,
+      "y": -49.5,
+      "station": "ST3"
+    },
+    {
+      "id": "Bld34",
+      "building": "garden",
+      "heading": 2,
+      "variant": 0,
+      "x": 602,
+      "y": -51.5,
+      "station": "ST3"
+    },
+    {
+      "id": "Bld35",
+      "building": "house",
+      "heading": 2,
+      "variant": 5,
+      "x": 637,
+      "y": -52,
+      "station": "ST3"
+    },
+    {
+      "id": "Bld36",
+      "building": "house",
+      "heading": 2,
+      "variant": 2,
+      "x": 655,
+      "y": -50,
+      "station": "ST3"
+    }
+  ]
+}

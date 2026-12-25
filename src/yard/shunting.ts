@@ -32,8 +32,15 @@ function lineRoute(g: Shift, points: string[]): LineShunt | string {
     return 'Return behind ' + signalName(g.lineShunt.signal, 'Exit') + ' or cancel the unused shunt.'
   if (s.block) return 'No red entry or shunting signal ahead.'
   const exit = g.nextSignal(s.dir, false, points)
-  if (!exit?.line) return 'Set a route to a connected exit or to wagons behind a red signal.'
+  if (!exit?.line) {
+    const path = net.trace(g.unit(g.head.car),s.dir,points)
+    const held = path.axleStop && g.routeLock(path.stop)
+    if (held) return path.stop + ' locked by ' + held + '.'
+    return 'Set a route to a connected exit or to wagons behind a red signal.'
+  }
   const { line, signal, distance } = exit
+  const owner = g.passengers.owner('lines',line.id)
+  if (owner) return line.id + ' reserved for ' + owner + '.'
   const name = signalName(signal.id, 'Exit')
   const reserved = s.lineShunts?.find((p) => p.signal === signal.id || (line.shunting && p.line === line.id))
   if (reserved) return name + ' reserved for ' + reserved.engine + '.'

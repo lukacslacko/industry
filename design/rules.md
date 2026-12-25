@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 58 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 59 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -294,9 +294,9 @@ Sources hold four loads and replenish one per minute of running time. A first ha
 
 ## Electric freight and passenger services
 
-The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line unless you hold a line shunt. Stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
+You start with the first manually driven engine. If all trains are automatic, you ride the first one. Each diesel has a flagman. Press T to change roles. For a handover, clear the line unless you hold a line shunt. Stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
 
-Press N or select Choose engine. The shift pauses. You can also set the handbrake here with P. Check the station and track, then click a train or use the arrow keys and Enter. Esc closes the list. Release the new engine’s handbrake with P before moving. Only one train moves at a time.
+Press N or select Choose engine. The shift pauses. You can also set the handbrake here with P. Check the station and track, then click a train or use the arrow keys and Enter. Esc closes the list. Release a parked engine’s handbrake with P before moving. Scheduled trains with automatic drivers keep running while you drive.
 
 The V43 and the two-car passenger train each have one driver and two cabs. Use G at either end to board. Both cabs drive both ways. At a braked stop, X reverses travel while you stay at the same desk. Shift + X moves you to the other cab and keeps the selected travel direction. The lamps follow travel. Use G to climb down and E on foot at brakes and couplings. The diesel has one cab and a two-person crew.
 
@@ -305,6 +305,20 @@ Cable factory C1 takes one hopper of plastic granulate and one flatbed of iron s
 In Cable reels for Gömöri, take H1 to C1 first. Pull ahead 12.4 m for F1. Press R once for the iron and again after unloading for the reels. Reverse with X. Collect the board from F1 with E. V1 now shows red tail lights. Return to the cab and request clearance at K2. Bring both wagons inside A1, apply a wagon handbrake and uncouple V1. Leave the wagons together.
 
 Passenger sets may share a yard with other trains. Keep each set uncoupled. For a passenger service, add platform calls in Tasks. The Sajó valley return calls at P1, P2, then P1 again. Serve P1 before the first departure.
+
+## Passenger timetables
+
+Open Passing trains and run the shift. You start on D1 at Linden. M1 and M2 meet on C1 and C2 while you work the timber sidings. Shift + T opens the live timetable. The top row is the current or approaching call. Check the station, platform, track and local arrival and departure times. Esc or Shift + T closes the panel.
+
+In Network, select a set under Passenger timetables. You can also select it in Tasks. Choose Add timetable, set the driver and repeat period, then choose a platform and two times per call. Allow six seconds for doors and enough running time to return to the first stop. Place at first call moves the set to that platform. Depart in 20 s shifts this set’s whole schedule.
+
+The first run uses the next departure at the starting platform. Times follow your computer’s local clock, including across midnight. A pause stops movement while the clock continues. A late train still serves each call. If a whole period has passed it moves to the later cycle at the same stop.
+
+Manual driving. Centre the set, stop and press R. Wait for the doors to close and the departure time. Set the route, protect crossings and request K with J. Use X and Shift + X as needed at a terminus. The timetable gives no permission to pass a signal.
+
+Automatic driving. Each crew reserves a clear route to its next platform, sets remote points, protects remote crossings and follows the signals. The set can reverse at a stop. A red entry, conflicting movement or occupied track delays it. Read the cause in Timetable. Keep clear of the track. Work local controls yourself and open any gates. Passenger services use main lines between stations.
+
+Watch a running set with N or Timetable. The current manual train must be stopped and secured. Choose Take control at a stop or request Manual at next stop. The driver completes the call before handing over. If you are riding a train stopped at a red signal, you can take control there. Its line remains occupied. Check crossings and signals before moving. To give the train back, stop clear of the line, finish any authority, board the cab and choose Run automatically. You can then change engines with N.
 
 ## Stopping at a platform
 

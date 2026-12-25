@@ -1,3 +1,6 @@
+import { wallTime } from '../time'
+import { serviceSummary, timetablePanel } from './timetablePanel'
+import { driverHint } from './passenger'
 import { cargoNames, outputOf, dockLabel, processLabel } from './industries'
 import { listedTracks } from './numbering'
 import { shiftHelp, shiftKeys } from './help'
@@ -72,6 +75,7 @@ export function play(
     btn('order', 'Order · O') +
     btn('map', 'Plan · M') +
     btn('station', 'Station · Y', '', 'Station master') +
+    (g.passengers.runs.length ? btn('timetable', 'Timetable', '', 'Timetable · Shift + T') : '') +
     btn('crew', g.solo ? 'Service · Tab' : 'Crew · Tab') +
     btn('immersive', 'Full screen · I', '', 'Full screen with keys, hide keys, restore panels (I)') +
     btn('mute', 'Sound') +
@@ -102,7 +106,8 @@ export function play(
     '"></svg><span id="planNote"></span></div></section>' +
     '<aside id="crewPanel">' +
     (t.stock.filter(powered).length > 1 ? btn('engines', 'N · Choose engine · ' + esc(g.engine.id), 'pale') : '') +
-    '<div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="indications"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
+    '<div id="nextStop"></div><div id="flag"></div><div id="team"></div><div id="dispatch"></div><div id="indications"></div><div id="controls"></div><div id="stock"></div><div id="ops"></div><div id="record"></div></aside></div>'
+  const board = g.passengers.runs.length ? timetablePanel(root,g) : undefined
   document.body.append(root)
   const canvas = by<HTMLCanvasElement>('custom')
   let yard: ReturnType<typeof buildYard>
@@ -187,6 +192,8 @@ export function play(
       hints.push('P Handbrake', ...(t.stock.filter(powered).length > 1 ? ['N Engines'] : []))
     hints.push('Space Stop', g.engine.kind === 'passenger' ? 'R Doors' : 'R Transfer')
     if (!g.solo) hints.push(ground.driver ? 'T Flagman' : 'T Driver')
+    if (g.automatic) hints.splice(0,hints.length,'N Engines','A D Lean','Z Desk')
+    if (board) hints.push('Shift+T Timetable')
     hints.push('I Hide')
     fill(
       'bindings',
@@ -452,6 +459,12 @@ export function play(
     root.classList.toggle('onFoot', !!w)
     const toggle = g.solo ? '' : btn('swap', 'T · ' + (ground.driver ? 'Flagman' : 'Driver'), 'swap')
     const who = '<strong>' + ground.role + '</strong>'
+    if (g.automatic) {
+      fill('actions', '<strong>Automatic · ' + esc(g.engine.id) + '</strong>' +
+        btn('timetable','Shift + T · Timetable') +
+        (g.passengers.run()?.handover ? '<span>Manual at next stop</span>' : ''))
+      return
+    }
     if (w) {
       const fitting = target && (target.kind === 'joint' || target.kind === 'brake') ? ' ' + target.kind : ''
       const mark = target
@@ -515,6 +528,11 @@ export function play(
         ' at ' +
         op.site
   function loadingPrompt() {
+    if (g.automatic) {
+      fill('operation', '')
+      fill('ops', '')
+      return
+    }
     const nearby = g.transfers()
     const a = s.service
     const ready = nearby.filter((t) => t.aligned)
@@ -618,6 +636,9 @@ export function play(
       service = s.service,
       limit = h.ahead
     crewActions(limit, options)
+    const run = g.passengers.run()
+    root.classList.toggle('automatic',g.automatic)
+    fill('nextStop',run ? serviceSummary(g,run) : '')
     root.classList.toggle('signalling', !ground.driver)
     const sideButton = root.querySelector<HTMLButtonElement>('.crewSide')!
     const sideLabel = ground.driver ? 'Other side' : 'Other window'
@@ -714,7 +735,7 @@ export function play(
             aspectName[g.exitLamp(next.signal)] +
             (next.destination ? ' · ' + next.destination : ' · No connection')
           : ''
-    const canRequest = !s.block && !s.shunt && !permit && next?.line && !s.authority && !ground.walker
+    const canRequest = !g.automatic && !s.block && !s.shunt && !permit && next?.line && !s.authority && !ground.walker
     const departure = block
       ? '<h3>' +
         (permit ? 'Line shunt · 10 km/h' : s.block ? 'On line' : 'Departure') +
@@ -727,7 +748,7 @@ export function play(
       : ''
     const bins = map.sites.some(a => a.kind !== 'platform')
       ? btn('freight', 'Freight · Stock and deliveries', 'pale') : ''
-    fill('dispatch', (permit ? '' : boardPanel(!!next?.line)) + departure)
+    fill('dispatch', (permit || g.automatic ? '' : boardPanel(!!next?.line)) + departure)
     fill('indications', signalsAhead(readings))
     fill(
       'controls',
@@ -810,11 +831,13 @@ export function play(
         )
         .join('') +
       '</div>'
-    const loose = s.cuts.filter((c) => c !== g.train)
+    const others = s.cuts.filter(c => c !== g.train)
+    const loose = others.filter(c => !g.passengers.run(c[0])?.auto)
+    const automatic = others.filter(c => g.passengers.run(c[0])?.auto)
     const canJoin = ground.walker ? ([1, -1] as const) : []
     fill(
       'stock',
-      (ground.driver && !ground.walker
+      (ground.driver && !ground.walker && !g.automatic
         ? btn(
             'hand',
             'P · ' + (s.handbrakes.includes(g.engine.id) ? 'Release' : 'Set') + ' ' + g.engine.id + ' handbrake',
@@ -838,7 +861,8 @@ export function play(
               : ''
           })
           .join('') +
-        (loose.length ? '<h3>Secured</h3>' + loose.map(line).join('') : ''),
+        (loose.length ? '<h3>Secured</h3>' + loose.map(line).join('') : '') +
+        (automatic.length ? '<h3>Automatic</h3>' + automatic.map(line).join('') : ''),
     )
     const count = t.goals.filter((a) => g.progress(a).done).length
     fill(
@@ -901,8 +925,23 @@ export function play(
     sound.start()
     const [a, id] = input.split(':')
     if (g.solo && ['signal', 'swap', 'side', 'send', 'zoom'].includes(a)) return
+    if (g.automatic && ['board','reverse','cab','request','shunt','up','down','less','more','stop','service','hand'].includes(a))
+      return show(driverHint)
     let msg = ''
     switch (a) {
+      case 'timetable':
+        if (!board) return show('No passenger timetable in this task.')
+        board.toggle()
+        return
+      case 'operator':
+        msg = g.passengers.toggle(id)
+        board?.refresh(true)
+        save()
+        break
+      case 'ride':
+        if (g.handoverBlock) return show(g.handoverBlock)
+        if (!g.automatic && !s.handbrakes.includes(g.engine.id)) g.handbrake(g.engine.id)
+        return action('drive:' + id)
       case 'station':
         heldKeys.clear()
         status.hidden = true
@@ -1292,6 +1331,11 @@ export function play(
         if (!ev.repeat) heldKeys.add(ev.code)
         return
       }
+      if (board?.visible && ev.code === 'Escape') {
+        ev.preventDefault()
+        if (!ev.repeat) board.toggle()
+        return
+      }
       if (immersive && ev.code === 'Escape') {
         ev.preventDefault()
         // A held Escape can repeat on the stage after it dismissed a dialog.
@@ -1344,10 +1388,12 @@ export function play(
         )
       }
       acc += dt
+      const clock = wallTime()
       while (acc >= STEP) {
-        g.tick()
+        g.tick(clock - acc + STEP)
         acc -= STEP
       }
+      board?.refresh()
       const options = ground.choices()
       yard.view(dt, g.guidance().flag, immersive ? undefined : options.target)
       if (g.message) {
@@ -1379,7 +1425,8 @@ export function play(
   frame = requestAnimationFrame(render)
   if (handover) {
     camera(handover.mode)
-    show(g.engine.id + ' · ' + (g.solo ? 'Driver' : 'Driver + flagman') + ' · P to release handbrake')
+    show(g.engine.id + ' · ' + (g.automatic ? 'Automatic · Shift + T for timetable' :
+      (g.solo ? 'Driver' : 'Driver + flagman') + (s.handbrakes.includes(g.engine.id) ? ' · P to release handbrake' : '')))
   } else if (saved) {
     yard.view(0, g.guidance().flag, ground.choices().target)
     sound.pause(true)

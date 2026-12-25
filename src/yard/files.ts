@@ -1,3 +1,4 @@
+import { day } from '../time'
 import { liveries } from '../liveries'
 import { berths, wagonFor } from './industries'
 import { lots, townLimit, officeKinds } from './lots'
@@ -290,6 +291,18 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     unique(t.goals.map((c) => c.car))
     for (const c of t.stock) {
       get(m.tracks, c.rail)
+      if (c.timetable !== undefined) {
+        const schedule = c.timetable
+        check(c.kind === 'passenger' && schedule && typeof schedule.auto === 'boolean' &&
+          Number.isInteger(schedule.period) && schedule.period >= 1 && schedule.period <= 1440,
+        'Invalid passenger timetable on ' + c.id + '.')
+        list(schedule.calls, 32)
+        for (const call of schedule.calls) {
+          get(m.sites, call.site)
+          check([call.arrive, call.depart].every(n => Number.isInteger(n) && n >= 0 && n < day),
+            'Invalid arrival or departure time on ' + c.id + '.')
+        }
+      }
       check(
         number(c.x) &&
           typeof c.loaded === 'boolean' &&

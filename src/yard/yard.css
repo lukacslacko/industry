@@ -2491,3 +2491,125 @@ dialog.yardPreview[open] {
     min-height: 32px;
   }
 }
+.scheduleStop {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.scheduleStop label {
+  min-width: 0;
+  margin-bottom: 5px;
+}
+.scheduleStop .op button {
+  margin-bottom: 5px;
+}
+.scheduleStop input {
+  font-variant-numeric: tabular-nums;
+}
+#inspector .scheduleIssue {
+  background: #f5e3d8;
+  color: #80392b;
+  padding: 8px;
+  border-left: 3px solid;
+}
+#nextStop:not(:empty) {
+  display: grid;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  gap: 5px;
+  background: #e0eadc;
+  border-left: 4px solid #206554;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+#openShift.automatic #throttle {
+  display: none;
+}
+#openShift.showTimetable #crewPanel { display: none }
+#openShift.showTimetable:not(.immersive) .workbench {
+  grid-template-columns: minmax(0, 1fr) clamp(375px,32vw,456px);
+}
+#passengerBoard .reading { color: #173537 }
+#passengerBoard {
+  min-height: 0;
+  min-width: 0;
+  z-index: 4;
+  color: #173537;
+  background: var(--paper);
+  box-shadow: -5px 0 25px #0f292838;
+  font-variant-numeric: tabular-nums;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#openShift.immersive #passengerBoard {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(456px, 100%);
+}
+@media (max-width: 690px) {
+  #openShift.showTimetable:not(.immersive) .workbench {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0,54%) minmax(0,46%);
+  }
+}
+#passengerBoard header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: sticky;
+  top: 0;
+  padding: 12px 18px;
+  background: #153839;
+  color: #fffcf0;
+}
+#passengerBoard h2 {
+  flex: 1;
+  font-size: 19px;
+  margin: 0;
+}
+#passengerBoard time {
+  color: #ffd16a;
+  font-weight: 700;
+}
+#passengerBoard article {
+  padding: 17px 18px;
+  border-bottom: 2px solid var(--line);
+}
+#passengerBoard strong {
+  font-size: 18px;
+}
+#passengerBoard p {
+  margin: 5px 0 10px;
+  font-weight: 600;
+  color: #205b4f;
+}
+#passengerBoard p.blocked { color: #933f28 }
+#passengerBoard table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+#passengerBoard :is(th,td) {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+#passengerBoard :is(th,td):nth-last-child(-n+2) {
+  text-align: right;
+}
+#passengerBoard tr[aria-current] {
+  background: #deebdc;
+  font-weight: 700;
+}
+#passengerBoard small {
+  display: block;
+  color: #456260;
+}
+#passengerBoard .controls { flex-wrap: wrap }
+@media (max-width: 430px) {
+  #passengerBoard :is(th,td) { padding: 6px 3px }
+  #passengerBoard article { padding: 14px 8px }
+  #passengerBoard table { font-size: 12px }
+}

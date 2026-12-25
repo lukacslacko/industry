@@ -10,18 +10,19 @@ export function chooseEngine(g: Shift, drive: (id: string) => void) {
   const choices = () => [...list.querySelectorAll<HTMLButtonElement>('button:enabled')]
   function draw() {
     const blocked = g.handoverBlock
-    const park = !blocked && !g.s.handbrakes.includes(g.engine.id)
+    const park = !blocked && !g.automatic && !g.s.handbrakes.includes(g.engine.id)
     const rows = engines.map((u, i) => {
       const current = u === g.engine
       const station = stationOf(g.map, u.rail)
       const length = g.cut(u.id).reduce((n, id) => n + size(g.unit(id)), 0)
       const label = u.kind === 'diesel' ? 'Diesel + flagman' : vehicles[u.kind]
       const where = [station?.name, u.rail, format(length) + ' long'].filter(Boolean).join(' · ')
-      const state = current ? 'Current' : blocked || park ? 'Parked' : 'Take over'
+      const run = g.passengers.run(u.id)
+      const state = current ? 'Current' : run?.auto ? 'Watch' : blocked || park ? 'Parked' : 'Take over'
       return `<button data-engine="${i}" ${current ? 'aria-current="true"' : ''}
         ${current || blocked || park ? 'disabled' : ''}>
         <b style="background:${unitPaint(u)}">${esc(u.id)}</b>
-        <span>${label}<small>${esc(where)}</small></span><strong>${state}</strong></button>`
+        <span>${label}${run?.auto ? ' · Automatic' : ''}<small>${esc(where)}</small></span><strong>${state}</strong></button>`
     })
     list.innerHTML =
       (blocked

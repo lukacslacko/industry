@@ -1,8 +1,11 @@
 // Local civil seconds, including the day, so a service can span midnight.
 // Physics still advances in short, fixed steps even after a pause.
 export const day = 86400
+export function wallTime(date = new Date()) {
+  return date.getTime() / 1000 - date.getTimezoneOffset() * 60
+}
 export function localTime(date = new Date()) {
-  return Math.floor(date.getTime() / 1000) - date.getTimezoneOffset() * 60
+  return Math.floor(wallTime(date))
 }
 export function clockText(time = localTime()) {
   const t = ((Math.floor(time) % day) + day) % day

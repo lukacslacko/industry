@@ -28,7 +28,7 @@ function section(title: string, rows: Row[], keycaps = true) {
 
 // Register every one-shot action beside the key shown in Help. Movement
 // and free look use held keys, handled separately by the animation loop.
-export const shiftKeys: Record<string, string> = { 'Shift+KeyJ': 'shunt', 'Shift+KeyX': 'cab' }
+export const shiftKeys: Record<string, string> = { 'Shift+KeyJ': 'shunt', 'Shift+KeyX': 'cab', 'Shift+KeyT': 'timetable' }
 function key(code: string, action: string, description: string): Row {
   shiftKeys[code] = action
   const name = { BracketLeft: '[', BracketRight: ']', Escape: 'Esc', Period: '.' }[code] ?? code.replace(/^(Key|Digit)/, '')
@@ -87,6 +87,7 @@ const camera = section('View', [
 ])
 const panels = section('Panels', [
   key('KeyO', 'order', 'View order and progress'),
+  ['Shift + T', 'Live passenger timetables and driver handover'],
   key('KeyM', 'map', 'Show or hide plan'),
   key('KeyY', 'station', 'Station master · switches, crossings and signals'),
   key('KeyI', 'immersive', 'Full screen with keys, hide keys, restore panels'),
@@ -109,6 +110,7 @@ const work = section(
       'Points',
       'Read along the rails. Vertical bar and white on top mean straight. Horizontal and red on top mean diverging.',
     ],
+    ['Timetable', 'Shift + T shows live calls and delays. Choose Watch to ride along. Request manual control at a stop. When driving, serve the platform with R and wait for departure.'],
     ['Clearance', 'Keep parked wagons beyond the white–black–white bar.'],
     [
       'Exit K · J',
@@ -349,7 +351,7 @@ export function editorHelp() {
           ],
           [
             'Passenger',
-            'Keep the set separate from other vehicles. Select the train under Tasks and add platform calls in order.',
+            'Select a separate set in Tasks. Add one-time calls or choose Add timetable for repeating manual or automatic service. Choose platforms across the network. Allow 6 s for doors. The last call returns to the first.',
           ],
           ['Tasks', 'Set a vehicle’s load, operations and destination. Leave goals empty for free shunting.'],
           ['Group', 'Give wagons a shared ID to finish coupled.'],

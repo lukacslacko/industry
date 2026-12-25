@@ -180,6 +180,7 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
         return report(id + ' · ' + aspectName[lights.low(h)] + ' · ' + aspectDetail(lights.reading(h)))
       }
       case 'exit':
+        if (g.passengers.exit(id)) return report(signalName(id,'Exit') + ' reserved for ' + g.passengers.exit(id))
         if (s.authority === id) {
           report(g.cancelDeparture())
           break

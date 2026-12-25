@@ -159,6 +159,13 @@ function cleanTasks(
     task.stock = task.stock.filter((c) => !removed.includes(c.id))
     task.goals = task.goals.filter((g) => !removed.includes(g.car))
     if (removed.length) affected.push(task.name + ' · Vehicles and goals · ' + removed.join(', '))
+    for (const c of task.stock) {
+      const t = c.timetable
+      if (!t || !t.calls.some(a => sites.has(a.site))) continue
+      const lost = t.calls.filter(a => sites.has(a.site)).map(a => a.site)
+      affected.push(task.name + ' · ' + c.id + ' · Timetable calls at ' + lost.join(', '))
+      t.calls = t.calls.filter(a => !sites.has(a.site))
+    }
     for (const g of task.goals) {
       if (g.rail && lost(g.rail, g.x, size(get(task.stock, g.car)) / 2)) {
         affected.push(task.name + ' · ' + g.car + ' · Destination ' + g.rail)

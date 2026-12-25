@@ -1,3 +1,4 @@
+import { changeSchedule, scheduleAction, scheduleFields, timetableSummary } from './scheduleEditor'
 import { liveries, type Livery } from '../liveries'
 import { berths, cargoNames, cargoOf, dockLabel, processLabel, wagonFor } from './industries'
 import { listedTracks, numbered, numberTracks, renameParts } from './numbering'
@@ -1263,7 +1264,9 @@ export function editor() {
     if (c.kind === 'diesel') h += select('livery', 'Livery', options(liveries), c.livery ?? 'red')
     if (!powered(c)) h += select('loaded', 'Start load', loads(c.kind), cargoOf(c) ?? '0')
     const passenger = c.kind === 'passenger'
-    h += passenger ? '<hr><h3>Platform calls in order</h3>' : '<hr><h3>Work at industries</h3>'
+    if (passenger) h += scheduleFields(m, c)
+    if (passenger && c.timetable && !g) return h + btn('removeUnit', 'Remove ' + esc(c.id), 'remove')
+    h += passenger ? '<hr><h3>One-time task calls</h3>' : '<hr><h3>Work at industries</h3>'
     if (!powered(c) || passenger) {
       const avail = workSites(c)
       for (const [i, a] of (g?.work ?? []).entries()) {
@@ -1430,7 +1433,10 @@ export function editor() {
             )
           })
           .join('') +
-        (m.stations?.length ? btn('tool:link', 'Connect exit signals', 'pale') + '<hr>' + taskControls() : '')
+        (m.stations?.length ? btn('tool:link', 'Connect exit signals', 'pale') + '<hr>' + taskControls() : '') +
+        (task().stock.some(c => c.kind === 'passenger') ? '<h3>Passenger timetables</h3>' +
+          task().stock.filter(c => c.kind === 'passenger').map(c =>
+            row('unit:' + c.id, c.id, timetableSummary(c), unitPaint(c))).join('') : '')
       )
     if (town()) {
       const yard = localMap()
@@ -1474,7 +1480,7 @@ export function editor() {
               c.id,
               [
                 c.rail + ' · ' + format(c.x),
-                powered(c) ? vehicles[c.kind] : cargoLabel(c),
+                c.timetable ? timetableSummary(c) : powered(c) ? vehicles[c.kind] : cargoLabel(c),
                 ...(g?.work.map((o) => o.action + ' ' + o.site) ?? []),
                 g?.rail,
               ]
@@ -1998,6 +2004,7 @@ export function editor() {
         } else if (key === 'vehicle') {
           c.kind = val as Vehicle
           delete c.livery
+          delete c.timetable
           c.loaded = false
           delete c.cargo
           t.goals = t.goals.filter((g) => g.car !== selected)
@@ -2005,6 +2012,7 @@ export function editor() {
           c.rail = val
           choose('', c.id)
         } else if (key === 'x') c.x = v
+        else if (key.startsWith('timed:')) changeSchedule(c.timetable!, key, val)
         else if (key === 'livery') c.livery = val as Livery
         else if (key === 'loaded') {
           c.loaded = val !== '0'
@@ -2578,6 +2586,18 @@ export function editor() {
           t.goals = t.goals.filter((g) => g.car !== selected)
           resetSelection()
         })
+        return
+      case 'schedule':
+      case 'removeCall':
+      case 'appendCall':
+      case 'retime':
+      case 'dropSchedule':
+      case 'startHere':
+        edit(() => {
+          const c = get(t.stock, selected)
+          scheduleAction(m, t, c, cmd, +id)
+          if (cmd === 'startHere') choose('', c.id)
+        }, false)
         return
       case 'resetGoal':
         edit(() => {

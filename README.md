@@ -8,6 +8,8 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
+[Preview Passing trains](https://lukacslacko.github.io/industry/play/?yard=commuter) to [run a repeating timetable](design/yards.md#passenger-timetables). Choose **Open in editor** and start the shift. Drive D1 while two automatic passenger trains meet at Linden. **Shift + T** opens the live timetable and driver controls. **N** lets you ride with another crew.
+
 [Preview Works district](https://lukacslacko.github.io/industry/play/?yard=works) to move crude oil through a gated factory, work a logging camp or make cable reels. [Factory deliveries](design/yards.md#factory-deliveries) explains how to set up delivery points and connect stations by shunting lines.
 
 [Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train). At East Yard click **P1** and **P4** and leave **P2** straight to reach **T3**. Yellow and white at E2 warn of a yellow entry at B2 for 30 km/h.
@@ -22,7 +24,7 @@ For [coupling after a run-around](design/yards.md#run-around-and-couple), choose
 
 **Town** lets you [populate streets](design/yards.md#streets-and-buildings) by type, density and side. Use **Place piece** to add individual buildings, trees, street furniture and parked vehicles. Drag to move or press **R** to rotate. In **Terrain**, draw hills, woods, fields, lakes and rivers. Press **V** to preview a selection in 3D. Click a town piece in the preview to edit it.
 
-Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** lists eight yards.
+Use **Network** to return to the district and choose another station. **Settings** opens the station name, location and file controls. Coordinates extend to ±25 km. Press **F** to fit the view or **/** to find an item or jump to coordinates. **Examples** opens the built-in layouts.
 
 [**Station signals**](https://lukacslacko.github.io/industry/play/?yard=signals) has three short exercises. In the first, set **P1** to diverge and watch **H-P1** turn white. Press **X**, back onto B1 and stop before K2. The other exercises cover an occupied second section and a diversion over a two-track crossing.
 

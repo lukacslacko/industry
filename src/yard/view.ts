@@ -503,6 +503,9 @@ export function rollingStock(scene: T.Scene, g: Shift) {
       const board = markers(u, cars, 8.8)
       return () => {
         board()
+        const run = g.passengers.run(u.id)
+        const auto = run?.auto ? run : undefined
+        if (u !== active) train.lights((auto?.drive.dir ?? s.drivers[u.id]?.dir ?? 1) === 1, !!auto, !!auto)
         const centre = bodyPose(g, u)
         unit.position.set(centre.x, 0, centre.z)
         unit.rotation.y = centre.yaw
@@ -516,10 +519,12 @@ export function rollingStock(scene: T.Scene, g: Shift) {
             const wheel = bogies[4 * i + j]
             const at = world(g.map, g.net.offset(u, offset + z, s.points))
             wheel.position.set(at.x - p.x, 0.442, at.z - p.z).applyAxisAngle(up, -p.yaw)
-            wheel.rotation.set(u === active ? s.travel / 0.442 : 0, at.yaw - p.yaw, 0, 'YXZ')
+            wheel.rotation.set((u === active ? s.travel : auto?.drive.travel ?? 0) / 0.442, at.yaw - p.yaw, 0, 'YXZ')
           }
         }
-        const call = s.service?.car === u.id ? s.service : undefined
+        const call = auto?.phase === 'boarding'
+          ? {site: u.timetable!.calls[auto.index].site, time: auto.doors}
+          : s.service?.car === u.id ? s.service : undefined
         const platform = call ? (u.reversed ? 1 : -1) * get(g.map.sites, call.site).side : 0
         const open = call ? clamp(Math.min(call.time, transferTime - call.time) * 1.4, 0, 1) : 0
         for (const { door, side, dir, z } of doors)

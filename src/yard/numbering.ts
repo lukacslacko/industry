@@ -13,7 +13,10 @@ export function renameParts(m: Layout, names: Map<string, string>) {
   for (const a of [...m.sites, ...(m.gates ?? []), ...(m.signals ?? []), ...(m.shunts ?? [])])
     a.rail = rename(a.rail)
   for (const t of m.tasks) {
-    for (const c of t.stock) c.rail = rename(c.rail)
+    for (const c of t.stock) {
+      c.rail = rename(c.rail)
+      for (const call of c.timetable?.calls ?? []) call.site = rename(call.site)
+    }
     for (const g of t.goals) {
       if (g.rail) g.rail = rename(g.rail)
       for (const a of g.work) a.site = rename(a.site)

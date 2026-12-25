@@ -6,6 +6,8 @@
 
 **Examples** lists the built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
 
+[Passing trains](../yards/commuter.json) has two automatic passenger sets and a diesel working a logging camp and sawmill. [Edit the calls or drive a service](#passenger-timetables).
+
 [Works district](../yards/works.json) connects three stations by shunting lines. [Move crude oil to the chemical works](#factory-deliveries) or exchange freight in an open shift.
 
 [Freight reception](../yards/freight.json) has two passenger platforms at East Yard, a wired shunting track and a bare warehouse siding. [Receive a train](#receive-a-train) or select X1 to edit its three sections.
@@ -15,6 +17,18 @@
 [Riverside line](../yards/riverside.json) connects Riverside and Oil terminal with a 2.6 km line across the river. Choose either station in **Network** to edit its local plan. The **Free shunt** task starts beside the platform. Two further tasks serve the warehouse and oil terminal. Each building and parked vehicle is a separate town piece.
 
 ![Riverside station with the Town tools open](../docs/images/yard-editor.webp)
+
+## Passenger timetables
+
+[Open Passing trains](https://lukacslacko.github.io/industry/play/?yard=commuter). The gallery sets the first two departures together, 40 seconds after loading the example. Choose **Open in editor** and **Free shunt**. M1 leaves Lakeside, M2 leaves Hill End, and both call at Linden. M1 uses the north platform on C1. M2 diverges to the south platform on C2. They meet again after turning back. D1 can work the nearby timber sidings throughout.
+
+**Shift + T** opens a live panel. Watch the top row of each timetable advance at departure. A red message explains a delay. Use **Watch** to ride with that driver. A stopped manual engine is secured for you. Choose **Take control** at rest or **Manual at next stop** to take over after the doors close. If you have another engine selected, the train waits with its handbrake applied. Switch with **N** and release with **P**. If the driver stops at a red signal you can take control from the cab. The line remains occupied. Check the route and crossings before proceeding. For a manually driven set, use **R** at the platform before departure, observe the time and signals and request clearance with **J**. Choose **Run automatically** to hand a braked set back to its driver.
+
+To create a service, put a passenger train on a track by itself. Select it in **Tasks** or under **Passenger timetables** in **Network**. Choose **Add timetable**. Pick a station, track and platform for each call and enter arrival and departure in local time. Each train can have its own driver setting and period. The last call returns to the first, so a simple shuttle needs only two calls. Allow at least six seconds at each stop and running time in both directions. Use **Place at first call** to set the starting position or start at another listed platform. **Depart in 20 s** shifts every call on this set together.
+
+Automatic sets reserve each leg before leaving, including the receiving berth, intervening lines and points. They can turn back at a platform. Plan a continuous route between calls on main lines and station tracks, and leave the far end of each passing loop free. Reversals between calls and running over shunting lines require manual driving. If two sets have to swap places on a single track, provide a passing loop and schedule the meet there. Local points and crossings still need someone on the ground. Open any gates before dispatch.
+
+The clock follows the computer’s local time. The timetable panel leaves trains running. A pause or a station desk freezes movement and service work while the clock continues. Delayed sets keep the next booked platform. After a long pause the service can resume in a later cycle without jumping along the track.
 
 ## Drive the circuit
 
@@ -109,7 +123,7 @@ Set the route to a connected **K**. Stop with the driver aboard, power off and a
 
 Stop before **TH** (tolatási határ) on your right, opposite **E**. Each limit is 450 m or 45% of the line from its own exit, whichever is less. Press **X** to return. Check for red and white at **B** on a clear route. For wagons on the receiving track, request the approach separately with **Shift + J**.
 
-Each station can reserve its own end. The line stays closed to ordinary departures until all shunting trains have returned behind their exits or cancelled unused permission. Gold marks the reserved line and the local TH on the desk. Secure a train with **P** before handing over with **N**. Only one train moves at a time.
+Each station can reserve its own end. The line stays closed to ordinary departures until all shunting trains have returned behind their exits or cancelled unused permission. Gold marks the reserved line and the local TH on the desk. Secure a train with **P** before handing over with **N**. Automatic passenger trains can run on other routes.
 
 ## Station and shunting signals
 
@@ -289,6 +303,8 @@ A boxcar goal can require unloading, reloading and leaving with a specific group
 ```
 
 The game counts completed work in list order per car. Other moves and operations can intervene. For a load requirement with a free choice of site, set the end load and leave the work list empty. A named group must contain exactly its assigned wagons, in any order. Every goal wagon must finish detached from the engine. A powered vehicle goal can specify a parking position. Work takes six seconds per wagon. Goals look at the actual completed transfers and current state, independent of the flagman’s target.
+
+A passenger vehicle can include a `timetable`. Its `auto` flag assigns the initial driver. The `period` is 1–1440 whole minutes. Up to 32 ordered `calls` reference platform IDs. Each `arrive` and `depart` is an integer from 0 to 86399 in local seconds since midnight. Calls may cross midnight within the cycle. The platform supplies the station and track, so moving or renaming it updates the service. Saved shifts include the current call, actual stop, driver, progress, route and outstanding authorities.
 
 ## Limits and storage
 

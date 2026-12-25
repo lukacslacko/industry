@@ -1,3 +1,4 @@
+import { timetableIssue, type Timetable } from './timetable'
 import type { Livery } from '../liveries'
 import { actions, cargoNames, cargoOf, deliveries, outputOf, serves, type Cargo, type Facility } from './industries'
 export { actions, cargoNames, cargoLabel, serves, sites, type Cargo, type Facility } from './industries'
@@ -157,7 +158,14 @@ export function shedBox(m: Layout, g: Gate) {
   return oriented(t, { x: g.x - g.shed! * shedFront, y: t.y, w: 22, h: 7.6 })
 }
 export type Site = Position & { id: string; kind: Facility; side: Side; berth?: Cargo; plant?: string }
-export type Unit = Position & { cargo?: Cargo; livery?: Livery; id: string; kind: Vehicle; loaded: boolean }
+export type Unit = Position & {
+  cargo?: Cargo
+  livery?: Livery
+  timetable?: Timetable
+  id: string
+  kind: Vehicle
+  loaded: boolean
+}
 export type Work = { site: string; action: 'load' | 'unload' | 'stop' }
 export type Goal = { car: string; work: Work[]; rail?: string; x?: number; loaded?: boolean; group?: string }
 export type Task = { name: string; stock: Unit[]; goals: Goal[] }
@@ -1138,6 +1146,10 @@ export function problems(m: Layout, task: Task) {
   const engines = task.stock.filter(powered)
   if (!engines.length) reject('Place a diesel, electric locomotive or passenger train for this task.')
   for (const u of engines) {
+    if (u.timetable) {
+      const problem = timetableIssue(m, u.timetable)
+      if (problem) reject(u.id + ' · ' + problem)
+    }
     if (u.kind !== 'electric') continue
     const t = get(m.tracks, u.rail)
     const half = size(u) / 2

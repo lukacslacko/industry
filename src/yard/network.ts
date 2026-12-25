@@ -366,7 +366,7 @@ export class Network {
   // Search only moves in the requested direction. At each facing turnout
   // prefer the current setting if its continuation can still reach the goal.
   // Distances count from the leading buffers, irrespective of the car being spotted.
-  nextChange(lead: Unit | Position, target: Position, command: Side, points: string[]) {
+  nextChange(lead: Unit | Position, target: Position, command: Side, points: string[], avoid?: ReadonlySet<string>) {
     const travel = trackDirection(lead, command)
     // The station master starts at the boundary, with no vehicle offset.
     const axle = 'kind' in lead ? axleOffset(lead) : 0
@@ -419,6 +419,7 @@ export class Network {
           Number(a ? this.isDiverging(points, a.id) || this.links.includes(a.id) : !lined),
       )
       for (const path of paths) {
+        if (path && avoid?.has(path.id)) continue
         const exit = path ? this.nodes.find((n) => n.id === path.id && n !== path)! : next
         const rest = visit(exit.rail.id, exit.x, path ? (-exit.dir as Side) : dir, exit)
         if (rest === undefined) continue
