@@ -2,7 +2,8 @@ import './meshCanvas'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { type Mesh, type MeshBasicMaterial, Scene, type Object3D, Vector3 } from 'three'
+import { Box3, type Mesh, type MeshBasicMaterial, Raycaster, Scene, type Object3D, Vector3 } from 'three'
+import { shuntHead } from '../src/rails'
 import { readLayout } from '../src/yard/files'
 import { Shift } from '../src/yard/shift'
 import { scenery } from '../src/yard/scenery'
@@ -15,6 +16,29 @@ import { gauge } from '../src/gauge'
 const example = () => readLayout(readFileSync('yards/signals.json', 'utf8'))
 const lamp = (post: Object3D, name: string) =>
   ((post.getObjectByName(name) as Mesh).material as MeshBasicMaterial).color.getHex()
+
+test('low heads keep full round lamps visible on foot and clear the flag sweep on close tracks', () => {
+  const eye = new Vector3(0, 1.65, 1.85)
+  for (const compact of [false, true]) {
+    const scene = new Scene()
+    shuntHead(scene, 0, 0, 0, 'H-P1', true, compact)
+    scene.updateMatrixWorld(true)
+    if (compact) assert.ok(new Box3().setFromObject(scene).max.y < gauge.lowHeight)
+    const red = scene.getObjectByName('Red')!
+    const white = scene.getObjectByName('White')!
+    assert.ok(red.position.y > white.position.y)
+    for (const lens of [red, white]) {
+      const size = new Box3().setFromObject(lens).getSize(new Vector3())
+      assert.equal(size.x, size.y)
+      assert.ok(size.x > 0.23)
+      // The visor should leave the top of each light in view.
+      const rim = lens.localToWorld(new Vector3(0, size.y * 0.48, 0))
+      const ray = new Raycaster(eye, rim.sub(eye).normalize())
+      assert.equal(ray.intersectObject(scene)[0]?.object, lens)
+    }
+  }
+})
+
 test('close main heads keep circular lamps, with a separate white below the name and TH facing out opposite E', () => {
   const m = blank()
   const st = placeStation(m, { x: 0, y: 0 })

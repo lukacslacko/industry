@@ -400,32 +400,42 @@ export function shuntHead(
   const m = child(parent, x, 0, z)
   m.name = 'Shunt ' + code
   m.rotation.y = yaw
-  if (compact) m.scale.y = 0.7
+  // On 6 m rows, keep the full-size head below the riding flagman's arm
+  // by shortening its support and putting the arrow on the plinth.
+  const drop = compact ? 0.06 : 0
+  const redY = 1.08 - drop
+  const whiteY = 0.743 - drop
+  const plateY = 0.426 - drop
   m.box(0x999591, 0, 0.043, 0, 0.486, 0.479, 0.51)
-  m.cyl(iron, 0, 0.451, 0, 0.081, 0.663)
-  m.box(black, 0, 0.914, 0, 0.462, 0.787, 0.197)
-  for (const y of [0.743, 1.08]) {
+  m.cyl(iron, 0, 0.451 - drop / 2, 0, 0.081, 0.663 - drop)
+  m.box(black, 0, 0.914 - drop, 0, 0.462, 0.787, 0.197)
+  for (const y of [whiteY, redY]) {
     m.cyl(0x3d4343, 0, y, 0.094, 0.147, 0.17, 'z', 16)
-    m.box(iron, 0, y + 0.142, 0.169, 0.279, 0.024, 0.301, 0.113)
+    // Keep the upper rim visible when looking down at a low head.
+    m.box(iron, 0, y + 0.155, 0.17, 0.279, 0.024, 0.18, -0.15)
   }
   if (arrow) {
     // At parallel tracks the arrow points across to the governed rail.
-    m.box(iron, 0, 1.385, 0, 0.067, 0.225, 0.064)
-    m.box(black, 0, 1.59, 0, 0.483, 0.348, 0.086)
-    m.box(ivory, 0.022, 1.59, 0.05, 0.369, 0.054, 0.019)
-    for (const a of [-1, 1]) m.box(ivory, -0.13, 1.59 + a * 0.057, 0.052, 0.185, 0.052, 0.022, 0, 0, a * 0.72)
+    const height = compact ? 0.09 : 1.59
+    const front = compact ? 0.29 : 0
+    if (!compact) m.box(iron, 0, 1.385, 0, 0.067, 0.225, 0.064)
+    m.box(black, 0, height, front, 0.483, 0.348, 0.086)
+    m.box(ivory, 0.022, height, front + 0.05, 0.369, 0.054, 0.019)
+    for (const a of [-1, 1])
+      m.box(ivory, -0.13, height + a * 0.057, front + 0.052, 0.185, 0.052, 0.022, 0, 0, a * 0.72)
   }
-  label(m, code, 0, 0.426, 0.13, 0.419, 0.162, 0, '#fbebda', '#18242e')
+  m.box(iron, 0, plateY, 0.09, 0.441, 0.18, 0.068)
+  label(m, code, 0, plateY, 0.13, 0.419, 0.162, 0, '#fbebda', '#18242e')
   m.finish()
-  const lens = (y: number) => {
+  const lens = (name: string, y: number) => {
     const d = new T.Mesh(new T.CircleGeometry(0.117, 24), new T.MeshBasicMaterial())
-    d.name = y > 1 ? 'Red' : 'White'
+    d.name = name
     d.position.set(0, y, 0.187)
     m.add(d)
     return d.material.color
   }
-  const stop = lens(1.08),
-    proceed = lens(0.743)
+  const stop = lens('Red', redY),
+    proceed = lens('White', whiteY)
   return (go: boolean, restricted = false) => {
     stop.setHex(go && !restricted ? 0x451819 : 0xff2012)
     proceed.setHex(go ? 0xfffce1 : 0x20282c)
