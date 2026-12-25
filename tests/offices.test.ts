@@ -103,6 +103,7 @@ test('the hut, tower and station each show one uniformed master at the desk and 
     const [o] = stationOffices(m)
     const model = buildingModel(o.lot, false, 'Test')
     assert.equal(model.getObjectsByProperty('name', 'Station master').length, 1)
+    assert.equal(model.getObjectsByProperty('name', 'Station clock').length, 1)
     assert.equal(buildingModel(o.lot, true, 'Test').getObjectsByProperty('name', 'Station master').length, 0)
     const views = viewpoints(m, m.tasks[0], { x: 0, y: 0 }, id, id, '', [])
     const target = views.find((t) => t.name === 'Station master · Station 1')!

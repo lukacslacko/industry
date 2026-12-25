@@ -1,3 +1,4 @@
+import { liveClock } from '../time'
 import { esc } from './drawing'
 import { btn } from './ui'
 import { stationView } from './district'
@@ -63,13 +64,14 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
   const d = document.createElement('dialog')
   d.className = 'yardDialog stationDesk'
   d.setAttribute('aria-label', 'Station master')
-  d.innerHTML = `<div class="deskTop"><h1></h1><div class="deskLinks" role="navigation" aria-label="Neighbouring stations"></div>
+  d.innerHTML = `<div class="deskTop"><h1></h1><time class="yardClock"></time><div class="deskLinks" role="navigation" aria-label="Neighbouring stations"></div>
     <div class="deskKey"><span class="through">Through</span><span>Shunting</span><span class="wired">Wired</span></div>
     <div class="deskZoom">${btn('out', '−', '', 'Zoom out') + btn('fit', 'Fit', '', 'Fit station') + btn('in', '+', '', 'Zoom in')}</div>
     <button type="button" class="deskClose" data-act="close" title="Back to train · Y" aria-label="Close">×</button></div>
     <div class="deskMap"><svg role="group" aria-label="Station plan" tabindex="-1"></svg>
     <div role="status" aria-atomic="true" hidden></div></div>`
   document.body.append(d)
+  const stopClock = liveClock(d.querySelector('time')!)
   const svg = d.querySelector('svg')!
   const portrait = matchMedia('(max-aspect-ratio: 4/5)')
   const status = d.querySelector<HTMLElement>('[role="status"]')!
@@ -273,6 +275,7 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
   const refit = () => draw(true)
   portrait.addEventListener('change', refit)
   d.onclose = () => {
+    stopClock()
     portrait.removeEventListener('change', refit)
     keys.stop()
     clearTimeout(timer)

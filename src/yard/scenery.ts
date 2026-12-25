@@ -1,3 +1,4 @@
+import { stationClock, updateStationClocks } from '../clocks'
 import { outer } from './crossings'
 import { vehicle as roadVehicle } from '../street'
 import { townModels } from './buildings'
@@ -34,7 +35,8 @@ import { streets } from './roads'
 import { railRepeater, roadSignal, crossingCabinet } from '../crossing'
 import { signs } from '../steps'
 import { gauge } from '../points'
-import { HATCH_TOLERANCE } from '../sim'
+import { HATCH_TOLERANCE, OIL_LOAD, TRANSFER_END, pumpMotion } from '../sim'
+import { pumpStand } from '../pump'
 import { loadingMarks } from '../loading'
 import { paintCentre, paintWidth, sleeperDepth, stopYellow } from '../platformMarks'
 import { platformStops } from './platforms'
@@ -64,6 +66,7 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
   const lamp = s.kind === 'platform' ? '#126987' : '#ffcc3c'
   pole(m, s.id, 3.65, s.kind === 'platform' ? 14 : -8.9, lamp, s.kind === 'platform' ? '#ffffff' : '#21241d')
   const work = child(m)
+  let pump: ReturnType<typeof pumpStand> | undefined
   const flow = s.kind === 'grain' ? child(m) : undefined
   const panel = (title: string, x: number, y: number, w: number, h: number, bg: string) => {
     const face = label(m, title, x, y, 0, w, h, -PI / 2, bg)
@@ -137,6 +140,8 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
       const width = st ? 6.6 : 2.47
       for (const d of [-1, 1]) m.box(canopy, 3.04, 5.04, d * width * 0.39, 0.072, 0.46, 0.076)
       m.box(0x224c57, 3.04, 4.49, 0, 0.16, 0.965, width + 0.18)
+      m.box(canopy, 3.35, 4.96, 5.1, 0.14, 0.68, 0.1)
+      stationClock(m, 3.33, 4.47, 5.1, 0.57, -1)
       panel(st ? st.name + ' · ' + s.id : s.id, 2.941, 4.49, width, 0.77, '#135d7b')
       loadingMarks(m, tolerance)
     } else {
@@ -211,11 +216,12 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
         m.torus(steel, 10, 9.38, z, 3.72, 0.044, 'y')
         for (let j = 0; j < 18; j++)
           m.cyl(iron, 10 + 3.72 * Math.cos((j * PI) / 9), 8.97, z + 3.72 * Math.sin((j * PI) / 9), 0.037, 0.89)
-        m.line(steel, v(6.85, 0.58, z), v(4.38, 0.58, 0), 0.135)
+        m.cyl(green, 6.84, 1.017, z, 0.125, 1.8, 'x')
+        m.cyl(yellow, 6.03, 1.017, z, 0.19, 0.09, 'x')
       }
-      m.box(green, 4.38, 0.68, 0, 2.61, 1.41, 1.78)
-      m.torus(red, 3.03, 1.1, 0, 0.36, 0.046, 'x')
-      work.line(black, v(3.3, 0.78, 0), v(1.22, 1.4, 0), 0.08)
+      m.cyl(green, 7.62, 1.017, 0, 0.16, 9.04, 'z')
+      pump = pumpStand(m)
+      panel(s.id + ' · Oil depot', 6.04, 4.48, 5, 0.86, '#145556')
     } else {
       for (const x of [-3.46, 4.41]) {
         for (const z of [-7.45, 7.45]) m.box(orange, x, 4, z, 0.43, 8.33, 0.446)
@@ -257,6 +263,11 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
       work.position.y = -0.38 * T.MathUtils.clamp((t - 1) * 2, 0, 1)
       flow.visible = t >= 1.5
       flow.rotation.y = g.s.elapsed * 8
+    }
+    if (pump) {
+      const { time, hose, tonnes } = pumpMotion(p * TRANSFER_END)
+      const car = active && g.unit(a.car)
+      pump(time, hose, car ? car.x - s.x + (car.reversed ? -1 : 1) : 0, tonnes / OIL_LOAD)
     }
     if (s.kind === 'timber') work.position.y = 0.65 * h
     if (active && !flow) work.position.z = g.unit(a.car).x - s.x
@@ -506,6 +517,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
     for (const move of traffic) move(camera)
     ground(camera.x, camera.z)
     stream.update(camera.x, camera.z)
+    updateStationClocks()
     updates.forEach((f) => f())
   }
 }

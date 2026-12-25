@@ -1,3 +1,4 @@
+import { stationClock } from '../clocks'
 import type { Object3D, Raycaster, Scene } from 'three'
 import { roofTiles as tiles, metalRoofs } from '../finishes'
 import { pane } from '../glazing'
@@ -185,6 +186,8 @@ function cabin(m: Model, p: TownPiece, far: boolean, name?: string) {
     for (const z of [-3.88, 3.98]) shrubs(m, face + 0.7, z, 0.71)
   }
   deskBay(m, face, floor, 0, l - 3.42, !!name)
+  if (tall) stationClock(m, x + 2.38, 3.59, 0, 0.73)
+  else stationClock(m, face + 1.65, floor + 0.46, 0, 0.37)
   if (name) stationName(m, name, face + 1.84, floor + 2.79, l - 1.6)
 }
 
@@ -249,24 +252,7 @@ function home(m: Model, p: TownPiece, far: boolean, name?: string) {
       m.box(0xa66737, face + 0.57, 0.95, z, 0.11, 0.63, 2.44)
       for (const d of sides) m.box(iron, face + 0.85, 0.29, z + d * 0.92, 0.47, 0.54, 0.11)
     }
-    m.cyl(iron, face + 0.16, 5.79, 0, 0.95, 0.35, 'x', 32)
-    m.cyl(ivory, face + 0.35, 5.79, 0, 0.84, 0.11, 'x', 32)
-    for (let i = 0; i < 12; i++) {
-      const angle = (i * PI) / 6
-      m.box(
-        iron,
-        face + 0.42,
-        5.79 + 0.72 * Math.cos(angle),
-        0.72 * Math.sin(angle),
-        0.042,
-        i % 3 ? 0.112 : 0.19,
-        0.052,
-        angle,
-      )
-    }
-    m.box(iron, face + 0.44, 6.05, 0, 0.06, 0.65, 0.074)
-    m.box(iron, face + 0.44, 5.79, 0.211, 0.07, 0.095, 0.54)
-    m.cyl(iron, face + 0.49, 5.79, 0, 0.081, 0.08, 'x')
+    stationClock(m, face, 5.79, 0, 0.95)
     for (const z of [-12.94, 12.94]) shrubs(m, face + 1.2, z, 1.05)
     return
   }

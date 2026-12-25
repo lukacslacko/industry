@@ -2080,16 +2080,11 @@ dialog.yardPreview[open] {
   overflow-wrap: anywhere;
   line-height: 1.1;
 }
-.deskTop h1::before {
-  content: '';
-  width: 24px;
-  height: 24px;
-  flex: none;
-  border: 2px solid var(--gold);
-  border-radius: 50%;
-  background:
-    linear-gradient(var(--gold), var(--gold)) center 4px /2px 8px no-repeat,
-    linear-gradient(34deg, transparent 38%, var(--gold) 40% 60%, transparent 62%) 11px 11px/8px 6px no-repeat;
+.yardClock {
+  font: bold 16px ui-monospace, monospace;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .deskLinks {
   display: flex;
@@ -2460,9 +2455,7 @@ dialog.yardPreview[open] {
     gap: 8px;
     padding: 6px 5px 6px 12px;
   }
-  .deskTop h1::before {
-    display: none;
-  }
+  .yardClock { font-size: 13px; }
   .deskLinks:not(:empty) {
     padding-left: 8px;
   }
@@ -2482,7 +2475,7 @@ dialog.yardPreview[open] {
     flex-wrap: wrap;
   }
   .deskTop h1 {
-    max-width: calc(100% - 180px);
+    max-width: calc(100% - 260px);
   }
   .deskLinks:not(:empty) {
     order: 1;

@@ -236,7 +236,9 @@ export function previewYard(
       invalidate()
     }
   }
+  const clock = window.setInterval(invalidate, 1000)
   panel.onclose = () => {
+    clearInterval(clock)
     keys.stop()
     resize.disconnect()
     cancelAnimationFrame(frame)

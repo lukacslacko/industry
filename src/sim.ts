@@ -218,6 +218,9 @@ export const atLocalPoints = (s: Sim) =>
 export const TRANSFER_END = 18
 export function transferState(s: Sim) {
   const time = !oilJob(s) ? 0 : s.phase === 'done' ? TRANSFER_END : s.phase === 'transfer' ? s.timer : 0
+  return pumpMotion(time)
+}
+export function pumpMotion(time: number) {
   return {
     time,
     hose: clamp(Math.min((time - 1.5) / 1.5, (16.5 - time) / 1.5), 0, 1),

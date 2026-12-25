@@ -1,3 +1,4 @@
+import { cabClock } from './clocks'
 import * as T from 'three'
 import {
   Model,
@@ -115,6 +116,7 @@ export function desk(engine: Model, electric = false) {
       for (const j of [-1, 1])
         gauges.cyl(0xe3ad63, x + i * (h / 2 - 0.016), y + j * (h / 2 - 0.016), 0.032, 0.011, 0.015, 'z', 6)
   }
+  const clock = cabClock(gauges)
   const speed = dial(gauges, -0.071, 0.005, 0.154, true, electric)
   const air = dial(gauges, 0.231, 0.047, 0.092)
   const cylinder = dial(gauges, 0.457, 0.047, 0.092)
@@ -246,6 +248,7 @@ export function desk(engine: Model, electric = false) {
         'parked' | 'battery' | 'starter' | 'running' | 'power' | 'brake' | 'dir' | 'v' | 'air' | 'pressure'
       > & { job?: string; cabEnd?: number },
     ) {
+      clock()
       wheel.rotation.z += Math.max(-0.45, Math.min(0.45, (s.parked ? 7.8 : 0) - wheel.rotation.z))
       lens.material.color.setHex(s.parked ? 0xe82416 : 0x421913)
       glyph.visible = s.parked
