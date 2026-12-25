@@ -1,7 +1,7 @@
 import { local, world, type Position, type Side, type Unit } from './layout'
 import { findDistance, type Network, type Route } from './network'
 import { interval, dwell } from './timetable'
-import { locksOn } from './signalling'
+import { locksOn, turnoutSpeed } from './signalling'
 
 export type Path = { route: Route; distance: number; points: string[]; changes: string[] }
 
@@ -46,6 +46,37 @@ export function pathsTo(net: Network, from: Position, to: Position, settings: st
   return paths.sort((a, b) => a.distance - b.distance || a.changes.length - b.changes.length)
 }
 
+// Running times are centre to centre, starting and ending at rest.
+export const passengerSpeed = 60 / 3.6
+export const acceleration = 0.8,
+  deceleration = 0.85
+function minimumTime(d: number) {
+  const ramp = 1 / acceleration + 1 / deceleration
+  const v = Math.min(passengerSpeed, Math.sqrt((2 * d) / ramp))
+  return v ? d / v + 0.5 * v * ramp : 0
+}
+
+// Estimate the clear run only. A yellow entry restricts speed from the
+// station boundary. Count one approach for a ladder, not one per blade.
+export function runningTime(net: Network, from: Position, to: Position) {
+  const path = pathsTo(net, from, to, net.links)[0]
+  if (!path) return
+  const { distance, route } = path
+  let approach: number | undefined,
+    slow = 0
+  for (const span of route.spans) {
+    if (span.offset >= distance) break
+    const end = span.offset + span.length
+    if (net.map.curves?.some((l) => l.line && l.id === span.rail)) approach = end
+    if (!net.levers.some((l) => l.id === net.leverId(span.rail))) continue
+    slow += end - (approach ?? span.offset)
+    approach = end
+  }
+  const extra = slow * (3.6 / turnoutSpeed - 1 / passengerSpeed)
+  // Round the estimate up to ten seconds with a little recovery time.
+  return Math.max(30, Math.ceil((minimumTime(distance) * 1.1 + extra + (slow ? 15 : 5)) / 10) * 10)
+}
+
 // Static advice for the editor. A valid manual service may include a
 // run-around or a reversal that an automatic driver cannot plan.
 export function serviceWarning(net: Network, u: Unit) {
@@ -63,10 +94,7 @@ export function serviceWarning(net: Network, u: Unit) {
     const path = pathsTo(net, site, next, net.links)[0]
     if (!path)
       return 'No passenger route from ' + site.id + ' to ' + next.id + '. Check main lines and turnouts.'
-    const d = path.distance,
-      v = 60 / 3.6
-    const motion = 1 / 0.8 + 1 / 0.85
-    const minimum = d < 0.5 * v * v * motion ? Math.sqrt(2 * d * motion) : d / v + 0.5 * v * motion
+    const minimum = minimumTime(path.distance)
     const gap = interval(t, i) - dwell(t.calls[i])
     if (!short && minimum > gap + 1)
       short =

@@ -1,9 +1,9 @@
-import { clockText, localTime } from '../time'
+import { clockText, day, localTime } from '../time'
 import { Network } from './network'
-import { serviceWarning } from './serviceRoute'
+import { runningTime, serviceWarning } from './serviceRoute'
 import { esc } from './drawing'
 import { get, stationOf, type Layout, type Task, type Unit } from './layout'
-import { clockSecond, setFirstDeparture, timetableIssue, type Timetable } from './timetable'
+import { clockSecond, doorTime, dwell, setFirstDeparture, timetableIssue, type Timetable } from './timetable'
 import { btn, field, pair, select } from './ui'
 
 export function platformLabel(m: Layout, id: string) {
@@ -19,6 +19,41 @@ export function timetableSummary(c: Unit) {
 }
 
 const platforms = (m: Layout) => m.sites.filter((s) => s.kind === 'platform')
+// Recalculate only the new calls when appending. Keep the entered stops and
+// their dwell times, including the first departure and the overnight return.
+function fitTimes(m: Layout, t: Timetable, mode: 'new' | 'append' | 'fit') {
+  const { calls } = t
+  if (calls.length < 2) return
+  let net: Network
+  try {
+    net = new Network(m)
+  } catch {
+    if (mode === 'fit') throw Error('Finish the track connections to calculate running times.')
+    return
+  }
+  const first = mode === 'append' ? calls.length - 2 : 0
+  const times = calls.map((c) => ({ ...c }))
+  let total = clockSecond(calls[first].arrive - calls[0].arrive)
+  for (let i = first; i < calls.length; i++) {
+    const stop = calls[i],
+      next = calls[(i + 1) % calls.length]
+    const trip = runningTime(net, get(m.sites, stop.site), get(m.sites, next.site))
+    if (mode === 'fit' && (stop.site === next.site || trip === undefined))
+      throw Error('Choose a connected platform after ' + stop.site + '.')
+    if (i > first) {
+      times[i].arrive = clockSecond(calls[0].arrive + total)
+      times[i].depart = clockSecond(times[i].arrive + dwell(stop))
+    }
+    if (mode === 'fit' && dwell(stop) < doorTime) throw Error('Allow 6 s for doors at ' + stop.site + '.')
+    total += dwell(stop) + (trip ?? 100)
+  }
+  if (total > day) {
+    if (mode === 'fit') throw Error('Check the stop times. The whole service must fit in one day.')
+    return
+  }
+  t.period = Math.max(mode === 'append' ? t.period : 1, Math.ceil(total / 60))
+  t.calls = times
+}
 function suggested(m: Layout, task: Task, c: Unit): Timetable {
   const sites = platforms(m)
   const start = sites
@@ -35,7 +70,7 @@ function suggested(m: Layout, task: Task, c: Unit): Timetable {
     if (other) ids.push(other.id)
   }
   const time = localTime()
-  return {
+  const timetable = {
     auto: true,
     period: Math.max(4, Math.min(32, ids.length) * 2),
     calls: ids.slice(0, 32).map((site, i) => ({
@@ -44,6 +79,8 @@ function suggested(m: Layout, task: Task, c: Unit): Timetable {
       depart: clockSecond(time + 120 * i + 20),
     })),
   }
+  fitTimes(m, timetable, 'new')
+  return timetable
 }
 export function scheduleFields(m: Layout, c: Unit) {
   const t = c.timetable
@@ -95,6 +132,13 @@ export function scheduleFields(m: Layout, c: Unit) {
       '</div>'
   }
   if (options.length && t.calls.length < 32) h += btn('appendCall', '+ Add call', 'pale')
+  if (t.calls.length > 1)
+    h += btn(
+      'fitTimes',
+      'Fit running times',
+      'pale',
+      'Recalculate later calls and repeat period. Keep the first departure and time at each stop.',
+    )
   if (t.calls.length)
     h +=
       '<div class="controls">' +
@@ -125,6 +169,7 @@ export function scheduleAction(m: Layout, task: Task, c: Unit, action: string, i
     c.x = p.x
   }
   if (action === 'retime') setFirstDeparture(t, localTime() + 20)
+  if (action === 'fitTimes') fitTimes(m, t, 'fit')
   if (action === 'appendCall') {
     const prev = t.calls.at(-1)
     const sites = platforms(m)
@@ -134,9 +179,6 @@ export function scheduleAction(m: Layout, task: Task, c: Unit, action: string, i
       sites[0]
     const arrive = prev ? prev.depart + 100 : localTime()
     t.calls.push({ site: site.id, arrive: clockSecond(arrive), depart: clockSecond(arrive + 20) })
-    t.period = Math.min(
-      1440,
-      Math.max(t.period, Math.ceil((clockSecond(arrive - t.calls[0].arrive) + 120) / 60)),
-    )
+    fitTimes(m, t, 'append')
   }
 }

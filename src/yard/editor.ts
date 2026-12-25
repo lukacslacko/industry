@@ -2590,6 +2590,7 @@ export function editor() {
       case 'schedule':
       case 'removeCall':
       case 'appendCall':
+      case 'fitTimes':
       case 'retime':
       case 'dropSchedule':
       case 'startHere':

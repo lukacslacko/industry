@@ -386,3 +386,70 @@ test('the driver can take control of a set held at a red entry without losing th
   g.holdEntry('S2')
   assert.equal(g.lights().main('S2'), 'Green')
 })
+
+test('suggested running times cover both the branch and the longer return across the junction', () => {
+  const m = readLayout(readFileSync('yards/junction.json', 'utf8'))
+  const task = m.tasks[1],
+    u = get(task.stock, 'M1')
+  scheduleAction(m, task, u, 'schedule', 0)
+  const t = u.timetable!
+  setFirstDeparture(t, 20)
+  assert.deepEqual(
+    t.calls.map((c) => c.site),
+    ['W', 'J', 'E', 'W', 'Lake'],
+  )
+  assert.ok(t.calls[3].arrive - t.calls[2].depart > 110)
+  assert.ok(t.calls[4].arrive - t.calls[3].depart > t.calls[3].arrive - t.calls[2].depart)
+  const g = new Shift(m, task, undefined, 0),
+    r = run(g)
+  assert.equal(serviceWarning(g.net, u), '')
+  for (const [i, c] of [...t.calls, { ...t.calls[0], arrive: t.period * 60 }].entries()) {
+    until(g, c.arrive + 5)
+    assert.equal(r.last?.site, c.site)
+    assert.ok(Math.abs(r.last!.arrived - c.arrive) < 2)
+    assert.equal(r.stops, i)
+  }
+  assert.equal(g.s.penalty, 0)
+})
+
+test('a Riverside shuttle fits a long line both ways and retiming preserves overnight dwells', () => {
+  const m = readLayout(readFileSync('yards/riverside.json', 'utf8')),
+    task = m.tasks[0]
+  task.goals = []
+  const u: Unit = { id: 'M1', kind: 'passenger', rail: 'B', x: 5, loaded: false }
+  task.stock = [u]
+  scheduleAction(m, task, u, 'schedule', 0)
+  const t = u.timetable!
+  setFirstDeparture(t, 20)
+  assert.ok(t.period > 6)
+  const g = shift(m)
+  assert.equal(serviceWarning(g.net, u), '')
+  until(g, t.period * 60 + 6)
+  assert.equal(run(g).last!.site, t.calls[0].site)
+  assert.ok(Math.abs(run(g).last!.arrived - t.period * 60) < 3)
+  assert.equal(g.s.penalty, 0)
+  setFirstDeparture(t, day - 15)
+  t.calls[1].arrive = day - 5
+  t.calls[1].depart = 12
+  const first = { ...t.calls[0] }
+  scheduleAction(m, task, u, 'fitTimes', 0)
+  assert.deepEqual(t.calls[0], first)
+  assert.ok(t.calls[1].arrive > 150 && t.calls[1].arrive < 360)
+  assert.equal(t.calls[1].depart - t.calls[1].arrive, 17)
+  assert.equal(timetableIssue(m, t), '')
+  assert.equal(serviceWarning(g.net, u), '')
+})
+
+test('appending leaves previous calls intact and a failed fit keeps the entered times', () => {
+  const m = layout(),
+    task = m.tasks[0],
+    u = at(m, 'M1')
+  const t = u.timetable!
+  const old = structuredClone(t.calls)
+  scheduleAction(m, task, u, 'appendCall', 0)
+  assert.deepEqual(t.calls.slice(0, -1), old)
+  const edited = structuredClone(t)
+  get(m.curves!, 'L1').shunting = true
+  assert.throws(() => scheduleAction(m, task, u, 'fitTimes', 0), /connected platform/)
+  assert.deepEqual(t, edited)
+})

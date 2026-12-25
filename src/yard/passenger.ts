@@ -13,6 +13,9 @@ import {
   type Lamp,
 } from './signalling'
 import {
+  acceleration as traction,
+  deceleration,
+  passengerSpeed,
   overlap,
   pathsTo,
   reserve,
@@ -430,15 +433,20 @@ export class PassengerTraffic {
       if (Number.isFinite(end)) {
         const length = Math.max(0, Math.min(end, plan.distance) - plan.moved - slow.distance)
         for (let i = 0; i < 3 && max > cap; i++) {
-          const extra = length * (1 / cap - 1 / max) + (max - cap) ** 2 / (0.8 * max)
+          const extra = length * (1 / cap - 1 / max) + (max - cap) ** 2 / (traction * max)
           max = approachSpeed(remaining, seconds - extra)
         }
       }
     }
     const cap = slow
-      ? Math.sqrt((slow.kmh / 3.6) ** 2 + 1.7 * Math.max(0, slow.distance - v * STEP))
+      ? Math.sqrt((slow.kmh / 3.6) ** 2 + 2 * deceleration * Math.max(0, slow.distance - v * STEP))
       : Infinity
-    const speed = Math.min(v + 0.8 * STEP, Math.max(v - 0.85 * STEP, max), cap, Math.sqrt(1.7 * target))
+    const speed = Math.min(
+      v + traction * STEP,
+      Math.max(v - deceleration * STEP, max),
+      cap,
+      Math.sqrt(2 * deceleration * target),
+    )
     const d = Math.min(speed * STEP, target)
     const arrived = remaining - d < 1e-6
     r.reason = stop && speed < 0.1 ? stop : ''
@@ -465,8 +473,8 @@ export class PassengerTraffic {
 // Choose a cruise speed for the remaining slot, allowing time to brake.
 // A late service still respects the same line, turnout and stop limits.
 function approachSpeed(distance: number, seconds: number) {
-  const max = 60 / 3.6
-  const room = seconds * seconds - (2 * distance) / 0.85
+  const max = passengerSpeed
+  const room = seconds * seconds - (2 * distance) / deceleration
   if (seconds <= 0 || room <= 0) return max
   return Math.min(max, Math.max(2, (2 * distance) / (seconds + Math.sqrt(room))))
 }
