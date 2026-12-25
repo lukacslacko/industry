@@ -2249,17 +2249,20 @@ dialog.yardPreview[open] {
   stroke: var(--gold);
   stroke-dasharray: none;
 }
-.deskMap .limitBoard rect {
+.deskMap :is(.limitBoard, .shuntingLink) rect {
   fill: #f7f5e8;
   stroke: #172f42;
   stroke-width: 2;
 }
-.deskMap .limitBoard.reserved rect {
+.deskMap :is(.limitBoard, .shuntingLink).reserved rect {
   fill: var(--gold);
 }
-.deskMap .limitBoard text {
+.deskMap :is(.limitBoard, .shuntingLink) text {
   fill: #172f42;
   font-size: 15px;
+}
+.deskMap .shuntingLink:not(.reserved) rect {
+  fill: #ffda87;
 }
 .deskMap .buffer {
   stroke: #e7846c;

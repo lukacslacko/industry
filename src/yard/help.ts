@@ -133,7 +133,7 @@ const work = section(
     ],
     [
       'Line shunt · Shift + J',
-      'Stop, brake and set the route to K. Request a shunt. Red and white permit 10 km/h up to TH opposite E. Reverse to return on red and white at B. Normal departures wait until all shunts clear.',
+      'Stop, brake and set the route to K. Request a shunt. Red and white permit 10 km/h up to TH opposite E. Reverse to return on red and white at B. Normal departures wait until all shunts clear. On a shunting line J reserves the whole link at 10 km/h. Observe B at the other end.',
     ],
     [
       'Wagons · Shift + J',
@@ -285,7 +285,7 @@ export function editorHelp() {
         [
           [
             'Signal',
-            'Click a free track end for an exit (K). Linking it adds an entry (B), advance signal (E) and shunting limit (TH).',
+            'Click a free track end for an exit (K). Linking it adds an entry (B). Main lines also have an advance signal (E) and shunting limit (TH).',
           ],
           [
             'Track use',

@@ -1,3 +1,5 @@
+import works from '../../yards/works.json'
+import worksView from './examples/works.webp'
 import sajo from '../../yards/sajo.json'
 import valley from '../../yards/district.json'
 import ladder from '../../yards/ladder.json'
@@ -20,6 +22,12 @@ import { esc } from './drawing'
 import type { Layout } from './layout'
 
 const examples = [
+  {
+    id: 'works',
+    map: works,
+    image: worksView,
+    description: 'Three shunters, linked factories and a gated chemical works',
+  },
   {
     id: 'freight',
     map: freight,

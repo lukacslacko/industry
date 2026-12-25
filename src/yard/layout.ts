@@ -103,6 +103,7 @@ export type Switch = {
 // can also return to the opposite end of the same straight.
 export type Curve = Pick<Switch, 'id' | 'from' | 'to'> & {
   line?: true
+  shunting?: true
   wired?: boolean
   fromEnd?: Side
   toEnd?: Side
@@ -230,7 +231,7 @@ export function wired(m: Layout, id: string, at?: number, joints?: Junction[]): 
       const next = joins(m).find((q) => q !== previous && (q.from === r.id || q.to === r.id))
       if (!next) return false
       if (next.wired !== undefined) return next.wired
-      if (next.line) return true
+      if (next.line) return !next.shunting
       previous = next
       r = get(runningRails(m), next.from === r.id ? next.to : next.from)
     }
@@ -242,7 +243,7 @@ export function wired(m: Layout, id: string, at?: number, joints?: Junction[]): 
     const end = ends(m, previous).find((e) => e.rail === r)!
     return trackWire(r, end.x, end.dir === 1 ? -1 : 1)
   }
-  return p.wired ?? (!!p.line || (supplied(p.from) && supplied(p.to)))
+  return p.wired ?? (p.line ? !p.shunting : supplied(p.from) && supplied(p.to))
 }
 export const joins = (m: Layout): Curve[] => [...m.switches, ...(m.curves ?? [])]
 // A tangent port can have no straight yet. Only accept it at an actual

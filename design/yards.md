@@ -4,7 +4,9 @@
 
 ## Example yards
 
-**Examples** lists the eight built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+**Examples** lists the built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
+
+[Works district](../yards/works.json) connects three stations by shunting lines. [Move crude oil to the chemical works](#factory-deliveries) or exchange freight in an open shift.
 
 [Freight reception](../yards/freight.json) has two passenger platforms at East Yard, a wired shunting track and a bare warehouse siding. [Receive a train](#receive-a-train) or select X1 to edit its three sections.
 
@@ -46,7 +48,7 @@ Press **/** or choose **Find** to search the whole network by name, ID or type. 
 
    If the preview shows a conflict, click the end to check for another route. When one existing line needs to move, its proposed path appears dashed. The solid line is your new connection. Check both in **3D preview** or on the plan. **Reroute** applies both changes. **Esc** keeps the old layout. Allow at least 20 m of line and 50 m radius for curves. Each track end can serve one line. Link two different ends of one station for a return loop. On a longer circuit, request a fresh departure at each station.
 5. For **River**, click both ends. A bridge spans each line crossing. For **Hill**, **Lake** or **Woods**, click opposite corners of the area. Select a hill to set its ridge height or a river to set its channel width. The land slopes down to the track bed. Join river ends to extend the channel.
-6. Place locomotives in separate consists. Select a straight and set **Wires** for each section or the **Whole track**. A straight without switches has one **Overhead wires** setting. New station tracks start bare and interstation lines start wired. Select a diagonal and set **Wires** and **Track use** separately between each pair of rows. The diesel has a flagman. The electric engine and two-car passenger set have one driver.
+6. Place locomotives in separate consists. Select a straight and set **Wires** for each section or the **Whole track**. A straight without switches has one **Overhead wires** setting. Station tracks and shunting lines start bare. Main lines start wired. Select a diagonal and set **Wires** and **Track use** separately between each pair of rows. The diesel has a flagman. The electric engine and two-car passenger set have one driver.
 
 With the driver aboard, press **J** to request departure. A popup confirms clearance or gives the reason for a refusal. Check the last vehicle in the selected direction. Passenger sets and electric locomotives show two red tail lights automatically when they are last. This also covers a V43 pushing wagons. **X** swaps the lights. **Shift + X** only changes cabs.
 
@@ -90,6 +92,16 @@ Leave the secured wagons on T1. Run the engine around on T2, clearing both switc
 With the driver aboard, power off and at least half brake, press **Shift + J** in the cab or at the station desk. Check the named wagon. Red and white together permit a single approach at up to 10 km/h, including a return from the line. A red light alone still means stop. Click the red and white signal on the desk at a braked stop to withdraw unused permission. Reversing ends the move.
 
 To try just the final move, run **Shunt to B17** in **Freight reception**. Keep P1 straight. Request the shunt and close up at up to 3 km/h. Let the buffers settle, climb down, remove any board at the joint and couple. Release B17's handbrake. Fit the board to F1 and change direction. Request departure to West Mill. Secure both wagons together on A1 and uncouple V43.
+
+## Factory deliveries
+
+[Preview Works district](https://lukacslacko.github.io/industry/play/?yard=works). Choose **Industry exchange** for open work or **Crude to the chemical works** for a delivery. D1 starts coupled to T1. Load with **R**. Leave the points straight. Press **J** for L1, keep to 10 km/h and check B2. Stop before G1 and open the gate. Centre T1 at Crude on C1, unload with **R**, secure T1 and uncouple. In the open shift, secure D1 and use **N** for the teal diesel. Shunt the hopper on C3 between the two hatch marks at Plastic. Check **Freight** for ready loads and orders.
+
+To build your own, place a station and its sidings. Select **Industry → Chemical plant** three times. Set **Delivery point** to receive crude oil, load granulate and receive cable reels respectively. Give all three the same **Works name**. Terminals stay independently editable. Use another name for a second plant at the same station. Unnamed cable factories keep their individual stock unless split into specialist points.
+
+Place a **Gate** on the lead and draw a **Fence** across it. The posts leave an opening. Choose **Building** for the local office. Set a diesel's **Livery** under **Vehicle**. Put a K exit at each connecting track end. In **Network** choose **Line use → Shunting** before linking them, or select an existing link to change it. Set the wires separately. This type has no E or TH. At a braked stop with the driver aboard, **J** reserves the whole link. The other end waits until you cancel or the rear clears into either station.
+
+[Factory deliveries in the rulebook](rules.md#factory-deliveries) lists ingredients, wagons and stock timing.
 
 ## Shunting beyond an exit
 
@@ -248,16 +260,16 @@ Coordinates are metres. On the plan, X increases to the right and Y increases do
 | Town piece | `id`, `building`, `x`, `y`, `heading` (0–3, front faces up, right, down or left), `variant` (0–5), `station` in a network. See [piece types and lot dimensions](../src/yard/lots.ts). |
 | Track | `id`, `start`, `end`, `y`, `heading?`. Headings 0–3 mean right, down, left and up. Defaults to 0. Parallel rows need at least 6 m between centres. **Add parallel** uses 3 m steps. A zero-length track represents a curve tip, open switch end or joint. Optional `through: true` protects approaches to this track. A temporary approach has `support: true` until extended. Tracks, curves and switches accept an optional `wired` boolean. On a straight, it applies at `start`. The optional sorted `wireBreaks` array lists the local metre positions of switches where the state changes. A double slip has a single boundary at the centre. |
 | Curve | `id`, `from`, `to`. A station curve joins two straight track ends. Optional `fromEnd` and `toEnd` select the physical ends, defaulting to 1 and −1. Their headings and endpoints determine the arc geometry. |
-| Line | A curve with `line: true` joins two signal positions. Both tracks can belong to one station. For return loops or detours, `alignment` records the [tangent arcs](../src/yard/alignment.ts). Its optional `via` array stores up to 12 intermediate circle centres with `x`, `y` and signed `turn`. The editor computes the tangents between them. |
+| Line | A curve with `line: true` joins two signal positions. Optional `shunting: true` makes a shunting line. `wired` overrides the default for either type. Both tracks can belong to one station. For return loops or detours, `alignment` records the [tangent arcs](../src/yard/alignment.ts). Its optional `via` array stores up to 12 intermediate circle centres with `x`, `y` and signed `turn`. The editor computes the tangents between them. |
 | Switch | `id`, `from`, `to`, `at`, `dir`. Optional `span` is the distance between the toes of a regular switch. Older snapped turnouts use 45 m at 9 m spacing or 60 m at 18 m spacing. Without `span` the legacy distances are 43 m and 59 m. Use 1 for increasing distance and −1 for decreasing. A switch to a diagonal represents a single tangent arc. Its `from` is the row and its `to` is the diagonal. |
 | Diagonal | `diagonals` stores each oblique track once. `origin` and `y` anchor distance zero in station coordinates. `start` and `end` are distances along it. A signed `slope` of ±5 spans 5 m along per metre across. New diagonals have `grid: true` for a 6 m toe offset and `automatic: true` to fit the connections when a row changes. Optional `sections` use local `start` and `end` distances between crossing centres and optional `wired` and `through` booleans. A diagonal made from a regular switch follows that switch’s existing tangent. Older `ladder` route lists import at their existing ±3 pitch. |
 | Road | `id`, `x`, `y`, `x2`, `y2`. Horizontal or vertical. Joined straight segments over parallel rails share one crossing. Hold traffic at either outside cabinet and wait for every track to clear. |
 | Switch and crossing controls | Optional `remote` boolean on switches and roads. Omit for remote operation. A value of `false` on any arm or road segment requires local operation of the shared control. |
 | Gate | `id`, `rail`, `x`, `shed?`. Gates start closed. A shed uses 1 at the start or −1 at the end, with doors 19.9 m inside that end. |
 | Fence | `id`, `x`, `y`, `x2`, `y2` in plan coordinates. Fence segments end at gate posts. |
-| Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Choose grain, warehouse, timber, oil, cable or platform. |
+| Site | `id`, `kind`, `rail`, `x`, `side`. Use −1 on the left and 1 on the right facing increasing distance. Use grain, mill, oil, food, logging, sawmill, furniture, mine, foundry, port, chemical, cable, warehouse, timber or platform. Optional `berth` restricts the point to one compatible cargo. Optional `plant` groups matching points at a station. |
 | Task | `name`, `stock`, `goals`. Tasks share geometry. Each has its own vehicles. |
-| Vehicle | `id`, `kind`, `rail`, `x`, `loaded`. Choose diesel (11.6 m), electric (14.6 m) or passenger (35.2 m). Wagons are 12.4 m long. Choose hopper, box, flat or tank. Loaded is a boolean. Optional loaded `cargo` is plastic for a hopper, iron or cable for a flat. |
+| Vehicle | `id`, `kind`, `rail`, `x`, `loaded`. Choose diesel (11.6 m), electric (14.6 m) or passenger (35.2 m). Wagons are 12.4 m long. Choose hopper, box, flat or tank. Loaded is a boolean. A loaded wagon can specify `cargo`. For hoppers use grain, ore or plastic. For flatbeds use logs, boards, iron or cable. For tanks use oil or crude. For boxcars use goods or flour. Diesel `livery` can be red, blue, teal, green, orange or maroon. |
 | Goal | `car`, `work`, `rail?`, `x?`, `loaded?`, `group?`. One goal per vehicle. The centre tolerance is 1.25 m. Without an X, the whole vehicle must fit on the named straight clear of points. |
 | Work entry | `site`, `action`. Use load or unload for goods. Grain accepts load only. Use stop for a platform call. |
 

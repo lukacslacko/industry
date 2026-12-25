@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 57 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 58 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -198,7 +198,7 @@ If another line blocks a connection, click the end to check other routes. The da
 
 If you delete a bend with no straight beyond it, its signal returns to the surviving track end. The line follows if there is room. Check the list of affected items before confirming any removal. Undo restores the previous layout.
 
-Each linked end has an exit signal K (kijárati), an entry signal B (bejárati) and an advance signal E (előjelző). They share a number. Read the head on your right. Its arrow points to your track. A separate white lamp below the nameplate on K and B lights with red for shunting. In Layout, the line, its destination and the E and TH positions show where it runs. Edit the line in Network.
+Each linked end has an exit signal K (kijárati) and an entry signal B (bejárati). On a main line it also has an advance signal E (előjelző). They share a number. Read the head on your right. Its arrow points to your track. A separate white lamp below the nameplate on K and B lights with red for shunting. In Layout, the line, its destination and the E and TH positions show where it runs. Edit the line in Network.
 
 New station straights start bare. Interstation lines start wired. Blue dashes on the editor plan show the wire. Select a straight on either side of a switch to highlight that section. Choose Wired or Bare. Whole track changes all sections. A double slip gives one boundary at its centre. Track use applies to the whole straight.
 
@@ -252,7 +252,17 @@ Passing a clear head locks its route. After a white shunting signal, clear the p
 
 In Station signals, select Shunt from B2 to B1. Set P1 to diverge. H-P1 turns white while the diesel still faces away. Press X to back onto B1 and brake before the red exit K2. Receive freight before H1 demonstrates a green entry with a wagon in the next section. In Divert to B2 and cross R1, B17 blocks B1. Set P1 for B2 and hold R1 before crossing.
 
-## Shunting beyond an exit
+## Shunting lines
+
+In Network, set Line use to Shunting to connect two stations for shunting throughout. The line starts bare. The desk marks the ends with 10. There is no E or TH. Both stations retain their own switches and B and K signals.
+
+Stop facing the exit with the driver aboard, power off and at least half brake. Press J or click K in Y. Red and white reserve the whole link for one train at up to 10 km/h without a tail board. The other end must wait. Stop at B showing red alone. Enter on red and white. For wagons on the receiving track request a separate approach with Shift + J.
+
+Once on the link you can reverse to return or continue through. Keep the train together until the last buffer has cleared into either station. An unused permission can be cancelled by reversing or clicking K at a braked stop.
+
+In Works district, start with D1 and T1. Press R to load crude oil at Port. Keep the points straight and press J for L1. Stop before gate G1 and open it. Push T1 to Crude on C1, stop and press R. The load now supplies Plastic on C3.
+
+## Shunting beyond a main line exit
 
 If you need the line to clear the last switch, set the route to a connected K. Stop with the driver aboard, power off and at least half brake. Press Shift + J in the cab or at the station desk, or Shift-click K on the desk. Check that the reply names the exit and gives the distance to TH. No tail board is needed. To cancel before entering, reverse or click the red and white K on the desk at a braked stop.
 
@@ -272,9 +282,19 @@ Keep the route clear to the nearest wagons. The train must fit off the line. A s
 
 In Freight reception, choose Shunt to B17. Leave P1 straight. Request the shunt at H-P1. Approach B17 at up to 3 km/h for contact. When the buffers settle, climb down and couple. Remove any tail board at the joint first. Release B17's handbrake. Fit the board on F1, return to the cab and reverse. Request departure with J and take both wagons to A1 at West Mill.
 
+## Factory deliveries
+
+Choose Industry and place a site for all cargo, or give each delivery point one job. Matching points of the same kind at one station share stock. Use Works name to separate plants. Give cable factory points the same name to link them. Choose Livery on each diesel. Freight shows stocks, ready loads and requests.
+
+One wagon of each ingredient supplies one output wagon. A food factory uses one boxcar of flour and one tank of vegetable oil per batch. Supply flour mills with grain in hoppers and collect flour in boxcars. The oil depot supplies vegetable oil. A logging camp loads flatbeds with logs. A sawmill trades logs for sawn timber, which a furniture factory takes.
+
+The iron mine loads ore in hoppers. Deliver it to the foundry and collect iron sheets on a flatbed. The oil port supplies crude in tanks. A chemical plant turns crude into plastic granulate for hoppers. Deliver sheets and granulate to the cable factory and take the reels to a works requesting them. Each such works can take another load after ten minutes of running time.
+
+Sources hold four loads and replenish one per minute of running time. A first hatch reserves the whole load. Finish both hatches at the same works. Use the wagon centre for unloading and for all transfers other than filling hoppers. Stock and partial loads save with the shift.
+
 ## Electric freight and passenger services
 
-The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line unless you have permission to shunt up to TH. Stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
+The first engine placed starts active. Each diesel has a flagman. Press T to change roles. For a handover, clear the line unless you hold a line shunt. Stop, cut power and apply at least half brake. Board both crew members and select the driver. Set the engine handbrake with P. A red P lights above the desk.
 
 Press N or select Choose engine. The shift pauses. You can also set the handbrake here with P. Check the station and track, then click a train or use the arrow keys and Enter. Esc closes the list. Release the new engine’s handbrake with P before moving. Only one train moves at a time.
 
@@ -346,7 +366,7 @@ Speed at first contact costs two points per started km/h above 3. Hitting a trac
 
 Each loading point has marks on both sides. Line up the white stripe on the wagon with the white line between the yellow limits. The warehouse, crane, cable factory and oil depot accept the wagon centre within 1.25 m. Stop, cut power, apply at least 50% brake and let pressure build. Press R from either role, on foot or aboard. Each transfer takes six seconds.
 
-At an elevator, line up the stripe below an empty numbered gauge within 0.55 m of the spout. Stop and press R when prompted. The gauge fills yellow on both sides of the hopper. Move 5.5 m to the other hatch, stop and press R again. Either hatch can go first. Half-filled hoppers keep their load when saved. Both halves must be full for the order to count the load.
+To load a hopper with grain, ore or granulate, line up the stripe below an empty numbered gauge within 0.55 m of the spout. Stop and press R when prompted. The gauge fills yellow on both sides of the hopper. Move 5.5 m to the other hatch, stop and press R again. Either hatch can go first. Half-filled hoppers keep their load when saved. Both halves must be full for the order to count the load.
 
 At G in Four hoppers, signal from the side opposite the silos, towards the top of the plan. The curve can hide you on the silo side. The distance prompt gives the remaining move to an empty hatch. If you overshoot, use 1 or 4 to creep back. At the controls, stop and reverse with X.
 

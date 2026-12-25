@@ -703,8 +703,8 @@ export function play(
         (returning
           ? 'Return · ' + format(g.distanceToClear()) + ' to clear'
           : (permit.entered ? '' : signalName(permit.signal, 'Exit') + ' · Red + white · ') +
-            format(g.distanceToTH()) +
-            ' to TH')
+            (g.fullLineShunt ? (permit.entered ? format(g.distanceToClear()) + ' to clear' : 'Shunt to next station') :
+              format(g.distanceToTH()) + ' to TH'))
       : s.block
         ? 'Line ' + s.block + ' · ' + format(g.distanceToClear()) + ' to clear'
         : next
@@ -721,8 +721,8 @@ export function play(
         '</h3><div class="departure">' +
         esc(block) +
         '</div>' +
-        (canRequest ? btn('request', 'J · Request departure', 'gold') : '') +
-        (canRequest && readings.every(permits) ? btn('shunt', 'Shift + J · Shunt to TH', 'pale') : '') +
+        (canRequest ? btn('request', next?.line?.shunting ? 'J · Request line shunt' : 'J · Request departure', 'gold') : '') +
+        (canRequest && !next?.line?.shunting && readings.every(permits) ? btn('shunt', 'Shift + J · Shunt to TH', 'pale') : '') +
         (permit && !permit.entered ? btn('cancelShunt', 'Cancel line shunt', 'pale') : '')
       : ''
     const bins = map.sites.some(a => a.kind !== 'platform')
@@ -1198,7 +1198,7 @@ export function play(
       if (!next || head.head !== next.signal.id) return name + ' · Select the exit ahead.'
       const color = g.exitLamp(next.signal)
       if (color !== 'Red') return name + ' · ' + aspectName[color]
-      return name + (next.line ? ' · J to depart · Shift + J to shunt to TH' : ' · No line connected')
+      return name + (next.line?.shunting ? ' · J to shunt to the next station' : next.line ? ' · J to depart · Shift + J to shunt to TH' : ' · No line connected')
     }
     const a = readings.find(
       (i) => i.kind === head.kind && i.id === head.head && (!i.head || i.head.dir === Number(head.dir)),

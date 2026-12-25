@@ -242,6 +242,7 @@ export function linkStations(m: Layout, a: Port, b: Port, previous?: Curve) {
 function install(m: Layout, c: Curve, previous?: Curve) {
   if (previous) {
     c.id = previous.id
+    if (previous.shunting) c.shunting = true
     if (previous.wired !== undefined) c.wired = previous.wired
     m.curves![m.curves!.indexOf(previous)] = c
   } else {

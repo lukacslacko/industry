@@ -163,6 +163,8 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       get(m.tracks, c.to)
       check(
         !('at' in c) &&
+          (c.shunting === undefined || (c.line === true && c.shunting === true)) &&
+          (c.wired === undefined || typeof c.wired === 'boolean') &&
           [c.fromEnd, c.toEnd].every((d) => d === undefined || d === 1 || d === -1) &&
           !samePort(fromPort(c), toPort(c)) &&
           (c.line === true

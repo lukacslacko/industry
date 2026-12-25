@@ -8,6 +8,8 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
+[Preview Works district](https://lukacslacko.github.io/industry/play/?yard=works) to move crude oil through a gated factory, work a logging camp or make cable reels. [Factory deliveries](design/yards.md#factory-deliveries) explains how to set up delivery points and connect stations by shunting lines.
+
 [Preview Freight reception](https://lukacslacko.github.io/industry/play/?yard=freight) to receive a V43 on a wired shunting track beside a passenger train. Choose **Open in editor** and run the first task. Fit the board to F1, return to the cab and press **J**. Press **Y** for the [station master](design/yards.md#receive-a-train). At East Yard click **P1** and **P4** and leave **P2** straight to reach **T3**. Yellow and white at E2 warn of a yellow entry at B2 for 30 km/h.
 
 For [coupling after a run-around](design/yards.md#run-around-and-couple), choose **Shunt to B17** in the same yard. Stop and brake, then press **Shift + J** in the cab or at the station desk. Red and white together permit 10 km/h to the wagons. Close up at 3 km/h or less.

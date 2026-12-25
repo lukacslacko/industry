@@ -432,6 +432,12 @@ function stationLines(m: Layout, district: Layout) {
       const shape = geometry(district, p)
       const path = linePath(shape)
       let names = ''
+      if (p.shunting) {
+        const a = shape.at(shape.length / 2)
+        const dest = local.has(p.from) ? p.to : p.from
+        const title = p.id + ' · Shunt · ' + (stationOf(district, dest)?.name ?? dest)
+        names = tag(title, a.z, -a.x, '#86501b', 4.4)
+      }
       for (const h of heads.filter((h) => h.rail === p.id)) {
         if (!m.signals?.some((s) => s.id === h.id)) continue
         const far = h.dir === 1 ? p.from : p.to
@@ -710,13 +716,13 @@ export function diagram(
         (network && p.line ? `<g data-badge="${q.x} ${q.y}">` : '') +
           tag(
             p.line
-              ? p.id +
+              ? p.id + (p.shunting ? ' · Shunt' : '') +
                   ' · ' +
                   (a.length >= 1000 ? (a.length / 1000).toFixed(2) + ' km' : Math.round(a.length) + ' m')
               : p.id,
             network && p.line ? 0 : q.x,
             (network && p.line ? 0 : q.y) - (p.line ? 10 : 5),
-            '#426d66',
+            p.shunting ? '#86501b' : '#426d66',
             p.line ? 10 : 5,
           ) +
           (network && p.line ? '</g>' : ''),

@@ -252,6 +252,7 @@ export function editor() {
     stationUpload = false
   let linker: LineTool | undefined
   let firstSignal = '',
+    newShuntingLine = false,
     axis = 0
   let signalMode = 'auto',
     signalFacing: ShuntSignal['facing'] = 0
@@ -715,6 +716,9 @@ export function editor() {
   function loads(k: Vehicle) {
     return [['0', 'Empty'], ...options(cargoNames).filter(([id]) => wagonFor[id as Cargo] === k)]
   }
+  function lineUse(shunting = false) {
+    return select('lineUse', 'Line use', [['main', 'Main line'], ['shunting', 'Shunting · 10 km/h']], shunting ? 'shunting' : 'main')
+  }
   function industryFields(kind: Facility, cargo?: Cargo, works = '') {
     if (kind === 'platform') return ''
     const choices = berths(kind)
@@ -905,7 +909,7 @@ export function editor() {
           '</div></details>'
         )
       case 'link':
-        return linker!.controls()
+        return (linker!.previous ? '' : lineUse(newShuntingLine)) + linker!.controls()
       case 'signal':
         return (
           select(
@@ -1040,6 +1044,7 @@ export function editor() {
       )
     }
     if ('start' in p) text += trackWireControls(m, p, focusSection)
+    if ('line' in p && p.line) text += lineUse(p.shunting)
     if ('from' in p)
       text += select(
         'wired',
@@ -1083,7 +1088,8 @@ export function editor() {
         esc(lineAt(m, p)?.id ?? 'Free end') +
         '</p>' +
         (lineAt(m, p)
-          ? '<p>J requests departure. Shift + J requests a shunt to TH. Edit the line in Network.</p>' +
+          ? (lineAt(m, p)?.shunting ? '<p>J reserves the full shunting line at 10 km/h. Edit the line in Network.</p>' :
+            '<p>J requests departure. Shift + J requests a shunt to TH. Edit the line in Network.</p>') +
             btn('showLine:' + lineAt(m, p)!.id, 'Show line', 'pale')
           : '<p>The exit stays red until linked. Connecting a line adds the entry signal.</p>' +
             btn('startLink:' + p.id, 'Connect line', 'pale')) +
@@ -1162,7 +1168,8 @@ export function editor() {
               )
             })
             .join('') +
-          '<p>Both signals protect the full line.</p>' +
+          (p.shunting ? '<p>J reserves the full line for one shunt. Red and white allow 10 km/h. No tail board or TH limit.</p>' :
+            '<p>Both signals protect the full line.</p>') +
           btn('reroute:' + p.id, 'Try another route', 'pale') +
           btn('remove', 'Remove line', 'remove')
         )
@@ -1419,7 +1426,7 @@ export function editor() {
             return row(
               'piece:' + c.id,
               c.id,
-              name(c.from) + ' ↔ ' + name(c.to) + ' · ' + lineDistance(geometry(m, c).length),
+              name(c.from) + ' ↔ ' + name(c.to) + (c.shunting ? ' · Shunt · ' : ' · ') + lineDistance(geometry(m, c).length),
             )
           })
           .join('') +
@@ -1791,6 +1798,11 @@ export function editor() {
       v = Number(val),
       t = task()
     if (tool === 'station' && Object.hasOwn(newStation, key)) return
+    if (tool === 'link' && key === 'lineUse') {
+      newShuntingLine = val === 'shunting'
+      draw()
+      return
+    }
     if (key === 'centres') {
       centres = clamp(Math.round(v / trackGrid) * trackGrid || minCentres, minCentres, maxCentres)
       draw()
@@ -1965,6 +1977,9 @@ export function editor() {
         } else if (key === 'through' && ('start' in p || 'at' in p)) {
           if (v) p.through = true
           else delete p.through
+        } else if (key === 'lineUse' && 'line' in p && p.line) {
+          if (val === 'shunting') p.shunting = true
+          else delete p.shunting
         } else if (key === 'wired' && ('start' in p || 'from' in p)) {
           if ('start' in p) {
             setTrackWire(m, p, 'all', !!v)
@@ -2406,7 +2421,7 @@ export function editor() {
         if (!change) return
         edit(() => {
           m = change.map
-          choose(change.link.id)
+          selectLine(change.link.id)
         })
         keepLineInView()
         return
@@ -3039,6 +3054,11 @@ export function editor() {
       return
     }
   }
+  function selectLine(id: string) {
+    if (!linker?.previous && newShuntingLine) get(m.curves!, id).shunting = true
+    newShuntingLine = false
+    choose(id)
+  }
   function connect(id: string) {
     if (linker?.change) return
     const signal = (linker?.ends ?? freeEnds(m)).find((s) => s.id === id)
@@ -3060,7 +3080,7 @@ export function editor() {
       }
       return message(choice.reason)
     }
-    edit(() => choose(linkStations(m, first, signal, linker?.previous)))
+    edit(() => selectLine(linkStations(m, first, signal, linker?.previous)))
     keepLineInView()
   }
   function keepLineInView() {

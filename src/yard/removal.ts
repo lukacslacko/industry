@@ -40,7 +40,7 @@ function restoreBoundary(original: Layout, m: Layout, bend: Curve) {
     const other = samePort(fromPort(line), signal) ? toPort(line) : fromPort(line)
     if (!m.signals?.some((s) => samePort(s, other))) continue
     const route = lineChoice(m, next, other)
-    if (!route.reason) (m.curves ??= []).push({ ...route.c, id: line.id, wired: line.wired })
+    if (!route.reason) (m.curves ??= []).push({ ...route.c, id: line.id, wired: line.wired, shunting: line.shunting })
   }
 }
 

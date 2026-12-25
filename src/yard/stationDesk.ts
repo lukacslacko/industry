@@ -34,7 +34,7 @@ export function neighbours(m: Layout, owner: string, turn = 0) {
 export function requestDeparture(g: Shift, status: HTMLElement) {
   const message = g.request()
   const exit = !g.s.block && g.nextSignal()?.signal
-  const clear = exit && g.clearSignal(exit)
+  const clear = exit && (g.clearSignal(exit) || (g.fullLineShunt && g.lineShunt?.signal === exit.id))
   const title = document.createElement('strong')
   title.textContent = exit
     ? signalName(exit.id, 'Exit') + ' · ' + aspectName[g.exitLamp(exit)]

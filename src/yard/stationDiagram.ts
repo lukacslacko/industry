@@ -233,23 +233,22 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
     const v = along(get(m.tracks, signal.rail), signal.end)
     const lineTo = lineAt(g.map, signal)
     if (lineTo) {
-      rail([a, offset(a, v, 52)], lineTo.id, true, wired(g.map, lineTo.id), 'Line ' + lineTo.id)
+      rail([a, offset(a, v, 52)], lineTo.id, !lineTo.shunting, wired(g.map, lineTo.id), 'Line ' + lineTo.id)
       const users = s.lineShunts?.filter((p) => p.line === lineTo.id) ?? []
       const here = users.find((p) => p.signal === id)
       const board = offset(a, v, 97)
       reserve(board, 44, 30)
       const title =
         lineTo.id +
-        ' · TH · ' +
-        Math.round(g.signalling.distants.find((h) => h.id === id)!.advance) +
-        ' m from ' +
-        signalName(id, 'Exit') +
+        (lineTo.shunting ? ' · Shunting line · 10 km/h' : ' · TH · ' +
+          Math.round(g.signalling.distants.find((h) => h.id === id)!.advance) +
+          ' m from ' + signalName(id, 'Exit')) +
         (users.length ? ' · Shunting · ' + users.map((p) => p.engine).join(' / ') : '')
       ways += line([offset(a, v, 55), offset(a, v, 84)], 'lineEnd' + (users.length ? ' occupied' : ''))
       markers += group(
         board,
-        'limitBoard' + (here ? ' reserved' : ''),
-        '<title>' + esc(title) + '</title>' + rect(36, 24, 3) + text('TH'),
+        (lineTo.shunting ? 'shuntingLink' : 'limitBoard') + (here ? ' reserved' : ''),
+        '<title>' + esc(title) + '</title>' + rect(36, 24, 3) + text(lineTo.shunting ? '10' : 'TH'),
       )
     }
     for (const entry of lineTo ? [true, false] : [false]) {
@@ -274,17 +273,17 @@ export function stationDiagram(g: Shift, m: Layout, portrait = false) {
         aspectName[color] +
         detail +
         (entry
-          ? ' · ' +
+          ? (lineTo?.shunting ? ' · Shunting line' : ' · ' +
             signalName(id, 'Distant') +
             ' · ' +
-            aspectName[lights.distant(id)] +
+            aspectName[lights.distant(id)]) +
             (held ? ' · Release hold' : cancel ? ' · Cancel shunt' : ' · Hold at red')
           : g.clearSignal(signal)
             ? ' · Cancel departure'
             : cancel
               ? ' · Cancel line shunt'
               : lineTo
-                ? ' · Request departure · Shift-click to shunt to TH'
+                ? lineTo.shunting ? ' · Request line shunt' : ' · Request departure · Shift-click to shunt to TH'
                 : ' · No line connected')
       const arrow = group(
         { x: w / 2 - 11, y: 0 },

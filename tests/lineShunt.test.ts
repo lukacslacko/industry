@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readLayout } from '../src/yard/files'
-import { blank, geometry, problems, size, type Layout, type Side } from '../src/yard/layout'
+import { blank, geometry, problems, size, wired, type Layout, type Side } from '../src/yard/layout'
 import { linkStations, mainSignal, placeStation, stationView } from '../src/yard/district'
 import { signalName, shuntLimit } from '../src/yard/signalling'
 import { stationDiagram } from '../src/yard/stationDiagram'
@@ -285,4 +285,82 @@ test('reversing a partly entered shunt releases only after the overhanging buffe
     assert.equal(g.s.lineShunts, undefined)
     assert.match(g.limit().stop, /Signal K/)
   }
+})
+
+test('a works line uses one token, no TH and restricted entry in either direction', () => {
+  for (const flip of [true, false]) {
+    const m = pair(330, flip)
+    m.tasks[0].stock.pop()
+    m.curves![0].shunting = true
+    let g = start(readLayout(JSON.stringify(m)))
+    assert.equal(wired(m, 'L1'), false)
+    assert.equal(g.signalling.distants.length, 0)
+    const desk = stationDiagram(g, stationView(g.map, 'ST1'), false).html
+    assert.doesNotMatch(desk, /limitBoard|\bTH\b|\bE1\b/)
+    assert.match(desk, /Shunting line/)
+    const [a, b] = m.signals!
+    for (const [from, to] of [[a, b], [b, a]]) {
+      assert.equal(g.marked, false)
+      g.holdEntry(to.id)
+      assert.match(g.request(), /Red \+ white.*over L1.*10 km\/h/)
+      assert.equal(g.clearSignal(from), false)
+      assert.equal(g.exitLamp(from), 'RedWhite')
+      assert.equal(g.distanceToTH(), Infinity)
+      assert.equal(g.lights().main(to.id), 'Red')
+      assert.match(g.limit().stop, /Entry B/)
+      assert.equal(g.throttle(5), '')
+      until(g, () => g.s.block === 'L1')
+      assert.equal(g.exitLamp(from), 'Red')
+      g = resume(g)
+      until(g, () => {
+        assert.ok(Math.abs(g.s.v) * 3.6 <= 10.001)
+        return g.stopped
+      })
+      assert.match(g.cancelShunt(), /either station/)
+      assert.match(g.limit().stop, /Entry B/)
+      g.holdEntry(to.id)
+      assert.equal(g.lights().main(to.id), 'RedWhite')
+      assert.equal(g.throttle(1), '')
+      until(g, () => g.engine.rail === to.rail)
+      assert.equal(g.s.block, 'L1')
+      until(g, () => !g.s.block)
+      assert.equal(g.lineShunt, undefined)
+      stop(g)
+      assert.equal(g.reverse(), '')
+    }
+  }
+})
+
+test('no simultaneous shunt from the other end of a works line, even before entry', () => {
+  const m = pair()
+  m.curves![0].shunting = true
+  const g = start(m)
+  assert.match(g.requestShunt(), /over L1/)
+  take(g, 'M')
+  g.reverse()
+  assert.match(g.request(), /reserved for D/)
+  assert.match(g.requestShunt(), /reserved for D/)
+  assert.equal(g.exitLamp(m.signals![1]), 'Red')
+  take(g, 'D')
+  assert.match(g.cancelShunt(), /cancelled/)
+  take(g, 'M')
+  assert.match(g.request(), /over L1/)
+})
+
+test('a works line defaults to bare, permits wires and retains its mode after changing ends', () => {
+  const m = pair()
+  m.tasks[0].stock.pop()
+  m.tasks[0].stock[0].kind = 'electric'
+  m.tracks.forEach(t => t.wired = true)
+  const link = m.curves![0]
+  link.shunting = true
+  assert.match(start(m).request(), /Wire ends/)
+  link.wired = true
+  assert.match(start(m).request(), /over L1/)
+  placeStation(m, { x: 700, y: 120 })
+  mainSignal(m, m.tracks[2], -1)
+  linkStations(m, m.signals![0], m.signals![2], link)
+  assert.ok(m.curves![0].shunting)
+  assert.ok(wired(m, 'L1'))
+  assert.throws(() => readLayout(JSON.stringify({ ...m, curves: [{ ...m.curves![0], shunting: 'yes' }] })), /Invalid curve/)
 })

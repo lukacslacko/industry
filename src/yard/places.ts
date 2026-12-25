@@ -2,6 +2,7 @@ import { clamp } from '../track'
 import { stationOffices } from './offices'
 import {
   allParts,
+  sites,
   angle,
   diagonal,
   ends,
@@ -173,6 +174,8 @@ export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Vie
       }
     }
     const at = project(m, p)
+    if ('side' in p && p.kind !== 'platform')
+      return { ...footprint(m, p), yaw: at.yaw + p.side * 2.46, height: 4, pitch: 0.41, distance: 41 }
     return { ...at, yaw: at.yaw - 2.46, distance: 40 }
   }
   if ('start' in p) {
@@ -284,6 +287,10 @@ export function viewpoints(
       const name = (id: string) => stationOf(m, id)?.name ?? id
       targets.push({ name: 'Line · ' + c.id + ' · ' + name(c.from) + ' ↔ ' + name(c.to), view: partView(m, c) })
     }
+  for (const site of m.sites) {
+    if (site === selection) continue
+    targets.push({ name: sites[site.kind] + ' · ' + site.id, view: partView(m, site) })
+  }
   const rows = junctions(m)
   for (const d of m.diagonals ?? []) {
     if (d !== selection) targets.push({ name: 'Diagonal · ' + d.id, view: partView(m, d) })

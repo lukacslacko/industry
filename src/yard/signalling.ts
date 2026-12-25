@@ -103,7 +103,7 @@ export function mainHeads(m: Layout) {
 // two advance posts on their own halves even on short or reversing links.
 export function distantHeads(m: Layout) {
   return (m.curves ?? [])
-    .filter((line) => line.line)
+    .filter((line) => line.line && !line.shunting)
     .flatMap((line) => {
       const length = geometry(m, line).length
       const advance = Math.min(450, length * 0.45)

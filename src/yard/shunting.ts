@@ -35,7 +35,7 @@ function lineRoute(g: Shift, points: string[]): LineShunt | string {
   if (!exit?.line) return 'Set a route to a connected exit or to wagons behind a red signal.'
   const { line, signal, distance } = exit
   const name = signalName(signal.id, 'Exit')
-  const reserved = s.lineShunts?.find((p) => p.signal === signal.id)
+  const reserved = s.lineShunts?.find((p) => p.signal === signal.id || (line.shunting && p.line === line.id))
   if (reserved) return name + ' reserved for ' + reserved.engine + '.'
   // The only stock allowed on the line belongs to a shunt confined to
   // the other end. Never ignore unaccounted-for wagons or a normal train.
@@ -78,7 +78,7 @@ export function shuntRoute(g: Shift, changes: string[] = []): ShuntPermission | 
   if (g.free) return g.free
   if (s.authority) return 'Cancel departure before requesting a shunt.'
   if (g.lineShunt && !g.lineShunt.entered)
-    return signalName(g.lineShunt.signal, 'Exit') + ' · Shunt to TH already permitted.'
+    return signalName(g.lineShunt.signal, 'Exit') + (g.fullLineShunt ? ' · Line shunt already permitted.' : ' · Shunt to TH already permitted.')
   for (const id of changes) {
     const issue = g.pointIssue(id)
     if (issue) return issue
