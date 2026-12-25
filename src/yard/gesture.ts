@@ -2,6 +2,53 @@ export function editingField(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))
 }
 
+type KeyboardLock = { lock(keys: string[]): Promise<void>; unlock(): void }
+
+// The fullscreen session survives desk closes and engine changes. Its exit
+// event can arrive after the shift has returned to the editor.
+export function gameFullscreen(
+  page = document,
+  keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard,
+) {
+  let state: 'idle' | 'entering' | 'active' = 'idle'
+  let wanted = false
+  const session = { enter, leave, onExit: () => {} }
+
+  function reset() {
+    page.removeEventListener('fullscreenchange', changed)
+    if (state === 'active') keyboard?.unlock?.()
+    state = 'idle'
+  }
+  function changed() {
+    if (!page.fullscreenElement) {
+      // Ignore a previous exit event delivered during a new request.
+      if (state !== 'active') return
+      reset()
+      if (wanted) session.onExit()
+    } else if (state === 'entering') {
+      state = 'active'
+      if (!wanted) return leave()
+      // Lock just Escape, as soon as native fullscreen starts. The desk
+      // still has Y and × when the browser declines keyboard lock.
+      keyboard?.lock?.(['Escape']).catch(() => {})
+    }
+  }
+  function enter() {
+    wanted = true
+    if (page.fullscreenElement || !page.fullscreenEnabled || state === 'entering') return
+    if (state === 'active') reset()
+    state = 'entering'
+    page.addEventListener('fullscreenchange', changed)
+    // The stage still fills the viewport if native fullscreen is unavailable.
+    page.documentElement.requestFullscreen().catch(reset)
+  }
+  function leave() {
+    wanted = false
+    if (state === 'active' && page.fullscreenElement) page.exitFullscreen().catch(() => {})
+  }
+  return session
+}
+
 // Move in screen pixels so one key press feels the same at every zoom.
 // Only run the animation loop while a navigation key is down.
 export function keyboardPan(active: () => boolean, move: (dx: number, dy: number) => void) {

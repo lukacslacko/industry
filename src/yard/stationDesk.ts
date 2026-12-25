@@ -28,43 +28,6 @@ export function neighbours(m: Layout, owner: string, turn = 0) {
   return links
 }
 
-// Only request Escape while this modal is over a native fullscreen game.
-// Other browsers (and users who decline keyboard lock) can always use Y.
-function captureEscape(panel: HTMLDialogElement) {
-  const keyboard = (
-    navigator as Navigator & { keyboard?: { lock(keys: string[]): Promise<void>; unlock(): void } }
-  ).keyboard
-  if (!keyboard?.lock) return
-  let requested = false
-  const update = async () => {
-    if (panel.open && document.fullscreenElement) {
-      if (requested) return
-      requested = true
-      try {
-        await keyboard.lock(['Escape'])
-      } catch {
-        requested = false
-        return
-      }
-    } else if (!requested) return
-    // A permission prompt can outlive the dialog. Do not retain a
-    // late grant or release a newer desk's lock on a rapid reopen.
-    if (!document.fullscreenElement || !document.querySelector('.stationDesk[open]')) {
-      requested = false
-      keyboard.unlock()
-    }
-  }
-  document.addEventListener('fullscreenchange', update)
-  panel.addEventListener(
-    'close',
-    () => {
-      document.removeEventListener('fullscreenchange', update)
-      void update()
-    },
-    { once: true },
-  )
-  void update()
-}
 // Show the aspect of the train's own exit, even when the desk is displaying
 // the receiving station. A misaligned route may have no reachable exit.
 export function requestDeparture(g: Shift, status: HTMLElement) {
@@ -318,5 +281,4 @@ export function stationDesk(g: Shift, ground: Ground, save: () => void, stationI
   draw(true)
   d.showModal()
   svg.focus({ preventScroll: true })
-  captureEscape(d)
 }

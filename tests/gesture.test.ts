@@ -1,6 +1,98 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keyboardPan } from '../src/yard/gesture'
+import { gameFullscreen, keyboardPan } from '../src/yard/gesture'
+
+function fullscreen() {
+  const calls: string[] = []
+  const page = Object.assign(new EventTarget(), {
+    fullscreenElement: null as Element | null,
+    fullscreenEnabled: true,
+    documentElement: {
+      async requestFullscreen() {
+        calls.push('enter')
+      },
+    },
+    async exitFullscreen() {
+      calls.push('leave')
+    },
+  })
+  const keyboard = {
+    async lock(keys: string[]) {
+      calls.push(keys.join(','))
+    },
+    unlock() {
+      calls.push('unlock')
+    },
+  }
+  const session = gameFullscreen(page as Document, keyboard)
+  session.onExit = () => calls.push('restore')
+  function change(active: boolean) {
+    page.fullscreenElement = active ? ({} as Element) : null
+    page.dispatchEvent(new Event('fullscreenchange'))
+  }
+  return { page, keyboard, change, calls, session }
+}
+
+test('fullscreen locks only Escape, once across station desks and engine changes', () => {
+  const { page, change, calls, session } = fullscreen()
+  session.enter()
+  assert.deepEqual(calls, ['enter'])
+  change(true)
+  page.dispatchEvent(new Event('close'))
+  page.dispatchEvent(new Event('keyup'))
+  session.onExit = () => calls.push('new driver')
+  session.enter()
+  change(true)
+  assert.deepEqual(calls, ['enter', 'Escape'])
+  change(false)
+  assert.deepEqual(calls, ['enter', 'Escape', 'unlock', 'new driver'])
+})
+
+test('a delayed fullscreen exit cannot cancel the next Escape lock', () => {
+  const { page, change, calls, session } = fullscreen()
+  session.enter()
+  change(true)
+  session.leave()
+  page.fullscreenElement = null
+  session.enter()
+  change(false) // Previous exit delivered after the next request.
+  change(true)
+  session.leave()
+  change(false)
+  assert.deepEqual(calls, ['enter', 'Escape', 'leave', 'unlock', 'enter', 'Escape', 'leave', 'unlock'])
+})
+
+test('exiting during a pending keyboard request releases it without unlocking the next session', async () => {
+  const { keyboard, change, calls, session } = fullscreen()
+  const original = keyboard.lock
+  let settle!: () => void
+  keyboard.lock = () => new Promise<void>((resolve) => (settle = resolve))
+  session.enter()
+  change(true)
+  change(false)
+  keyboard.lock = original
+  session.enter()
+  change(true)
+  settle()
+  await Promise.resolve()
+  assert.deepEqual(calls, ['enter', 'unlock', 'restore', 'enter', 'Escape'])
+})
+
+test('refusing keyboard lock still lets the game leave fullscreen and retry on re-entry', () => {
+  const { keyboard, change, calls, session } = fullscreen()
+  const original = keyboard.lock
+  keyboard.lock = async () => {
+    throw new DOMException('Denied', 'NotAllowedError')
+  }
+  session.enter()
+  change(true)
+  session.leave()
+  change(false)
+  keyboard.lock = original
+  session.enter()
+  change(true)
+  assert.deepEqual(calls, ['enter', 'leave', 'unlock', 'enter', 'Escape'])
+})
 
 // Drive one animation frame at a time without depending on keyboard repeat.
 function plan() {

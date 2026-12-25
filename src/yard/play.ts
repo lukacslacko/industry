@@ -1,5 +1,6 @@
 import { listedTracks } from './numbering'
 import { shiftHelp, shiftKeys } from './help'
+import { gameFullscreen } from './gesture'
 import { requestDeparture, stationDesk } from './stationDesk'
 import { chooseEngine } from './engines'
 import { clamp, STEP } from '../track'
@@ -34,7 +35,7 @@ export function play(
   index: number,
   saved: string,
   back: () => void,
-  handover?: { immersive: number; ownsScreen: boolean; mode: number; muted: boolean; classes: string[] },
+  handover?: { immersive: number; fullscreen: ReturnType<typeof gameFullscreen>; mode: number; muted: boolean; classes: string[] },
 ) {
   const t = map.tasks[index],
     key = saveId(map, index)
@@ -147,8 +148,9 @@ export function play(
     nextSave = s.elapsed + 2
   }
   // Keep the plan and panel preferences intact across both live views.
-  let immersive = 0,
-    ownsScreen = false
+  let immersive = 0
+  const fullscreen = handover?.fullscreen ?? gameFullscreen()
+  fullscreen.onExit = () => screen(0)
   let hideCursorAt = 0
   canvas.addEventListener(
     'pointermove',
@@ -165,28 +167,9 @@ export function play(
     hideCursorAt = 0
     root.classList.toggle('immersive', !!mode)
     by('bindings').hidden = mode !== 1
-    if (mode === 1 && !document.fullscreenElement && document.fullscreenEnabled) {
-      // Embedded browsers can decline native fullscreen. The stage still fills the viewport.
-      ownsScreen = true
-      document.documentElement.requestFullscreen().catch(() => {
-        ownsScreen = false
-      })
-    }
-    if (!mode && ownsScreen && document.fullscreenElement) {
-      ownsScreen = false
-      document.exitFullscreen().catch(() => {})
-    }
+    if (mode === 1) fullscreen.enter()
+    if (!mode) fullscreen.leave()
   }
-  document.addEventListener(
-    'fullscreenchange',
-    () => {
-      if (!document.fullscreenElement && ownsScreen) {
-        ownsScreen = false
-        screen(0)
-      } else if (!immersive) screen(0)
-    },
-    { signal },
-  )
   function bindings(options: ReturnType<Ground['choices']>) {
     const hints = ground.walker
       ? ['WASD Walk', 'Shift Run', 'E ' + (options.primary?.label ?? 'Use'), 'G Board', 'Q Face']
@@ -952,7 +935,7 @@ export function play(
           const save = JSON.stringify(s)
           const prefs = {
             immersive,
-            ownsScreen,
+            fullscreen,
             mode: yard.mode === 1 ? 1 : 0,
             muted: sound.muted,
             classes: ['noMap', 'noCrew'].filter((c) => root.classList.contains(c)),
@@ -1309,7 +1292,8 @@ export function play(
       }
       if (immersive && ev.code === 'Escape') {
         ev.preventDefault()
-        screen(0)
+        // A held Escape can repeat on the stage after it dismissed a dialog.
+        if (!ev.repeat) screen(0)
         return
       }
       const command = (ev.shiftKey && shiftKeys['Shift+' + ev.code]) || shiftKeys[ev.code]
@@ -1381,7 +1365,6 @@ export function play(
   }
   if (handover) {
     root.classList.add(...handover.classes)
-    ownsScreen = handover.ownsScreen
     screen(handover.immersive)
     sound.muted = handover.muted
     control('mute').textContent = sound.muted ? 'Muted' : 'Sound'
