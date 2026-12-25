@@ -1,4 +1,4 @@
-import { esc, paint } from './drawing'
+import { esc, unitPaint } from './drawing'
 import { powered, size, stationOf, vehicles } from './layout'
 import type { Shift } from './shift'
 import { dialog, format } from './ui'
@@ -20,7 +20,7 @@ export function chooseEngine(g: Shift, drive: (id: string) => void) {
       const state = current ? 'Current' : blocked || park ? 'Parked' : 'Take over'
       return `<button data-engine="${i}" ${current ? 'aria-current="true"' : ''}
         ${current || blocked || park ? 'disabled' : ''}>
-        <b style="background:${paint[u.kind]}">${esc(u.id)}</b>
+        <b style="background:${unitPaint(u)}">${esc(u.id)}</b>
         <span>${label}<small>${esc(where)}</small></span><strong>${state}</strong></button>`
     })
     list.innerHTML =

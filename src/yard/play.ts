@@ -1,3 +1,4 @@
+import { cargoNames, outputOf, dockLabel, processLabel } from './industries'
 import { listedTracks } from './numbering'
 import { shiftHelp, shiftKeys } from './help'
 import { gameFullscreen } from './gesture'
@@ -13,7 +14,7 @@ import { flagButtons, flags, flagFor, flagLabel, type Flag } from '../flags'
 import { clearShift, saveId } from './files'
 import { by, btn, select, pair, dialog, format, field } from './ui'
 import { pointSymbol, slipLabel } from './ladder'
-import { diagram, esc, fit, paint, railFrame } from './drawing'
+import { diagram, esc, fit, unitPaint, railFrame } from './drawing'
 import {
   local,
   get,
@@ -136,7 +137,9 @@ export function play(
   }
   const loadName = (id: string) => {
     const half = s.half[id]
-    return half !== undefined ? 'Hatch ' + (half + 1) + ' full · ½' : cargoLabel(g.unit(id))
+    const source = s.halfSource[id]
+    const cargo = source && outputOf(get(map.sites, source))
+    return half !== undefined ? (cargo ? cargoNames[cargo] : 'Grain') + ' · Hatch ' + (half + 1) + ' full' : cargoLabel(g.unit(id))
   }
   function save() {
     try {
@@ -401,7 +404,7 @@ export function play(
     const list = g.train.map((id) => [id, id])
     const u = g.unit(car)
     const targets = [
-      ...map.sites.filter((a) => serves(a, u.kind)).map((a) => ['site:' + a.id, a.id + ' · ' + sites[a.kind]]),
+      ...map.sites.filter((a) => serves(a, u.kind)).map((a) => ['site:' + a.id, a.id + ' · ' + (a.berth ? dockLabel(a.kind, a.berth) : sites[a.kind])]),
       ['couple:', 'Buffer contact'],
       ...listedTracks(map).map((r) => ['track:' + r.id, 'Spot on ' + r.id]),
       ...g.net.levers.map((p) => ['clear:' + p.id, 'Clear ' + p.id]),
@@ -506,7 +509,7 @@ export function play(
   const serviceLabel = (op: Service) =>
     op.action === 'stop'
       ? 'Doors · ' + op.site
-      : (op.action === 'load' ? 'Load ' : 'Unload ') +
+      : (op.action === 'load' ? 'Load ' + cargoNames[outputOf(get(map.sites, op.site))!].toLowerCase() : 'Unload ' + cargoLabel(g.unit(op.car)).toLowerCase()) + ' · ' +
         op.car +
         (op.hatch === undefined ? '' : ' · Hatch ' + (op.hatch + 1)) +
         ' at ' +
@@ -722,26 +725,8 @@ export function play(
         (canRequest && readings.every(permits) ? btn('shunt', 'Shift + J · Shunt to TH', 'pale') : '') +
         (permit && !permit.entered ? btn('cancelShunt', 'Cancel line shunt', 'pale') : '')
       : ''
-    const bins =
-      g.engine.kind === 'passenger'
-        ? ''
-        : map.sites
-            .filter((a) => a.kind === 'cable')
-            .map((a) => {
-              const b = g.inputs(a.id)
-              return (
-                '<h3>' +
-                a.id +
-                ' · Cable factory</h3><div>Plastic ' +
-                b.plastic +
-                ' · Iron ' +
-                b.iron +
-                ' · Ready ' +
-                Math.min(b.plastic, b.iron) +
-                '</div>'
-              )
-            })
-            .join('')
+    const bins = map.sites.some(a => a.kind !== 'platform')
+      ? btn('freight', 'Freight · Stock and deliveries', 'pale') : ''
     fill('dispatch', (permit ? '' : boardPanel(!!next?.line)) + departure)
     fill('indications', signalsAhead(readings))
     fill(
@@ -816,7 +801,7 @@ export function play(
             loadName(id) +
             (s.handbrakes.includes(id) ? ' · Handbrake on' : '') +
             '" class="chip" style="background:' +
-            paint[g.unit(id).kind] +
+            unitPaint(g.unit(id)) +
             '">' +
             id +
             (g.unit(id).loaded ? ' •' : s.half[id] !== undefined ? ' ½' : '') +
@@ -976,6 +961,23 @@ export function play(
         sound.muted = !sound.muted
         control('mute').textContent = sound.muted ? 'Muted' : 'Sound'
         break
+      case 'freight': {
+        const works = new Map<string, Layout['sites']>()
+        for (const site of map.sites) {
+          if (site.kind === 'platform') continue
+          const key = g.production.key(site.id)
+          if (!works.has(key)) works.set(key, [])
+          works.get(key)!.push(site)
+        }
+        dialog('Freight', [...works.values()].map(points => {
+          const first = points[0]
+          const name = [stationOf(map, first.rail)?.name, first.plant, sites[first.kind]].filter(Boolean).join(' · ')
+          return '<h3>' + esc(name) + '</h3><div>' + processLabel(first.kind) + '</div>' +
+            points.map(p => '<div>' + p.id + ' · ' + p.rail + (p.berth ? ' · ' + dockLabel(p.kind, p.berth) : '') + '</div>').join('') +
+            '<p><b>' + g.production.status(first) + '</b></p>'
+        }).join(''))
+        return
+      }
       case 'order':
         order()
         return

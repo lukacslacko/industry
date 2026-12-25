@@ -38,7 +38,9 @@ function buildings(m: Layout, focus: Point, radius: number, extra: TownPiece[] =
     obstacles.push({ ...lotBox(p), top: skyline(p) })
   }
   for (const s of m.sites) {
-    const top = { platform: 6, warehouse: 10, oil: 12, cable: 10, grain: 20, timber: 8 }[s.kind]
+    const top = { platform: 6, warehouse: 10, oil: 12, cable: 16, grain: 20, timber: 9,
+      chemical: 17, port: 15, mill: 15, foundry: 20, mine: 17, furniture: 11,
+      logging: 10, sawmill: 12, food: 12 }[s.kind]
     obstacles.push({ ...footprint(m, s), top })
   }
   for (const g of m.gates ?? []) if (g.shed) obstacles.push({ ...shedBox(m, g), top: 7 })

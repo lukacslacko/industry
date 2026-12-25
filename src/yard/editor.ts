@@ -1,3 +1,5 @@
+import { liveries, type Livery } from '../liveries'
+import { berths, cargoNames, cargoOf, dockLabel, processLabel, wagonFor } from './industries'
 import { listedTracks, numbered, numberTracks, renameParts } from './numbering'
 import { crossingUnits } from './crossings'
 import {
@@ -142,7 +144,7 @@ import {
   networkSignals,
   esc,
   way,
-  paint,
+  unitPaint,
   pathLine,
   shedPlan,
   fenceLine,
@@ -240,7 +242,10 @@ export function editor() {
     centres = minCentres,
     gridOn = true,
     startLoad = '0',
+    livery: Livery = 'red',
     facility: Facility = 'grain',
+    berth: Cargo | undefined,
+    plant = '',
     kind: Vehicle = 'hopper'
   let template: Layout | undefined,
     source = '',
@@ -708,21 +713,21 @@ export function editor() {
   }
   const num = (key: string, name: string, x: number) => field(key, name, x, 'number')
   function loads(k: Vehicle) {
-    return [
-      ['0', 'Empty'],
-      ...(k === 'flat'
-        ? [
-            ['1', 'Timber'],
-            ['iron', 'Iron sheets'],
-            ['cable', 'Cable reels'],
-          ]
-        : k === 'hopper'
-          ? [
-              ['1', 'Grain'],
-              ['plastic', 'Plastic granulate'],
-            ]
-          : [['1', k === 'tank' ? 'Oil' : 'Goods']]),
-    ]
+    return [['0', 'Empty'], ...options(cargoNames).filter(([id]) => wagonFor[id as Cargo] === k)]
+  }
+  function industryFields(kind: Facility, cargo?: Cargo, works = '') {
+    if (kind === 'platform') return ''
+    const choices = berths(kind)
+    return (
+      (choices.length > 1 ? select('berth', 'Delivery point', [['', 'All cargo'],
+        ...choices.map(c => [c, dockLabel(kind, c)])], cargo ?? '') : '') +
+      '<p>' + processLabel(kind) + '</p>' +
+      (kind === 'timber' || kind === 'warehouse' ? '' :
+        field('plant', 'Works name (optional)', works) +
+        '<p>Points of this kind at this station share stock' +
+        (kind === 'cable' && !cargo ? ' when given the same name.' : '. Use different names to keep them separate.') +
+        '</p>')
+    )
   }
   function lotControls(p: Pick<TownPiece, 'building' | 'heading' | 'variant'>) {
     return (
@@ -960,13 +965,12 @@ export function editor() {
             facility,
           ) +
           place() +
-          (facility === 'cable'
-            ? '<p>One hopper of plastic granulate and one flatbed of iron sheets supply one flatbed of cable reels.</p>'
-            : '')
+          industryFields(facility, berth, plant)
         )
       case 'car':
         return (
           select('kind', 'Vehicle', options(vehicles), kind) +
+          (kind === 'diesel' ? select('livery', 'Livery', options(liveries), livery) : '') +
           (powered({ kind })
             ? '<p>' +
               (kind === 'diesel'
@@ -1192,6 +1196,7 @@ export function editor() {
     } else if ('side' in p) {
       text +=
         select('kind', 'Function', options(sites), p.kind) +
+        industryFields(p.kind, p.berth, p.plant) +
         locationFields(p) +
         select('side', 'Side', sideOptions, String(p.side))
       const station = stationBuilding(m, p)
@@ -1248,7 +1253,8 @@ export function editor() {
     let h =
       pair(field('unit', 'Vehicle ID', c.id), select('vehicle', 'Type', options(vehicles), c.kind)) +
       locationFields(c)
-    if (!powered(c)) h += select('loaded', 'Start load', loads(c.kind), c.cargo ?? (c.loaded ? '1' : '0'))
+    if (c.kind === 'diesel') h += select('livery', 'Livery', options(liveries), c.livery ?? 'red')
+    if (!powered(c)) h += select('loaded', 'Start load', loads(c.kind), cargoOf(c) ?? '0')
     const passenger = c.kind === 'passenger'
     h += passenger ? '<hr><h3>Platform calls in order</h3>' : '<hr><h3>Work at industries</h3>'
     if (!powered(c) || passenger) {
@@ -1467,7 +1473,7 @@ export function editor() {
               ]
                 .filter(Boolean)
                 .join(' → '),
-              paint[c.kind],
+              unitPaint(c),
             )
           })
           .join('') +
@@ -1555,7 +1561,7 @@ export function editor() {
           yard.fences.map((f) => row('piece:' + f.id, f.id, format(Math.hypot(f.x2 - f.x, f.y2 - f.y)))).join('')
         : '') +
       '<h3>Sites</h3>' +
-      yard.sites.map((s) => row('piece:' + s.id, s.id, sites[s.kind] + ' · ' + s.rail)).join('') +
+      yard.sites.map((s) => row('piece:' + s.id, s.id, (s.berth ? dockLabel(s.kind, s.berth) : sites[s.kind]) + ' · ' + s.rail)).join('') +
       '<h3>Roads</h3>' +
       yard.roads.map((r) => row('piece:' + r.id, r.id, format(Math.hypot(r.x2 - r.x, r.y2 - r.y)))).join('')
     )
@@ -1923,8 +1929,15 @@ export function editor() {
           startLoad = '0'
         }
         if (key === 'extension') extension = v <= 0 ? 0 : clamp(v, 14, 500)
+        if (key === 'livery') livery = val as Livery
         if (key === 'startLoad') startLoad = val
-        if (key === 'facility') facility = val as Facility
+        if (key === 'facility') {
+          facility = val as Facility
+          berth = undefined
+          plant = ''
+        }
+        if (key === 'berth') berth = val ? val as Cargo : undefined
+        if (key === 'plant') plant = val
       } else if (part) {
         const p = get(allParts(m), part)
         if ('kind' in p && p.kind === 'river' && (key === 'x' || key === 'y')) p.seed ??= terrainSeed(p)
@@ -1939,7 +1952,17 @@ export function editor() {
               y: key === 'stationY' ? snapValue(v) : p.y,
             })
         } else if (key === 'id') changeId(part, val)
-        else if (key === 'through' && ('start' in p || 'at' in p)) {
+        else if ('side' in p && key === 'kind') {
+          p.kind = val as Facility
+          delete p.berth
+          delete p.plant
+        } else if ('side' in p && key === 'berth') {
+          if (val) p.berth = val as Cargo
+          else delete p.berth
+        } else if ('side' in p && key === 'plant') {
+          if (val) p.plant = val
+          else delete p.plant
+        } else if (key === 'through' && ('start' in p || 'at' in p)) {
           if (v) p.through = true
           else delete p.through
         } else if (key === 'wired' && ('start' in p || 'from' in p)) {
@@ -1959,6 +1982,7 @@ export function editor() {
           c.id = selected = val
         } else if (key === 'vehicle') {
           c.kind = val as Vehicle
+          delete c.livery
           c.loaded = false
           delete c.cargo
           t.goals = t.goals.filter((g) => g.car !== selected)
@@ -1966,6 +1990,7 @@ export function editor() {
           c.rail = val
           choose('', c.id)
         } else if (key === 'x') c.x = v
+        else if (key === 'livery') c.livery = val as Livery
         else if (key === 'loaded') {
           c.loaded = val !== '0'
           if (['0', '1'].includes(val)) delete c.cargo
@@ -3286,6 +3311,7 @@ export function editor() {
           rail: rail.id,
           x,
           kind,
+          ...(kind === 'diesel' && livery !== 'red' && { livery }),
           loaded: startLoad !== '0',
           cargo: ['1', '0'].includes(startLoad) ? undefined : (startLoad as Cargo),
         })
@@ -3294,9 +3320,12 @@ export function editor() {
         const k = tool === 'platform' ? 'platform' : facility
         const id = nextName(
           allParts(m),
-          { grain: 'M', cable: 'C', platform: 'S', warehouse: 'W', oil: 'L', timber: 'F' }[k],
+          { grain: 'M', cable: 'C', platform: 'S', warehouse: 'W', oil: 'L', timber: 'F',
+            mill: 'FM', food: 'FD', logging: 'LC', sawmill: 'SM', furniture: 'FF',
+            mine: 'IM', foundry: 'IW', port: 'OP', chemical: 'CP' }[k],
         )
-        m.sites.push({ id, kind: k, rail: rail.id, x, side })
+        m.sites.push({ id, kind: k, rail: rail.id, x, side,
+          ...(k !== 'platform' && berth && { berth }), ...(k !== 'platform' && plant && { plant }) })
         choose(id)
       }
     })

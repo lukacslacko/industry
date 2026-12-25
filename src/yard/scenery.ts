@@ -1,3 +1,5 @@
+import { works } from './works'
+import { dockLabel, outputOf } from './industries'
 import { stationClock, updateStationClocks } from '../clocks'
 import { outer } from './crossings'
 import { vehicle as roadVehicle } from '../street'
@@ -72,10 +74,24 @@ function factory(parent: T.Object3D, s: Site, g: Shift) {
     const face = label(m, title, x, y, 0, w, h, -PI / 2, bg)
     face.scale.x *= m.scale.x
   }
+  if (!deck && !['grain', 'oil', 'timber', 'cable'].includes(s.kind)) {
+    m.box(0xbfb49b, 9.5, -0.24, 0, 13, 0.35, 19.9)
+    const update = works(m, s, g)
+    const title = s.berth ? dockLabel(s.kind, s.berth) : sites[s.kind]
+    m.box(iron, 3.64, 3.2, -6.99, 0.09, 6.56, 0.09)
+    const face = child(m, 3.53, 5.86, -6.99)
+    face.scale.x = m.scale.x
+    face.rotation.y = -PI / 2
+    board(face, s.id + ' · ' + title, 0, 0, 0, 4.93, 0.77, '#15535b', '#fff8d9')
+    face.finish()
+    loadingMarks(m, outputOf(s, 'hopper') ? HATCH_TOLERANCE : tolerance)
+    m.finish()
+    return update
+  }
   if (s.kind === 'cable') {
     m.box(0xbfb49b, 9.5, -0.24, 0, 13, 0.35, 19.9)
     const update = cableWorks(m, s, g)
-    panel(s.id + ' · Cable factory', 3.76, 5.84, 5.52, 0.83, '#185169')
+    panel(s.id + ' · ' + (s.berth ? dockLabel(s.kind, s.berth) : 'Cable factory'), 3.76, 5.84, 5.52, 0.83, '#185169')
     loadingMarks(m, tolerance)
     m.finish()
     return update

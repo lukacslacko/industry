@@ -1,3 +1,6 @@
+import type { Livery } from '../liveries'
+import { actions, cargoNames, cargoOf, deliveries, outputOf, serves, type Cargo, type Facility } from './industries'
+export { actions, cargoNames, cargoLabel, serves, sites, type Cargo, type Facility } from './industries'
 import { lotBox, parked, type TownPiece, type OfficeKind } from './lots'
 import { alignmentShape, type Alignment } from './alignment'
 import { radius as turnoutRadius, ENGINE, ELECTRIC, WAGON, yardMark } from '../track'
@@ -130,14 +133,6 @@ export const lineAt = (m: Layout, s: Port) =>
 export const stationOf = (m: Layout, rail: string) =>
   m.stations?.find((st) => st.id === runningRails(m).find((t) => t.id === rail)?.station)
 export type Road = { station?: string; id: string; x: number; y: number; x2: number; y2: number; remote?: boolean }
-export const sites = {
-  grain: 'Grain elevator',
-  cable: 'Cable factory',
-  warehouse: 'Warehouse',
-  timber: 'Timber crane',
-  oil: 'Oil depot',
-  platform: 'Platform',
-}
 export const vehicles = {
   diesel: 'Diesel',
   electric: 'Electric locomotive',
@@ -148,7 +143,6 @@ export const vehicles = {
   tank: 'Tank wagon',
 }
 export type Vehicle = keyof typeof vehicles
-export type Facility = keyof typeof sites
 // A shed is a gate attached to an end, with its sign pointing out of the doorway.
 export type Gate = Position & { id: string; shed?: Side }
 export type Fence = Road
@@ -161,28 +155,8 @@ export function shedBox(m: Layout, g: Gate) {
   const t = get(m.tracks, g.rail)
   return oriented(t, { x: g.x - g.shed! * shedFront, y: t.y, w: 22, h: 7.6 })
 }
-export type Site = Position & { id: string; kind: Facility; side: Side }
-export const accepts: Record<Facility, Vehicle | null> = {
-  grain: 'hopper',
-  warehouse: 'box',
-  timber: 'flat',
-  oil: 'tank',
-  platform: 'passenger',
-  cable: 'flat',
-}
-export const serves = (s: Site, kind: Vehicle) =>
-  accepts[s.kind] === kind || (s.kind === 'cable' && kind === 'hopper')
-export type Cargo = 'plastic' | 'iron' | 'cable'
-export const cargoNames = { plastic: 'Plastic granulate', iron: 'Iron sheets', cable: 'Cable reels' }
-const commonLoads: Partial<Record<Vehicle, string>> = {
-  flat: 'Timber',
-  hopper: 'Grain',
-  tank: 'Oil',
-  box: 'Goods',
-}
-export const cargoLabel = (c: Unit) =>
-  c.loaded ? (c.cargo ? cargoNames[c.cargo] : (commonLoads[c.kind] ?? 'Loaded')) : 'Empty'
-export type Unit = Position & { cargo?: Cargo; id: string; kind: Vehicle; loaded: boolean }
+export type Site = Position & { id: string; kind: Facility; side: Side; berth?: Cargo; plant?: string }
+export type Unit = Position & { cargo?: Cargo; livery?: Livery; id: string; kind: Vehicle; loaded: boolean }
 export type Work = { site: string; action: 'load' | 'unload' | 'stop' }
 export type Goal = { car: string; work: Work[]; rail?: string; x?: number; loaded?: boolean; group?: string }
 export type Task = { name: string; stock: Unit[]; goals: Goal[] }
@@ -750,14 +724,6 @@ export function footprint(m: Layout, s: Site) {
     h: deep,
   })
 }
-export const actions = (s: Site, kind?: Vehicle): Work['action'][] =>
-  s.kind === 'platform'
-    ? ['stop']
-    : s.kind === 'cable' && kind === 'hopper'
-      ? ['unload']
-      : s.kind === 'grain'
-        ? ['load']
-        : ['load', 'unload']
 // Sections between fouling bars, crossing approaches and gate leaves.
 // Distances here refer to the outside of the buffers.
 // The crossing lies at the intersection of two centre lines. At a
@@ -1217,12 +1183,13 @@ export function problems(m: Layout, task: Task) {
     0,
   )
   for (const kind of ['plastic', 'iron'] as const)
-    if (task.stock.filter((c) => c.cargo === kind).length < cableLoads)
+    if (task.stock.filter((c) => c.cargo === kind).length < cableLoads &&
+        !m.sites.some(s => reachable.has(s.rail) && outputOf(s) === kind))
       reject('Supply ' + cableLoads + ' load(s) of ' + cargoNames[kind].toLowerCase() + ' for the cable work.')
   for (const g of task.goals) {
     const c = get(task.stock, g.car)
     let full = c.loaded
-    let cargo = c.cargo
+    let cargo = cargoOf(c)
     // A load goal can deliberately leave the choice of industry to the driver.
     const canChange = (loaded: boolean) =>
       m.sites.some(
@@ -1241,11 +1208,9 @@ export function problems(m: Layout, task: Task) {
         continue
       }
       if (op.action === 'unload') {
-        if (s.kind === 'cable' && cargo !== 'iron' && cargo !== 'plastic')
-          reject(c.id + ' needs iron sheets or plastic granulate for ' + s.id + '.')
-        if (cargo && s.kind !== 'cable') reject(c.id + ' has the wrong cargo for ' + s.id + '.')
+        if (cargo && !deliveries(s).includes(cargo)) reject(c.id + ' has the wrong cargo for ' + s.id + '.')
         cargo = undefined
-      } else cargo = s.kind === 'cable' ? 'cable' : undefined
+      } else cargo = outputOf(s, c.kind)
       if (full === (op.action === 'load') && !canChange(!full))
         reject(c.id + ' is already ' + (full ? 'loaded' : 'empty') + ' before ' + s.id + '.')
       full = op.action === 'load'

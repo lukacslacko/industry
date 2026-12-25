@@ -1,3 +1,4 @@
+import { dieselPaint } from '../liveries'
 import { crossingUnits } from './crossings'
 import { aspectName, boundaryName, distantHeads, lowHeads, mainPosition, shuntLimit, signalName, type Lamp } from './signalling'
 import { planPaint } from './symbols'
@@ -69,8 +70,11 @@ export const paint = {
   flat: '#207563',
   tank: '#cc8922',
 }
+export const unitPaint = (u: Unit) => u.livery ? dieselPaint[u.livery] : paint[u.kind]
 export const siteColor = {
   grain: '#d58b24',
+  mill: '#c48642', food: '#b95241', logging: '#567644', sawmill: '#42705a',
+  furniture: '#9e6936', mine: '#6f5347', foundry: '#8b3c23', chemical: '#147974', port: '#366f94',
   cable: '#924933',
   warehouse: '#ac5238',
   timber: '#33785f',
@@ -199,7 +203,7 @@ export function vehicle(m: Layout, u: Unit, selected = false, shift?: Shift) {
     '" y="-2.1" width="' +
     (w - 0.4) +
     '" height="4.2" rx=".78" fill="' +
-    paint[u.kind] +
+    unitPaint(u) +
     '" stroke="#172f34" stroke-width=".36"/>' +
     cargo +
     (shift?.s.handbrakes.includes(u.id)
@@ -240,16 +244,26 @@ export function way(path: string, active = false) {
 }
 function sign(kind: Facility) {
   switch (kind) {
+    case 'mine':
+    case 'foundry':
+      return '<path fill="#ed984c" d="M-8 -4h16v8h-16Z"/><path stroke="#512e1a" stroke-width="1" d="M-6 -4v8m4 -8v8m4 -8v8m4 -8v8"/>'
     case 'cable':
       return '<path d="M-8 -3h16v6h-16Z" stroke="#eca362" stroke-width="2"/>'
+    case 'mill':
     case 'grain':
       return '<g fill="#fbf0c7" stroke="#77462d" stroke-width=".3"><circle cx="-5" cy="0" r="2.3"/><circle cx="0" cy="0" r="2.3"/><circle cx="5" cy="0" r="2.3"/></g>'
+    case 'port':
+    case 'chemical':
     case 'oil':
       return '<g fill="#e1f1ef"><circle cx="-4.3" r="3.5"/><circle cx="4.3" r="3.5"/></g>'
     case 'platform':
       return '<path stroke="#fff3c9" stroke-width=".6" d="M-16 1.8h32M-16 -1.8h32"/>'
+    case 'food':
+    case 'furniture':
     case 'warehouse':
       return '<path fill="none" stroke="#f1b283" stroke-width=".8" d="M-8 4v-8m3 8v-8m3 8v-8m3 8v-8m3 8v-8m3 8v-8"/>'
+    case 'logging':
+    case 'sawmill':
     case 'timber':
       return '<path stroke="#fbbb66" stroke-width="1.5" d="M-8 0h16m-16 2.5h16M-8 -2.5h16"/>'
   }

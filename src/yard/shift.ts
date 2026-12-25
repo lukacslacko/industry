@@ -1,3 +1,4 @@
+import { Production, outputOf, type Stores } from './industries'
 import { stationOffices, type Office } from './offices'
 import { applyShunt, shuntRoute, type LineShunt, type ShuntPermission } from './shunting'
 import {
@@ -24,7 +25,6 @@ import { bodyPose, crewInPath, driverSight, driverWindow, flagPosition, type Cre
 import { Network, findDistance, spanAt } from './network'
 import {
   get,
-  actions,
   serves,
   powered,
   hasTailLights,
@@ -108,7 +108,8 @@ type State = {
   entryHolds?: string[]
   block?: string
   blockReversed?: true
-  inventory: Record<string, { plastic: number; iron: number }>
+  inventory: Stores
+  halfSource: Record<string, string>
   // A full or empty car is still represented by the layout's loaded bit.
   // Only a partially loaded hopper needs a saved hatch number.
   half: Record<string, number>
@@ -163,6 +164,7 @@ function initial(t: Task): State {
     travel: 0,
     history: [],
     inventory: Object.create(null),
+    halfSource: Object.create(null),
     half: Object.create(null) as Record<string, number>,
     side: -1,
     finished: false,
@@ -175,6 +177,7 @@ export class Shift {
   readonly net: Network
   readonly signalling: Signalling
   readonly s: State
+  readonly production: Production
   private buildings?: Office[]
   get offices() {
     return (this.buildings ??= stationOffices(this.map))
@@ -189,6 +192,7 @@ export class Shift {
     this.signalling = new Signalling(this.net)
     this.s = saved ? JSON.parse(saved) : initial(task)
     const state = this.s
+    this.production = new Production(map, state)
     state.buffer ??= null
     state.locks ??= []
     if (state.entryHolds)
@@ -254,6 +258,7 @@ export class Shift {
         if (w?.aim?.kind === 'point') w.aim.id = this.net.leverId(w.aim.id)
         if (w?.aim?.kind === 'road') w.aim.id = this.roadId(w.aim.id) ?? w.aim.id
       }
+      this.s.halfSource = Object.assign(Object.create(null), this.s.halfSource)
       this.s.half = Object.assign(Object.create(null), this.s.half)
       this.s.inventory = Object.assign(Object.create(null), this.s.inventory)
       this.s.openGates ??= []
@@ -1107,7 +1112,7 @@ export class Shift {
     return { delta: distance - hatchOffset(hatch), tolerance: HATCH_TOLERANCE, hatch }
   }
   inputs(site: string) {
-    return this.s.inventory[site] ?? { plastic: 0, iron: 0 }
+    return this.production.inputs(site)
   }
   nextCall() {
     const goal = this.task.goals.find((g) => g.car === this.engine.id)
@@ -1127,23 +1132,9 @@ export class Shift {
         if (site.kind === 'platform') {
           const next = this.nextCall()
           if (next && next !== site.id) reason = 'Next call · ' + next
-        } else if (site.kind === 'cable') {
-          if (c.loaded) {
-            if (c.cargo !== 'plastic' && c.cargo !== 'iron')
-              reason = 'Deliver plastic granulate or iron sheets.'
-          } else if (c.kind === 'hopper') reason = 'Use a flatbed for cable reels.'
-          else {
-            const stock = this.inputs(site.id)
-            if (!stock.iron || !stock.plastic)
-              reason =
-                'Needs ' +
-                [!stock.plastic && 'plastic granulate', !stock.iron && 'iron sheets']
-                  .filter(Boolean)
-                  .join(' and ') +
-                '.'
-          }
-        } else if (!actions(site, c.kind).includes(action)) reason = 'Both hatches full'
-        else if (c.cargo) reason = 'Take this load to a compatible destination.'
+        } else if (this.s.half[c.id] !== undefined && !this.s.halfSource[c.id] && site.kind !== 'grain')
+          reason = 'Finish loading at the grain elevator.'
+        else reason = this.production.reason(site, c, this.s.halfSource[c.id])
         const can = !reason
         result.push({ op, delta, can, reason, aligned: can && Math.abs(delta) <= tolerance })
       }
@@ -1264,7 +1255,7 @@ export class Shift {
       const target: Position = a.target === 'site' ? get(this.map.sites, a.id) : { rail: a.id, x: a.x! }
       delta = this.net.pathDistance(u, target, s.points, dir)
       label = u.id + ' → ' + a.id + (a.target === 'track' ? ' · ' + a.x + ' m' : '')
-      if (a.target === 'site' && u.kind === 'hopper' && get(this.map.sites, a.id).kind === 'grain') {
+      if (a.target === 'site' && u.kind === 'hopper' && outputOf(get(this.map.sites, a.id), u.kind)) {
         if (u.loaded)
           return {
             label: u.id + ' · Full',
@@ -1483,21 +1474,17 @@ export class Shift {
       s.service.time += STEP
       if (s.service.time >= transferTime) {
         const { car, action, site, hatch } = s.service
+        const c = this.unit(car), dock = get(this.map.sites, site)
+        if (action !== 'stop' && s.half[car] === undefined) this.production.transfer(dock, c)
         if (hatch !== undefined && this.s.half[car] === undefined) {
+          this.s.halfSource[car] = site
           this.s.half[car] = hatch
           this.message = car + ' · Hatch ' + (hatch + 1) + ' full · Align hatch ' + (2 - hatch)
         } else {
           // Pre-hatch saves in mid-transfer finish their original whole-car operation.
           delete this.s.half[car]
-          const c = this.unit(car)
-          if (get(this.map.sites, site).kind === 'cable') {
-            const stock = (s.inventory[site] ??= { plastic: 0, iron: 0 })
-            if (action === 'load') {
-              stock.iron--
-              stock.plastic--
-              c.cargo = 'cable'
-            } else if (c.cargo === 'plastic' || c.cargo === 'iron') stock[c.cargo]++
-          }
+          delete this.s.halfSource[car]
+          if (action === 'load') c.cargo = outputOf(dock, c.kind)
           if (action === 'unload') delete c.cargo
           c.loaded = action === 'load'
           s.history.push({ car, action, site })

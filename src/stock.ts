@@ -1,3 +1,4 @@
+import { dieselPaint, type Livery } from './liveries'
 import { stepAlong, signs, grabX, grabZ, wagonBrakeZ, dieselBrakeZ } from './steps'
 import { dieselAxle, wagonAxle } from './track'
 import * as T from 'three'
@@ -158,7 +159,10 @@ function lampUnit(m: Model, x: number, y: number, z: number, a: number) {
   return flare
 }
 
-export function engine(id = 'D  07') {
+export function engine(id = 'D  07', livery: Livery = 'red') {
+  const base = new T.Color(dieselPaint[livery])
+  const shade = (original: number, light: number) => livery === 'red' ? original : base.clone().multiplyScalar(light).getHex()
+  const body = shade(red, 1), trim = shade(scarlet, 1.18)
   const links: Model[] = []
   const handwheels: Handwheel[] = []
   const m = new Model(),
@@ -178,7 +182,7 @@ export function engine(id = 'D  07') {
   hood.scale.set(0.63, 0.59, 1)
   // Long hood with chamfered top, split access panels and louvers.
   hood.profile(
-    red,
+    body,
     [
       [-0.964, 0],
       [0.964, 0],
@@ -193,34 +197,34 @@ export function engine(id = 'D  07') {
     5.84,
     0.018,
   )
-  hood.box(0xb2261a, 0, 2.23, -4.575, 1.54, 1.106, 0.037)
-  hood.box(0x421b19, 0, 2.24, -4.6, 1.43, 1.014, 0.035)
-  for (let i = 0; i < 12; i++) hood.box(0xa82419, 0, 1.76 + 0.085 * i, -4.632, 1.48, 0.034, 0.087, -0.12)
-  hood.box(red, 0, 2.236, -4.668, 0.06, 1.06, 0.052)
+  hood.box(shade(0xb2261a, 0.71), 0, 2.23, -4.575, 1.54, 1.106, 0.037)
+  hood.box(shade(0x421b19, 0.095), 0, 2.24, -4.6, 1.43, 1.014, 0.035)
+  for (let i = 0; i < 12; i++) hood.box(shade(0xa82419, 0.56), 0, 1.76 + 0.085 * i, -4.632, 1.48, 0.034, 0.087, -0.12)
+  hood.box(body, 0, 2.236, -4.668, 0.06, 1.06, 0.052)
   const flares = [lampUnit(m, 0, 2.41, -4.625, -1)]
-  m.box(0xbf231d, 0, 1.764, 4.51, 1.36, 0.55, 1.01)
+  m.box(shade(0xbf231d, 0.75), 0, 1.764, 4.51, 1.36, 0.55, 1.01)
   for (const a of [-1, 1]) {
     for (const s of [-1, 1]) flares.push(lampUnit(m, s * 0.568, 1.67, a * 5.037, a))
     for (let j = 0; j < 6; j++) {
       const z = -3.996 + j * 0.954
-      hood.box(0x872119, a * 0.984, 2.22, z, 0.03, 1.3, 0.927)
-      hood.box(j % 2 ? scarlet : 0xd62c1d, a * 1.002, 2.22, z, 0.03, 1.279, 0.902)
-      for (const h of [1.8, 2.58]) hood.box(0x6c211b, a * 1.03, h, z - 0.423, 0.041, 0.128, 0.034)
+      hood.box(shade(0x872119, 0.36), a * 0.984, 2.22, z, 0.03, 1.3, 0.927)
+      hood.box(j % 2 ? trim : shade(0xd62c1d, 0.95), a * 1.002, 2.22, z, 0.03, 1.279, 0.902)
+      for (const h of [1.8, 2.58]) hood.box(shade(0x6c211b, 0.25), a * 1.03, h, z - 0.423, 0.041, 0.128, 0.034)
       for (let k = 0; k < 9; k++) {
         const h = 1.86 + k * 0.098
         if (h > 2.18 && h < 2.53) continue
-        hood.box(0x711c16, a * 1.021, h, z, 0.016, 0.054, 0.625)
-        hood.box(0xeb4227, a * 1.044, h + 0.025, z, 0.059, 0.034, 0.67, 0, 0, a * 0.26)
+        hood.box(shade(0x711c16, 0.27), a * 1.021, h, z, 0.016, 0.054, 0.625)
+        hood.box(shade(0xeb4227, 1.28), a * 1.044, h + 0.025, z, 0.059, 0.034, 0.67, 0, 0, a * 0.26)
       }
-      hood.box(0x6f211c, a * 1.039, 2.1, z + 0.377, 0.036, 0.194, 0.026)
-      hood.box(0xa02119, 0, 3.105, z, 1.435, 0.016, 0.025)
+      hood.box(shade(0x6f211c, 0.25), a * 1.039, 2.1, z + 0.377, 0.036, 0.194, 0.026)
+      hood.box(shade(0xa02119, 0.51), 0, 3.105, z, 1.435, 0.016, 0.025)
     }
     hood.box(ivory, a * 1.022, 2.367, -1.6, 0.023, 0.207, 5.796)
     m.box(ivory, a * 0.685, 1.866, 4.527, 0.04, 0.123, 0.96)
     for (const z of [-4.37, -3.41, -2.45, -1.49, -0.53, 0.43]) {
-      hood.cyl(0x6b211a, a * 1.026, 2.7, z, 0.025, 0.042, 'x', 6)
-      hood.cyl(0x6b211a, a * 1.026, 1.7, z, 0.025, 0.042, 'x', 6)
-      hood.box(0xf24426, a * 0.736, 3.098, z + 0.21, 0.019, 0.013, 0.91)
+      hood.cyl(shade(0x6b211a, 0.24), a * 1.026, 2.7, z, 0.025, 0.042, 'x', 6)
+      hood.cyl(shade(0x6b211a, 0.24), a * 1.026, 1.7, z, 0.025, 0.042, 'x', 6)
+      hood.box(shade(0xf24426, 1.35), a * 0.736, 3.098, z + 0.21, 0.019, 0.013, 0.91)
     }
     for (const z of [-3.84, -1.17, 0.525]) hood.torus(iron, a * 0.535, 3.114, z, 0.068, 0.019, 'x')
     // Walkway and slim vertical ladder with recessed treads.
@@ -239,8 +243,8 @@ export function engine(id = 'D  07') {
   }
   hood.finish()
   // Stack against the cab, clear of the driver's forward view.
-  m.cyl(0xba211b, -0.385, 3.052, 0.892, 0.109, 1.29)
-  m.cyl(0x76271d, -0.385, 3.65, 0.892, 0.13, 0.059)
+  m.cyl(shade(0xba211b, 0.68), -0.385, 3.052, 0.892, 0.109, 1.29)
+  m.cyl(shade(0x76271d, 0.32), -0.385, 3.65, 0.892, 0.13, 0.059)
   m.cyl(iron, -0.385, 3.82, 0.892, 0.106, 0.264)
   m.cyl(black, -0.385, 3.96, 0.892, 0.163, 0.048)
 
@@ -250,10 +254,10 @@ export function engine(id = 'D  07') {
   m.box(0x47413b, 0, 1.542, 2.685, 2.886, 0.1, 2.81)
   for (const a of [-1, 1]) {
     const z = 2.685 + a * 1.352
-    m.box(red, 0, 2.06, z, 2.895, 1.084, 0.113)
-    m.box(0x85251b, 0, 2.593, z, 2.87, 0.071, 0.141)
-    m.box(red, 0, 3.923, z, 2.886, 0.216, 0.136)
-    for (const x of a === 1 ? [-1.373, 0, 1.373] : [-1.373, 1.373]) m.box(red, x, 3.18, z, 0.134, 1.32, 0.121)
+    m.box(body, 0, 2.06, z, 2.895, 1.084, 0.113)
+    m.box(shade(0x85251b, 0.38), 0, 2.593, z, 2.87, 0.071, 0.141)
+    m.box(body, 0, 3.923, z, 2.886, 0.216, 0.136)
+    for (const x of a === 1 ? [-1.373, 0, 1.373] : [-1.373, 1.373]) m.box(body, x, 3.18, z, 0.134, 1.32, 0.121)
     if (a === -1) {
       for (const h of [2.645, 3.785]) m.box(rubber, 0, h, z, 2.61, 0.056, 0.146)
       for (const x of [-1.284, 1.284]) {
@@ -272,11 +276,11 @@ export function engine(id = 'D  07') {
         m.line(black, v(x + 0.225, 3.796, z + a * 0.082), v(x + 0.481, 3.131, z + a * 0.082), 0.013)
         m.line(black, v(x + 0.437, 3.483, z + a * 0.089), v(x + 0.514, 2.855, z + a * 0.089), 0.016)
       }
-    m.box(red, a * 1.399, 2.055, 2.114, 0.105, 1.09, 1.477)
+    m.box(body, a * 1.399, 2.055, 2.114, 0.105, 1.09, 1.477)
     const door = child(m)
-    door.box(red, a * 1.399, 2.055, 3.387, 0.105, 1.09, 1.1)
-    m.box(red, a * 1.399, 3.91, 2.69, 0.116, 0.23, 2.68)
-    for (const p of [1.42, 2.82, 3.93]) m.box(red, a * 1.398, 3.195, p, 0.114, 1.288, 0.095)
+    door.box(body, a * 1.399, 2.055, 3.387, 0.105, 1.09, 1.1)
+    m.box(body, a * 1.399, 3.91, 2.69, 0.116, 0.23, 2.68)
+    for (const p of [1.42, 2.82, 3.93]) m.box(body, a * 1.398, 3.195, p, 0.114, 1.288, 0.095)
     for (const zc of [2.12, 3.377]) {
       const d = zc < 3 ? 1.259 : 1.013
       const frame = zc < 3 ? m : door
@@ -284,8 +288,8 @@ export function engine(id = 'D  07') {
       const glass = panel(frame, windowMat, a * 1.395, 3.201, zc, 0.007, 1.16, d)
       if (zc > 3) panes.push(glass)
     }
-    door.box(0x9a2019, a * 1.461, 2.064, 3.35, 0.028, 1.051, 0.94)
-    door.box(scarlet, a * 1.484, 2.065, 3.35, 0.025, 1.014, 0.893)
+    door.box(shade(0x9a2019, 0.46), a * 1.461, 2.064, 3.35, 0.028, 1.051, 0.94)
+    door.box(trim, a * 1.484, 2.065, 3.35, 0.025, 1.014, 0.893)
     door.box(iron, a * 1.509, 2.423, 3.702, 0.062, 0.047, 0.203)
     doors.push(door.finish())
     label(m, id, a * 1.458, 2.245, 2.112, 0.696, 0.214, (a * PI) / 2, '#351e18')

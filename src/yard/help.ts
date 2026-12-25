@@ -276,7 +276,7 @@ export function editorHelp() {
           ['Shed', 'Click near the end of a straight. Use E by the yellow door chain in play.'],
           ['Gate', 'Click a straight for a manual gate.'],
           ['Fence', 'Click successive corners. Snap to the posts or draw across a gate. Esc finishes.'],
-          ['Industry', 'Choose a function and click its loading point. Platforms snap the same way.'],
+          ['Industry', 'Select the industry, then All cargo or a single delivery point. Use the same works name on matching sites at one station to share stock. Click a track to place it.'],
         ],
         false,
       ) +
@@ -337,11 +337,15 @@ export function editorHelp() {
           ],
           [
             'Vehicle',
-            'Choose Start load before placing a wagon. Keep engines in separate cuts. The diesel includes a flagman. Leave a gap between a passenger set and other vehicles.',
+            'Choose Start load for wagons and Livery for diesels. Keep engines in separate cuts. The diesel includes a flagman. Leave a gap between a passenger set and other vehicles.',
+          ],
+          [
+            'Freight chains',
+            'Check Freight for available loads and demand. Mills turn grain into flour. Sawmills cut logs into timber. Foundries make sheets from ore. Chemical plants make granulate from crude oil.',
           ],
           [
             'Cable factory',
-            'Set the start load to plastic granulate on a hopper and iron sheets on a flatbed. Unload both and load the reels onto an empty flatbed.',
+            'One hopper of plastic granulate and one flatbed of iron sheets supply one flatbed of cable reels. Deliver reels to factories with open orders.',
           ],
           [
             'Passenger',

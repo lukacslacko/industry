@@ -1,3 +1,5 @@
+import { craneMotion } from './works'
+import { outputOf } from './industries'
 import { child, v, black, iron, steel, ivory, yellow, glass, type Model } from '../kit'
 import type { Site, Unit } from './layout'
 import { transferTime, type Shift } from './shift'
@@ -33,7 +35,8 @@ function sheets(m: Model, x: number, y: number, z: number) {
   for (let i = 0; i < 16; i++) m.box(i % 2 ? 0xb7c2ce : 0x667380, x, y + 0.234 + i * 0.082, z, 2.21, 0.078, 9.6)
   for (const d of [-3.85, -1.34, 1.34, 3.85]) m.box(0xb65422, x, y + 0.85, z + d, 2.244, 1.34, 0.088)
 }
-export function flatCargo(parent: Model, g: Shift, u: Unit) {
+export function flatCargo(flat: { m: Model; logs: Model; boards: Model }, g: Shift, u: Unit) {
+  const parent = flat.m
   const plates = child(parent),
     drums = child(parent)
   sheets(plates, 0, 1.405, 0)
@@ -42,23 +45,22 @@ export function flatCargo(parent: Model, g: Shift, u: Unit) {
   plates.finish()
   return () => {
     const a = g.s.service
-    const site = a?.car === u.id ? getCableFactory(g, a.site) : undefined
+    const site = a?.car === u.id ? g.map.sites.find(s => s.id === a.site) : undefined
     const loading = !!site && a?.action === 'load'
-    plates.visible = u.cargo === 'iron'
-    drums.visible = u.cargo === 'cable' || loading
-    if (site && a) {
-      const p = loading ? 1 - a.time / transferTime : a.time / transferTime
-      const x = clamp((p - 0.27) / 0.46, 0, 1)
-      const lift = clamp(Math.min(p, 1 - p) / 0.27, 0, 1)
-      ;(loading ? drums : plates).position.set(-site.side * 5.7 * x, 1.95 * lift - 0.13 * x, 0)
-    } else {
-      plates.position.setScalar(0)
-      drums.position.setScalar(0)
-    }
+    const cargo = loading ? outputOf(site) : u.loaded ?
+      u.cargo ?? (g.s.history.some(h => h.car === u.id && h.action === 'load') ? 'boards' : 'logs') : undefined
+    plates.visible = cargo === 'iron'
+    drums.visible = cargo === 'cable'
+    flat.logs.visible = cargo === 'logs'
+    flat.boards.visible = cargo === 'boards'
+    const move = site && a && site.kind !== 'timber'
+    const { x, lift } = move ? craneMotion(loading ? 1 - a.time / transferTime : a.time / transferTime) : { x: 0, lift: 0 }
+    const offset = site ? (u.reversed ? 1 : -1) * site.side * x : 0
+    plates.position.set(offset, lift, 0)
+    drums.position.set(offset, lift, 0)
+    flat.logs.position.set(offset, 1.414 + lift, 0)
+    flat.boards.position.copy(flat.logs.position)
   }
-}
-function getCableFactory(g: Shift, id: string) {
-  return g.map.sites.find((s) => s.id === id && s.kind === 'cable')
 }
 
 export function cableWorks(m: Model, s: Site, g: Shift) {
@@ -111,7 +113,7 @@ export function cableWorks(m: Model, s: Site, g: Shift) {
         1.36 + 1.95 * clamp(Math.min(p, 1 - p) / 0.27, 0, 1) - 0.13 * clamp((p - 0.27) / 0.46, 0, 1)
       lift.position.z = g.unit(a.car).x - s.x
     }
-    stock.visible = !!(bin.iron && bin.plastic && !active)
-    shipment.visible = !!(bin.iron && !bin.plastic && !active)
+    stock.visible = (!s.berth || s.berth === 'cable') && !!(bin.iron && bin.plastic && !active)
+    shipment.visible = (!s.berth || s.berth === 'iron') && !!(bin.iron && !bin.plastic && !active)
   }
 }

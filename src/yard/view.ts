@@ -297,12 +297,13 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
     const work: WorkSound[] = []
     if (s.service) {
       const site = get(g.map.sites, s.service.site),
-        kind = site.kind
+        kind = ({ hopper: 'grain', flat: 'timber', tank: 'oil', box: 'warehouse',
+          passenger: 'platform', diesel: 'platform', electric: 'platform' } as const)[g.unit(s.service.car).kind]
       const t = s.service.time
       if (kind !== 'platform' && (kind !== 'grain' || Math.min(t, transferTime - t) >= 1.5)) {
         const p = world(g.map, site)
         work.push({
-          kind: kind === 'cable' ? (g.unit(s.service.car).kind === 'hopper' ? 'grain' : 'timber') : kind,
+          kind,
           at: { ...beside(p, kind === 'grain' ? 0 : -site.side * 3.1, 0), y: kind === 'grain' ? 4.24 : 2 },
           speed: kind === 'timber' || kind === 'warehouse' ? 0.92 + 0.16 * Math.sin(2 * t) : 1,
         })
@@ -467,7 +468,7 @@ export function buildYard(canvas: HTMLCanvasElement, g: Shift, ground: Ground) {
 export function rollingStock(scene: T.Scene, g: Shift) {
   const s = g.s,
     active = s.stock.find((u) => u.id === s.activeEngine)
-  const diesel = active?.kind === 'diesel' ? engine(active.id) : undefined
+  const diesel = active?.kind === 'diesel' ? engine(active.id, active.livery) : undefined
   const electric = active?.kind === 'electric' ? electricLoco() : undefined
   const localTrain = active?.kind === 'passenger' ? passengerUnit(scene, active.id) : undefined
   const parking: Handwheel[] = []
@@ -529,14 +530,14 @@ export function rollingStock(scene: T.Scene, g: Shift) {
         }
       }
     }
-    const cargo = flat ? flatCargo(flat.m, g, u) : undefined
+    const cargo = flat ? flatCargo(flat, g, u) : undefined
     const spare =
       u === active
         ? undefined
         : u.kind === 'electric'
           ? electricLoco()
           : u.kind === 'diesel'
-            ? engine(u.id)
+            ? engine(u.id, u.livery)
             : undefined
     const wheels: Handwheel[] = []
     if (spare) {
@@ -594,12 +595,7 @@ export function rollingStock(scene: T.Scene, g: Shift) {
           l.position.z = z - (open ? Math.sign(z) * 2.011 * motion : 0)
           hopper.showFill(i, g.fillLevel(u, i))
         }
-      if (flat) {
-        const sawn = s.history.some((a) => a.car === u.id && a.action === 'load')
-        cargo!()
-        flat.logs.visible = u.loaded && !u.cargo && !sawn
-        flat.boards.visible = u.loaded && !u.cargo && sawn
-      }
+      cargo?.()
     }
   })
   return { diesel, electric, localTrain, parking, trackers, vehicles }

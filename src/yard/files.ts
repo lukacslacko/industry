@@ -1,3 +1,5 @@
+import { liveries } from '../liveries'
+import { berths, wagonFor } from './industries'
 import { lots, townLimit, officeKinds } from './lots'
 import { validAlignment } from './alignment'
 import { trackSections } from './trackWires'
@@ -272,7 +274,9 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   for (const s of m.sites) {
     get(m.tracks, s.rail)
     check(
-      number(s.x) && [1, -1].includes(s.side) && typeof s.kind === 'string' && Object.hasOwn(sites, s.kind),
+      number(s.x) && [1, -1].includes(s.side) && typeof s.kind === 'string' && Object.hasOwn(sites, s.kind) &&
+        (s.berth === undefined || berths(s.kind).includes(s.berth)) &&
+        (s.plant === undefined || (s.kind !== 'platform' && name(s.plant))),
       'Invalid site ' + s.id + '.',
     )
   }
@@ -290,10 +294,9 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
           typeof c.kind === 'string' &&
           Object.hasOwn(vehicles, c.kind) &&
           !(powered(c) && c.loaded) &&
+          (c.livery === undefined || (c.kind === 'diesel' && typeof c.livery === 'string' && Object.hasOwn(liveries, c.livery))) &&
           (c.cargo === undefined ||
-            (c.loaded &&
-              ((c.kind === 'hopper' && c.cargo === 'plastic') ||
-                (c.kind === 'flat' && ['iron', 'cable'].includes(c.cargo))))),
+            (c.loaded && typeof c.cargo === 'string' && Object.hasOwn(wagonFor, c.cargo) && wagonFor[c.cargo] === c.kind)),
         'Invalid vehicle ' + c.id + '.',
       )
     }
