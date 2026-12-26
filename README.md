@@ -6,6 +6,8 @@ A 3D browser game about shunting freight wagons between a railway station and ne
 
 ## Yard editor and open shifts
 
+[Station layouts (PDF)](https://lukacslacko.github.io/industry/station-layouts.pdf) has 30 illustrated plans, one per page. [Download the editable layouts (ZIP)](https://lukacslacko.github.io/industry/station-layouts.zip) and choose **Open JSON**. The five-station example connects the town on page 28 to a foundry, a chemical plant and two passenger stops.
+
 [![Diesel and freight wagons beside the ladder at Junction, seen in the yard editor](docs/images/junction.webp)](https://lukacslacko.github.io/industry/play/?yard=junction)
 
 [Preview Passing trains](https://lukacslacko.github.io/industry/play/?yard=commuter) to [run a repeating timetable](design/yards.md#passenger-timetables). Choose **Open in editor** and start the shift. Drive D1 while two automatic passenger trains meet at Linden. **Shift + T** opens the live timetable and driver controls. **N** lets you ride with another crew.

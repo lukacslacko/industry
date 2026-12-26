@@ -4,6 +4,10 @@
 
 ## Example yards
 
+[Station layouts (PDF)](https://lukacslacko.github.io/industry/station-layouts.pdf) covers 30 stations from a single platform to a city junction. [Unzip the layouts](https://lukacslacko.github.io/industry/station-layouts.zip) and choose **Open JSON** for the matching page number. To add a station to an existing network, choose **Network**, **Station**, then **Use yard JSON** and place it on the map. This copies the tracks, equipment and town pieces. Add vehicles in the new station.
+
+Open **28-five-station-network.json** for the connected example. Drive D1 with the two crude tanks from East Town to the chemical works. The passenger service calls at both town platforms in a ten-minute cycle.
+
 **Examples** lists the built-in yards. **Preview** opens the initial 3D scene without changing the saved draft. **Open** or **Open in editor** replaces the current plan in one undo step. Save your existing layout as JSON first if you need a separate copy.
 
 [Passing trains](../yards/commuter.json) has two automatic passenger sets and a diesel working a logging camp and sawmill. [Edit the calls or drive a service](#passenger-timetables).
