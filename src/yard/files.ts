@@ -8,7 +8,10 @@ import { convertLadders } from './ladder'
 import { groupYard } from './district'
 import {
   geometry,
+  isTurn,
   coordinateLimit,
+  railLimits,
+  trackMetres,
   fromPort,
   toPort,
   samePort,
@@ -62,7 +65,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   check(data.length < 1_000_000, 'Choose a yard JSON under 1 MB.')
   const m: Layout = JSON.parse(data)
   check(m?.version === 1 && name(m.name), 'Expected a version 1 yard with a name.')
-  list(m.tracks, 320)
+  list(m.tracks, railLimits.tracks)
   if (m.stations !== undefined) {
     list(m.stations, 64)
     for (const s of m.stations) {
@@ -118,9 +121,9 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       if (m.stations?.length || p.station !== undefined) get(m.stations ?? [], p.station!)
     }
   }
-  list(m.switches, 96)
+  list(m.switches, railLimits.switches)
   if (m.diagonals !== undefined) {
-    list(m.diagonals, 32)
+    list(m.diagonals, railLimits.diagonals)
     for (const d of m.diagonals) {
       check(
         d.wireBreaks === undefined &&
@@ -163,7 +166,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
       get(m.tracks, c.from)
       get(m.tracks, c.to)
       check(
-        !('at' in c) &&
+        !('at' in c) && !('turnEnd' in c) &&
           (c.shunting === undefined || (c.line === true && c.shunting === true)) &&
           (c.wired === undefined || typeof c.wired === 'boolean') &&
           [c.fromEnd, c.toEnd].every((d) => d === undefined || d === 1 || d === -1) &&
@@ -202,7 +205,6 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
   list(m.tasks, 32)
   check(m.tasks.length, 'Include at least one task.')
   unique(allParts(m).map((t) => t.id))
-  let total = 0
   for (const r of runningRails(m)) {
     check(
       [r.start, r.end, r.y].every(number) &&
@@ -212,13 +214,7 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
         (r.heading === undefined || [0, 1, 2, 3].includes(r.heading)),
       'Invalid track ' + r.id + '. Use metres between −25000 and 25000.',
     )
-    total += r.end - r.start
   }
-  for (const c of m.curves ?? []) {
-    const path = geometry(m, c)
-    if (!path.reason) total += path.length
-  }
-  check(total <= 100000, 'Keep straight tracks, curves and lines within 100 km in total.')
   for (const p of m.switches)
     if ('ladder' in p)
       check(id(p.ladder) && number(p.at) && [1, -1].includes(p.dir), 'Invalid ladder on ' + p.id + '.')
@@ -245,12 +241,30 @@ export function readLayout(data: string, storage?: DraftStorage): Layout {
     }
     const from = get(m.tracks, p.from)
     const to = get(runningRails(m), p.to)
+    if (isTurn(p)) {
+      check(
+        !d &&
+          [1, -1].includes(p.turnEnd) &&
+          p.span === undefined &&
+          !('alignment' in p) &&
+          !('fromEnd' in p) &&
+          !('toEnd' in p) &&
+          from.station === to.station,
+        'Invalid 90° switch ' + p.id + '.',
+      )
+      const shape = geometry(m, p)
+      check(
+        shape.quarter && !shape.reason && p.at > from.start && p.at < from.end,
+        'Invalid 90° branch on ' + p.from + '.',
+      )
+    }
     check(
       !('line' in p) && p.from !== p.to && number(p.at) && [1, -1].includes(p.dir) &&
         (p.span === undefined || (!d && number(p.span) && p.span >= switchSpan(Math.abs(to.y - from.y), false) && p.span <= 120)),
       'Invalid switch ' + p.id + '.',
     )
   }
+  check(trackMetres(m) <= railLimits.metres, 'Keep straight tracks, curves and lines within 100 km in total.')
   const split = m.tracks.filter((t) => t.wireBreaks !== undefined)
   if (split.length) {
     const joints = junctions(m)

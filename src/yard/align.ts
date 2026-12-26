@@ -3,7 +3,13 @@ import {
   diagonal,
   wireRuns,
   ends,
+  geometry,
   heading,
+  isTurn,
+  fromPort,
+  toPort,
+  nextName,
+  allParts,
   joins,
   junctions,
   runningRails,
@@ -24,7 +30,7 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
   while (previous < group.size) {
     previous = group.size
     for (const j of m.switches)
-      if (group.has(j.from) || group.has(j.to)) {
+      if (!isTurn(j) && (group.has(j.from) || group.has(j.to))) {
         group.add(j.from)
         group.add(j.to)
       }
@@ -49,11 +55,13 @@ export function align(m: Layout, t: Rail, h: number, anchor?: Rail) {
         if (r.sections) r.sections = r.sections.map((s) => ({ ...s, start: -s.end, end: -s.start })).reverse()
       }
     }
-  for (const p of m.switches)
+  for (const p of m.switches) {
     if (group.has(p.from)) {
       p.at = -p.at
       p.dir = back(p.dir)
     }
+    if (isTurn(p) && group.has(p.to)) p.turnEnd = back(p.turnEnd)
+  }
   for (const c of m.curves ?? []) {
     if (group.has(c.from)) c.fromEnd = back(c.fromEnd ?? 1)
     if (group.has(c.to)) c.toEnd = back(c.toEnd ?? -1)
@@ -94,9 +102,25 @@ export function joinRails(m: Layout, keep: Rail, matches: Rail[], lo = keep.star
           .filter((e) => e.rail === t && e.stub)
           .map((e) => ({ p, e })),
       )
-    for (const { p, e } of bound)
-      if ((e.dir === 1 ? hi > e.x : lo < e.x) && !('at' in p))
+    for (const { p, e } of bound) {
+      if (e.dir === 1 ? hi <= e.x : lo >= e.x) continue
+      if ('at' in p && !isTurn(p)) continue
+      if (isTurn(p) || p.line || !geometry(m, p).quarter || t.start === t.end)
         throw Error('A curve uses this end of ' + t.id + '.')
+      // Drawing straight on through the start of an existing bend makes
+      // exactly the same switch as starting a new turn on a straight.
+      const exit = p.from === t.id ? toPort(p) : fromPort(p)
+      m.curves = m.curves!.filter((c) => c !== p)
+      m.switches.push({
+        id: nextName(allParts(m), 'P'),
+        from: t.id,
+        to: exit.rail,
+        dir: e.dir,
+        at: e.x,
+        turnEnd: exit.end,
+        wired: p.wired,
+      })
+    }
     if (joined.length && m.signals)
       m.signals = m.signals.filter((s) => s.rail !== t.id || (s.end === 1 ? hi === t.end : lo === t.start))
     for (const g of m.gates ?? [])

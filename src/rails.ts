@@ -74,6 +74,7 @@ type Profile = ReturnType<typeof tangentCrossing>
 type WayOptions = {
   sample?: (s: number, offset: number) => { x: number; z: number; yaw: number }
   profile?: Profile
+  common?: number
   seats?: ReturnType<typeof markedSleepers>
 }
 // Long timbers under the turnout support both routes. The diverging
@@ -87,7 +88,7 @@ function lineOfWay(
   main = false,
   local?: Turnout | false,
   plain = false,
-  { sample, profile, seats }: WayOptions = {},
+  { sample, profile, seats, common = 17 }: WayOptions = {},
 ) {
   const branch = fork?.route ?? false
   const atRail = sample ?? ((s: number, side: number) => track(s, branch, side))
@@ -109,9 +110,9 @@ function lineOfWay(
         m.box(color, o.x, y, o.z, w, h, d, 0, p.yaw)
       }
       if (paved) continue
-      const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined
+      const t = !branch && !offset ? junctions.find((t) => s >= t.start && s < t.start + common) : undefined
       const ext = t ? (profile ? profile.branch(s, 0).x : track(s, t.route).x) : 0
-      if (plain || !fork || p.z > fork.start + 16.95) {
+      if (plain || !fork || p.z > fork.start + common - 0.05) {
         // Wrap the colour around the end of the timber, beyond the fastenings.
         const minus = seat?.minus ? paintWidth : 0
         const plus = seat?.plus ? paintWidth : 0
@@ -164,7 +165,7 @@ function lineOfWay(
       for (let s = k; s < stop; s += 0.5) {
         const t = plain
           ? undefined
-          : (fork ?? (!offset ? junctions.find((t) => s >= t.start && s < t.start + 17) : undefined))
+          : (fork ?? (!offset ? junctions.find((t) => s >= t.start && s < t.start + common) : undefined))
         if (t && sign === (fork ? -t.side : t.side)) {
           const d = s - t.start
           if (d < bladeLength) continue // Supplied by the moving blade
@@ -348,13 +349,13 @@ export function tangentJunction(
   id: string,
   marks: StopMark[] = [],
   along = leverAlong,
+  straight = 17,
 ) {
   const profile = tangentCrossing(arc)
-  const straight = 17
   const branch = Math.max(straight, arc.length)
-  lineOfWay(parent, 0, 0, branch, localPoint, false, localPoint, false, { sample: profile.branch, profile })
+  lineOfWay(parent, 0, 0, branch, localPoint, false, localPoint, false, { sample: profile.branch, profile, common: straight })
   const seats = markedSleepers(0, straight, marks)
-  lineOfWay(parent, 0, 0, straight, undefined, false, localPoint, false, { profile, seats })
+  lineOfWay(parent, 0, 0, straight, undefined, false, localPoint, false, { profile, seats, common: straight })
   return {
     toggle: switchGear(parent, localPoint, { lever: id, profile, along }),
     straight,

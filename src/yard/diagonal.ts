@@ -96,6 +96,12 @@ export function rowLabel(m: Layout, j: Junction) {
 // Draw between the *intersections* of the straight centrelines. The
 // blade tips on the physical curves lie a few metres either side. Both
 // the visible point and the end of a clipped rail snap back to its centre.
+export function diagonalAnchor(t: Rail, at: number, rows: Junction[], grid: boolean) {
+  const row = rows.find((j) => j.h === t && Math.abs(j.x - at) <= j.toe + 3)
+  const x = row?.x ?? (Math.abs(t.start - at) < 2.1 ? t.start : Math.abs(t.end - at) < 2.1 ? t.end : snap(at, grid))
+  return { row, x }
+}
+
 export function diagonalStart(m: Layout, p: Point, station?: string, grid = true) {
   const rows = junctions(m)
   const candidates = m.tracks
@@ -104,34 +110,40 @@ export function diagonalStart(m: Layout, p: Point, station?: string, grid = true
       const q = local(t, p)
       const dy = Math.abs(q.y - t.y)
       if (dy > 4.5) return []
-      const row = rows.find((j) => j.h === t && Math.abs(j.x - q.x) <= j.toe + 3)
+      const { row, x } = diagonalAnchor(t, q.x, rows, grid)
       const dx = Math.max(0, t.start - q.x, q.x - t.end)
       if (!row && Math.hypot(dx, dy) > 4.5) return []
-      const x =
-        row?.x ?? (Math.abs(t.start - q.x) < 2.1 ? t.start : Math.abs(t.end - q.x) < 2.1 ? t.end : snap(q.x, grid))
       return [{ rail: t.id, at: x, point: plan(t, x), row, distance: dy + (row ? 0 : dx) }]
     })
   return candidates.sort((a, b) => a.distance - b.distance)[0]
 }
 type Start = NonNullable<ReturnType<typeof diagonalStart>>
 
-function targetRow(m: Layout, host: Rail, at: number, dir: Side, q: Point) {
+// Express parallel straights in the host's local metres. The guide and
+// the station-wide marks must agree on reversed tracks and short sidings.
+export function parallelRows(m: Layout, host: Rail) {
   const h = heading(host)
-  const parallel = m.tracks.filter((t) => t.station === host.station && heading(t) % 2 === h % 2)
-  return parallel
+  return m.tracks
+    .filter((t) => t !== host && t.station === host.station && heading(t) % 2 === h % 2)
     .map((t) => {
-      const l = local(host, plan(t, t.start)),
-        r = local(host, plan(t, t.end))
-      const lo = Math.min(l.x, r.x),
-        hi = Math.max(l.x, r.x)
-      const run = slipSlope * Math.abs(l.y - host.y)
+      const sign = heading(t) === h ? 1 : -1
+      const y = t.y * sign
+      const lo = sign === 1 ? t.start : -t.end
+      const hi = sign === 1 ? t.end : -t.start
+      const run = slipSlope * Math.abs(y - host.y)
       const gap = (x: number) => Math.max(0, lo - x, x - hi)
-      return { t, y: l.y, lo, hi, run, gap: gap(at + dir * run), click: gap(q.x), dy: Math.abs(q.y - l.y) }
+      return { t, y, sign, lo, hi, run, gap }
     })
+}
+export const rowSnap = 20
+
+function targetRow(m: Layout, host: Rail, at: number, dir: Side, q: Point) {
+  return parallelRows(m, host)
+    .map((r) => ({ ...r, gap: r.gap(at + dir * r.run), click: r.gap(q.x), dy: Math.abs(q.y - r.y) }))
     .filter(
       (r) =>
         r.dy <= minCentres / 2 &&
-        (r.gap <= 20 || r.click <= 4.5) &&
+        (r.gap <= rowSnap || r.click <= 4.5) &&
         Math.abs(r.y - host.y) >= minCentres - eps,
     )
     .sort((a, b) => a.dy - b.dy || a.gap - b.gap)[0]
@@ -210,6 +222,20 @@ function fitEnd(m: Layout, t: Rail, d: Diagonal, side: Side, x: number, internal
     })
 }
 
+// A through row must fit the shared timbers and, at signed ends, the approach.
+// The station marks use the same test to decide when to try a buffer move.
+export function rowClearance(
+  room: number,
+  toe: number,
+  side: Side,
+  dirs: Side[],
+  signal: boolean,
+  grid?: boolean,
+) {
+  const minimum = signal ? Math.max(room, ...dirs.map((dir) => 22 - side * dir * toe)) : room
+  return grid ? Math.ceil(minimum / trackGrid) * trackGrid : minimum
+}
+
 function fitRow(m: Layout, d: Diagonal, t: Rail) {
   const { x, s, toe, cut } = intersection(t, d)
   const horizontal = sides.filter((i) => (boundary(t, i) - x) * i > eps)
@@ -235,8 +261,7 @@ function fitRow(m: Layout, d: Diagonal, t: Rail) {
     const room = along.length === 2 ? cut : toe + 6
     for (const side of sides) {
       const signal = m.signals?.some((s) => s.rail === t.id && s.end === side)
-      const minimum = Math.max(room, ...curved.map((dir) => (signal ? 22 - side * dir * toe : 0)))
-      const reach = d.grid ? Math.ceil(minimum / trackGrid) * trackGrid : minimum
+      const reach = rowClearance(room, toe, side, curved, !!signal, d.grid)
       if ((boundary(t, side) - x) * side < reach - eps) fitEnd(m, t, d, side, x + side * reach)
     }
   }

@@ -11,6 +11,8 @@ import { canStep, stepWarning, dieselBrakeZ, footX, signs, stepAlong, stepX, tai
 import {
   get,
   closeParallel,
+  isTurn,
+  turnSide,
   oriented,
   plan,
   local,
@@ -182,13 +184,15 @@ export function equipment(g: Shift) {
       continue
     }
     if (node.stub) continue
+    const p = get(g.map.switches, node.id)
     const other = g.net.nodes.find((q) => q.id === node.id && q !== node)!
+    const side = isTurn(p) ? turnSide(g.map, p) : Math.sign(other.rail.y - node.rail.y)
     list.push({
       kind: 'point',
       id: node.id,
       ...beside(
         world(g.map, { rail: node.rail.id, x: node.x }),
-        leverOffset * Math.sign(other.rail.y - node.rail.y),
+        leverOffset * side,
         leverAlong * node.dir,
       ),
       label: node.id + (g.s.points.includes(node.id) ? ' · Set straight' : ' · Set diverging'),

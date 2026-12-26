@@ -7,6 +7,7 @@ import {
   diagonal,
   ends,
   get,
+  isTurn,
   junctions,
   lineBox,
   nearEnd,
@@ -17,6 +18,7 @@ import {
   shedBox,
   shedFront,
   stationOf,
+  turnSide,
   type Box,
   type Layout,
   type Point,
@@ -186,6 +188,13 @@ export function partView(m: Layout, p: ReturnType<typeof allParts>[number]): Vie
   }
   if ('from' in p) {
     const length = ends(m, p)[0].length
+    if (isTurn(p)) {
+      // Keep the blades and lever in frame even on a wide-radius branch.
+      const rail = get(m.tracks, p.from)
+      const at = plan(rail, p.at + p.dir * 11, rail.y + turnSide(m, p) * 2)
+      const yaw = -angle(rail) + (p.dir < 0 ? 0 : Math.PI) - p.dir * turnSide(m, p) * 0.6
+      return { ...at, yaw, pitch: 0.45, distance: 33 }
+    }
     const at = project(m, { rail: p.id, x: length / 2 })
     if ('line' in p && p.line)
       return { ...at, distance: clamp(0.32 * length + 45, 75, 245), yaw: at.yaw - 2.27, pitch: 0.6 }
@@ -291,6 +300,9 @@ export function viewpoints(
     if (site === selection) continue
     targets.push({ name: sites[site.kind] + ' · ' + site.id, view: partView(m, site) })
   }
+  for (const p of m.switches)
+    if (isTurn(p) && p !== selection)
+      targets.push({ name: '90° switch · ' + p.id + ' · ' + p.from, view: partView(m, p) })
   const rows = junctions(m)
   for (const d of m.diagonals ?? []) {
     if (d !== selection) targets.push({ name: 'Diagonal · ' + d.id, view: partView(m, d) })

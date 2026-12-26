@@ -9,12 +9,14 @@ import { beside } from '../sight'
 import { trackSections } from './trackWires'
 import { doubleSlip, leverSite, pointSymbol } from './ladder'
 import { leverAlong, leverOffset } from '../gauge'
-import { yardMark } from '../track'
 import {
   project,
   wired,
   junctions,
   incline,
+  isTurn,
+  turnSide,
+  pointMark,
   runningRails,
   diagonalSections,
   wireRuns,
@@ -480,6 +482,7 @@ export function diagram(
   linking = false,
   section = -1,
   offices?: Office[],
+  switchMarks = '',
 ) {
   let rails = '',
     top = '',
@@ -730,13 +733,14 @@ export function diagram(
     }
     for (const n of [a, b])
       if (!n.stub) {
-        const side = n.rail.y < (n === a ? b : a).rail.y ? -1 : 1
-        const x = n.x + n.dir * yardMark.straight
-        const y = n.rail.y + side * yardMark.x
+        const side = isTurn(p) ? -turnSide(m, p) : n.rail.y < (n === a ? b : a).rail.y ? -1 : 1
+        const clearance = pointMark(m, p)
+        const x = n.x + n.dir * clearance.straight
+        const y = n.rail.y + side * clearance.x
         const bar = plan(n.rail, x, y),
           toe = plan(n.rail, n.x),
           mark = plan(n.rail, n.x, n.rail.y + side * leverOffset)
-        top += `<g transform="translate(${bar.x} ${bar.y}) rotate(${heading(n.rail) * 90 + (side * n.dir * yardMark.yaw * 180) / Math.PI})"><title>Clearance · ${p.id}</title><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>`
+        top += `<g transform="translate(${bar.x} ${bar.y}) rotate(${heading(n.rail) * 90 + (side * n.dir * clearance.yaw * 180) / Math.PI})"><title>Clearance · ${p.id}</title><rect x="-.55" y="-1.85" width="1.1" height="3.7" fill="white" stroke="#1b292e" stroke-width=".17"/><path d="M0 -.85v1.7" stroke="#1b292e" stroke-width="1.16"/></g>`
         top += group(
           p.id,
           '<circle cx="' +
@@ -995,6 +999,7 @@ export function diagram(
     yards +
     (!g && !network && !geography && m !== district ? stationLines(m, district) : '') +
     rails +
+    switchMarks +
     top +
     (network ? '' : stock) +
     target +

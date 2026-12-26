@@ -1,10 +1,13 @@
 import { trackSections } from './trackWires'
 import { crossingLanes, crossingUnits } from './crossings'
-import { dieselAxle, wagonAxle, yardMark } from '../track'
-import { switchEnd, gauge, guardLength } from '../points'
+import { dieselAxle, wagonAxle } from '../track'
+import { switchEnd, gauge, guardLength, tangentCrossing } from '../points'
 import { doubleSlip } from './ladder'
 import {
   ends,
+  pointMark,
+  isTurn,
+  geometry,
   diagonal,
   trackWire,
   diagonalSections,
@@ -35,8 +38,6 @@ export type Route = {
   loop?: { start: number; length: number }
 }
 const eps = 1e-7
-const trailingStop = yardMark.straight + 0.2
-const branchStop = yardMark.curved + 0.2
 // The crossing nose lies at the intersection of the two gauge lines.
 export const noseAt = (j: Junction) => gauge / Math.tan(j.theta / 2)
 type Node = Network['nodes'][number]
@@ -44,8 +45,8 @@ type Node = Network['nodes'][number]
 // a diamond. Measure from the blade tips on the straight and from the
 // end of the arc on the branch. Keep the older, steeper turnouts clear too.
 const tangentRoom = (j: Junction) => noseAt(j) + guardLength / 2
-function straightRoom({ junction: j }: Node) {
-  if (!j) return switchEnd(false)
+function straightRoom({ junction: j, straightStop }: Node) {
+  if (!j) return straightStop
   const end = tangentRoom(j) + j.toe
   return j.through ? end : Math.max(end, Math.max(switchEnd(false), 2 * j.toe) + 0.5)
 }
@@ -64,7 +65,7 @@ function gapAt(n: Node, c: Unit) {
 }
 function fouls(n: Node, c: Unit) {
   const gap = gapAt(n, c)
-  const mark = c.rail === n.id ? yardMark.curved : yardMark.straight
+  const mark = c.rail === n.id ? n.mark.curved : n.mark.straight
   return gap > -size(c) / 2 + eps && gap < mark + size(c) / 2 - eps
 }
 export function spanAt(route: Route, point: Position, dir?: Side) {
@@ -102,16 +103,21 @@ export class Network {
     this.junctions = junctions(map)
     for (const j of this.junctions) if (doubleSlip(j)) for (const arm of j.arms) this.doubles.set(arm.id, j)
     this.rails = runningRails(map)
-    this.nodes = joins(map).flatMap((p) =>
-      ends(map, p).map((e, i) => ({
+    this.nodes = joins(map).flatMap((p) => {
+      const mark = pointMark(map, p)
+      const nose = isTurn(p) ? tangentCrossing({ theta: Math.PI / 2, radius: geometry(map, p).radius }) : undefined
+      return ends(map, p).map((e, i) => ({
         ...e,
+        mark,
+        straightStop: nose ? nose.at(false) + guardLength / 2 : switchEnd(false),
+        curvedStop: nose ? nose.at(true) + guardLength / 2 : switchEnd(true),
         // Along the link from this end. Independent of the numbering
         // direction on the station track the link attaches to.
         along: (i === 0 ? 1 : -1) as Side,
         id: p.id,
         junction: this.junctions.find((j) => j.arms.some((r) => r.id === p.id)),
-      })),
-    )
+      }))
+    })
     this.roads = crossingUnits(map)
     this.crossings = this.roads.flatMap((r) => r.tracks)
     this.lanes = crossingLanes(map, this.roads)
@@ -183,7 +189,7 @@ export class Network {
         const exit = this.nodes.find((n) => n.id === rail && n.along === -dir)!
         const remaining = dir === 1 ? exit.length - x : x
         if (!physical && !exit.stub && !this.isDiverging(points, rail)) {
-          span(Math.max(0, remaining - switchEnd(true)))
+          span(Math.max(0, remaining - exit.curvedStop))
           return { spans, distance, dir: command, stop: this.leverId(rail), axleStop: true }
         }
         span(remaining)
@@ -301,7 +307,7 @@ export class Network {
           return dx >= -axle - eps && dx < straightRoom(n) + axle - eps
         }
         const gap = gapAt(n, c)
-        return gap >= -axle - eps && gap < switchEnd(c.rail === n.id) + axle - eps
+        return gap >= -axle - eps && gap < (c.rail === n.id ? n.curvedStop : n.straightStop) + axle - eps
       })
     })
   }
@@ -340,7 +346,7 @@ export class Network {
         ? dir === 1
           ? zone.end
           : zone.start
-        : n.x + dir * (n.dir === dir ? yardMark.straight : 0)
+        : n.x + dir * (n.dir === dir ? n.mark.straight : 0)
       const x = limit + dir * (size(tail) / 2 + 0.8)
       const d = this.pathDistance(tail, { rail: n.rail.id, x }, points)
       if (Number.isFinite(d) && Math.abs(d) < Math.abs(best)) best = d
@@ -506,7 +512,7 @@ export class Network {
           const fork = findDistance(route, p)
           if (!Number.isFinite(fork)) continue
           const facing = spanAt(route, p)?.dir === n.dir
-          const room = (facing ? fork : fork - (points.includes(n.id) ? branchStop : trailingStop)) - buffer
+          const room = (facing ? fork : fork - (points.includes(n.id) ? n.mark.curved : n.mark.straight) - 0.2) - buffer
           if (room < distance) {
             distance = room
             stop = car.id + ' fouls ' + n.id

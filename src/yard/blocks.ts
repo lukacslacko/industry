@@ -21,6 +21,7 @@ import {
   get,
   heading,
   incline,
+  isTurn,
   intersection,
   joins,
   junctions,
@@ -30,6 +31,7 @@ import {
   nextName,
   outwardGrid,
   plan,
+  pointLead,
   pruneTips,
   rotate,
   rowGap,
@@ -117,7 +119,7 @@ function straight(
   }
 }
 function ensureBlades(m: Layout, p: Switch, grid: boolean) {
-  for (const e of ends(m, p)) if (!e.stub) straight(m, e.rail, e.x, e.dir, 6, 19, grid, p)
+  for (const e of ends(m, p)) if (!e.stub) straight(m, e.rail, e.x, e.dir, 6, pointLead(m, p), grid, p)
 }
 
 // Stop a separate rail clear of the curve's 6 m envelope. For a fitted
@@ -146,6 +148,7 @@ function fitRails(m: Layout, rows: Rail[], grid: boolean, refit?: Switch) {
     let left = t.start - gap,
       right = t.end + gap
     for (const p of m.switches) {
+      if (isTurn(p)) continue
       if (!t.support && !close(t.start, t.end) && p !== refit) continue
       if (p.from !== t.id && p.to !== t.id) continue
       const d = incline(m, p)
@@ -486,6 +489,7 @@ export function dropBlock(m: Layout, point: Point, b: Block, hit?: string) {
     return replaceBlock(m, hit!, b.shape, b.grid)
   }
   if (sw) {
+    if (isTurn(sw)) throw Error('Remove the 90° branch before replacing this switch.')
     if (b.shape === 'crossover') {
       for (const e of ends(m, sw)) if (e.stub) addThrough(m, sw, e.rail, b.grid)
       return sw.id
@@ -558,6 +562,26 @@ export function moveBlock(
 ) {
   if (!dx && !dy) return id
   const sw = m.switches.find((p) => p.id === id)
+  if (sw && isTurn(sw)) {
+    const host = get(m.tracks, sw.from)
+    const exit = get(m.tracks, sw.to)
+    if (!dx) return id
+    // Slide the toe, keeping the exit on its original axis. A bare
+    // tangent moves as a unit. A laid exit keeps its outer end fixed.
+    const delta = sw.turnEnd * sw.dir * dx
+    if (exit.start === exit.end) {
+      if (joins(m).some((j) => j !== sw && (j.from === exit.id || j.to === exit.id)))
+        throw Error('The next curve fixes this turn in place.')
+      exit.start += delta
+      exit.end += delta
+    } else {
+      exit[sw.turnEnd === 1 ? 'end' : 'start'] += delta
+      if (exit.end - exit.start < 14) throw Error('Leave 14 m on ' + exit.id + ' beyond the turn.')
+    }
+    moveWireBreak(host, sw.at, sw.at + dx)
+    sw.at += dx
+    return id
+  }
   const d = sw ? incline(m, sw) : m.diagonals?.find((d) => d.id === id)
   const arms = m.switches.filter((p) => (d ? p.to === d.id : p === sw))
   const rows = d ? junctions(m).filter((j) => j.d === d) : []
@@ -765,6 +789,7 @@ export function collapseLadder(m: Layout, d: Diagonal, grid: boolean) {
 // A route change inside a ladder never removes its neighbouring rows.
 export function replaceBlock(m: Layout, id: string, shape: Shape, grid: boolean, flip = false) {
   const branch = m.switches.find((p) => p.id === id)
+  if (branch && isTurn(branch)) throw Error('Remove the 90° branch before replacing this switch.')
   const d = branch ? incline(m, branch) : m.diagonals?.find((d) => d.id === id)
   const rows = junctions(m).filter((j) => j.d === d)
   const j = rows.find((j) => j.through && j.arms.includes(branch!)) ?? rows.find((j) => j.through)

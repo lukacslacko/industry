@@ -54,6 +54,7 @@ import {
 import { fitTrackWires, setTrackWire, trackSections } from './trackWires'
 import { project, centreline, fromPort, toPort, samePort } from './layout'
 import { LineTool, arrow, lineDistance } from './lineTool'
+import { switchHintLayer } from './switchHints'
 import { diagonalStart, drawDiagonal, fitDiagonal, nextRow, rowsOn, rowLabel, setSection } from './diagonal'
 import { removal, shortenTrack } from './removal'
 import { dragTip, sectionSide, trackTip, type TrackTip } from './trackEnds'
@@ -81,6 +82,8 @@ import {
   type Road,
   parkingSections,
   designCurve,
+  isTurn,
+  joins,
   nextQuarter,
   plan,
   local,
@@ -191,12 +194,12 @@ const help: Record<Tool, string> = {
   field: 'Click opposite corners. Choose the crop and row direction after placing the field.',
   select: 'Click to edit. Drag a red track end to resize it. Pan with WASD or drag empty space.',
   track: 'Drag or click both ends. Start at a track end to extend it.',
-  turn: 'Click a track end. Move toward the exit to set the turn and radius. Click to lay the bend.',
+  turn: 'Drag from a straight for a switch or from its end for a bend. You can also click both points.',
   curve: 'Click a free track end, then another row. Snap to a second free end or continue with a new straight.',
   shed: 'Click near a free track end. The doors face the yard. Leave 25 m clear.',
   fence: 'Pick two ends. Snap to a post or draw across a gate to leave its opening clear.',
   switch:
-    'Drag between parallel tracks or click each track in turn. Allow 30 m along for 6 m across, plus 15 m for each extra 3 m.',
+    'Drag between parallel tracks or click each in turn. Short red strokes mark blocked directions. Allow 30 m along for 6 m across.',
   road: 'Pick two ends. Roads snap to a grid or an existing road. Cross a straight track to add a crossing.',
   building: 'Choose a piece and click to place it. R rotates. Esc finishes.',
   populate: 'Choose a road on the plan or in the list. Review the outlined lots before adding them.',
@@ -289,6 +292,7 @@ export function editor() {
     ;(m.town ??= []).push(pinned)
     choose(pinned.id)
   }
+  const switchMarks = switchHintLayer()
   let showScenery = true
   const railPlan = () => tab === 'layout' || tab === 'tasks'
   function shown() {
@@ -383,6 +387,8 @@ export function editor() {
       h = w / ratio
     svg.setAttribute('viewBox', [focus.x - w / 2, focus.y - h / 2, w, h].join(' '))
     const metres = w / svg.clientWidth
+    const marks = svg.querySelector<SVGGElement>('[data-switch-hints]')
+    if (marks) marks.setAttribute('stroke-width', String(clamp(metres * 1.18, 0.18, 0.58)))
     paintLots?.({ x: focus.x, y: focus.y, w, h }, metres)
     const exits = svg.querySelector<SVGGElement>('[data-network-signals]')
     const radius = Math.max(1.7, metres * 11)
@@ -583,7 +589,7 @@ export function editor() {
       }
     } catch (e) {
       restore(prev)
-      if (active === 'switch' || active === 'signal' || active === 'track') {
+      if (active === 'switch' || active === 'signal' || active === 'track' || active === 'turn') {
         tool = active
         start = anchor
       }
@@ -944,7 +950,8 @@ export function editor() {
       case 'turn':
         return (
           num('extension', 'Exit straight (m)', extension) +
-          '<p>Use 0 for an arc alone. Start a second 90° turn at its tip for a half circle, or extend with Track. Minimum radius 50 m.</p>'
+          '<p>Start on a straight for a switch, or at a free end for a bend. Aim towards the exit. Minimum radius 50 m.</p>' +
+          '<p>Use 0 for an arc alone. Extend the tip with Track or continue to 180°.</p>'
         )
       case 'curve':
         return (
@@ -1134,6 +1141,26 @@ export function editor() {
           .map(([a, b]) => '<p>' + digits(a) + ' – ' + format(b) + ' · ' + format(b - a) + ' clear</p>')
           .join('') || '<p>No clear space</p>')
     else if ('at' in p) {
+      if (isTurn(p)) {
+        const curve = geometry(m, p)
+        return (
+          '<h3>90° switch · ' +
+          esc(p.from) +
+          ' → ' +
+          esc(p.to) +
+          '</h3>' +
+          text +
+          controlMenu(p.id, 'Switch control', p.remote !== false) +
+          num('at', 'Switch on ' + p.from + ' (m)', p.at) +
+          '<p>Radius ' +
+          format(curve.radius) +
+          ' · Arc ' +
+          format(curve.length) +
+          '</p>' +
+          (nextQuarter(m, p) ? btn('half', 'Continue to 180°', 'pale') : '') +
+          btn('remove', 'Remove 90° switch', 'remove')
+        )
+      }
       return turnoutPanel(m, p, text + num('at', 'First point (m)', p.at))
     } else if ('from' in p) {
       const curve = geometry(m, p)
@@ -1560,7 +1587,7 @@ export function editor() {
         : '') +
       '<h3>Switches</h3>' +
       yard.switches.filter(p=>!incline(m,p))
-        .map((p) => row('piece:' + p.id, p.id, p.from + ' → ' + p.to))
+        .map((p) => row('piece:' + p.id, p.id, (isTurn(p) ? '90° · ' : '') + p.from + ' → ' + p.to))
         .join('') +
       btn('tool:switch', '+ Draw diagonal', 'pale') +
       (yard.gates?.length
@@ -1665,6 +1692,7 @@ export function editor() {
       tool === 'link',
       focusSection,
       officeHere ? [officeHere] : [],
+      district() ? '' : switchMarks(m, owner, centres),
     )
     if (proposals.length)
       by('art').insertAdjacentHTML(
@@ -2448,11 +2476,11 @@ export function editor() {
         connect(id)
         return
       case 'half': {
-        const c = get(m.curves!, part)
+        const c = get(joins(m), part)
         const tip = nextQuarter(m, c)
         if (!tip) return
         const { track, dir, end } = tip
-        edit(() => choose(connectCurve(m, track, dir, end, 0, true)))
+        editSwitchwork(() => connectCurve(m, track, dir, end, 0, true))
         fit()
         return
       }
@@ -2762,19 +2790,64 @@ export function editor() {
       .filter((q) => dist(q) <= 4.3 && (q.rail.end !== q.rail.start || tipDirection(m, q.rail) === q.dir))
       .sort((a, b) => dist(a) - dist(b))[0]
   }
+  // Use exactly the same snapped point on mouse-down, in the preview
+  // and at commit. A free tangent still takes priority at a buffer.
+  function curveStart(p: Point) {
+    const end = trackEnd(p)
+    if (end) return { ...end, at: undefined }
+    if (tool !== 'turn') return
+    return localMap()
+      .tracks.flatMap((rail) => {
+        const q = local(rail, p)
+        const at = snapValue(q.x)
+        const distance = Math.abs(q.y - rail.y)
+        if (distance > 4.3 || at <= rail.start || at >= rail.end) return []
+        return [{ ...plan(rail, at), rail, at, distance, dir: 1 as Side }]
+      })
+      .sort((a, b) => a.distance - b.distance)[0]
+  }
   function curvePreview(a: Point, b: Point) {
-    const from = trackEnd(a)!
-    const dir = from.dir
-    const d = designCurve(m, from.rail, dir, b, extension, tool === 'turn', gridOn)
-    const { shape, error } = d
+    let from = curveStart(a)!
+    // Starting at the free end of the perpendicular rail is the same
+    // gesture in reverse. The switch always belongs to the through rail.
+    if (tool === 'turn' && from.at === undefined) {
+      const other = curveStart(b)
+      if (other?.at !== undefined && heading(other.rail) % 2 !== heading(from.rail) % 2) {
+        const q = local(other.rail, a)
+        const at = q.x - Math.sign(q.x - other.at) * Math.abs(q.y - other.rail.y)
+        from =
+          Math.abs(at - other.at) <= 4.3 && at > other.rail.start && at < other.rail.end
+            ? { ...other, ...plan(other.rail, at), at }
+            : other
+        b = a
+      }
+    }
+    const dir = from.at === undefined ? from.dir : local(from.rail, b).x < from.at ? -1 : 1
+    const d = designCurve(m, from.rail, dir, b, extension, tool === 'turn', gridOn, from.at)
+    const { shape } = d
+    let error = d.error
+    if (!error && tool === 'turn') {
+      const ghost = {
+        ...m,
+        tracks: [...m.tracks],
+        switches: [...m.switches],
+        curves: [...(m.curves ?? [])],
+        signals: m.signals?.map((s) => ({ ...s })),
+      }
+      connectCurve(ghost, from.rail, dir, b, extension, true, gridOn, from.at)
+      error = blockConflict(ghost, baseline()) ?? ''
+    }
     const path = Array.from({ length: 61 }, (_, i) => {
       const p = shape.at((i * shape.length) / 60)
       return (i ? 'L' : 'M') + p.z + ' ' + -p.x
     }).join('')
-    const html = error
-      ? `<path d="${pathLine(a, b)}" stroke="#b53f23" stroke-width="1.25" stroke-dasharray="2 1"/>`
-      : way(path, true) + (d.existing ? '' : way(pathLine(plan(d.to, d.to.start), plan(d.to, d.to.end)), true))
-    return { from, shape, error, html }
+    let html = error
+      ? `<path d="${shape.reason ? pathLine(from, b) : path}" fill="none" stroke="#b53f23" stroke-width="1.25" stroke-dasharray="2 1"/>`
+      : way(path, true) +
+        (d.existing ? '' : way(pathLine(plan(d.to, d.to.start), plan(d.to, d.to.end)), true))
+    if (from.at !== undefined)
+      html += `<circle cx="${from.x}" cy="${from.y}" r="2" fill="#ffda62" stroke="${error ? '#b53f23' : '#15554e'}" stroke-width=".58"/>`
+    return { from, dir, target: b, shape, error, html }
   }
   const snapValue = (x: number) => (gridOn ? Math.round(x / trackGrid) * trackGrid : digits(x))
   const snap = (pos: Point, moving?: Unit): { x: number; y: number; rail?: Rail } => {
@@ -2805,7 +2878,7 @@ export function editor() {
       return { x, y }
     }
     if (tool === 'curve' || tool === 'turn') {
-      const end = trackEnd(pos)
+      const end = start ? trackEnd(pos) : curveStart(pos)
       if (end) return end
       if (!start || tool === 'turn') return { x, y: snapValue(pos.y) }
       const r = trackEnd(start)!.rail,
@@ -3256,22 +3329,22 @@ export function editor() {
     }
     if (tool === 'curve' || tool === 'turn') {
       if (!start) {
-        const end = trackEnd(p)
+        const end = curveStart(p)
         if (!end) {
-          message('Start at a free track end.')
+          message(tool === 'turn' ? 'Start on a straight track or at a free end.' : 'Start at a free track end.')
           return
         }
         start = { x: end.x, y: end.y }
         draw()
         return
       }
-      const { from, error } = curvePreview(start, { x, y })
+      const { from, dir, target, error } = curvePreview(start, { x, y })
       if (error) {
         message(error)
         return
       }
       const quarter = tool === 'turn'
-      edit(() => choose(connectCurve(m, from.rail, from.dir, { x, y }, extension, quarter, gridOn)))
+      edit(() => choose(connectCurve(m, from.rail, dir, target, extension, quarter, gridOn, from.at)))
       fit()
       return
     }
@@ -3438,9 +3511,10 @@ export function editor() {
     let h = ''
     if (tool === 'curve' || tool === 'turn' || tool === 'fence') {
       if (tool !== 'fence' && start) {
-        const { html, shape, error } = curvePreview(start, { x, y })
+        const { html, shape, error, from } = curvePreview(start, { x, y })
         h = html
-        by('coords').textContent = error || format(shape.length) + ' · Radius ' + format(shape.radius)
+        by('coords').textContent = error ||
+          (from.at === undefined ? '' : 'Switch · ') + format(shape.length) + ' · Radius ' + format(shape.radius)
       }
       if (tool === 'fence' && start) h = fenceLine(start, { x, y })
       const anchors =
@@ -3670,8 +3744,13 @@ export function editor() {
             connect(end.id)
           }
         }
-        if (!start && !down.drawing && (tool === 'switch' || tool === 'track')) {
-          const anchor = tool === 'switch' ? diagonalStart(m, down.at, owner, gridOn)?.point : snap(down.at)
+        if (!start && !down.drawing && (tool === 'switch' || tool === 'track' || tool === 'turn')) {
+          const anchor =
+            tool === 'switch'
+              ? diagonalStart(m, down.at, owner, gridOn)?.point
+              : tool === 'turn'
+                ? curveStart(down.at)
+                : snap(down.at)
           if (anchor) {
             start = anchor
             down.drawing = true

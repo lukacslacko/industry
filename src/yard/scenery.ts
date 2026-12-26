@@ -43,7 +43,9 @@ import { loadingMarks } from '../loading'
 import { paintCentre, paintWidth, sleeperDepth, stopYellow } from '../platformMarks'
 import { platformStops } from './platforms'
 import { shedModel } from '../shed'
-import { bufferStop, yardBend, yardJunction, yardStraight } from '../rails'
+import { bufferStop, clearanceBar, tangentJunction, yardBend, yardJunction, yardStraight } from '../rails'
+import { leverAlong } from '../gauge'
+import { isTurn, turnSide } from './layout'
 import { closeParallel, gatePost, gateHinge, incline, diagonal, turnoutShape } from './layout'
 import { get, plan, angle, fencePosts, sites, world, type Site, geometry, lineBox, shedBox } from './layout'
 import { crossingPlaces, equipment } from './ground'
@@ -334,11 +336,39 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   }
   const updates = m.sites.map((s) => factory(scene, s, g))
   updates.push(lineEquipment(scene, g, land, stream))
-  for (const c of m.curves ?? []) {
+  const timbers = new Map<string, number>()
+  for (const c of [...(m.curves ?? []), ...m.switches.filter(isTurn)]) {
     const arc = geometry(m, c)
     const seats = stops.track(c.id, 0, arc.length)
-    for (let start = 0; start < arc.length; start += 112) {
-      const length = Math.min(112, arc.length - start)
+    let first = 0,
+      last = arc.length
+    if (isTurn(c)) {
+      const q = g.net.nodes.find((n) => n.id === c.id && !n.stub)!
+      const location = plan(q.rail, q.x)
+      const base = child(scene, -location.y, 0, location.x)
+      base.rotation.y = -angle(q.rail)
+      base.scale.set(turnSide(m, c), 1, q.dir)
+      // Share timbers until the diverging centreline clears a sleeper.
+      // Only this part stays resident. Stream the rest like an ordinary bend.
+      const straight = Math.max(17, Math.ceil(Math.sqrt(2 * arc.radius * 2.7 - 2.7 ** 2)))
+      const length = arc.radius * Math.asin(straight / arc.radius)
+      const { toggle } = tangentJunction(
+        base,
+        { theta: Math.PI / 2, radius: arc.radius, length },
+        c.id,
+        stops.turnout(q, base.scale.x),
+        leverAlong,
+        straight,
+      )
+      timbers.set(c.id, straight)
+      clearanceBar(base, q.mark)
+      animatePoints(g, c.id, toggle, updates)
+      base.finish()
+      if (q.dir === 1) first = length
+      else last -= length
+    }
+    for (let start = first; start < last; start += 112) {
+      const length = Math.min(112, last - start)
       const mid = arc.at(start + length / 2)
       stream.add(
         mid.x,
@@ -371,7 +401,7 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
   }
   const cuts = g.net.junctions.flatMap((j) => slipTrack(scene, g, j, updates, stops))
   for (const p of m.switches) {
-    if (incline(m, p)) continue
+    if (incline(m, p) || isTurn(p)) continue
     const shape = turnoutShape(m, p)
     const nodes = g.net.nodes.filter((k) => k.id === p.id)
     if (shape.middle > 0.001)
@@ -422,7 +452,10 @@ export function scenery(scene: T.Scene, g: Shift, land = new Land(g.map)) {
     let x = t.start
     const spans = nodes
       .filter((q) => !q.stub && !q.junction)
-      .map((n) => ({ start: n.x - (n.dir === 1 ? 0 : 17), end: n.x + (n.dir === 1 ? 17 : 0) }))
+      .map((n) => {
+        const extent = n.x + n.dir * (timbers.get(n.id) ?? 17)
+        return { start: Math.min(n.x, extent), end: Math.max(n.x, extent) }
+      })
       .concat(cuts.filter((c) => c.id === t.id))
     for (const n of spans.sort((a, b) => a.start - b.start)) {
       straight(x, n.start)

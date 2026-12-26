@@ -8,6 +8,7 @@ import {
   ends,
   fromPort,
   get,
+  isTurn,
   joins,
   lineAt,
   problems,
@@ -62,7 +63,7 @@ export function removal(original: Layout, id: string, section?: number) {
     track &&
     track.end > track.start &&
     attached.length === 1 &&
-    !('at' in attached[0]) &&
+    (!('at' in attached[0]) || (isTurn(attached[0]) && attached[0].to === id)) &&
     !attached[0].line &&
     !sites.size &&
     !lines.some(Boolean) &&

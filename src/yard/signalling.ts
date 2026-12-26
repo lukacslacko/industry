@@ -1,4 +1,3 @@
-import { yardMark } from '../track'
 import { beside } from '../sight'
 import {
   boundary,
@@ -328,9 +327,9 @@ export function occupied(net: Network, route: Route, stop: number, train: Train)
         return car.id
     }
     for (const n of points) {
-      const bar = n.x + n.dir * yardMark.straight
+      const bar = n.x + n.dir * n.mark.straight
       const toe = n.dir === 1 ? 0 : n.length
-      const curveBar = toe + n.dir * yardMark.curved
+      const curveBar = toe + n.dir * n.mark.curved
       const onCurve =
         car.rail === n.id && car.x + r > Math.min(toe, curveBar) + eps && car.x - r < Math.max(toe, curveBar) - eps
       if (!onCurve && !covers(car, n.rail, n.x, bar)) continue
@@ -360,8 +359,8 @@ export function locksOn(net: Network, route: Route, stop: number) {
         : ((dir === 1 ? zone.end : zone.start) - n.x) * dir
       : facing
         ? link
-          ? yardMark.curved
-          : yardMark.straight
+          ? n.mark.curved
+          : n.mark.straight
         : 0
     locks.set(id, Math.max(locks.get(id) ?? 0, at + beyond))
   }
@@ -403,7 +402,7 @@ function bypassLocks(net: Network, route: Route, h: LowHead, limit: number) {
 
 function clearanceBar(n: Network['nodes'][number]) {
   const zone = n.junction?.zones.find((z) => z.rail === n.rail)
-  return zone ? (n.dir === 1 ? zone.end : zone.start) : n.x + n.dir * yardMark.straight
+  return zone ? (n.dir === 1 ? zone.end : zone.start) : n.x + n.dir * n.mark.straight
 }
 
 // Resolve the actual selected road before measuring it. An entry can use

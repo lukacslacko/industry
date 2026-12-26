@@ -261,6 +261,10 @@ export function editorHelp() {
             'Drag between parallel tracks or click the first and last. The guide runs 30 m along for 6 m across, plus 15 m for each extra 3 m. A ladder can cross different gaps.',
           ],
           [
+            'Red strokes',
+            'Each stroke points in a direction where a diagonal cannot start at that grid point. Check the first parallel track, or the selected track spacing on an empty side.',
+          ],
+          [
             'Edit switch',
             'Select the diagonal. Open a row to cut one arm and keep the track beyond it if there is room. Add through track rejoins it. Drag the diagonal to move it.',
           ],
@@ -273,7 +277,7 @@ export function editorHelp() {
           ['Curve', 'Start at a free track end. Pick another row or the opposite end of another track.'],
           [
             '90° turn',
-            'Click a free end and move to either side. Click again to lay the arc. Leave Exit straight at 0 to continue to 180°.',
+            'Start on a straight for a switch or at a free end for a bend. Connect a perpendicular end to a straight in either order. Leave Exit straight at 0 to continue to 180°.',
           ],
           ['Shed', 'Click near the end of a straight. Use E by the yellow door chain in play.'],
           ['Gate', 'Click a straight for a manual gate.'],

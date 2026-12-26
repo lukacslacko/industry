@@ -5,6 +5,7 @@ import {
   geometry,
   heading,
   incline,
+  isTurn,
   junctions,
   plan,
   planEnds,
@@ -100,6 +101,10 @@ export function wirePlan(m: Layout) {
     const d = incline(m, p)
     if (!wired(m, p.id, undefined, joints)) continue
     const [a, b] = ends(m, p)
+    if (isTurn(p)) {
+      curved.push({ rail: p.id, length: a.length, at: (s) => project(m, { rail: p.id, x: s }) })
+      continue
+    }
     if (d) {
       const q = joints.find((j) => j.arms.includes(p))!
       // Only a steep legacy turnout or isolated old arc override can

@@ -1,6 +1,6 @@
 # Yard rulebook
 
-Edition 59 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
+Edition 60 · Orders 07–14 and open shifts. These rules apply only to the game. The yard editor sections cover custom layouts and station services.
 
 ## Station and timetable
 
@@ -140,13 +140,19 @@ In Select, drag a red track end or a gold + to shorten or extend the straight. R
 
 Drag the end to the first switch to remove that section. You can also click the section, then choose Delete section or press Delete or Backspace. The remaining rails reconnect at the switch. Check the list of affected items if prompted. Undo restores the whole edit. To remove an entire straight, choose Delete whole track.
 
-Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Click a free track end. Move toward the intended exit and check the radius below the plan. Click again to add the bend. Exit straight defaults to 0. Start another turn at the open tip, select Continue to 180° for the same radius, or extend with Track. Both tools need at least 50 m radius. A curve between free ends has no lever. You can draw the two straights in either direction.
+Curve joins two parallel straights with a pair of opposing arcs. For a right angle, choose 90° turn. Start inside a straight for a switch or at a free end for a fixed bend. Drag toward the exit or click both points. Check the radius below the plan. Both tools need at least 50 m radius. To join an existing perpendicular straight, connect its free end to the through track in either order.
+
+A 90° switch has one lever. Straight keeps the original track. Diverging takes the curve at up to 30 km/h. Select the branch to set its wires, track use and local or remote control. Exit straight defaults to 0. Extend the open tip with Track or choose Continue to 180° for another quarter of the same radius.
+
+Drawing straight on past the start of a fixed 90° bend adds a switch. Trimming that straight back to the switch leaves the bend. Remove 90° switch keeps the straights you drew.
 
 Shed fits at a free end with 25 m clear. The doors start closed. At a stop, press G to climb down and E at the yellow chain to open both leaves. Keep the entrance clear when closing them. Draw a fence across a gate to leave an opening between the posts. Press Esc to finish the fence.
 
 Select a straight and choose a side under Add parallel. Track centres start at 6 m. Use − and + to change the gap in 3 m steps or enter a distance. Leave more space for a platform or building. Repeating skips occupied rows. You can also draw each straight with Track.
 
 New stations number tracks from the station building outward. Older yards keep their numbers. Under Tracks in Layout, set Track numbering to From building to apply this order. The editor uses the lowest free T numbers in the network and keeps custom names. Vehicles, signals and tasks stay with their tracks. Choose Manual IDs to keep the current numbers when you add a row or move the building.
+
+Short red strokes beside each straight mark blocked diagonal starts on the 3 m grid. Read each of the four directions separately. The marks stay on the station plan with every tool. They check the first parallel track the diagonal would reach, or the selected track spacing on an empty side. For a longer ladder, check the full preview.
 
 Choose Switch. Drag from one straight to another or click the first and last track. The guide runs 30 m along for 6 m across, 45 m for 9 m and 60 m for 12 m. One ladder can cross different gaps. The preview shows each connection.
 

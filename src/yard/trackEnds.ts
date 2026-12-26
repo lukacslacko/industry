@@ -3,8 +3,10 @@ import {
   boundary,
   ends,
   incline,
+  isTurn,
   joins,
   junctions,
+  pointLead,
   trackGrid,
   wireRuns,
   type Layout,
@@ -56,7 +58,7 @@ export function trackTip(m: Layout, t: Rail, dir: Side) {
   for (const p of m.switches) {
     if ((p.from !== t.id && p.to !== t.id) || incline(m, p)) continue
     const e = ends(m, p).find((e) => e.rail === t)!
-    limit = Math.max(limit, e.x * dir + (signal ? 22 : e.dir === dir ? 19 : 6))
+    limit = Math.max(limit, e.x * dir + Math.max(signal ? 22 : 0, e.dir === dir ? pointLead(m, p) : 6))
   }
   return {
     id: t.id,
@@ -111,6 +113,12 @@ export function trimEnd(m: Layout, t: Rail, dir: Side, x: number) {
       )
       if (!arm) throw Error('This end is the common approach. Edit the switch first.')
       t[key] = joint ? anchor - dir * joint.toe : anchor
+      if (isTurn(arm)) {
+        m.switches = m.switches.filter((p) => p !== arm)
+        ;(m.curves ??= []).push({
+          id: arm.id, from: t.id, fromEnd: dir, to: arm.to, toEnd: arm.turnEnd, wired: arm.wired,
+        })
+      }
       if (joint) m.switches = m.switches.filter((p) => !joint.arms.includes(p) || p === arm)
       m.signals = m.signals?.filter((s) => s.rail !== t.id || s.end !== dir)
     }
